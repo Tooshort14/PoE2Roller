@@ -233,6 +233,7 @@ class App(tk.Tk):
         self.configure(bg=BG)
         fit_window(self, 1020, 940, 900, 560)
         self.vars = {}
+        self.log_lines = []
         self._build_style()
         self._load_config()
         self._build_ui()
@@ -384,66 +385,16 @@ class App(tk.Tk):
         self.tabs = ttk.Notebook(self)
         self.tabs.pack(fill="both", expand=True)
 
+        # Home: just the header. Build new features below it or as new tabs.
         root = self._tab("Home")
-        root.columnconfigure(0, weight=0)
-        root.columnconfigure(1, weight=1)
-        root.rowconfigure(1, weight=1)
-
-        # header
         head = tk.Frame(root, bg=BG)
-        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
+        head.pack(fill="x")
         ttk.Label(head, text=APP_NAME, style="Head.TLabel").pack(anchor="w")
         tk.Label(head, text=f"v{APP_VERSION}", bg=BG, fg=MUTED, font=("Segoe UI", 9)
                  ).place(relx=1.0, y=2, anchor="ne")
-        ttk.Label(head, text="Crafting helper for Path of Exile 2. Features are on their way.",
-                  style="Sub.TLabel").pack(anchor="w")
-
-        # left column
-        left = tk.Frame(root, bg=BG)
-        left.grid(row=1, column=0, sticky="ns", padx=(0, 14))
-        c0, f0 = self._card(left, "GETTING STARTED")
-        c0.pack(fill="x", pady=(0, 12))
-        ttk.Label(f0, style="Muted.TLabel", wraplength=260, justify="left",
-                  text="This is an empty shell with the PoE Roller look. PoE2 crafting tabs will be "
-                       "added here one by one.").grid(row=1, column=0, sticky="w")
-
-        ctl = tk.Frame(left, bg=BG)
-        ctl.pack(fill="x")
-        for text, style in (("Start", "Start.TButton"), ("Pause", "Pause.TButton"), ("Stop", "Stop.TButton")):
-            b = ttk.Button(ctl, text=text, style=style, state="disabled")
-            b.pack(side="left", fill="x", expand=True, padx=(0, 5) if text != "Stop" else 0)
-            Tooltip(b, "Nothing to run yet.")
-
-        # right column
-        right = tk.Frame(root, bg=BG)
-        right.grid(row=1, column=1, sticky="nsew")
-        right.columnconfigure(0, weight=1)
-        right.rowconfigure(1, weight=1)
-
-        c4, f4 = self._card(right, "LIVE STATUS")
-        c4.grid(row=0, column=0, sticky="ew", pady=(0, 12))
-        for i in range(3):
-            f4.columnconfigure(i, weight=1)
-        self.status_lbl = tk.Label(f4, text="IDLE", bg=CARD, fg=MUTED,
-                                   font=("Segoe UI Semibold", 20), anchor="w")
-        self.status_lbl.grid(row=1, column=0, columnspan=3, sticky="w")
-        self.detail_lbl = ttk.Label(f4, text="Ready.", style="Muted.TLabel")
-        self.detail_lbl.grid(row=2, column=0, columnspan=3, sticky="w", pady=(0, 8))
-        self.stat_a = self._stat(f4, 3, 0, "Used")
-        self.stat_b = self._stat(f4, 3, 1, "Per minute")
-        self.stat_c = self._stat(f4, 3, 2, "Elapsed")
-        self.progress = ttk.Progressbar(f4, mode="determinate", maximum=100)
-        self.progress.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(10, 0))
-
-        c5, f5 = self._card(right, "LAST ITEM  /  LOG")
-        c5.grid(row=1, column=0, sticky="nsew")
-        f5.columnconfigure(0, weight=1)
-        f5.columnconfigure(1, weight=1)
-        f5.rowconfigure(1, weight=1)
-        self.item_box = self._textbox(f5, 1, 0)
-        self.log_box = self._textbox(f5, 1, 1)
-        for tag, color in (("muted", MUTED), ("green", GREEN), ("red", RED), ("gold", ACCENT), ("blue", BLUE)):
-            self.log_box.tag_config(tag, foreground=color)
+        ttk.Label(head, text="Crafting helper for Path of Exile 2.", style="Sub.TLabel").pack(anchor="w")
+        self.home = tk.Frame(root, bg=BG)     # empty canvas
+        self.home.pack(fill="both", expand=True, pady=(14, 0))
 
         self._build_settings()
 
@@ -465,22 +416,9 @@ class App(tk.Tk):
 
     # ---------- helpers ----------
     def _log(self, msg, color=TEXT):
-        tag = {MUTED: "muted", GREEN: "green", RED: "red", ACCENT: "gold", BLUE: "blue"}.get(color)
-        self.log_box.config(state="normal")
-        self.log_box.insert("end", time.strftime("%H:%M:%S  ") + msg + "\n", tag)
-        self.log_box.see("end")
-        self.log_box.config(state="disabled")
-
-    def _set_item(self, text):
-        self.item_box.config(state="normal")
-        self.item_box.delete("1.0", "end")
-        self.item_box.insert("1.0", text)
-        self.item_box.config(state="disabled")
-
-    def _set_status(self, label, color, detail=""):
-        """IDLE = MUTED, running = GREEN, PAUSED = PURPLE, match / stopped = ACCENT, error = RED."""
-        self.status_lbl.config(text=label, fg=color)
-        self.detail_lbl.config(text=detail)
+        """Keeps log lines in memory. Point it at a _textbox once a screen has a log
+        (tags muted / green / red / gold / blue, see claude/ui-style.md)."""
+        self.log_lines.append(time.strftime("%H:%M:%S  ") + msg)
 
     def _close(self):
         self._save_config(quiet=True)

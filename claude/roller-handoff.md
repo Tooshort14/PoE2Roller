@@ -4,8 +4,6 @@
 
 Windows tkinter tool for Path of Exile 1. One file: `chaos_map_ui.py` (~12.6k lines). Repo: github.com/Tooshort14/PoERoller. Local branch `local-batch7`; live release v1.2.1 (APP_VERSION "1.2.1"). Latest local commits are NOT pushed (standing rule: do not post to GitHub until the owner says).
 
-Tabs: Map chaos, Alteration crafting, Horticrafting, Essence crafting, Craft planner, Settings. Plus Regex builder, item regex editor, odds windows, Best base, Fracture cost, What's new.
-
 ## Architecture worth reusing
 
 * Config in `DEFAULTS` plus a JSON file in `DATA_DIR`; Settings tab edits it.

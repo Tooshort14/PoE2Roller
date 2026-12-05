@@ -9,14 +9,15 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 
 ## Where this project stands
 
-- `poe2_roller.py` is an empty shell: the PoE1 theme and widget helpers, config load/save, a Home tab
-  (header, LIVE STATUS card, item/log card, disabled Start/Pause/Stop) and a Settings tab. Nothing else.
-- All PoE1 code and game data were removed (commit "Start from scratch"). Do not port PoE1 crafting
-  logic; design each PoE2 feature fresh from the PoE2 wiki or game. The PoE1 code is still in this repo's
+- `poe2_roller.py` is a blank canvas: the theme and widget helpers, config load/save, a Home tab with only
+  the header and an empty frame (`self.home`), and a Settings tab. No features yet.
+- All PoE1 features and game data were removed. Do not port or rebuild PoE1 crafting features
+  (map rolling and the rest are useless in PoE2); design each PoE2 feature fresh from the PoE2 wiki or game. The PoE1 code is still in this repo's
   first commit and in the PoE1 repo if a generic piece is worth rebuilding (Pick/Find, clipboard item reader,
   regex matching, hotkeys, updater).
 - Data folder `%APPDATA%\PoE2Roller` (exe) or next to the script; config `poe2_roller_config.json`;
   launcher data in `%LOCALAPPDATA%\PoE2Roller`; exe `PoE2Roller.exe`; `APP_VERSION = "0.1.0"`.
+- `data/PoE2_T1_T2_affixes.csv`: T1 and T2 of every rollable PoE2 mod, from the game data (0.5.5.10).
 - No updater yet. When one is added, its repo is `Tooshort14/PoE2Roller` (does not exist yet).
 
 ## Standing rules
