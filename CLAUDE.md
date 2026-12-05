@@ -9,7 +9,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 
 ## Where this project stands
 
-- `poe2_roller.py` (v0.4.0) has three tabs:
+- `poe2_roller.py` (v0.4.1) has three tabs:
   - **Chaos spam**: right-clicks the Chaos Orb stack, left-clicks the item, copies it with Ctrl+Alt+C and repeats
     until 1-3 chosen stats (T1, or T1 or T2) are on the item, or a limit is hit. F9 start, F10 pause, F8 stop,
     mouse to a screen corner aborts. Stops on: match, max orbs, the item not changing (stall limit), wrong item
@@ -17,6 +17,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
     "Regex: choose stats..." opens `StatPicker`: item types in a collapsible side menu (open by default), the
     T1/T2 list with odds per Chaos Orb, up to 3 chosen stats, and a ROLL COST panel (simulated average, median,
     90% Chaos Orbs; Divine and Exalted cost from poe.ninja prices or typed ones). The main tab shows the estimate.
+    The Chaos picker has a Chaos Orb tier (Orb/Greater/Perfect = added mod level 0/35/50) for odds and price.
     The Chaos picker's Fractured box takes "unknown prefix/suffix" or the exact mod: it fills one slot of its
     kind, blocks its mod group, and a target it blocks is reported as impossible.
   - **Transmute & Augment**: normal bases -> one Transmutation, then one Augmentation only when it can still

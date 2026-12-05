@@ -38,7 +38,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.4.1"
 
 
 # ---- where settings and logs live ----
@@ -76,6 +76,7 @@ DEFAULTS = {
     "est_ilvl": 82,
     "est_fractured": "Prefix",
     "est_variant": "",
+    "est_chaos_tier": "Orb",         # Chaos Orb, Greater (mods level 35+) or Perfect (50+)
     "chaos_per_div": "11.9",         # poe.ninja, Dec 2026; "Get live prices" updates them
     "ex_per_chaos": "33.4",
     "league": "",
@@ -797,6 +798,40 @@ class App(tk.Tk):
         else:
             self.update_estimate()
 
+    def chaos_min_level(self):
+        return AX.CHAOS_TIERS.get(self.vars["est_chaos_tier"].get(), 0)
+
+    def chaos_name(self):
+        t = self.vars["est_chaos_tier"].get()
+        return "Chaos" if t not in ("Greater", "Perfect") else f"{t} Chaos"
+
+    def chaos_money(self, orbs):
+        """'x Divine · y Exalted' for this many Chaos Orbs of the chosen tier, or '' without a price."""
+        def num(k):
+            try:
+                return float(str(self.vars[k].get()).replace(",", ""))
+            except Exception:
+                return 0.0
+        cpd, epc = num("chaos_per_div"), num("ex_per_chaos")
+        tier = self.vars["est_chaos_tier"].get()
+        if tier in ("Greater", "Perfect"):
+            try:
+                prices = json.loads(self.vars["orb_prices"].get() or "{}")
+            except Exception:
+                prices = {}
+            each_div = prices.get(f"{tier.lower()} chaos orb")
+            if not each_div:
+                return ""
+        else:
+            if cpd <= 0:
+                return ""
+            each_div = 1 / cpd
+        div = orbs * each_div
+        parts = [f"{div:,.1f} Divine"]
+        if cpd > 0 and epc > 0:
+            parts.append(f"{div * cpd * epc:,.0f} Exalted")
+        return "  ·  ".join(parts)
+
     def fractured_spec(self):
         """est_fractured as simulate() takes it: 'None', 'Prefix', 'Suffix' or (affix, family)."""
         v = self.vars["est_fractured"].get() or "None"
@@ -821,7 +856,8 @@ class App(tk.Tk):
 
         def work():
             try:
-                res = AX.summarize(AX.simulate(pool, targets, need, ilvl, fr, trials=800, max_rolls=5000))
+                res = AX.summarize(AX.simulate(pool, targets, need, ilvl, fr, trials=800, max_rolls=5000,
+                                               min_level=self.chaos_min_level()))
             except Exception:
                 res = None
             self.after(0, lambda: self._show_estimate(res))
@@ -831,18 +867,12 @@ class App(tk.Tk):
         if not res:
             self.est_lbl.config(text="Can't roll on this base at this item level.")
             return
-        try:
-            cpd = float(str(self.vars["chaos_per_div"].get()).replace(",", ""))
-            epc = float(str(self.vars["ex_per_chaos"].get()).replace(",", ""))
-        except Exception:
-            cpd = epc = 0
-        parts = [f"≈ {res['mean']:,.0f} Chaos"]
-        if cpd > 0:
-            parts.append(f"{res['mean'] / cpd:,.1f} Divine")
-        if epc > 0:
-            parts.append(f"{res['mean'] * epc:,.0f} Exalted")
+        parts = [f"≈ {res['mean']:,.0f} {self.chaos_name()}"]
+        money = self.chaos_money(res["mean"])
+        if money:
+            parts.append(money)
         self.est_lbl.config(text="  ·  ".join(parts))
-        self.est_tip.text = (f"Average from simulated rolls. Half the time within {res['median']:,} Chaos, "
+        self.est_tip.text = (f"Average from simulated rolls. Half the time within {res['median']:,}, "
                               f"9 in 10 within {res['p90']:,}. A best case: PoE2 hides the real roll weights.")
 
     # =====================================================================
@@ -2125,7 +2155,7 @@ class StatPicker(tk.Toplevel):
         if self.ta:
             r = self.app.ta_odds([AX.Target(fam, tiers)], 1, self.variant_var.get(), ilvl)
             return r["p"] if r else None
-        return AX.odds_per_orb(pool, fam, tiers, ilvl)
+        return AX.odds_per_orb(pool, fam, tiers, ilvl, self.app.chaos_min_level())
 
     def _show_detail(self):
         sel = self.tree.selection()
@@ -2259,7 +2289,9 @@ class StatPicker(tk.Toplevel):
                      ("Augment", lambda: ttk.Combobox(f, textvariable=self.app.vars["ta_aug_tier"],
                                                       values=["Orb", "Greater", "Perfect"], state="readonly", width=9))]
         else:
-            rows += [("Fractured", lambda: ttk.Combobox(f, textvariable=self.frac_var, state="readonly", width=30))]
+            rows += [("Chaos Orb", lambda: ttk.Combobox(f, textvariable=self.app.vars["est_chaos_tier"],
+                                                        values=["Orb", "Greater", "Perfect"], state="readonly", width=9)),
+                     ("Fractured", lambda: ttk.Combobox(f, textvariable=self.frac_var, state="readonly", width=30))]
         rows += [("Stop at", lambda: ttk.Combobox(f, textvariable=self.need_var, state="readonly", width=4))]
         for label, make in rows:
             ttk.Label(f, text=label, style="Muted.TLabel").grid(row=r, column=0, sticky="w", pady=3, padx=(0, 10))
@@ -2278,6 +2310,10 @@ class StatPicker(tk.Toplevel):
                 w.bind("<<ComboboxSelected>>", lambda e: self._frac_changed())
                 Tooltip(w, "The mod that is fractured on your base. It is never removed and blocks its own mod "
                            "group, so it changes the odds.")
+            elif label == "Chaos Orb":
+                w.bind("<<ComboboxSelected>>", lambda e: (self._fill(), self._recalc()))
+                Tooltip(w, "Regular, Greater (added mod is level 35+) or Perfect (50+). A mod type's top tier always "
+                           "counts. Changes the odds and the price.")
             elif label in ("Transmute", "Augment"):
                 w.bind("<<ComboboxSelected>>", lambda e: (self.app.ta_update_estimate(), self._fill(), self._recalc()))
                 Tooltip(w, "Greater = mods of level 55+, Perfect = 70+ (a mod type's top tier always counts).")
@@ -2374,7 +2410,8 @@ class StatPicker(tk.Toplevel):
 
         def work():
             try:
-                res = AX.summarize(AX.simulate(pool, targets, need, ilvl, fr, trials=1200, max_rolls=5000))
+                res = AX.summarize(AX.simulate(pool, targets, need, ilvl, fr, trials=1200, max_rolls=5000,
+                                               min_level=self.app.chaos_min_level()))
             except Exception as e:
                 res = {"error": str(e)}
             self.after(0, lambda: self._show_calc(seq, res, targets, need))
@@ -2391,7 +2428,7 @@ class StatPicker(tk.Toplevel):
             self.cost_money.config(text="")
             return
         self.last = res
-        self.cost_big.config(text=f"≈ {res['mean']:,.0f} Chaos")
+        self.cost_big.config(text=f"≈ {res['mean']:,.0f} {self.app.chaos_name()}")
         txt = f"Half the time within {res['median']:,}\n9 in 10 within {res['p90']:,}"
         if res["capped"]:
             txt += "\nSome tries passed 5,000 orbs: very unlikely."
@@ -2416,14 +2453,8 @@ class StatPicker(tk.Toplevel):
         if not self.last:
             self.cost_money.config(text="")
             return
-        cpd, epc = self._rates()
-        c = self.last["mean"]
-        parts = []
-        if cpd > 0:
-            parts.append(f"{c / cpd:,.1f} Divine")
-        if epc > 0:
-            parts.append(f"{c * epc:,.0f} Exalted")
-        self.cost_money.config(text="  ·  ".join(parts) if parts else "Enter prices below.")
+        self.cost_money.config(text=self.app.chaos_money(self.last["mean"]) or
+                               "Get live prices for the price of this orb.")
 
     def _fetch_prices(self):
         league = (self.app.vars["league"].get() or "").strip()
@@ -2458,6 +2489,8 @@ class StatPicker(tk.Toplevel):
             self.app.vars["orb_prices"].set(json.dumps(prices))
         self.price_note.config(text=f"poe.ninja, {time.strftime('%H:%M')}")
         self.app.ta_update_estimate()
+        if self.app.targets:
+            self.app.update_estimate()
         self.app._log(f"Prices ({league}): 1 Divine = {cpd:.1f} Chaos, 1 Chaos = {epc:.1f} Exalted.", MUTED)
         self._show_money()
 

@@ -299,7 +299,11 @@ def target_ids(target):
     return {r["Mod ID"] for r in target.family.rows(target.tiers)}
 
 
-def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, max_rolls=4000, seed=None):
+CHAOS_TIERS = {"Orb": 0, "Greater": 35, "Perfect": 50}   # minimum modifier level of the added mod
+
+
+def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, max_rolls=4000, seed=None,
+             min_level=0):
     """Monte Carlo of Chaos Orbs on a full rare (3 prefixes, 3 suffixes).
     Each Chaos Orb removes one random mod that is not fractured, then adds a random mod of the same kind
     (the only open slot), never one whose group is already on the item. Every allowed mod is equally likely
@@ -309,14 +313,16 @@ def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, ma
     import bisect
     import random
     rng = random.Random(seed)
-    kinds = {}
-    for k in ("prefix", "suffix"):
-        ms = [(m[1], frozenset(m[4]), float(m[3]), m[0]) for m in pool.get(k, []) if m[2] <= ilvl and m[3] > 0]
+    def table(src):
+        ms = [(m[1], frozenset(m[4]), float(m[3]), m[0]) for m in src]
         cum, t = [], 0.0
         for m in ms:
             t += m[2]
             cum.append(t)
-        kinds[k] = (ms, cum, t)
+        return (ms, cum, t)
+    # kinds: what a random item starts with; adds: what a Chaos Orb of this tier can add
+    kinds = {k: table([m for m in pool.get(k, []) if m[2] <= ilvl and m[3] > 0]) for k in ("prefix", "suffix")}
+    adds = {k: table(eligible(pool.get(k, []), ilvl, min_level)) for k in ("prefix", "suffix")}
     want = [target_ids(t) for t in targets]
     all_want = set().union(*want) if want else set()
     want_groups = set()
@@ -336,8 +342,8 @@ def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, ma
         fam_mods = [m for m in kinds[frac_kind][0] if m[3] == frac_family]
         frac_mod = fam_mods[-1] if fam_mods else None
 
-    def draw(kind, groups, avoid_groups=frozenset()):
-        ms, cum, tot = kinds[kind]
+    def draw(kind, groups, avoid_groups=frozenset(), src=None):
+        ms, cum, tot = (src or kinds)[kind]
         if not ms:
             return None
         for _ in range(200):                      # rejection sampling: fast with few blocked groups
@@ -386,7 +392,7 @@ def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, ma
             for j, s in enumerate(slots):
                 if j != i:
                     groups |= s[1][1]
-            m = draw(kind, groups)
+            m = draw(kind, groups, src=adds)
             if m is not None:
                 slots[i] = [kind, m, False]
             if hits(slots) >= need:
@@ -398,7 +404,7 @@ def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, ma
     p_first = 0.0
     if targets and need == 1:
         for kind in ("prefix", "suffix"):
-            ms, cum, tot = kinds[kind]
+            ms, cum, tot = adds[kind]
             blocked = frac_mod[1] if frac_mod is not None else frozenset()
             ms = [m for m in ms if not (m[1] & blocked)]
             tot = sum(m[2] for m in ms)
@@ -410,11 +416,11 @@ def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, ma
     return {"rolls": rolls, "capped": capped, "p_first": p_first}
 
 
-def odds_per_orb(pool, family, tiers, ilvl=82):
-    """Chance that one Chaos Orb on a full rare (no fractured mod) adds this stat at these tiers,
-    with every allowed mod equally likely. None if the stat can't roll on this pool."""
+def odds_per_orb(pool, family, tiers, ilvl=82, min_level=0):
+    """Chance that one Chaos Orb (of this minimum modifier level) on a full rare (no fractured mod) adds this
+    stat at these tiers, with every allowed mod equally likely. None if the stat can't roll on this pool."""
     kind = family.affix.lower()
-    ms = [m for m in pool.get(kind, []) if m[2] <= ilvl and m[3] > 0]
+    ms = eligible(pool.get(kind, []), ilvl, min_level)
     tot = sum(m[3] for m in ms)
     ids = {r["Mod ID"] for r in family.rows(tiers)}
     good = sum(m[3] for m in ms if m[1] in ids)
