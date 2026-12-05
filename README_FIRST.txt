@@ -13,8 +13,7 @@ minutes, then run it again. It carries on where it stopped.
 
 If Windows says "Windows protected your PC", click "More info" and then "Run anyway".
 
-In the game: use Windowed Fullscreen, open your stash, and put your maps in your inventory.
-The program shows a short guide the first time it opens.
+In the game: use Windowed Fullscreen.
 
 Please note: automating the game goes against Grinding Gear Games' rules and can get an account
 banned. Use this at your own risk.

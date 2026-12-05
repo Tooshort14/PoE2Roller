@@ -7,7 +7,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 Add-Type -AssemblyName System.Windows.Forms
 
 $AppDir       = $PSScriptRoot
-$Script       = Join-Path $AppDir "chaos_map_ui.py"
+$Script       = Join-Path $AppDir "poe2_roller.py"
 $Root         = Join-Path $env:LOCALAPPDATA "PoE2Roller"
 $PyHome       = Join-Path $Root "python"
 $Venv         = Join-Path $Root "venv"
@@ -145,7 +145,7 @@ function Initialize-Environment($python) {
 
 try {
     if (-not (Test-Path $Script)) {
-        throw "chaos_map_ui.py must be in the same folder as this launcher."
+        throw "poe2_roller.py must be in the same folder as this launcher."
     }
 
     $pythonExe = Find-Python

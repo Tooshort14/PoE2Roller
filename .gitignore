@@ -6,10 +6,10 @@ dist/
 *.spec
 
 # settings and logs the program writes next to the script
-chaos_map_config.json
-chaos_map_history.json
-chaos_map_debug.log
-chaos_map_crash.log
+poe2_roller_config.json
+poe2_roller_history.json
+poe2_roller_debug.log
+poe2_roller_crash.log
 
 # made by make_offline_bundle.bat
 wheels/

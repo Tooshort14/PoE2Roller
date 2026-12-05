@@ -1,7 +1,7 @@
 name: Build exe
 
 # Run this from the Actions tab (Run workflow). It builds the exe and publishes a release
-# tagged with the APP_VERSION from chaos_map_ui.py. The in-app updater reads that release.
+# tagged with the APP_VERSION from poe2_roller.py. The in-app updater reads that release.
 # Manual only: nothing is built or released until the owner runs it.
 on:
   workflow_dispatch:
@@ -20,7 +20,7 @@ jobs:
       - name: Read version
         id: ver
         shell: bash
-        run: echo "v=$(grep -oP '^APP_VERSION = "\K[^"]+' chaos_map_ui.py)" >> "$GITHUB_OUTPUT"
+        run: echo "v=$(grep -oP '^APP_VERSION = "\K[^"]+' poe2_roller.py)" >> "$GITHUB_OUTPUT"
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -31,7 +31,7 @@ jobs:
           --name PoE2Roller
           --hidden-import pynput.keyboard._win32
           --hidden-import pynput.mouse._win32
-          chaos_map_ui.py
+          poe2_roller.py
       - name: Checksum
         shell: pwsh
         run: |
