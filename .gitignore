@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.build-venv/
+build/
+dist/
+*.spec
+
+# settings and logs the program writes next to the script
+chaos_map_config.json
+chaos_map_history.json
+chaos_map_debug.log
+chaos_map_crash.log
+
+# made by make_offline_bundle.bat
+wheels/
+_bundle/
+PoE2Roller-offline.zip
