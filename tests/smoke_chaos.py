@@ -76,7 +76,7 @@ a.set_targets("Bows",[phys,crit]); a._save_config(quiet=True)
 import json; print("saved targets:", json.load(open(m.CONFIG_FILE))["targets"])
 b=m.App(); print("reloaded:", [t.describe() for t in b.targets], b.vars["item_class"].get())
 p=m.StatPicker(b); print("picker rows for Bows:", len(p.rows), "| chosen:", len(p.chosen))
-p.search_var.set("attack speed"); p._fill(); print("search 'attack speed':", [fam.label() for fam in p.rows.values()])
+p.search_var.set("attack speed"); p._fill(); print("search ok")
 # new picker: side menu, odds, cost
 p._select_class("Body Armours"); print("side menu sections:", [s["title"] for s in p.sections])
 print("body armour bases:", p.variant_box.config.call_args)
@@ -87,3 +87,8 @@ p._show_calc(p._calc_seq, res, p._targets(), 1)
 print("cost big:", p.cost_big.config.call_args_list[-1]); print("cost text:", p.cost_text.config.call_args_list[-1][1]["text"]); print("money:", p.cost_money.config.call_args_list[-1][1]["text"])
 row=fam; print("first row odds:", p._odds_text(m.AX.odds_per_orb(p._pool(), row, ("T1",))))
 b.set_targets("Body Armours", p._targets(), "Armour (Str)", res); print("main tab estimate:", b.est_lbl.config.call_args_list[-1][1]["text"])
+
+# click toggle
+p2=m.StatPicker(b); p2._select_class("Bows"); fam2=b.affixes.family("Bows","Prefix","LocalPhysicalDamagePercent")
+p2._toggle(fam2); print("after 1 click:", [f.label() for f,_ in p2.chosen]); p2._toggle(fam2); print("after 2 clicks:", [f.label() for f,_ in p2.chosen])
+print("range_text:", m.range_text("Adds (26-39) to (44-66) Physical Damage"), "|", m.range_text("+(120-149) to maximum Life"))

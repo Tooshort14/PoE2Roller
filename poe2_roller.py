@@ -38,7 +38,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.3.1"
 
 
 # ---- where settings and logs live ----
@@ -95,6 +95,25 @@ RED = "#e0605e"
 BLUE = "#6aa5e8"
 PURPLE = "#b48ef0"     # paused
 SELECT = "#3d5a80"
+PREFIX_C = "#6aa5e8"   # prefix tags and headers (blue)
+SUFFIX_C = "#c792ea"   # suffix tags and headers (purple)
+
+
+def range_text(mod_text):
+    """Just the numbers of a mod: '+(120-149) to maximum Life' -> '120–149',
+    'Adds (26-39) to (44-66) Physical Damage' -> '26–39 / 44–66'."""
+    import re
+    parts = re.findall(r"\(([+-]?\d+(?:\.\d+)?)-([+-]?\d+(?:\.\d+)?)\)", mod_text or "")
+    if parts:
+        return "  /  ".join(f"{a}–{b}" for a, b in parts)
+    nums = re.findall(r"\d+(?:\.\d+)?", mod_text or "")
+    return " / ".join(nums) if nums else "yes"
+
+
+def affix_tag(parent, affix, bg=CARD):
+    """A small coloured PREFIX / SUFFIX label."""
+    c = PREFIX_C if affix.lower().startswith("pre") else SUFFIX_C
+    return tk.Label(parent, text=affix.upper(), bg=bg, fg=c, font=("Segoe UI Semibold", 8), width=7, anchor="w")
 
 RISK_NOTE = ("Automating the game goes against Grinding Gear Games' rules and can get an account banned. "
              "Use this at your own risk.")
@@ -523,10 +542,7 @@ class App(tk.Tk):
         ttk.Label(head, text=APP_NAME, style="Head.TLabel").pack(anchor="w")
         tk.Label(head, text=f"v{APP_VERSION}", bg=BG, fg=MUTED, font=("Segoe UI", 9)
                  ).place(relx=1.0, y=2, anchor="ne")
-        ttk.Label(head, text="Uses Chaos Orbs on one rare item until it has the T1/T2 stats you chose.  "
-                             f"{hk_show(HOTKEYS['start'])} = start   {hk_show(HOTKEYS['pause'])} = pause   "
-                             f"{hk_show(HOTKEYS['stop'])} = stop   |   mouse to a screen corner = abort",
-                  style="Sub.TLabel").pack(anchor="w")
+        ttk.Label(head, text="Chaos-spam a rare until it hits your T1/T2 stats.", style="Sub.TLabel").pack(anchor="w")
 
         # left column
         left = tk.Frame(root, bg=BG)
@@ -538,26 +554,14 @@ class App(tk.Tk):
                       "Where your Chaos Orbs are: the stack in your stash or inventory.")
         self._pos_row(f1, 2, "Item", "item_x", "item_y",
                       "The rare item you are crafting, in your inventory or stash.")
-        ttk.Label(f1, style="Muted.TLabel", wraplength=300, justify="left",
-                  text="Click Pick, then hover the target in the game. Keep the stash open and "
-                       "don't move either one during a run.").grid(row=3, column=0, columnspan=7, sticky="w",
-                                                                   pady=(8, 0))
 
-        c2, f2 = self._card(left, "RUN SETTINGS")
+        c2, f2 = self._card(left, "LIMITS")
         c2.pack(fill="x", pady=(0, 12))
         self._spin_row(f2, 1, "Max Chaos Orbs", "max_chaos", 1, 100000, 10,
                        "The run stops after using this many Chaos Orbs.")
-        quick = ttk.Frame(f2, style="Card.TFrame")
-        quick.grid(row=2, column=0, columnspan=7, sticky="e", pady=(2, 6))
-        for n in (20, 50, 100, 250, 500):
-            ttk.Button(quick, text=str(n), width=4, command=lambda n=n: self.vars["max_chaos"].set(n)
-                       ).pack(side="left", padx=(4, 0))
         self._spin_row(f2, 3, "Stall limit", "stall_limit", 1, 20, 1,
                        "If this many Chaos Orbs in a row change nothing on the item, the run stops. "
                        "It usually means you are out of orbs or a click is missing.")
-        ttk.Label(f2, style="Muted.TLabel", wraplength=300, justify="left",
-                  text="Click speed, start countdown and dry run are in the Settings tab."
-                  ).grid(row=4, column=0, columnspan=7, sticky="w", pady=(8, 0))
 
         ctl = tk.Frame(left, bg=BG)
         ctl.pack(fill="x")
@@ -576,19 +580,16 @@ class App(tk.Tk):
                                "and so does moving the mouse into a screen corner.")
         diag = tk.Frame(left, bg=BG)
         diag.pack(fill="x", pady=(8, 0))
-        tipped(diag, ttk.Button, "Moves the mouse to the Chaos Orb, then to the item, without clicking. "
-                                 "Checks your positions.", text="Test positions",
-               command=self.test_positions).pack(side="left", fill="x", expand=True, padx=(0, 6))
-        tipped(diag, ttk.Button, "Copies the item under the Item position and shows which of your stats it "
-                                 "has. Nothing is clicked or used.", text="Test read",
-               command=self.test_read).pack(side="left", fill="x", expand=True)
-        diag2 = tk.Frame(left, bg=BG)
-        diag2.pack(fill="x", pady=(6, 0))
-        tipped(diag2, ttk.Button, "Copies the log to your clipboard, handy for bug reports.", text="Copy log",
-               command=self.copy_log).pack(side="left", fill="x", expand=True, padx=(0, 6))
-        tipped(diag2, ttk.Button, "Saves positions, stats and options now. They are also saved when you close "
-                                  "the program.", text="Save settings",
-               command=self._save_config).pack(side="left", fill="x", expand=True)
+        for i, (text, tip, cmd) in enumerate((
+                ("Test positions", "Moves the mouse to the Chaos Orb, then the item. No clicks.", self.test_positions),
+                ("Test read", "Copies the item and shows which of your stats it has. Nothing is used.", self.test_read),
+                ("Copy log", "Copies the log to your clipboard.", self.copy_log),
+                ("Save", "Saves positions, stats and options. Also saved when you close.", self._save_config))):
+            b = ttk.Button(diag, text=text, command=cmd)
+            b.grid(row=i // 2, column=i % 2, sticky="ew", padx=(0, 6) if i % 2 == 0 else 0, pady=(0, 6))
+            Tooltip(b, tip)
+        diag.columnconfigure(0, weight=1)
+        diag.columnconfigure(1, weight=1)
 
         # right column
         right = tk.Frame(root, bg=BG)
@@ -596,33 +597,31 @@ class App(tk.Tk):
         right.columnconfigure(0, weight=1)
         right.rowconfigure(2, weight=1)
 
-        c3, f3 = self._card(right, "TARGET STATS  (up to 3)")
+        c3, f3 = self._card(right, "TARGET STATS")
         c3.grid(row=0, column=0, sticky="ew", pady=(0, 12))
         f3.columnconfigure(0, weight=1)
-        self.class_lbl = ttk.Label(f3, text="", style="Muted.TLabel")
+        self.class_lbl = tk.Label(f3, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11), anchor="w")
         self.class_lbl.grid(row=1, column=0, columnspan=3, sticky="w")
         self.target_box = tk.Frame(f3, bg=CARD)
         self.target_box.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(6, 4))
-        self.est_lbl = tk.Label(f3, text="", bg=CARD, fg=ACCENT, font=("Segoe UI", 10), anchor="w", justify="left",
-                                wraplength=560)
-        self.est_lbl.grid(row=4, column=0, columnspan=3, sticky="w", pady=(0, 8))
+        self.est_lbl = tk.Label(f3, text="", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 10), anchor="w")
+        self.est_lbl.grid(row=4, column=0, columnspan=3, sticky="w", pady=(2, 10))
+        self.est_tip = Tooltip(self.est_lbl, "")
         brow = ttk.Frame(f3, style="Card.TFrame")
         brow.grid(row=5, column=0, columnspan=3, sticky="ew")
-        tipped(brow, ttk.Button, "Opens the list of every T1 and T2 stat for your item type. "
-                                 "Pick 1 to 3 stats and whether T2 also counts.",
-               text="Regex: choose stats...", style="Accent.TButton",
-               command=self.open_picker).pack(side="left")
+        b = ttk.Button(brow, text="Choose stats...", style="Accent.TButton", command=self.open_picker)
+        b.pack(side="left")
+        Tooltip(b, "The T1/T2 list for your item type, with odds and roll cost. Pick 1 to 3 stats.")
         nrow = ttk.Frame(brow, style="Card.TFrame")
         nrow.pack(side="right")
-        ttk.Label(nrow, text="Stop when", style="TLabel").pack(side="left", padx=(0, 6))
+        ttk.Label(nrow, text="Stop at", style="Muted.TLabel").pack(side="left", padx=(0, 6))
         self.need_box = ttk.Combobox(nrow, width=3, state="readonly", textvariable=self.vars["need"])
         self.need_box.pack(side="left")
         self.need_box.bind("<<ComboboxSelected>>", lambda e: (self._refresh_targets(), self.update_estimate()))
-        self.need_lbl = ttk.Label(nrow, text="of them are on the item", style="TLabel")
+        self.need_lbl = ttk.Label(nrow, text="", style="Muted.TLabel")
         self.need_lbl.pack(side="left", padx=(6, 0))
-        InfoIcon(nrow, "1 = stop as soon as any one of your stats rolls. "
-                       "2 or 3 = keep going until that many of them are on the item at once.").pack(
-            side="left", padx=(6, 0))
+        Tooltip(self.need_box, "1 = stop when any one of your stats rolls. 2 or 3 = they must all be on the item "
+                               "at once.")
         self._refresh_targets()
 
         c4, f4 = self._card(right, "LIVE STATUS")
@@ -687,28 +686,23 @@ class App(tk.Tk):
         for w in self.target_box.winfo_children():
             w.destroy()
         cls = self.vars["item_class"].get()
-        self.class_lbl.config(text=f"Item type: {cls}" if cls else "Item type: not chosen yet")
-        if not self.targets:
-            tk.Label(self.target_box, text="No stats chosen. Click \"Regex: choose stats...\".", bg=CARD, fg=MUTED,
-                     font=("Segoe UI", 10), anchor="w").pack(anchor="w")
+        self.class_lbl.config(text=cls if (cls and self.targets) else "No stats chosen yet")
         for t in self.targets:
             fam = t.family
             row = tk.Frame(self.target_box, bg=CARD)
             row.pack(fill="x", pady=2)
-            tier_txt = "T1" if t.tiers == ("T1",) else "T1/T2"
-            tk.Label(row, text=tier_txt, bg=ACCENT if t.tiers == ("T1",) else BORDER,
-                     fg="#14161a" if t.tiers == ("T1",) else TEXT, font=("Segoe UI Semibold", 9),
-                     width=6).pack(side="left", padx=(0, 8))
-            tk.Label(row, text=f"{fam.affix[:3]}.", bg=CARD, fg=MUTED, font=("Segoe UI", 9), width=4,
-                     anchor="w").pack(side="left")
-            ranges = fam.text("T1") if t.tiers == ("T1",) else f"{fam.text('T1')}   or   {fam.text('T2')}"
-            tk.Label(row, text=ranges, bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left",
-                     wraplength=520).pack(side="left", fill="x")
+            t1 = t.tiers == ("T1",)
+            tk.Label(row, text="T1" if t1 else "T1/T2", bg=ACCENT if t1 else BORDER, fg="#14161a" if t1 else TEXT,
+                     font=("Segoe UI Semibold", 9), width=6).pack(side="left", padx=(0, 8))
+            affix_tag(row, fam.affix).pack(side="left")
+            rng = range_text(fam.text("T1")) if t1 else f"{range_text(fam.text('T2'))}  to  {range_text(fam.text('T1'))}"
+            tk.Label(row, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w").pack(side="left")
+            tk.Label(row, text=rng, bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w").pack(side="left", padx=(10, 0))
         n = max(1, len(self.targets))
         self.need_box.config(values=[str(i) for i in range(1, n + 1)])
         need = self._num("need", 1, n)
         self.vars["need"].set(need)
-        self.need_lbl.config(text="of them is on the item" if need == 1 else "of them are on the item")
+        self.need_lbl.config(text=f"of {n}")
 
     def open_picker(self):
         if getattr(self, "picker", None) and self.picker.winfo_exists():
@@ -742,7 +736,7 @@ class App(tk.Tk):
         pool = self.pool.data.get(cls, {}).get(variant) or {}
         targets, need = list(self.targets), self._num("need", 1, len(self.targets))
         ilvl, fr = self._num("est_ilvl", 1, 100), self.vars["est_fractured"].get()
-        self.est_lbl.config(text="Working out the roll cost...")
+        self.est_lbl.config(text="Working out the cost...")
 
         def work():
             try:
@@ -754,21 +748,21 @@ class App(tk.Tk):
 
     def _show_estimate(self, res):
         if not res:
-            self.est_lbl.config(text="Roll cost: these stats can't roll on this base at this item level.")
+            self.est_lbl.config(text="Can't roll on this base at this item level.")
             return
         try:
             cpd = float(str(self.vars["chaos_per_div"].get()).replace(",", ""))
             epc = float(str(self.vars["ex_per_chaos"].get()).replace(",", ""))
         except Exception:
             cpd = epc = 0
-        money = []
+        parts = [f"≈ {res['mean']:,.0f} Chaos"]
         if cpd > 0:
-            money.append(f"≈ {res['mean'] / cpd:,.1f} Divine")
+            parts.append(f"{res['mean'] / cpd:,.1f} Divine")
         if epc > 0:
-            money.append(f"≈ {res['mean'] * epc:,.0f} Exalted")
-        self.est_lbl.config(text=f"Estimate: about {res['mean']:,.0f} Chaos Orbs on average"
-                                 + (f" ({', '.join(money)})" if money else "")
-                                 + f". Half of tries within {res['median']:,}. A best case: PoE2 hides the real roll weights.")
+            parts.append(f"{res['mean'] * epc:,.0f} Exalted")
+        self.est_lbl.config(text="  ·  ".join(parts))
+        self.est_tip.text = (f"Average from simulated rolls. Half the time within {res['median']:,} Chaos, "
+                              f"9 in 10 within {res['p90']:,}. A best case: PoE2 hides the real roll weights.")
 
     # ---------- run control ----------
     def _running(self):
@@ -1217,43 +1211,51 @@ class StatPicker(tk.Toplevel):
         top = ttk.Frame(mid, style="Card.TFrame", padding=10)
         top.grid(row=0, column=0, sticky="ew", pady=(0, 8))
         top.columnconfigure(3, weight=1)
-        self.cls_lbl = tk.Label(top, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 12))
+        self.cls_lbl = tk.Label(top, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 13))
         self.cls_lbl.grid(row=0, column=0, sticky="w", padx=(0, 18))
         ttk.Label(top, text="Search").grid(row=0, column=1, padx=(0, 8))
-        e = ttk.Entry(top, textvariable=self.search_var, width=28)
+        e = ttk.Entry(top, textvariable=self.search_var, width=26)
         e.grid(row=0, column=2, sticky="w")
         self.search_var.trace_add("write", lambda *a: self._fill())
-        ttk.Label(top, text="Double-click a stat to add it.  Odds = chance per Chaos Orb on a full rare.",
-                  style="Muted.TLabel").grid(row=0, column=3, sticky="e")
+        ttk.Label(top, text="Click a stat to add it, click again to remove", style="Muted.TLabel").grid(
+            row=0, column=3, sticky="e")
 
         tree_outer = tk.Frame(mid, bg=BORDER)
         tree_outer.grid(row=1, column=0, sticky="nsew")
-        cols = ("affix", "stat", "t1", "o1", "t2", "o2", "bases")
-        self.tree = ttk.Treeview(tree_outer, columns=cols, show="headings", selectmode="browse")
-        for c, txt, w, st in (("affix", "Affix", 56, False), ("stat", "Stat", 230, True),
-                              ("t1", "T1  (name, item level)", 280, True), ("o1", "T1 odds", 78, False),
-                              ("t2", "T2  (name, item level)", 280, True), ("o2", "T1/T2 odds", 82, False),
-                              ("bases", "Bases", 110, False)):
-            self.tree.heading(c, text=txt, anchor="w")
-            self.tree.column(c, width=w, stretch=st, anchor="w")
+        cols = ("stat", "t1", "t2", "o1", "o2")
+        st = ttk.Style(self)
+        st.configure("Pick.Treeview", rowheight=28)
+        self.tree = ttk.Treeview(tree_outer, columns=cols, show="headings", selectmode="browse", style="Pick.Treeview")
+        for c, txt, w, stretch, anchor in (("stat", "Stat", 330, True, "w"), ("t1", "T1", 120, False, "w"),
+                                           ("t2", "T2", 120, False, "w"), ("o1", "T1 odds", 90, False, "e"),
+                                           ("o2", "T1 or T2", 90, False, "e")):
+            self.tree.heading(c, text=txt, anchor=anchor)
+            self.tree.column(c, width=w, stretch=stretch, anchor=anchor)
+        self.tree.tag_configure("prefix_head", foreground=PREFIX_C, background=CARD, font=("Segoe UI Semibold", 10))
+        self.tree.tag_configure("suffix_head", foreground=SUFFIX_C, background=CARD, font=("Segoe UI Semibold", 10))
+        self.tree.tag_configure("gap", background=FIELD)
+        self.tree.tag_configure("chosen", foreground=ACCENT, font=("Segoe UI Semibold", 10))
         vsb = ttk.Scrollbar(tree_outer, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=vsb.set)
         self.tree.pack(side="left", fill="both", expand=True, padx=(1, 0), pady=1)
         vsb.pack(side="right", fill="y", pady=1)
-        self.tree.bind("<Double-1>", lambda e: self._add())
-        self.tree.bind("<Return>", lambda e: self._add())
+        self.tree.bind("<ButtonRelease-1>", self._click_row)
+        self.tree.bind("<Return>", lambda e: self._toggle(self._selected_fam()))
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self._show_detail())
+        self.detail = tk.Label(mid, text="", bg=BG, fg=MUTED, font=("Segoe UI", 9), anchor="w")
+        self.detail.grid(row=3, column=0, sticky="ew", pady=(4, 0))
+        mid.rowconfigure(3, weight=0)
 
         bottom = ttk.Frame(mid, style="Card.TFrame", padding=10)
-        bottom.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        bottom.grid(row=4, column=0, sticky="ew", pady=(8, 0))
         bottom.columnconfigure(0, weight=1)
         ttk.Label(bottom, text=f"CHOSEN STATS  (up to {self.MAX})", style="Title.TLabel").grid(row=0, column=0, sticky="w")
         self.chosen_box = tk.Frame(bottom, bg=CARD)
         self.chosen_box.grid(row=1, column=0, sticky="ew", pady=(6, 6))
         btns = ttk.Frame(bottom, style="Card.TFrame")
         btns.grid(row=2, column=0, sticky="ew")
-        ttk.Button(btns, text="Add selected  +", command=self._add).pack(side="left")
-        ttk.Button(btns, text="Clear", command=self._clear).pack(side="left", padx=(6, 0))
-        b = ttk.Button(btns, text="Weights on Craft of Exile", command=self._open_coe)
+        ttk.Button(btns, text="Clear", command=self._clear).pack(side="left")
+        b = ttk.Button(btns, text="Craft of Exile ↗", command=self._open_coe)
         b.pack(side="left", padx=(6, 0))
         Tooltip(b, "Opens Craft of Exile (PoE2), which has community-estimated mod weights, to check a stat's "
                    "real odds.")
@@ -1342,46 +1344,107 @@ class StatPicker(tk.Toplevel):
         self.rows = {}
         words = (self.search_var.get() or "").lower().split()
         pool, ilvl = self._pool(), self._ilvl()
+        chosen = {id(f) for f, _ in self.chosen}
+        groups = {"Prefix": [], "Suffix": []}
         for fam in self.data.families(self.cls):
-            t1 = ", ".join(sorted(fam.names(("T1",))))
-            t2 = ", ".join(sorted(fam.names(("T2",))))
-            o1 = AX.odds_per_orb(pool, fam, ("T1",), ilvl) if pool else None
-            o2 = AX.odds_per_orb(pool, fam, ("T1", "T2"), ilvl) if pool else None
-            vals = (fam.affix, fam.label(), f"{fam.text('T1')}   [{t1}, {fam.ilvl('T1')}]", self._odds_text(o1),
-                    f"{fam.text('T2')}   [{t2}, {fam.ilvl('T2')}]" if fam.text("T2") else "-",
-                    self._odds_text(o2), fam.applies_text())
-            hay = " ".join(str(v) for v in vals).lower() + " " + fam.family.lower()
+            hay = " ".join([fam.affix, fam.label(), fam.text("T1"), fam.text("T2"), fam.family,
+                            " ".join(fam.all_names())]).lower()
             if words and not all(w in hay for w in words):
                 continue
-            iid = self.tree.insert("", "end", values=vals)
-            self.rows[iid] = fam
+            groups.setdefault(fam.affix, []).append(fam)
+        first = True
+        for affix in ("Prefix", "Suffix"):
+            fams = groups.get(affix) or []
+            if not fams:
+                continue
+            if not first:
+                self.tree.insert("", "end", values=("", "", "", "", ""), tags=("gap",))
+            first = False
+            head = "PREFIXES" if affix == "Prefix" else "SUFFIXES"
+            self.tree.insert("", "end", values=(f"{head}   ({len(fams)})", "", "", "", ""),
+                             tags=("prefix_head" if affix == "Prefix" else "suffix_head",))
+            for fam in fams:
+                o1 = AX.odds_per_orb(pool, fam, ("T1",), ilvl) if pool else None
+                o2 = AX.odds_per_orb(pool, fam, ("T1", "T2"), ilvl) if pool else None
+                mark = "✓  " if id(fam) in chosen else "    "
+                vals = (mark + fam.label(), range_text(fam.text("T1")),
+                        range_text(fam.text("T2")) if fam.text("T2") else "-",
+                        self._odds_text(o1), self._odds_text(o2))
+                iid = self.tree.insert("", "end", values=vals, tags=("chosen",) if id(fam) in chosen else ())
+                self.rows[iid] = fam
+        self._show_detail()
 
-    def _add(self):
+    def _show_detail(self):
         sel = self.tree.selection()
-        if not sel:
+        fam = self.rows.get(sel[0]) if sel else None
+        if fam is None:
+            self.detail.config(text="Odds = chance per Chaos Orb on a full rare (every allowed tier equally likely).")
             return
-        fam = self.rows.get(sel[0])
-        if fam is None or any(f is fam for f, _ in self.chosen):
+        t1 = ", ".join(sorted(fam.names(("T1",))))
+        t2 = ", ".join(sorted(fam.names(("T2",))))
+        txt = f"{fam.affix}   ·   T1 {t1} (item level {fam.ilvl('T1')})"
+        if fam.text("T2"):
+            txt += f"   ·   T2 {t2} (item level {fam.ilvl('T2')})"
+        txt += f"   ·   {fam.count} tiers   ·   bases: {fam.applies_text()}"
+        self.detail.config(text=txt)
+
+    def _selected_fam(self):
+        sel = self.tree.selection()
+        return self.rows.get(sel[0]) if sel else None
+
+    def _click_row(self, event):
+        if self.tree.identify_region(event.x, event.y) != "cell":
+            return
+        iid = self.tree.identify_row(event.y)
+        fam = self.rows.get(iid)
+        if fam is not None:
+            self._toggle(fam)
+
+    def _toggle(self, fam):
+        """Click once to add a stat, click again to take it off."""
+        if fam is None:
+            return
+        if any(f is fam for f, _ in self.chosen):
+            self._remove(fam)
             return
         if len(self.chosen) >= self.MAX:
             self.bell()
+            self.detail.config(text=f"Up to {self.MAX} stats. Click a chosen stat to remove it first.")
             return
         self.chosen.append((fam, tk.StringVar(value="T1 only")))
         self._show_chosen()
+        self._fill_keep()
+
+    def _add(self):
+        self._toggle(self._selected_fam()) if self._selected_fam() and not any(
+            f is self._selected_fam() for f, _ in self.chosen) else None
+
+    def _fill_keep(self):
+        """Refill the list but keep the scroll position and selected row."""
+        top = self.tree.yview()[0] if self.tree.get_children() else 0
+        sel = self._selected_fam()
+        self._fill()
+        for iid, fam in self.rows.items():
+            if fam is sel:
+                self.tree.selection_set(iid)
+                break
+        self.tree.yview_moveto(top)
 
     def _clear(self):
         self.chosen = []
         self._show_chosen()
+        self._fill()
 
     def _remove(self, fam):
         self.chosen = [(f, v) for f, v in self.chosen if f is not fam]
         self._show_chosen()
+        self._fill_keep()
 
     def _show_chosen(self):
         for w in self.chosen_box.winfo_children():
             w.destroy()
         if not self.chosen:
-            tk.Label(self.chosen_box, text="None yet. Double-click a stat in the list above.", bg=CARD, fg=MUTED,
+            tk.Label(self.chosen_box, text="None yet. Click a stat in the list above.", bg=CARD, fg=MUTED,
                      font=("Segoe UI", 10)).pack(anchor="w")
         for fam, var in self.chosen:
             row = tk.Frame(self.chosen_box, bg=CARD)
@@ -1389,8 +1452,8 @@ class StatPicker(tk.Toplevel):
             cb = ttk.Combobox(row, textvariable=var, values=["T1 only", "T1 or T2"], state="readonly", width=9)
             cb.pack(side="left")
             cb.bind("<<ComboboxSelected>>", lambda e: self._recalc())
-            tk.Label(row, text=f"{fam.affix}:  {fam.label()}", bg=CARD, fg=TEXT, font=("Segoe UI", 10),
-                     anchor="w").pack(side="left", padx=(10, 0))
+            affix_tag(row, fam.affix).pack(side="left", padx=(10, 0))
+            tk.Label(row, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w").pack(side="left")
             ttk.Button(row, text="Remove", width=8, command=lambda f=fam: self._remove(f)).pack(side="right")
         n = max(1, len(self.chosen))
         self.need_box.config(values=[str(i) for i in range(1, n + 1)])
@@ -1415,78 +1478,74 @@ class StatPicker(tk.Toplevel):
         f = ttk.Frame(outer, style="Card.TFrame", padding=14)
         f.pack(fill="both", expand=True, padx=1, pady=1)
         f.columnconfigure(1, weight=1)
-        ttk.Label(f, text="ROLL COST", style="Title.TLabel").grid(row=0, column=0, columnspan=3, sticky="w",
-                                                                pady=(0, 10))
+        hdr = ttk.Frame(f, style="Card.TFrame")
+        hdr.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+        ttk.Label(hdr, text="ROLL COST", style="Title.TLabel").pack(side="left")
+        InfoIcon(hdr, "Simulated from thousands of Chaos Orbs on a full rare (3 prefixes, 3 suffixes), using the "
+                      "real mod pool for the base. PoE2 hides the true roll weights, so every allowed tier counts "
+                      "as equally likely. Real T1s are usually rarer: treat it as a best case.").pack(side="left",
+                                                                                                    padx=(6, 0))
         r = 1
-        ttk.Label(f, text="Base").grid(row=r, column=0, sticky="w", pady=3)
         self.variant_var = tk.StringVar(value="")
-        self.variant_box = ttk.Combobox(f, textvariable=self.variant_var, state="readonly", width=24)
-        self.variant_box.grid(row=r, column=1, columnspan=2, sticky="ew")
-        self.variant_box.bind("<<ComboboxSelected>>", lambda e: (self._fill(), self._recalc()))
-        r += 1
-        ttk.Label(f, text="Item level").grid(row=r, column=0, sticky="w", pady=3)
-        sp = ttk.Spinbox(f, textvariable=self.app.vars["est_ilvl"], from_=1, to=100, increment=1, width=6,
-                         command=lambda: (self._fill(), self._recalc()))
-        sp.grid(row=r, column=1, sticky="w")
-        sp.bind("<KeyRelease>", lambda e: self._recalc())
-        r += 1
-        ttk.Label(f, text="Fractured mod").grid(row=r, column=0, sticky="w", pady=3)
-        fr = ttk.Combobox(f, textvariable=self.app.vars["est_fractured"], values=["Prefix", "Suffix", "None"],
-                          state="readonly", width=8)
-        fr.grid(row=r, column=1, sticky="w")
-        fr.bind("<<ComboboxSelected>>", lambda e: self._recalc())
-        InfoIcon(f, "Which kind of mod is fractured on your base. A fractured mod is never removed, so it "
-                    "changes which slots the Chaos Orb can hit.").grid(row=r, column=2, sticky="w", padx=(6, 0))
-        r += 1
-        ttk.Label(f, text="Stop when").grid(row=r, column=0, sticky="w", pady=3)
         self.need_var = tk.StringVar(value=str(self.app.vars["need"].get()))
-        self.need_box = ttk.Combobox(f, textvariable=self.need_var, state="readonly", width=4)
-        self.need_box.grid(row=r, column=1, sticky="w")
-        self.need_box.bind("<<ComboboxSelected>>", lambda e: self._recalc())
-        ttk.Label(f, text="stat(s) are on it", style="Muted.TLabel").grid(row=r, column=2, sticky="w", padx=(6, 0))
+        for label, make in (("Base", lambda: ttk.Combobox(f, textvariable=self.variant_var, state="readonly", width=20)),
+                            ("Item level", lambda: ttk.Spinbox(f, textvariable=self.app.vars["est_ilvl"], from_=1,
+                                                               to=100, increment=1, width=6,
+                                                               command=lambda: (self._fill(), self._recalc()))),
+                            ("Fractured", lambda: ttk.Combobox(f, textvariable=self.app.vars["est_fractured"],
+                                                               values=["Prefix", "Suffix", "None"], state="readonly",
+                                                               width=8)),
+                            ("Stop at", lambda: ttk.Combobox(f, textvariable=self.need_var, state="readonly", width=4))):
+            ttk.Label(f, text=label, style="Muted.TLabel").grid(row=r, column=0, sticky="w", pady=3, padx=(0, 10))
+            w = make()
+            w.grid(row=r, column=1, sticky="w")
+            if label == "Base":
+                self.variant_box = w
+                w.bind("<<ComboboxSelected>>", lambda e: (self._fill(), self._recalc()))
+            elif label == "Item level":
+                w.bind("<KeyRelease>", lambda e: self._recalc())
+            elif label == "Stop at":
+                self.need_box = w
+                w.bind("<<ComboboxSelected>>", lambda e: self._recalc())
+            else:
+                w.bind("<<ComboboxSelected>>", lambda e: self._recalc())
+            r += 1
+
+        self.cost_big = tk.Label(f, text="-", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 24), anchor="w")
+        self.cost_big.grid(row=r, column=0, columnspan=2, sticky="w", pady=(18, 0))
+        r += 1
+        self.cost_money = tk.Label(f, text="", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 12), anchor="w")
+        self.cost_money.grid(row=r, column=0, columnspan=2, sticky="w")
+        r += 1
+        self.cost_text = tk.Label(f, text="Pick stats to see the cost.", bg=CARD, fg=MUTED, font=("Segoe UI", 9),
+                                  anchor="w", justify="left", wraplength=250)
+        self.cost_text.grid(row=r, column=0, columnspan=2, sticky="w", pady=(6, 0))
         r += 1
 
-        self.cost_big = tk.Label(f, text="-", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 20), anchor="w")
-        self.cost_big.grid(row=r, column=0, columnspan=3, sticky="w", pady=(14, 0))
+        tk.Frame(f, bg=BORDER, height=1).grid(row=r, column=0, columnspan=2, sticky="ew", pady=(18, 12))
         r += 1
-        self.cost_text = tk.Label(f, text="Choose stats to see the cost.", bg=CARD, fg=TEXT, font=("Segoe UI", 10),
-                                  anchor="w", justify="left", wraplength=290)
-        self.cost_text.grid(row=r, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        ph = ttk.Frame(f, style="Card.TFrame")
+        ph.grid(row=r, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        ttk.Label(ph, text="PRICES", style="Title.TLabel").pack(side="left")
+        InfoIcon(ph, "Get live prices reads Chaos, Divine and Exalted prices from poe.ninja's PoE2 currency "
+                     "exchange. You can also type them in.").pack(side="left", padx=(6, 0))
         r += 1
-        self.cost_money = tk.Label(f, text="", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 12), anchor="w",
-                                   justify="left", wraplength=290)
-        self.cost_money.grid(row=r, column=0, columnspan=3, sticky="w", pady=(8, 0))
-        r += 1
-
-        ttk.Label(f, text="PRICES", style="Title.TLabel").grid(row=r, column=0, columnspan=3, sticky="w", pady=(18, 6))
-        r += 1
-        ttk.Label(f, text="Chaos per Divine").grid(row=r, column=0, sticky="w", pady=3)
-        e1 = ttk.Entry(f, textvariable=self.app.vars["chaos_per_div"], width=10)
-        e1.grid(row=r, column=1, sticky="w")
-        e1.bind("<KeyRelease>", lambda e: self._show_money())
-        r += 1
-        ttk.Label(f, text="Exalted per Chaos").grid(row=r, column=0, sticky="w", pady=3)
-        e2 = ttk.Entry(f, textvariable=self.app.vars["ex_per_chaos"], width=10)
-        e2.grid(row=r, column=1, sticky="w")
-        e2.bind("<KeyRelease>", lambda e: self._show_money())
-        r += 1
-        ttk.Label(f, text="League").grid(row=r, column=0, sticky="w", pady=3)
-        self.league_box = ttk.Combobox(f, textvariable=self.app.vars["league"], width=18,
+        for label, key in (("Chaos per Divine", "chaos_per_div"), ("Exalted per Chaos", "ex_per_chaos")):
+            ttk.Label(f, text=label, style="Muted.TLabel").grid(row=r, column=0, sticky="w", pady=3, padx=(0, 10))
+            e = ttk.Entry(f, textvariable=self.app.vars[key], width=9)
+            e.grid(row=r, column=1, sticky="w")
+            e.bind("<KeyRelease>", lambda ev: self._show_money())
+            r += 1
+        ttk.Label(f, text="League", style="Muted.TLabel").grid(row=r, column=0, sticky="w", pady=3, padx=(0, 10))
+        self.league_box = ttk.Combobox(f, textvariable=self.app.vars["league"], width=16,
                                        values=[self.app.vars["league"].get()] if self.app.vars["league"].get() else [])
-        self.league_box.grid(row=r, column=1, columnspan=2, sticky="ew")
+        self.league_box.grid(row=r, column=1, sticky="w")
         r += 1
-        b = ttk.Button(f, text="Get live prices", command=self._fetch_prices)
-        b.grid(row=r, column=0, columnspan=3, sticky="ew", pady=(6, 0))
-        Tooltip(b, "Fetches Chaos, Divine and Exalted prices from poe.ninja's PoE2 currency exchange.")
+        ttk.Button(f, text="Get live prices", command=self._fetch_prices).grid(row=r, column=0, columnspan=2,
+                                                                                sticky="ew", pady=(8, 0))
         r += 1
-        self.price_note = ttk.Label(f, text="", style="Muted.TLabel", wraplength=290, justify="left")
-        self.price_note.grid(row=r, column=0, columnspan=3, sticky="w", pady=(4, 0))
-        r += 1
-        ttk.Label(f, style="Muted.TLabel", wraplength=290, justify="left",
-                  text="Estimate from thousands of simulated Chaos Orbs on a full rare (3 prefixes, 3 suffixes), "
-                       "using the real mod pool for this base. PoE2 hides the true roll weights, so every allowed "
-                       "mod tier counts as equally likely. Real T1s are usually rarer: treat this as a best case."
-                  ).grid(row=r, column=0, columnspan=3, sticky="w", pady=(14, 0))
+        self.price_note = tk.Label(f, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w")
+        self.price_note.grid(row=r, column=0, columnspan=2, sticky="w", pady=(4, 0))
         self.last = None
 
     def _recalc(self):
@@ -1500,7 +1559,7 @@ class StatPicker(tk.Toplevel):
         if not targets:
             self.last = None
             self.cost_big.config(text="-")
-            self.cost_text.config(text="Choose stats to see the cost.")
+            self.cost_text.config(text="Pick stats to see the cost.")
             self.cost_money.config(text="")
             return
         pool = self._pool()
@@ -1512,7 +1571,8 @@ class StatPicker(tk.Toplevel):
         self._calc_seq += 1
         seq = self._calc_seq
         self.cost_big.config(text="...")
-        self.cost_text.config(text="Simulating Chaos Orbs...")
+        self.cost_money.config(text="")
+        self.cost_text.config(text="Working it out...")
 
         def work():
             try:
@@ -1533,15 +1593,11 @@ class StatPicker(tk.Toplevel):
             self.cost_money.config(text="")
             return
         self.last = res
-        what = "any of these stats" if need == 1 and len(targets) > 1 else (
-            "this stat" if len(targets) == 1 else f"{need} of these stats at once")
         self.cost_big.config(text=f"≈ {res['mean']:,.0f} Chaos")
-        extra = ""
+        txt = f"Half the time within {res['median']:,}\n9 in 10 within {res['p90']:,}"
         if res["capped"]:
-            extra = f"\n{res['capped']} of {res['trials']} simulated tries passed 5,000 orbs: very unlikely."
-        self.cost_text.config(text=f"This should take about {res['mean']:,.0f} Chaos Orbs on average to land "
-                                   f"{what}.\nHalf of tries land within {res['median']:,}, "
-                                   f"9 in 10 within {res['p90']:,}." + extra)
+            txt += "\nSome tries passed 5,000 orbs: very unlikely."
+        self.cost_text.config(text=txt)
         self._show_money()
 
     def _rates(self):
@@ -1560,14 +1616,14 @@ class StatPicker(tk.Toplevel):
         c = self.last["mean"]
         parts = []
         if cpd > 0:
-            parts.append(f"≈ {c / cpd:,.1f} Divine")
+            parts.append(f"{c / cpd:,.1f} Divine")
         if epc > 0:
-            parts.append(f"≈ {c * epc:,.0f} Exalted")
-        self.cost_money.config(text="   ".join(parts) if parts else "Enter prices below.")
+            parts.append(f"{c * epc:,.0f} Exalted")
+        self.cost_money.config(text="  ·  ".join(parts) if parts else "Enter prices below.")
 
     def _fetch_prices(self):
         league = (self.app.vars["league"].get() or "").strip()
-        self.price_note.config(text="Fetching prices from poe.ninja...")
+        self.price_note.config(text="Fetching...")
 
         def work():
             try:
@@ -1583,15 +1639,15 @@ class StatPicker(tk.Toplevel):
         if not self.winfo_exists():
             return
         if err:
-            self.price_note.config(text=f"Could not get prices: {err}. Type them in instead.")
+            self.price_note.config(text="Couldn't reach poe.ninja. Type prices in.")
+            self.app._log(f"Price fetch failed: {err}", RED)
             return
         if leagues:
             self.league_box.config(values=leagues)
         self.app.vars["league"].set(league)
         self.app.vars["chaos_per_div"].set(f"{cpd:.2f}")
         self.app.vars["ex_per_chaos"].set(f"{epc:.2f}")
-        self.price_note.config(text=f"{league}: 1 Divine = {cpd:.1f} Chaos, 1 Chaos = {epc:.1f} Exalted "
-                                    f"(poe.ninja, {time.strftime('%H:%M')}).")
+        self.price_note.config(text=f"poe.ninja, {time.strftime('%H:%M')}")
         self.app._log(f"Prices ({league}): 1 Divine = {cpd:.1f} Chaos, 1 Chaos = {epc:.1f} Exalted.", MUTED)
         self._show_money()
 
