@@ -38,7 +38,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.3.1"
+APP_VERSION = "0.4.0"
 
 
 # ---- where settings and logs live ----
@@ -79,7 +79,26 @@ DEFAULTS = {
     "chaos_per_div": "11.9",         # poe.ninja, Dec 2026; "Get live prices" updates them
     "ex_per_chaos": "33.4",
     "league": "",
+    "orb_prices": "{}",              # poe.ninja prices in Divine Orbs, by lowercase currency name (JSON)
+    # Transmute & Augment
+    "ta_mode": "inventory",          # single, inventory, stash, quad
+    "ta_trans_x": 0, "ta_trans_y": 0,
+    "ta_aug_x": 0, "ta_aug_y": 0,
+    "ta_item_x": 0, "ta_item_y": 0,  # one item
+    "inventory_x1": 0, "inventory_y1": 0, "inventory_x2": 0, "inventory_y2": 0,
+    "stash_x1": 0, "stash_y1": 0, "stash_x2": 0, "stash_y2": 0,
+    "quad_x1": 0, "quad_y1": 0, "quad_x2": 0, "quad_y2": 0,
+    "ta_trans_tier": "Orb",          # Orb, Greater (mods level 55+), Perfect (70+)
+    "ta_aug_tier": "Orb",
+    "ta_use_aug": True,
+    "ta_on_hit": "Stop",             # Stop, or Keep going (mark hits and carry on)
+    "ta_max_bases": 60,
+    "ta_item_class": "",
+    "ta_need": 1,
+    "ta_variant": "",
 }
+TA_GRIDS = {"inventory": (12, 5), "stash": (12, 12), "quad": (24, 24)}   # columns, rows
+TA_MODES = (("single", "One item"), ("inventory", "Inventory"), ("stash", "Stash tab"), ("quad", "Quad stash tab"))
 HOTKEYS = {"start": "f9", "pause": "f10", "stop": "f8"}
 
 # ---- colors (see claude/ui-style.md) ----
@@ -304,7 +323,11 @@ class App(tk.Tk):
         self.log_lines = []
         self.affixes = AX.AffixData()
         self.pool = AX.ModPool()
-        self.targets = []                 # AX.Target, at most 3
+        self.targets = []                 # Chaos spam stats: AX.Target, at most 3
+        self.ta_targets = []              # Transmute & Augment stats
+        self.views = {}                   # per tab: status, stats, progress, item and log boxes
+        self.run_kind = None              # "chaos" or "ta" while a run (or its countdown) is going
+        self.work_kind = "chaos"          # the last crafting tab looked at: what F9 starts
         self.q = queue.Queue()
         self.stop_event = threading.Event()
         self.pause_event = threading.Event()
@@ -317,14 +340,15 @@ class App(tk.Tk):
         self._build_ui()
         self.attributes("-topmost", self.vars["on_top"].get())
         self.protocol("WM_DELETE_WINDOW", self._close)
-        self._log(f"{APP_NAME} {APP_VERSION} started.", MUTED)
+        self._log(f"{APP_NAME} {APP_VERSION} started.", MUTED, kind="all")
         if self.affixes.error:
-            self._log(self.affixes.error, RED)
+            self._log(self.affixes.error, RED, kind="all")
         if self.pool.error:
-            self._log(self.pool.error, RED)
+            self._log(self.pool.error, RED, kind="all")
         if INPUT_ERROR:
-            self._log(INPUT_ERROR, RED)
-            self._set_status("NOT READY", RED, "Start the program with Start_PoE2Roller.bat.")
+            self._log(INPUT_ERROR, RED, kind="all")
+            for k in self.views:
+                self._set_status("NOT READY", RED, "Start the program with Start_PoE2Roller.bat.", kind=k)
         else:
             self.hotkeys = keyboard.Listener(on_press=self._on_key)
             self.hotkeys.daemon = True
@@ -332,6 +356,8 @@ class App(tk.Tk):
         self.after(100, self._poll)
         if self.targets:
             self.after(400, self.update_estimate)
+        if self.ta_targets:
+            self.after(500, self.ta_update_estimate)
 
     # ---------- style ----------
     def _build_style(self):
@@ -424,6 +450,14 @@ class App(tk.Tk):
         except Exception:
             pass
         saved_targets = data.pop("targets", [])
+        saved_ta = data.pop("ta_targets", [])
+        self.ta_cells = {}
+        for area in TA_GRIDS:
+            raw = data.pop(f"ta_cells_{area}", None)
+            try:
+                self.ta_cells[area] = {(int(r), int(c)) for r, c in raw} if raw is not None else None
+            except Exception:
+                self.ta_cells[area] = None
         for k, v in data.items():
             if k not in DEFAULTS:
                 continue
@@ -448,6 +482,19 @@ class App(tk.Tk):
             except Exception:
                 pass
         self.targets = self.targets[:3]
+        self.ta_targets = self._load_targets(saved_ta)
+
+    def _load_targets(self, saved):
+        out = []
+        for t in saved if isinstance(saved, list) else []:
+            try:
+                fam = self.affixes.family(t["cls"], t["affix"], t["family"])
+                tiers = tuple(x for x in t.get("tiers", ["T1"]) if x in AX.TIERS) or ("T1",)
+                if fam:
+                    out.append(AX.Target(fam, tiers))
+            except Exception:
+                pass
+        return out[:3]
 
     def _num(self, key, lo=None, hi=None):
         try:
@@ -469,6 +516,10 @@ class App(tk.Tk):
                 except Exception:
                     data[k] = DEFAULTS.get(k)
             data["targets"] = [t.to_json() for t in self.targets]
+            data["ta_targets"] = [t.to_json() for t in self.ta_targets]
+            for area, cells in getattr(self, "ta_cells", {}).items():
+                if cells is not None:
+                    data[f"ta_cells_{area}"] = sorted([list(x) for x in cells])
             with open(CONFIG_FILE, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2)
             if not quiet:
@@ -528,7 +579,9 @@ class App(tk.Tk):
     def _build_ui(self):
         self.tabs = ttk.Notebook(self)
         self.tabs.pack(fill="both", expand=True)
+        self.tabs.bind("<<NotebookTabChanged>>", lambda e: self._tab_changed())
         self._build_chaos_tab()
+        self._build_ta_tab()
         self._build_settings()
 
     def _build_chaos_tab(self):
@@ -624,29 +677,47 @@ class App(tk.Tk):
                                "at once.")
         self._refresh_targets()
 
-        c4, f4 = self._card(right, "LIVE STATUS")
-        c4.grid(row=1, column=0, sticky="ew", pady=(0, 12))
-        for i in range(3):
-            f4.columnconfigure(i, weight=1)
-        self.status_lbl = tk.Label(f4, text="IDLE", bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 20), anchor="w")
-        self.status_lbl.grid(row=1, column=0, columnspan=3, sticky="w")
-        self.detail_lbl = ttk.Label(f4, text="Ready.", style="Muted.TLabel", wraplength=560, justify="left")
-        self.detail_lbl.grid(row=2, column=0, columnspan=3, sticky="w", pady=(0, 8))
-        self.stat_used = self._stat(f4, 3, 0, "Chaos used")
-        self.stat_rate = self._stat(f4, 3, 1, "Chaos / min")
-        self.stat_time = self._stat(f4, 3, 2, "Elapsed")
-        self.progress = ttk.Progressbar(f4, mode="determinate", maximum=100)
-        self.progress.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+        self.views["chaos"] = self._status_card(right, 1, ("Chaos used", "Chaos / min", "Elapsed"))
+        self.views["chaos"].update(self._log_card(right, 2))
+        self.views["chaos"].update(start_btn=self.start_btn, pause_btn=self.pause_btn, stop_btn=self.stop_btn)
 
-        c5, f5 = self._card(right, "LAST ITEM  /  LOG")
-        c5.grid(row=2, column=0, sticky="nsew")
-        f5.columnconfigure(0, weight=1)
-        f5.columnconfigure(1, weight=1)
-        f5.rowconfigure(1, weight=1)
-        self.item_box = self._textbox(f5, 1, 0)
-        self.log_box = self._textbox(f5, 1, 1)
+    def _status_card(self, parent, row, stat_names):
+        c, f = self._card(parent, "LIVE STATUS")
+        c.grid(row=row, column=0, sticky="ew", pady=(0, 12))
+        for i in range(len(stat_names)):
+            f.columnconfigure(i, weight=1)
+        v = {}
+        v["status_lbl"] = tk.Label(f, text="IDLE", bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 20), anchor="w")
+        v["status_lbl"].grid(row=1, column=0, columnspan=len(stat_names), sticky="w")
+        v["detail_lbl"] = ttk.Label(f, text="Ready.", style="Muted.TLabel", wraplength=560, justify="left")
+        v["detail_lbl"].grid(row=2, column=0, columnspan=len(stat_names), sticky="w", pady=(0, 8))
+        v["stats"] = [self._stat(f, 3, i, n) for i, n in enumerate(stat_names)]
+        v["progress"] = ttk.Progressbar(f, mode="determinate", maximum=100)
+        v["progress"].grid(row=5, column=0, columnspan=len(stat_names), sticky="ew", pady=(10, 0))
+        return v
+
+    def _log_card(self, parent, row, title="LAST ITEM  /  LOG"):
+        c, f = self._card(parent, title)
+        c.grid(row=row, column=0, sticky="nsew")
+        f.columnconfigure(0, weight=1)
+        f.columnconfigure(1, weight=1)
+        f.rowconfigure(1, weight=1)
+        v = {"item_box": self._textbox(f, 1, 0), "log_box": self._textbox(f, 1, 1)}
         for tag, color in (("muted", MUTED), ("green", GREEN), ("red", RED), ("gold", ACCENT), ("blue", BLUE)):
-            self.log_box.tag_config(tag, foreground=color)
+            v["log_box"].tag_config(tag, foreground=color)
+        return v
+
+    # which tab's panels messages go to
+    def _visible_kind(self):
+        try:
+            tab = self.tabs.index(self.tabs.select())
+        except Exception:
+            tab = 0
+        return {0: "chaos", 1: "ta"}.get(tab, self.run_kind or self.work_kind)
+
+    def _view(self, kind=None):
+        kind = kind or (self.run_kind if self._running() or self._countdown_job else None) or self._visible_kind()
+        return self.views.get(kind) or self.views.get("chaos")
 
     def _build_settings(self):
         page = self._tab("Settings")
@@ -657,7 +728,7 @@ class App(tk.Tk):
                command=lambda: self.attributes("-topmost", self.vars["on_top"].get())
                ).grid(row=1, column=0, sticky="w")
 
-        c1, f1 = self._card(page, "CHAOS SPAM")
+        c1, f1 = self._card(page, "CLICKING AND READING")
         c1.pack(fill="x", pady=(0, 12))
         self._spin_row(f1, 1, "Wait after each click (ms)", "action_ms", 30, 2000, 10,
                        "How long to wait after each click. Raise it if the game misses clicks.")
@@ -704,11 +775,13 @@ class App(tk.Tk):
         self.vars["need"].set(need)
         self.need_lbl.config(text=f"of {n}")
 
-    def open_picker(self):
+    def open_picker(self, mode="chaos"):
         if getattr(self, "picker", None) and self.picker.winfo_exists():
-            self.picker.lift()
-            return
-        self.picker = StatPicker(self)
+            if self.picker.mode == mode:
+                self.picker.lift()
+                return
+            self.picker.destroy()
+        self.picker = StatPicker(self, mode)
 
     def set_targets(self, cls, targets, variant=None, estimate=None):
         self.vars["item_class"].set(cls)
@@ -724,6 +797,14 @@ class App(tk.Tk):
         else:
             self.update_estimate()
 
+    def fractured_spec(self):
+        """est_fractured as simulate() takes it: 'None', 'Prefix', 'Suffix' or (affix, family)."""
+        v = self.vars["est_fractured"].get() or "None"
+        if "|" in v:
+            kind, fam = v.split("|", 1)
+            return (kind, fam)
+        return v if v in ("Prefix", "Suffix") else "None"
+
     def update_estimate(self):
         """Works out the roll cost for the chosen stats in the background and shows it on the main tab."""
         if not self.targets:
@@ -735,7 +816,7 @@ class App(tk.Tk):
             variant = self.pool.best_variant(cls, self.targets)
         pool = self.pool.data.get(cls, {}).get(variant) or {}
         targets, need = list(self.targets), self._num("need", 1, len(self.targets))
-        ilvl, fr = self._num("est_ilvl", 1, 100), self.vars["est_fractured"].get()
+        ilvl, fr = self._num("est_ilvl", 1, 100), self.fractured_spec()
         self.est_lbl.config(text="Working out the cost...")
 
         def work():
@@ -764,6 +845,574 @@ class App(tk.Tk):
         self.est_tip.text = (f"Average from simulated rolls. Half the time within {res['median']:,} Chaos, "
                               f"9 in 10 within {res['p90']:,}. A best case: PoE2 hides the real roll weights.")
 
+    # =====================================================================
+    # Transmute & Augment tab
+    # =====================================================================
+    CELL = {"off": "#0e1013", "sel": SELECT, "work": ACCENT, "hit": GREEN, "miss": "#5c3434", "skip": "#5a606c",
+            "empty": "#1c1f26"}
+
+    def _build_ta_tab(self):
+        root = self._tab("Transmute & Augment")
+        root.columnconfigure(0, weight=0)
+        root.columnconfigure(1, weight=1)
+        root.rowconfigure(1, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
+        ttk.Label(head, text="Transmute & Augment", style="Head.TLabel").pack(anchor="w")
+        ttk.Label(head, text="Turn normal bases magic until one has your stats.", style="Sub.TLabel").pack(anchor="w")
+
+        left = tk.Frame(root, bg=BG)
+        left.grid(row=1, column=0, sticky="ns", padx=(0, 14))
+
+        c0, f0 = self._card(left, "WHERE ARE THE BASES")
+        c0.pack(fill="x", pady=(0, 12))
+        for i, (key, text) in enumerate(TA_MODES):
+            ttk.Radiobutton(f0, text=text, value=key, variable=self.vars["ta_mode"],
+                            command=self._ta_mode_changed).grid(row=1 + i // 2, column=i % 2, sticky="w", padx=(0, 14))
+
+        c1, self.ta_pos_frame = self._card(left, "SCREEN POSITIONS")
+        c1.pack(fill="x", pady=(0, 12))
+
+        c2, f2 = self._card(left, "ORBS")
+        c2.pack(fill="x", pady=(0, 12))
+        tiers = ["Orb", "Greater", "Perfect"]
+        for r, (label, key, tip) in enumerate((
+                ("Transmutation", "ta_trans_tier", "Greater = mods of level 55 or higher, Perfect = 70 or higher "
+                                                   "(a mod type's top tier always counts)."),
+                ("Augmentation", "ta_aug_tier", "Greater = mods of level 55 or higher, Perfect = 70 or higher."))):
+            ttk.Label(f2, text=label).grid(row=1 + r, column=0, sticky="w", pady=3)
+            cb = ttk.Combobox(f2, textvariable=self.vars[key], values=tiers, state="readonly", width=9)
+            cb.grid(row=1 + r, column=1, sticky="w", padx=(12, 0))
+            cb.bind("<<ComboboxSelected>>", lambda e: self.ta_update_estimate())
+            Tooltip(cb, tip)
+        ck = ttk.Checkbutton(f2, text="Use Augmentation when it can help", variable=self.vars["ta_use_aug"],
+                             command=self.ta_update_estimate)
+        ck.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        Tooltip(ck, "After the Transmute, add a second mod with an Augmentation. Skipped when it can't complete "
+                    "your stats (for example the open slot is the wrong kind), so no orb is wasted.")
+
+        c3, f3 = self._card(left, "LIMITS")
+        c3.pack(fill="x", pady=(0, 12))
+        self._spin_row(f3, 1, "Max bases", "ta_max_bases", 1, 600, 1, "The run stops after crafting this many bases.")
+        ttk.Label(f3, text="On a hit").grid(row=2, column=0, sticky="w", pady=3)
+        cb = ttk.Combobox(f3, textvariable=self.vars["ta_on_hit"], values=["Stop", "Keep going"], state="readonly",
+                          width=11)
+        cb.grid(row=2, column=2, columnspan=5, sticky="e", padx=(20, 0))
+        Tooltip(cb, "Stop at the first base that hits, or keep going and mark every hit on the grid.")
+
+        ctl = tk.Frame(left, bg=BG)
+        ctl.pack(fill="x")
+        v = {}
+        v["start_btn"] = ttk.Button(ctl, text=f"▶ Start ({hk_show(HOTKEYS['start'])})", style="Start.TButton",
+                                    command=lambda: self.start(kind="ta"))
+        v["start_btn"].pack(side="left", fill="x", expand=True, padx=(0, 5))
+        v["pause_btn"] = ttk.Button(ctl, text=f"Pause ({hk_show(HOTKEYS['pause'])})", style="Pause.TButton",
+                                    command=self.toggle_pause, state="disabled")
+        v["pause_btn"].pack(side="left", fill="x", expand=True, padx=(0, 5))
+        v["stop_btn"] = ttk.Button(ctl, text=f"■ Stop ({hk_show(HOTKEYS['stop'])})", style="Stop.TButton",
+                                   command=self.stop, state="disabled")
+        v["stop_btn"].pack(side="left", fill="x", expand=True)
+        diag = tk.Frame(left, bg=BG)
+        diag.pack(fill="x", pady=(8, 0))
+        for i, (text, tip, cmd) in enumerate((
+                ("Test positions", "Moves the mouse over the orbs and the base area. No clicks.", self.ta_test_positions),
+                ("Test read", "Copies the first chosen base and shows which of your stats it has.", self.ta_test_read),
+                ("Copy log", "Copies the log to your clipboard.", self.copy_log),
+                ("Save", "Saves positions, stats and options. Also saved when you close.", self._save_config))):
+            b = ttk.Button(diag, text=text, command=cmd)
+            b.grid(row=i // 2, column=i % 2, sticky="ew", padx=(0, 6) if i % 2 == 0 else 0, pady=(0, 6))
+            Tooltip(b, tip)
+        diag.columnconfigure(0, weight=1)
+        diag.columnconfigure(1, weight=1)
+
+        right = tk.Frame(root, bg=BG)
+        right.grid(row=1, column=1, sticky="nsew")
+        right.columnconfigure(0, weight=1)
+        right.rowconfigure(3, weight=1)
+
+        # target stats
+        c4, f4 = self._card(right, "TARGET STATS")
+        c4.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        f4.columnconfigure(0, weight=1)
+        self.ta_class_lbl = tk.Label(f4, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11), anchor="w")
+        self.ta_class_lbl.grid(row=1, column=0, columnspan=3, sticky="w")
+        self.ta_target_box = tk.Frame(f4, bg=CARD)
+        self.ta_target_box.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(6, 4))
+        self.ta_est_lbl = tk.Label(f4, text="", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 10), anchor="w")
+        self.ta_est_lbl.grid(row=3, column=0, columnspan=3, sticky="w", pady=(2, 10))
+        self.ta_est_tip = Tooltip(self.ta_est_lbl, "")
+        brow = ttk.Frame(f4, style="Card.TFrame")
+        brow.grid(row=4, column=0, columnspan=3, sticky="ew")
+        b = ttk.Button(brow, text="Choose stats...", style="Accent.TButton", command=lambda: self.open_picker("ta"))
+        b.pack(side="left")
+        Tooltip(b, "The T1/T2 list for your item type, with odds per base. Pick 1 to 3 stats.")
+        nrow = ttk.Frame(brow, style="Card.TFrame")
+        nrow.pack(side="right")
+        ttk.Label(nrow, text="Stop at", style="Muted.TLabel").pack(side="left", padx=(0, 6))
+        self.ta_need_box = ttk.Combobox(nrow, width=3, state="readonly", textvariable=self.vars["ta_need"])
+        self.ta_need_box.pack(side="left")
+        self.ta_need_box.bind("<<ComboboxSelected>>", lambda e: (self._ta_refresh_targets(), self.ta_update_estimate()))
+        self.ta_need_lbl = ttk.Label(nrow, text="", style="Muted.TLabel")
+        self.ta_need_lbl.pack(side="left", padx=(6, 0))
+        Tooltip(self.ta_need_box, "A magic item has 1 prefix and 1 suffix, so at most 2 of your stats can be on it.")
+
+        # base grid
+        self.ta_grid_card, gf = self._card(right, "BASES")
+        self.ta_grid_card.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        self.ta_canvas = tk.Canvas(gf, bg=FIELD, highlightthickness=0, width=10, height=10)
+        self.ta_canvas.grid(row=1, column=0, rowspan=3, sticky="w")
+        legend = ttk.Frame(gf, style="Card.TFrame")
+        legend.grid(row=1, column=1, sticky="nw", padx=(16, 0))
+        for name, key in (("Selected", "sel"), ("Working", "work"), ("Hit", "hit"), ("Miss", "miss"),
+                          ("Skipped", "skip"), ("Not used", "off")):
+            row = ttk.Frame(legend, style="Card.TFrame")
+            row.pack(anchor="w", pady=1)
+            tk.Label(row, bg=self.CELL[key], width=2).pack(side="left", padx=(0, 6))
+            ttk.Label(row, text=name, style="Muted.TLabel").pack(side="left")
+        brow2 = ttk.Frame(gf, style="Card.TFrame")
+        brow2.grid(row=2, column=1, sticky="sw", padx=(16, 0), pady=(8, 0))
+        ttk.Button(brow2, text="All", width=5, command=lambda: self._ta_select_all(True)).pack(side="left")
+        ttk.Button(brow2, text="None", width=5, command=lambda: self._ta_select_all(False)).pack(side="left", padx=(6, 0))
+        self.ta_sel_lbl = ttk.Label(gf, text="", style="Muted.TLabel")
+        self.ta_sel_lbl.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        Tooltip(self.ta_canvas, "Left-drag to choose the cells that hold bases, right-drag to remove cells. "
+                                "A base bigger than one cell is crafted once.")
+        for ev, add in (("<ButtonPress-1>", True), ("<ButtonPress-3>", False)):
+            self.ta_canvas.bind(ev, lambda e, a=add: self._ta_press(e, a))
+        for ev in ("<B1-Motion>", "<B3-Motion>"):
+            self.ta_canvas.bind(ev, self._ta_drag)
+
+        v.update(self._status_card(right, 2, ("Bases", "Hits", "Transmutes", "Augments")))
+        v.update(self._log_card(right, 3))
+        self.views["ta"] = v
+        self.ta_stats = {"bases": 0, "hits": 0, "trans": 0, "augs": 0}
+        self.ta_cell_state = {}
+        self._ta_mode_changed(first=True)
+        self._ta_refresh_targets()
+
+    # ---------- positions and grid ----------
+    def _ta_mode_changed(self, first=False):
+        mode = self.vars["ta_mode"].get()
+        f = self.ta_pos_frame
+        for w in f.grid_slaves():
+            if int(w.grid_info().get("row", 0)) > 0:
+                w.destroy()
+        self._pos_row(f, 1, "Transmutation", "ta_trans_x", "ta_trans_y", "Your Orbs of Transmutation (stash or inventory).")
+        self._pos_row(f, 2, "Augmentation", "ta_aug_x", "ta_aug_y", "Your Orbs of Augmentation (stash or inventory).")
+        if mode == "single":
+            self._pos_row(f, 3, "Base", "ta_item_x", "ta_item_y", "The normal base you are crafting.")
+            self.ta_grid_card.grid_remove()
+        else:
+            name = dict(TA_MODES)[mode].lower()
+            self._pos_row(f, 3, "Top-left cell", f"{mode}_x1", f"{mode}_y1",
+                          f"The centre of the top-left cell of your {name}.")
+            self._pos_row(f, 4, "Bottom-right", f"{mode}_x2", f"{mode}_y2",
+                          f"The centre of the bottom-right cell of your {name}.")
+            self.ta_grid_card.grid()
+            self._ta_draw_grid()
+        if not first:
+            self._save_config(quiet=True)
+
+    def _ta_area(self):
+        mode = self.vars["ta_mode"].get()
+        return mode if mode in TA_GRIDS else None
+
+    def _ta_selected(self, area=None):
+        area = area or self._ta_area()
+        cols, rows = TA_GRIDS[area]
+        cells = self.ta_cells.get(area)
+        if cells is None:
+            cells = self.ta_cells[area] = {(r, c) for r in range(rows) for c in range(cols)}
+        return cells
+
+    def _ta_draw_grid(self):
+        area = self._ta_area()
+        if not area:
+            return
+        cols, rows = TA_GRIDS[area]
+        size = {"inventory": 26, "stash": 20, "quad": 11}[area]
+        gap = 2 if area != "quad" else 1
+        cv = self.ta_canvas
+        cv.delete("all")
+        cv.config(width=cols * (size + gap) + gap, height=rows * (size + gap) + gap)
+        self.ta_geom = (size, gap, cols, rows)
+        self.ta_rects = {}
+        sel = self._ta_selected(area)
+        for r in range(rows):
+            for c in range(cols):
+                x, y = gap + c * (size + gap), gap + r * (size + gap)
+                st = self.ta_cell_state.get((r, c)) or ("sel" if (r, c) in sel else "off")
+                self.ta_rects[(r, c)] = cv.create_rectangle(x, y, x + size, y + size, fill=self.CELL[st], outline="")
+        self.ta_sel_lbl.config(text=f"{len(sel)} of {cols * rows} cells chosen")
+
+    def _ta_cell_at(self, e):
+        size, gap, cols, rows = self.ta_geom
+        c, r = int((e.x - gap) // (size + gap)), int((e.y - gap) // (size + gap))
+        return (r, c) if 0 <= r < rows and 0 <= c < cols else None
+
+    def _ta_press(self, e, add):
+        if self._running():
+            return
+        self.ta_cell_state = {}
+        self._ta_drag_add = add
+        self._ta_drag(e)
+
+    def _ta_drag(self, e):
+        if self._running() or not self._ta_area():
+            return
+        cell = self._ta_cell_at(e)
+        if not cell:
+            return
+        sel = self._ta_selected()
+        (sel.add if self._ta_drag_add else sel.discard)(cell)
+        self.ta_canvas.itemconfig(self.ta_rects[cell], fill=self.CELL["sel" if cell in sel else "off"])
+        cols, rows = TA_GRIDS[self._ta_area()]
+        self.ta_sel_lbl.config(text=f"{len(sel)} of {cols * rows} cells chosen")
+
+    def _ta_select_all(self, on):
+        area = self._ta_area()
+        if not area or self._running():
+            return
+        cols, rows = TA_GRIDS[area]
+        self.ta_cells[area] = {(r, c) for r in range(rows) for c in range(cols)} if on else set()
+        self.ta_cell_state = {}
+        self._ta_draw_grid()
+
+    def _ta_set_cell(self, r, c, state):
+        self.ta_cell_state[(r, c)] = state
+        rect = getattr(self, "ta_rects", {}).get((r, c))
+        if rect:
+            self.ta_canvas.itemconfig(rect, fill=self.CELL.get(state, self.CELL["sel"]))
+
+    def _ta_cells_xy(self):
+        """[(row, col, x, y)] of the chosen cells, top row first."""
+        mode = self.vars["ta_mode"].get()
+        if mode == "single":
+            return [(0, 0, self._num("ta_item_x"), self._num("ta_item_y"))]
+        cols, rows = TA_GRIDS[mode]
+        x1, y1, x2, y2 = (self._num(f"{mode}_{k}") for k in ("x1", "y1", "x2", "y2"))
+        px = (x2 - x1) / (cols - 1) if cols > 1 else 0
+        py = (y2 - y1) / (rows - 1) if rows > 1 else 0
+        return [(r, c, int(round(x1 + c * px)), int(round(y1 + r * py)))
+                for r in range(rows) for c in range(cols) if (r, c) in self._ta_selected(mode)]
+
+    # ---------- target stats ----------
+    def _ta_refresh_targets(self):
+        box = self.ta_target_box
+        for w in box.winfo_children():
+            w.destroy()
+        cls = self.vars["ta_item_class"].get()
+        self.ta_class_lbl.config(text=cls if (cls and self.ta_targets) else "No stats chosen yet")
+        for t in self.ta_targets:
+            fam = t.family
+            row = tk.Frame(box, bg=CARD)
+            row.pack(fill="x", pady=2)
+            t1 = t.tiers == ("T1",)
+            tk.Label(row, text="T1" if t1 else "T1/T2", bg=ACCENT if t1 else BORDER, fg="#14161a" if t1 else TEXT,
+                     font=("Segoe UI Semibold", 9), width=6).pack(side="left", padx=(0, 8))
+            affix_tag(row, fam.affix).pack(side="left")
+            rng = range_text(fam.text("T1")) if t1 else f"{range_text(fam.text('T2'))}  to  {range_text(fam.text('T1'))}"
+            tk.Label(row, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w").pack(side="left")
+            tk.Label(row, text=rng, bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w").pack(side="left", padx=(10, 0))
+        n = max(1, min(2, len(self.ta_targets)))
+        self.ta_need_box.config(values=[str(i) for i in range(1, n + 1)])
+        self.vars["ta_need"].set(self._num("ta_need", 1, n))
+        self.ta_need_lbl.config(text=f"of {len(self.ta_targets) or 1}")
+
+    def ta_odds(self, targets=None, need=None, variant=None, ilvl=None):
+        targets = self.ta_targets if targets is None else targets
+        if not targets:
+            return None
+        cls = targets[0].family.cls
+        variant = variant or self.vars["ta_variant"].get()
+        if variant not in self.pool.variants(cls):
+            variant = self.pool.best_variant(cls, targets)
+        pool = self.pool.data.get(cls, {}).get(variant) or {}
+        need = need or self._num("ta_need", 1, min(2, len(targets)))
+        return AX.transaug_odds(pool, targets, need, ilvl or self._num("est_ilvl", 1, 100),
+                                AX.ORB_TIERS.get(self.vars["ta_trans_tier"].get(), 0),
+                                AX.ORB_TIERS.get(self.vars["ta_aug_tier"].get(), 0),
+                                bool(self.vars["ta_use_aug"].get()))
+
+    def orb_price(self, kind, tier):
+        """Price of one orb in Divine Orbs, from the last poe.ninja fetch, or None."""
+        try:
+            prices = json.loads(self.vars["orb_prices"].get() or "{}")
+        except Exception:
+            prices = {}
+        return prices.get(AX.orb_name(kind, tier))
+
+    def ta_cost_text(self, odds):
+        if not odds or not odds["p"]:
+            return "Can't roll on this base with these orbs."
+        bases = 1 / odds["p"]
+        augs = odds["augs"] / odds["p"]
+        parts = [f"1 hit per ≈ {bases:,.0f} bases", f"{bases:,.0f} Transmute + {augs:,.0f} Augment"]
+        pt = self.orb_price("Transmutation", self.vars["ta_trans_tier"].get())
+        pa = self.orb_price("Augmentation", self.vars["ta_aug_tier"].get())
+        if pt is not None and pa is not None:
+            div = bases * pt + augs * pa
+            try:
+                epc = float(str(self.vars["ex_per_chaos"].get()))
+                cpd = float(str(self.vars["chaos_per_div"].get()))
+                ex = div * cpd * epc
+            except Exception:
+                ex = 0
+            parts.append(f"{div:,.2f} Divine" + (f" ({ex:,.0f} Exalted)" if ex else ""))
+        return "  ·  ".join(parts)
+
+    def ta_update_estimate(self):
+        if not hasattr(self, "ta_est_lbl"):
+            return
+        if not self.ta_targets:
+            self.ta_est_lbl.config(text="")
+            return
+        odds = self.ta_odds()
+        self.ta_est_lbl.config(text=self.ta_cost_text(odds))
+        self.ta_est_tip.text = ("Exact chance per base with one Transmute and, when it can still help, one Augment, "
+                                "treating every allowed mod as equally likely (PoE2 hides the real weights: a best "
+                                "case). Bases don't include the base's own price.")
+
+    def set_ta_targets(self, cls, targets, variant=None):
+        self.vars["ta_item_class"].set(cls)
+        self.ta_targets = list(targets)[:3]
+        if variant is not None:
+            self.vars["ta_variant"].set(variant)
+        self._ta_refresh_targets()
+        self._save_config(quiet=True)
+        if self.ta_targets:
+            self._log(f"Target stats for {cls}: " + "; ".join(t.describe() for t in self.ta_targets), ACCENT,
+                      kind="ta")
+        self.ta_update_estimate()
+
+    # ---------- run ----------
+    def _ta_ready_check(self):
+        if INPUT_ERROR:
+            self._log(INPUT_ERROR, RED, kind="ta")
+            return False
+        if not self.ta_targets:
+            self._set_status("NO STATS", RED, "Choose 1 to 3 stats first: \"Choose stats...\".", kind="ta")
+            return False
+        keys = ["ta_trans_x", "ta_trans_y"]
+        if self.vars["ta_use_aug"].get():
+            keys += ["ta_aug_x", "ta_aug_y"]
+        mode = self.vars["ta_mode"].get()
+        keys += ["ta_item_x", "ta_item_y"] if mode == "single" else [f"{mode}_{k}" for k in ("x1", "y1", "x2", "y2")]
+        if any(self._num(k) <= 0 for k in keys):
+            self._set_status("NO POSITIONS", RED, "Set the orb and base positions with Pick first.", kind="ta")
+            return False
+        if mode != "single" and not self._ta_selected(mode):
+            self._set_status("NO CELLS", RED, "Choose the cells that hold bases on the grid.", kind="ta")
+            return False
+        return True
+
+    def _ta_launch(self):
+        cfg = {k: self._num(k) for k in ("ta_trans_x", "ta_trans_y", "ta_aug_x", "ta_aug_y", "ta_max_bases",
+                                          "action_ms", "copy_ms")}
+        cfg["mode"] = self.vars["ta_mode"].get()
+        cfg["cells"] = self._ta_cells_xy()
+        cfg["use_aug"] = bool(self.vars["ta_use_aug"].get())
+        cfg["stop_on_hit"] = self.vars["ta_on_hit"].get() != "Keep going"
+        cfg["need"] = self._num("ta_need", 1, min(2, len(self.ta_targets)))
+        cfg["dry_run"] = bool(self.vars["dry_run"].get())
+        self.stop_event.clear()
+        self.pause_event.clear()
+        self.ta_stats = {"bases": 0, "hits": 0, "trans": 0, "augs": 0}
+        self.run_started = time.time()
+        self.ta_cell_state = {}
+        if cfg["mode"] != "single":
+            self._ta_draw_grid()
+        self._view("ta")["progress"].config(value=0)
+        self._run_buttons(True)
+        targets = list(self.ta_targets)
+        where = dict(TA_MODES)[cfg["mode"]]
+        self._log(f"Run started: {where}, {len(cfg['cells'])} cell(s), up to {cfg['ta_max_bases']} bases, stop when "
+                  f"{cfg['need']} of {len(targets)} stat(s) are on a base."
+                  + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""), ACCENT, kind="ta")
+        self.worker = threading.Thread(target=self._ta_run, args=(cfg, targets), daemon=True)
+        self.worker.start()
+
+    def _ta_update_stats(self):
+        v = self._view("ta")
+        st = self.ta_stats
+        for lbl, key in zip(v["stats"], ("bases", "hits", "trans", "augs")):
+            lbl.config(text=str(st[key]))
+        mx = max(1, self._num("ta_max_bases", 1))
+        v["progress"].config(value=min(100, st["bases"] * 100 / mx))
+        if self.run_kind == "ta" and self._running() and not self.pause_event.is_set() and not self.stop_event.is_set():
+            v["status_lbl"].config(text="CRAFTING", fg=GREEN)
+            v["detail_lbl"].config(text=f"Base {st['bases']} of up to {mx}.")
+
+    def _ta_run(self, cfg, targets):
+        q = self.q
+        st = {"bases": 0, "hits": 0, "trans": 0, "augs": 0}
+        result = ("IDLE", MUTED, "Stopped.")
+        want_cls = targets[0].family.cls
+        need = cfg["need"]
+        limit = 5 if cfg["dry_run"] else cfg["ta_max_bases"]
+        single = cfg["mode"] == "single"
+        warned_cls = set()
+
+        def push():
+            q.put(("ta_stats", dict(st)))
+
+        def read(x, y, quick=False):
+            text = self._copy_at(x, y, cfg, quick)
+            if not text:
+                return text, None, []
+            info, hits = AX.check_item(targets, text, self.affixes)
+            q.put(("item", text, hits, info))
+            return text, info, hits
+
+        try:
+            for r, c, x, y in cfg["cells"]:
+                if st["bases"] >= limit:
+                    break
+                self._wait_if_paused()
+                if not single:
+                    q.put(("cell", r, c, "work"))
+                text, info, hits = read(x, y, quick=not single)
+                if not text:
+                    q.put(("cell", r, c, "empty"))
+                    if single:
+                        result = ("ERROR", RED, "No item under the Base position.")
+                        return
+                    continue
+                rarity = (info["rarity"] or "").lower()
+                if info["item_class"] and info["item_class"] != want_cls:
+                    q.put(("cell", r, c, "skip"))
+                    if info["item_class"] not in warned_cls:
+                        warned_cls.add(info["item_class"])
+                        q.put(("log", f"Skipping {info['item_class']}: your stats are for {want_cls}.", MUTED))
+                    if single:
+                        result = ("WRONG ITEM", RED, f"The base is {info['item_class']}, your stats are for {want_cls}.")
+                        return
+                    continue
+                augment_only = False
+                if rarity == "normal":
+                    before = text
+                    self._apply_orb(cfg["ta_trans_x"], cfg["ta_trans_y"], x, y, cfg)
+                    st["trans"] += 1
+                    text, info, hits = read(x, y)
+                    if not text:
+                        result = ("ERROR", RED, "The base is gone from its cell: check the game before going on.")
+                        return
+                    if not cfg["dry_run"] and (text == before or (info["rarity"] or "").lower() != "magic"):
+                        result = ("STOPPED", ACCENT, "The Transmutation didn't apply: out of orbs, or the click "
+                                                     "missed. Check the Transmutation position.")
+                        return
+                elif rarity == "magic" and single and len(info["blocks"]) <= 1:
+                    augment_only = True
+                else:
+                    q.put(("cell", r, c, "skip"))
+                    if single:
+                        result = ("NOT NORMAL", RED, f"The base is {info['rarity']}: it needs to be a normal (white) "
+                                                     "item.")
+                        return
+                    continue
+                st["bases"] += 1
+                if len(hits) < need and cfg["use_aug"] and len(info["blocks"]) <= 1:
+                    hit_set = {id(h) for h in hits}
+                    have_kind = info["blocks"][0]["affix"].lower() if info["blocks"] else None
+                    open_kind = {"prefix": "suffix", "suffix": "prefix"}.get(have_kind)
+                    open_targets = [t for t in targets if id(t) not in hit_set
+                                    and (open_kind is None or t.family.affix.lower() == open_kind)]
+                    if (open_targets and len(hits) + 1 >= need) or augment_only:
+                        before = text
+                        self._apply_orb(cfg["ta_aug_x"], cfg["ta_aug_y"], x, y, cfg)
+                        st["augs"] += 1
+                        text, info, hits = read(x, y)
+                        if not text:
+                            result = ("ERROR", RED, "The base is gone from its cell: check the game before going on.")
+                            return
+                        if not cfg["dry_run"] and text == before:
+                            result = ("STOPPED", ACCENT, "The Augmentation didn't apply: out of orbs, or the click "
+                                                         "missed. Check the Augmentation position.")
+                            return
+                ok = len(hits) >= need
+                where = "the base" if single else f"row {r + 1}, column {c + 1}"
+                if ok:
+                    st["hits"] += 1
+                    q.put(("log", f"HIT at {where}: " + "; ".join(h.describe() for h in hits), GREEN))
+                if not single:
+                    q.put(("cell", r, c, "hit" if ok else "miss"))
+                push()
+                if ok and (cfg["stop_on_hit"] or single):
+                    result = ("HIT", ACCENT, f"Hit at {where} after {st['bases']} base(s).")
+                    return
+                if single:
+                    result = ("MISS", ACCENT, "No hit on this base. PoE2 can't reroll a magic item: try the next base.")
+                    return
+            if cfg["dry_run"]:
+                result = ("DRY RUN DONE", ACCENT, "Positions and reading work. Nothing was clicked.")
+            elif st["hits"]:
+                result = ("DONE", ACCENT, f"{st['hits']} hit(s) in {st['bases']} base(s): see the green cells.")
+            else:
+                result = ("DONE", ACCENT, f"No hit in {st['bases']} base(s).")
+        except _Stopped:
+            result = ("STOPPED", ACCENT, f"Stopped by you after {st['bases']} base(s).")
+        except Exception as e:
+            if pyautogui and isinstance(e, pyautogui.FailSafeException):
+                result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
+            else:
+                result = ("ERROR", RED, f"{type(e).__name__}: {e}")
+        finally:
+            q.put(("ta_stats", dict(st)))
+            q.put(("ta_done",) + result)
+
+    # ---------- tests ----------
+    def ta_test_positions(self):
+        if INPUT_ERROR or self._running() or self._countdown_job:
+            return
+        spots = [("Transmutation", self._num("ta_trans_x"), self._num("ta_trans_y"))]
+        if self.vars["ta_use_aug"].get():
+            spots.append(("Augmentation", self._num("ta_aug_x"), self._num("ta_aug_y")))
+        cells = self._ta_cells_xy()
+        if cells:
+            spots.append(("first base", cells[0][2], cells[0][3]))
+            if len(cells) > 1:
+                spots.append(("last base", cells[-1][2], cells[-1][3]))
+
+        def go():
+            def work():
+                try:
+                    for lbl, x, y in spots:
+                        self.q.put(("log", f"Mouse on {lbl} ({x}, {y})", BLUE))
+                        pyautogui.moveTo(x, y, duration=0.25)
+                        time.sleep(1.0)
+                    self.q.put(("status", "IDLE", MUTED, "Positions shown. Nothing was clicked."))
+                except Exception as e:
+                    self.q.put(("status", "ERROR", RED, str(e)))
+            threading.Thread(target=work, daemon=True).start()
+        self._countdown(self._num("start_delay", 0, 10), go, "Showing positions in {}... (no clicks)")
+
+    def ta_test_read(self):
+        if INPUT_ERROR or self._running() or self._countdown_job:
+            return
+        cells = self._ta_cells_xy()
+        if not cells:
+            return
+        x, y = cells[0][2], cells[0][3]
+        cfg = {"copy_ms": self._num("copy_ms")}
+        targets = list(self.ta_targets)
+
+        def go():
+            def work():
+                self.stop_event.clear()
+                try:
+                    text = self._copy_at(x, y, cfg)
+                    if not text:
+                        self.q.put(("status", "ERROR", RED, "Could not read a base there. Check the positions."))
+                        return
+                    info, hits = AX.check_item(targets, text, self.affixes)
+                    self.q.put(("item", text, hits, info))
+                    self.q.put(("status", "IDLE", MUTED, f"Read {info['item_class'] or 'item'} "
+                                f"({info['rarity'] or '?'}): {len(hits)} of {len(targets)} of your stats on it."))
+                except Exception as e:
+                    self.q.put(("status", "ERROR", RED, str(e)))
+            threading.Thread(target=work, daemon=True).start()
+        self._countdown(self._num("start_delay", 0, 10), go, "Reading the first base in {}... (nothing is used)")
+
     # ---------- run control ----------
     def _running(self):
         return bool(self.worker and self.worker.is_alive())
@@ -781,14 +1430,37 @@ class App(tk.Tk):
                 return False
         return True
 
-    def start(self, from_hotkey=False):
+    def _tab_changed(self):
+        k = self._visible_kind()
+        if k in ("chaos", "ta") and not (self._running() or self._countdown_job):
+            self.work_kind = k
+
+    def _run_buttons(self, running):
+        for v in self.views.values():
+            if "start_btn" not in v:
+                continue
+            v["start_btn"].config(state="disabled" if running else "normal")
+            v["pause_btn"].config(state="normal" if running else "disabled",
+                                  text=f"Pause ({hk_show(HOTKEYS['pause'])})")
+            v["stop_btn"].config(state="normal" if running else "disabled")
+
+    def start(self, from_hotkey=False, kind=None):
         if self._running() or self._countdown_job:
             return
-        if not self._ready_check():
-            return
+        kind = kind or self.work_kind
+        if kind == "ta":
+            if not self._ta_ready_check():
+                return
+            launch = self._ta_launch
+        else:
+            kind = "chaos"
+            if not self._ready_check():
+                return
+            launch = self._launch
+        self.run_kind = kind
         self._save_config(quiet=True)
         delay = 0 if from_hotkey else self._num("start_delay", 0, 10)
-        self._countdown(delay, self._launch, "Click into the game window now. Starting in {}...")
+        self._countdown(delay, launch, "Click into the game window now. Starting in {}...")
 
     def _countdown(self, n, then, msg):
         if n <= 0:
@@ -803,6 +1475,7 @@ class App(tk.Tk):
             self.after_cancel(self._countdown_job)
             self._countdown_job = None
             self._set_status("IDLE", MUTED, "Cancelled.")
+            self.run_kind = None
 
     def _launch(self):
         cfg = {k: self._num(k) for k in ("orb_x", "orb_y", "item_x", "item_y", "max_chaos", "stall_limit",
@@ -813,10 +1486,8 @@ class App(tk.Tk):
         self.pause_event.clear()
         self.used = 0
         self.run_started = time.time()
-        self.progress.config(value=0)
-        self.start_btn.config(state="disabled")
-        self.pause_btn.config(state="normal", text=f"Pause ({hk_show(HOTKEYS['pause'])})")
-        self.stop_btn.config(state="normal")
+        self._view("chaos")["progress"].config(value=0)
+        self._run_buttons(True)
         targets = list(self.targets)
         self._log(f"Run started: up to {cfg['max_chaos']} Chaos Orbs, stop when {cfg['need']} of "
                   f"{len(targets)} stat(s) are on the item." + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""),
@@ -836,14 +1507,17 @@ class App(tk.Tk):
     def toggle_pause(self):
         if not self._running():
             return
+        pause_btn = self._view().get("pause_btn")
         if self.pause_event.is_set():
             self.pause_event.clear()
-            self.pause_btn.config(text=f"Pause ({hk_show(HOTKEYS['pause'])})")
-            self._set_status("ROLLING", GREEN, "Resumed.")
+            if pause_btn:
+                pause_btn.config(text=f"Pause ({hk_show(HOTKEYS['pause'])})")
+            self._set_status("RUNNING", GREEN, "Resumed.")
             self._log("Resumed.", MUTED)
         else:
             self.pause_event.set()
-            self.pause_btn.config(text=f"Resume ({hk_show(HOTKEYS['pause'])})")
+            if pause_btn:
+                pause_btn.config(text=f"Resume ({hk_show(HOTKEYS['pause'])})")
             self._set_status("PAUSED", PURPLE, f"Paused. Press Resume ({hk_show(HOTKEYS['pause'])}) to go on.")
             self._log("Paused.", MUTED)
 
@@ -879,17 +1553,34 @@ class App(tk.Tk):
             raise _Stopped()
 
     def _copy_item(self, cfg):
-        """Hover the item and copy its text with Ctrl+Alt+C. Returns '' if nothing came."""
-        pyautogui.moveTo(cfg["item_x"], cfg["item_y"])
+        return self._copy_at(cfg["item_x"], cfg["item_y"], cfg)
+
+    def _apply_orb(self, ox, oy, ix, iy, cfg):
+        """Right-click an orb, then left-click the item (no clicks in a dry run)."""
+        pyautogui.moveTo(ox, oy)
+        self._sleep(30)
+        if not cfg["dry_run"]:
+            pyautogui.click(button="right")
+        self._sleep(cfg["action_ms"])
+        pyautogui.moveTo(ix, iy)
+        self._sleep(30)
+        if not cfg["dry_run"]:
+            pyautogui.click(button="left")
+        self._sleep(cfg["action_ms"])
+
+    def _copy_at(self, x, y, cfg, quick=False):
+        """Hover a spot and copy the item there with Ctrl+Alt+C. Returns '' if nothing came.
+        quick: one try with a short wait, for scanning cells that may be empty."""
+        pyautogui.moveTo(x, y)
         self._sleep(40)
-        for attempt in range(3):
+        for attempt in range(1 if quick else 3):
             try:
                 pyperclip.copy("")
             except Exception:
                 pass
             pyautogui.hotkey("ctrl", "alt", "c")
             waited = 0
-            while waited < cfg["copy_ms"] + 400:
+            while waited < cfg["copy_ms"] + (150 if quick else 400):
                 self._sleep(25)
                 waited += 25
                 try:
@@ -1057,7 +1748,8 @@ class App(tk.Tk):
         try:
             self.clipboard_clear()
             self.clipboard_append("\n".join(self.log_lines))
-            self._set_status(self.status_lbl.cget("text"), self.status_lbl.cget("fg"), "Log copied.")
+            v = self._view()
+            self._set_status(v["status_lbl"].cget("text"), v["status_lbl"].cget("fg"), "Log copied.")
         except Exception:
             pass
 
@@ -1087,14 +1779,22 @@ class App(tk.Tk):
                     secs = int(time.time() - (self.run_started or time.time()))
                     self._log(f"{label}: {detail}  ({used} Chaos Orbs, {secs // 60}m {secs % 60}s)",
                               GREEN if label == "MATCH FOUND" else color)
-                    self.start_btn.config(state="normal")
-                    self.pause_btn.config(state="disabled", text=f"Pause ({hk_show(HOTKEYS['pause'])})")
-                    self.stop_btn.config(state="disabled")
-                    self.run_started = None
-                    try:
-                        self.bell()
-                    except Exception:
-                        pass
+                    self._run_finished()
+                elif kind == "ta_done":
+                    _, label, color, detail = msg
+                    self._ta_update_stats()
+                    self._set_status(label, color, detail)
+                    secs = int(time.time() - (self.run_started or time.time()))
+                    st = self.ta_stats
+                    self._log(f"{label}: {detail}  ({st['bases']} bases, {st['hits']} hit(s), {st['trans']} "
+                              f"Transmute, {st['augs']} Augment, {secs // 60}m {secs % 60}s)",
+                              GREEN if st["hits"] else color)
+                    self._run_finished()
+                elif kind == "cell":
+                    self._ta_set_cell(msg[1], msg[2], msg[3])
+                elif kind == "ta_stats":
+                    self.ta_stats.update(msg[1])
+                    self._ta_update_stats()
                 elif kind == "hotkey":
                     if msg[1] == "stop":
                         self.stop()
@@ -1108,39 +1808,57 @@ class App(tk.Tk):
             self._update_stats()
         self.after(100, self._poll)
 
+    def _run_finished(self):
+        self._run_buttons(False)
+        self.run_started = None
+        self.run_kind = None
+        try:
+            self.bell()
+        except Exception:
+            pass
+
     def _update_stats(self):
-        self.stat_used.config(text=str(self.used))
+        if self.run_kind == "ta":
+            self._ta_update_stats()
+            return
+        v = self._view("chaos")
+        used, rate, tm = v["stats"]
+        used.config(text=str(self.used))
         if self.run_started:
             secs = max(1, int(time.time() - self.run_started))
-            self.stat_time.config(text=f"{secs // 60}:{secs % 60:02d}")
-            self.stat_rate.config(text=f"{self.used * 60 / secs:.0f}")
+            tm.config(text=f"{secs // 60}:{secs % 60:02d}")
+            rate.config(text=f"{self.used * 60 / secs:.0f}")
         mx = max(1, self._num("max_chaos", 1))
-        self.progress.config(value=min(100, self.used * 100 / mx))
+        v["progress"].config(value=min(100, self.used * 100 / mx))
         if self._running() and not self.pause_event.is_set() and not self.stop_event.is_set():
-            self.status_lbl.config(text="ROLLING", fg=GREEN)
-            self.detail_lbl.config(text=f"Chaos Orb {self.used} of {self._num('max_chaos', 1)}.")
+            v["status_lbl"].config(text="ROLLING", fg=GREEN)
+            v["detail_lbl"].config(text=f"Chaos Orb {self.used} of {self._num('max_chaos', 1)}.")
 
-    def _set_status(self, label, color, detail=""):
-        self.status_lbl.config(text=label, fg=color)
-        self.detail_lbl.config(text=detail)
+    def _set_status(self, label, color, detail="", kind=None):
+        v = self._view(kind)
+        v["status_lbl"].config(text=label, fg=color)
+        v["detail_lbl"].config(text=detail)
 
-    def _set_item(self, text, hits=()):
-        self.item_box.config(state="normal")
-        self.item_box.delete("1.0", "end")
-        self.item_box.insert("1.0", text.strip())
-        self.item_box.config(state="disabled")
+    def _set_item(self, text, hits=(), kind=None):
+        box = self._view(kind)["item_box"]
+        box.config(state="normal")
+        box.delete("1.0", "end")
+        box.insert("1.0", text.strip())
+        box.config(state="disabled")
 
-    def _log(self, msg, color=TEXT):
+    def _log(self, msg, color=TEXT, kind=None):
         line = time.strftime("%H:%M:%S  ") + msg
         self.log_lines.append(line)
-        box = getattr(self, "log_box", None)
-        if box is None:
-            return
         tag = {MUTED: "muted", GREEN: "green", RED: "red", ACCENT: "gold", BLUE: "blue"}.get(color)
-        box.config(state="normal")
-        box.insert("end", line + "\n", tag)
-        box.see("end")
-        box.config(state="disabled")
+        views = list(self.views.values()) if kind == "all" else [self._view(kind)] if self.views else []
+        for v in views:
+            box = v.get("log_box")
+            if box is None:
+                continue
+            box.config(state="normal")
+            box.insert("end", line + "\n", tag)
+            box.see("end")
+            box.config(state="disabled")
 
     def _close(self):
         self.stop_event.set()
@@ -1158,10 +1876,12 @@ class StatPicker(tk.Toplevel):
 
     MAX = 3
 
-    def __init__(self, app):
+    def __init__(self, app, mode="chaos"):
         super().__init__(app)
         self.app = app
-        self.title("Choose stats - T1 / T2 list")
+        self.mode = mode                      # "chaos" or "ta"
+        self.ta = mode == "ta"
+        self.title("Choose stats - " + ("Transmute & Augment" if self.ta else "Chaos spam"))
         self.configure(bg=BG)
         fit_window(self, 1440, 780, 1100, 560)
         try:
@@ -1171,10 +1891,11 @@ class StatPicker(tk.Toplevel):
         self.data = app.affixes
         self.pool = app.pool
         first = self.data.class_names()[0] if self.data.class_names() else ""
-        self.cls = app.vars["item_class"].get() if app.vars["item_class"].get() in self.data.classes else first
+        cls_var = app.vars["ta_item_class" if self.ta else "item_class"].get()
+        self.cls = cls_var if cls_var in self.data.classes else first
         self.search_var = tk.StringVar(value="")
         self.chosen = [(t.family, tk.StringVar(value="T1 only" if t.tiers == ("T1",) else "T1 or T2"))
-                       for t in app.targets if t.family.cls == self.cls]
+                       for t in (app.ta_targets if self.ta else app.targets) if t.family.cls == self.cls]
         self.rows = {}
         self._calc_job = None
         self._calc_seq = 0
@@ -1275,7 +1996,7 @@ class StatPicker(tk.Toplevel):
         body = tk.Frame(self.side, bg=CARD)
         body.pack(fill="x")
         sec = {"title": title, "head": head, "body": body, "open": True}
-        head.bind("<Button-1>", lambda e, s=sec: self._toggle(s))
+        head.bind("<Button-1>", lambda e, s=sec: self._toggle_section(s))
         for c in classes:
             lbl = tk.Label(body, text=c, bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", padx=24, pady=3,
                            cursor="hand2")
@@ -1290,7 +2011,7 @@ class StatPicker(tk.Toplevel):
     def _draw_head(self, sec):
         sec["head"].config(text=("▾  " if sec["open"] else "▸  ") + sec["title"].upper())
 
-    def _toggle(self, sec):
+    def _toggle_section(self, sec):
         sec["open"] = not sec["open"]
         if sec["open"]:
             # put the body back right under its header
@@ -1309,9 +2030,33 @@ class StatPicker(tk.Toplevel):
         self.cls_lbl.config(text=cls)
         variants = self.pool.variants(cls)
         self.variant_box.config(values=variants)
+        if not self.ta:
+            self._frac_options()
         self.variant_var.set(self.pool.best_variant(cls, self._targets()) if variants else "")
         self._fill()
         self._show_chosen()
+
+    def _frac_options(self):
+        opts = [("None", "None"), ("A prefix (don't know which)", "Prefix"), ("A suffix (don't know which)", "Suffix")]
+        seen = set()
+        for fam in self.data.families(self.cls):
+            label = f"{fam.affix}: {fam.label()}"
+            while label in seen:
+                label += " "
+            seen.add(label)
+            opts.append((label, f"{fam.affix}|{fam.family}"))
+        self.frac_map = dict(opts)
+        self.frac_box.config(values=[o[0] for o in opts])
+        cur = self.app.vars["est_fractured"].get()
+        shown = next((d for d, v in opts if v == cur), None)
+        if shown is None:
+            shown = "None"
+            self.app.vars["est_fractured"].set("None")
+        self.frac_var.set(shown)
+
+    def _frac_changed(self):
+        self.app.vars["est_fractured"].set(self.frac_map.get(self.frac_var.get(), "None"))
+        self._recalc()
 
     def _class_from_clipboard(self):
         try:
@@ -1364,8 +2109,8 @@ class StatPicker(tk.Toplevel):
             self.tree.insert("", "end", values=(f"{head}   ({len(fams)})", "", "", "", ""),
                              tags=("prefix_head" if affix == "Prefix" else "suffix_head",))
             for fam in fams:
-                o1 = AX.odds_per_orb(pool, fam, ("T1",), ilvl) if pool else None
-                o2 = AX.odds_per_orb(pool, fam, ("T1", "T2"), ilvl) if pool else None
+                o1 = self._row_odds(pool, fam, ("T1",), ilvl)
+                o2 = self._row_odds(pool, fam, ("T1", "T2"), ilvl)
                 mark = "✓  " if id(fam) in chosen else "    "
                 vals = (mark + fam.label(), range_text(fam.text("T1")),
                         range_text(fam.text("T2")) if fam.text("T2") else "-",
@@ -1374,11 +2119,21 @@ class StatPicker(tk.Toplevel):
                 self.rows[iid] = fam
         self._show_detail()
 
+    def _row_odds(self, pool, fam, tiers, ilvl):
+        if not pool:
+            return None
+        if self.ta:
+            r = self.app.ta_odds([AX.Target(fam, tiers)], 1, self.variant_var.get(), ilvl)
+            return r["p"] if r else None
+        return AX.odds_per_orb(pool, fam, tiers, ilvl)
+
     def _show_detail(self):
         sel = self.tree.selection()
         fam = self.rows.get(sel[0]) if sel else None
         if fam is None:
-            self.detail.config(text="Odds = chance per Chaos Orb on a full rare (every allowed tier equally likely).")
+            self.detail.config(text="Odds = chance per base with one Transmute and, if it helps, one Augment (every "
+                                    "allowed mod equally likely)." if self.ta else
+                               "Odds = chance per Chaos Orb on a full rare (every allowed tier equally likely).")
             return
         t1 = ", ".join(sorted(fam.names(("T1",))))
         t2 = ", ".join(sorted(fam.names(("T2",))))
@@ -1456,6 +2211,8 @@ class StatPicker(tk.Toplevel):
             tk.Label(row, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w").pack(side="left")
             ttk.Button(row, text="Remove", width=8, command=lambda f=fam: self._remove(f)).pack(side="right")
         n = max(1, len(self.chosen))
+        if self.ta:
+            n = min(n, 2)
         self.need_box.config(values=[str(i) for i in range(1, n + 1)])
         try:
             need = int(self.need_var.get())
@@ -1481,21 +2238,30 @@ class StatPicker(tk.Toplevel):
         hdr = ttk.Frame(f, style="Card.TFrame")
         hdr.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
         ttk.Label(hdr, text="ROLL COST", style="Title.TLabel").pack(side="left")
-        InfoIcon(hdr, "Simulated from thousands of Chaos Orbs on a full rare (3 prefixes, 3 suffixes), using the "
-                      "real mod pool for the base. PoE2 hides the true roll weights, so every allowed tier counts "
-                      "as equally likely. Real T1s are usually rarer: treat it as a best case.").pack(side="left",
-                                                                                                    padx=(6, 0))
+        InfoIcon(hdr, ("Exact chance per normal base: one Transmute, then one Augment when it can still help "
+                       "(a magic item has 1 prefix + 1 suffix). " if self.ta else
+                       "Simulated from thousands of Chaos Orbs on a full rare (3 prefixes, 3 suffixes). ")
+                 + "Uses the real mod pool for the base. PoE2 hides the true roll weights, so every allowed tier "
+                   "counts as equally likely. Real T1s are usually rarer: treat it as a best case.").pack(side="left",
+                                                                                                         padx=(6, 0))
         r = 1
         self.variant_var = tk.StringVar(value="")
-        self.need_var = tk.StringVar(value=str(self.app.vars["need"].get()))
-        for label, make in (("Base", lambda: ttk.Combobox(f, textvariable=self.variant_var, state="readonly", width=20)),
-                            ("Item level", lambda: ttk.Spinbox(f, textvariable=self.app.vars["est_ilvl"], from_=1,
-                                                               to=100, increment=1, width=6,
-                                                               command=lambda: (self._fill(), self._recalc()))),
-                            ("Fractured", lambda: ttk.Combobox(f, textvariable=self.app.vars["est_fractured"],
-                                                               values=["Prefix", "Suffix", "None"], state="readonly",
-                                                               width=8)),
-                            ("Stop at", lambda: ttk.Combobox(f, textvariable=self.need_var, state="readonly", width=4))):
+        self.need_var = tk.StringVar(value=str(self.app.vars["ta_need" if self.ta else "need"].get()))
+        self.frac_var = tk.StringVar(value="")
+        self.frac_map = {}
+        rows = [("Base", lambda: ttk.Combobox(f, textvariable=self.variant_var, state="readonly", width=24)),
+                ("Item level", lambda: ttk.Spinbox(f, textvariable=self.app.vars["est_ilvl"], from_=1, to=100,
+                                                   increment=1, width=6,
+                                                   command=lambda: (self._fill(), self._recalc())))]
+        if self.ta:
+            rows += [("Transmute", lambda: ttk.Combobox(f, textvariable=self.app.vars["ta_trans_tier"],
+                                                        values=["Orb", "Greater", "Perfect"], state="readonly", width=9)),
+                     ("Augment", lambda: ttk.Combobox(f, textvariable=self.app.vars["ta_aug_tier"],
+                                                      values=["Orb", "Greater", "Perfect"], state="readonly", width=9))]
+        else:
+            rows += [("Fractured", lambda: ttk.Combobox(f, textvariable=self.frac_var, state="readonly", width=30))]
+        rows += [("Stop at", lambda: ttk.Combobox(f, textvariable=self.need_var, state="readonly", width=4))]
+        for label, make in rows:
             ttk.Label(f, text=label, style="Muted.TLabel").grid(row=r, column=0, sticky="w", pady=3, padx=(0, 10))
             w = make()
             w.grid(row=r, column=1, sticky="w")
@@ -1507,6 +2273,14 @@ class StatPicker(tk.Toplevel):
             elif label == "Stop at":
                 self.need_box = w
                 w.bind("<<ComboboxSelected>>", lambda e: self._recalc())
+            elif label == "Fractured":
+                self.frac_box = w
+                w.bind("<<ComboboxSelected>>", lambda e: self._frac_changed())
+                Tooltip(w, "The mod that is fractured on your base. It is never removed and blocks its own mod "
+                           "group, so it changes the odds.")
+            elif label in ("Transmute", "Augment"):
+                w.bind("<<ComboboxSelected>>", lambda e: (self.app.ta_update_estimate(), self._fill(), self._recalc()))
+                Tooltip(w, "Greater = mods of level 55+, Perfect = 70+ (a mod type's top tier always counts).")
             else:
                 w.bind("<<ComboboxSelected>>", lambda e: self._recalc())
             r += 1
@@ -1567,9 +2341,33 @@ class StatPicker(tk.Toplevel):
             need = int(self.need_var.get())
         except Exception:
             need = 1
-        ilvl, fr = self._ilvl(), self.app.vars["est_fractured"].get()
+        ilvl, fr = self._ilvl(), self.app.fractured_spec()
         self._calc_seq += 1
         seq = self._calc_seq
+        if self.ta:
+            self.last = None
+            res = self.app.ta_odds(targets, min(need, 2), self.variant_var.get(), ilvl)
+            self.ta_last = res
+            if not res or not res["p"]:
+                self.cost_big.config(text="-")
+                self.cost_money.config(text="")
+                self.cost_text.config(text="These stats can't roll on this base with these orbs.")
+                return
+            bases, augs = 1 / res["p"], res["augs"] / res["p"]
+            self.cost_big.config(text=f"≈ {bases:,.0f} bases")
+            self.cost_text.config(text=f"per hit: {bases:,.0f} Transmute + {augs:,.0f} Augment\n"
+                                       f"{res['p'] * 100:.1f}% chance per base")
+            self._show_money()
+            return
+        if isinstance(fr, tuple):
+            blocked = AX.blocked_by_fracture(pool, targets, fr[0], fr[1])
+            if blocked:
+                self.last = None
+                self.cost_big.config(text="-")
+                self.cost_money.config(text="")
+                self.cost_text.config(text="Your fractured mod blocks " + ", ".join(t.family.label() for t in blocked)
+                                           + ": it can't roll while that mod is on the item.")
+                return
         self.cost_big.config(text="...")
         self.cost_money.config(text="")
         self.cost_text.config(text="Working it out...")
@@ -1609,6 +2407,12 @@ class StatPicker(tk.Toplevel):
         return num("chaos_per_div"), num("ex_per_chaos")
 
     def _show_money(self):
+        if self.ta:
+            res = getattr(self, "ta_last", None)
+            txt = self.app.ta_cost_text(res) if res and res["p"] else ""
+            money = txt.split("  ·  ")[2] if txt.count("  ·  ") >= 2 else ""
+            self.cost_money.config(text=money or ("Get live prices for the orb cost." if res else ""))
+            return
         if not self.last:
             self.cost_money.config(text="")
             return
@@ -1629,13 +2433,16 @@ class StatPicker(tk.Toplevel):
             try:
                 leagues = AX.fetch_leagues()
                 lg = league if league in leagues else (leagues[0] if leagues else "Standard")
-                cpd, epc = AX.fetch_rates(lg)
-                self.after(0, lambda: self._got_prices(lg, leagues, cpd, epc, None))
-            except Exception as e:
-                self.after(0, lambda: self._got_prices(league, [], 0, 0, e))
+                prices = AX.fetch_prices(lg)
+                c, d, e = prices.get("chaos orb"), prices.get("divine orb"), prices.get("exalted orb")
+                if not (c and d and e):
+                    raise ValueError("Chaos, Divine or Exalted price missing from poe.ninja's answer.")
+                self.after(0, lambda: self._got_prices(lg, leagues, d / c, c / e, None, prices))
+            except Exception as err:
+                self.after(0, lambda: self._got_prices(league, [], 0, 0, err))
         threading.Thread(target=work, daemon=True).start()
 
-    def _got_prices(self, league, leagues, cpd, epc, err):
+    def _got_prices(self, league, leagues, cpd, epc, err, prices=None):
         if not self.winfo_exists():
             return
         if err:
@@ -1647,16 +2454,22 @@ class StatPicker(tk.Toplevel):
         self.app.vars["league"].set(league)
         self.app.vars["chaos_per_div"].set(f"{cpd:.2f}")
         self.app.vars["ex_per_chaos"].set(f"{epc:.2f}")
+        if prices:
+            self.app.vars["orb_prices"].set(json.dumps(prices))
         self.price_note.config(text=f"poe.ninja, {time.strftime('%H:%M')}")
+        self.app.ta_update_estimate()
         self.app._log(f"Prices ({league}): 1 Divine = {cpd:.1f} Chaos, 1 Chaos = {epc:.1f} Exalted.", MUTED)
         self._show_money()
 
     def _ok(self):
         try:
-            self.app.vars["need"].set(int(self.need_var.get()))
+            self.app.vars["ta_need" if self.ta else "need"].set(int(self.need_var.get()))
         except Exception:
             pass
-        self.app.set_targets(self.cls, self._targets(), self.variant_var.get(), self.last)
+        if self.ta:
+            self.app.set_ta_targets(self.cls, self._targets(), self.variant_var.get())
+        else:
+            self.app.set_targets(self.cls, self._targets(), self.variant_var.get(), self.last)
         self.app._save_config(quiet=True)
         self.destroy()
 

@@ -311,7 +311,7 @@ def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, ma
     rng = random.Random(seed)
     kinds = {}
     for k in ("prefix", "suffix"):
-        ms = [(m[1], frozenset(m[4]), float(m[3])) for m in pool.get(k, []) if m[2] <= ilvl and m[3] > 0]
+        ms = [(m[1], frozenset(m[4]), float(m[3]), m[0]) for m in pool.get(k, []) if m[2] <= ilvl and m[3] > 0]
         cum, t = [], 0.0
         for m in ms:
             t += m[2]
@@ -321,11 +321,20 @@ def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, ma
     all_want = set().union(*want) if want else set()
     want_groups = set()
     for k in kinds.values():
-        for mid, g, w in k[0]:
+        for mid, g, w, _f in k[0]:
             if mid in all_want:
                 want_groups |= g
     need = max(1, min(need, len(targets)))
-    frac_kind = (fractured or "").lower() if (fractured or "").lower() in ("prefix", "suffix") else None
+    # fractured: "Prefix" / "Suffix" / "None", or (kind, family) for one exact mod type
+    frac_family = None
+    if isinstance(fractured, (tuple, list)):
+        frac_kind, frac_family = (fractured[0] or "").lower() or None, fractured[1]
+    else:
+        frac_kind = (fractured or "").lower() if (fractured or "").lower() in ("prefix", "suffix") else None
+    frac_mod = None
+    if frac_kind and frac_family:
+        fam_mods = [m for m in kinds[frac_kind][0] if m[3] == frac_family]
+        frac_mod = fam_mods[-1] if fam_mods else None
 
     def draw(kind, groups, avoid_groups=frozenset()):
         ms, cum, tot = kinds[kind]
@@ -349,7 +358,10 @@ def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, ma
             for kind in ("prefix", "suffix"):
                 for i in range(3):
                     is_frac = frac_kind == kind and i == 0
-                    m = draw(kind, groups, frozenset(want_groups) if is_frac else frozenset())
+                    if is_frac and frac_mod is not None:
+                        m = frac_mod
+                    else:
+                        m = draw(kind, groups, frozenset(want_groups) if is_frac else frozenset())
                     if m is None:
                         ok = False
                         break
@@ -387,6 +399,9 @@ def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, ma
     if targets and need == 1:
         for kind in ("prefix", "suffix"):
             ms, cum, tot = kinds[kind]
+            blocked = frac_mod[1] if frac_mod is not None else frozenset()
+            ms = [m for m in ms if not (m[1] & blocked)]
+            tot = sum(m[2] for m in ms)
             good = sum(m[2] for m in ms if m[0] in all_want)
             free_kind = 3 - (1 if frac_kind == kind else 0)
             free_all = 6 - (1 if frac_kind else 0)
@@ -406,6 +421,21 @@ def odds_per_orb(pool, family, tiers, ilvl=82):
     if not tot or not good:
         return None
     return 0.5 * good / tot
+
+
+def blocked_by_fracture(pool, targets, kind, family):
+    """Targets that a fractured mod of this family makes impossible (same mod group)."""
+    ms = pool.get((kind or "").lower(), [])
+    groups = set()
+    for m in ms:
+        if m[0] == family:
+            groups |= set(m[4])
+    out = []
+    for t in targets:
+        ids = target_ids(t)
+        if any(m[1] in ids and set(m[4]) & groups for k in ("prefix", "suffix") for m in pool.get(k, [])):
+            out.append(t)
+    return out
 
 
 def summarize(result):
@@ -453,3 +483,81 @@ def fetch_rates(league):
     if not (c and d and e):
         raise ValueError("Chaos, Divine or Exalted price missing from poe.ninja's answer.")
     return d / c, c / e
+
+
+# ---- Transmute & Augment odds ----
+ORB_TIERS = {"Orb": 0, "Greater": 55, "Perfect": 70}   # minimum modifier level
+
+
+def eligible(pool_kind, ilvl, min_level=0):
+    """Mods that can be added: item level allows them, and they meet the orb's minimum modifier level,
+    except that the highest tier of a mod type the item can have is never excluded."""
+    ok = [m for m in pool_kind if m[2] <= ilvl and m[3] > 0]
+    if not min_level:
+        return ok
+    top = {}
+    for m in ok:
+        top[m[0]] = max(top.get(m[0], 0), m[2])
+    return [m for m in ok if m[2] >= min_level or m[2] == top[m[0]]]
+
+
+def transaug_odds(pool, targets, need=1, ilvl=82, trans_min=0, aug_min=0, use_aug=True):
+    """Exact chance per normal base of reaching `need` of the targets with one Transmutation and, when it can
+    still help, one Augmentation (a magic item holds 1 prefix + 1 suffix). Every allowed mod equally likely.
+    Returns {"p": chance per base, "augs": Augmentations used per base} or None."""
+    need = max(1, min(need, len(targets), 2))
+    if not targets:
+        return None
+    want = [target_ids(t) for t in targets]
+    kinds = ("prefix", "suffix")
+    trans = {k: eligible(pool.get(k, []), ilvl, trans_min) for k in kinds}
+    aug = {k: eligible(pool.get(k, []), ilvl, aug_min) for k in kinds}
+    t_tot = sum(m[3] for k in kinds for m in trans[k])
+    if not t_tot:
+        return None
+    target_kind = [t.family.affix.lower() for t in targets]
+    p_hit = 0.0
+    augs = 0.0
+    for k in kinds:
+        other = "suffix" if k == "prefix" else "prefix"
+        a_tot = sum(m[3] for m in aug[other])
+        for m in trans[k]:
+            pm = m[3] / t_tot
+            hit_idx = {i for i, w in enumerate(want) if m[1] in w}
+            if len(hit_idx) >= need:
+                p_hit += pm
+                continue
+            # can an augment (adds one `other` mod) still reach `need`?
+            open_targets = [i for i, kk in enumerate(target_kind) if kk == other and i not in hit_idx]
+            if not use_aug or not open_targets or len(hit_idx) + 1 < need or not a_tot:
+                continue
+            augs += pm
+            good = sum(a[3] for a in aug[other] if any(a[1] in want[i] for i in open_targets))
+            p_hit += pm * good / a_tot
+    return {"p": p_hit, "augs": augs}
+
+
+def fetch_prices(league):
+    """All PoE2 currency prices from poe.ninja, in Divine Orbs: {lowercase name: value}."""
+    import urllib.parse
+    data = fetch_json(f"{NINJA}/exchange/current/overview?league={urllib.parse.quote(league)}&type=Currency")
+    core = data.get("core", {})
+    id_name = {}
+    for it in core.get("items", []) or []:
+        if isinstance(it, dict) and it.get("id"):
+            id_name[it["id"]] = (it.get("name") or it["id"]).lower()
+    out = {}
+    for line in data.get("lines", []) or []:
+        v = line.get("primaryValue")
+        if v:
+            out[id_name.get(line.get("id"), str(line.get("id")).lower())] = float(v)
+    primary = core.get("primary")
+    if primary:
+        out.setdefault(id_name.get(primary, primary), 1.0)
+    return out
+
+
+def orb_name(kind, tier):
+    """('Transmutation', 'Greater') -> 'greater orb of transmutation'."""
+    base = f"orb of {kind.lower()}"
+    return base if tier in ("", "Orb", None) else f"{tier.lower()} {base}"
