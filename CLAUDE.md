@@ -9,12 +9,14 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 
 ## Where this project stands
 
-- `poe2_roller.py` (v0.2.0) has two tabs:
+- `poe2_roller.py` (v0.3.0) has two tabs:
   - **Chaos spam**: right-clicks the Chaos Orb stack, left-clicks the item, copies it with Ctrl+Alt+C and repeats
     until 1-3 chosen stats (T1, or T1 or T2) are on the item, or a limit is hit. F9 start, F10 pause, F8 stop,
     mouse to a screen corner aborts. Stops on: match, max orbs, the item not changing (stall limit), wrong item
     type, non-rare item, no item text. Dry run moves the mouse without clicking. Fixed waits, no randomisation.
-    "Regex: choose stats..." opens `StatPicker`, the T1/T2 list for an item type.
+    "Regex: choose stats..." opens `StatPicker`: item types in a collapsible side menu (open by default), the
+    T1/T2 list with odds per Chaos Orb, up to 3 chosen stats, and a ROLL COST panel (simulated average, median,
+    90% Chaos Orbs; Divine and Exalted cost from poe.ninja prices or typed ones). The main tab shows the estimate.
   - **Settings**: always on top, click/copy waits, start countdown, dry run, risk notice.
 - `poe2_affixes.py`: loads `data/PoE2_T1_T2_affixes.csv` and matches copied item text. With Advanced Mod
   Descriptions on, a mod matches by its affix name (e.g. "Merciless" = T1 % increased Physical Damage on bows);
@@ -28,6 +30,13 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 - Data folder `%APPDATA%\PoE2Roller` (exe) or next to the script; config `poe2_roller_config.json`;
   launcher data in `%LOCALAPPDATA%\PoE2Roller`; exe `PoE2Roller.exe`; `APP_VERSION = "0.1.0"`.
 - `data/PoE2_T1_T2_affixes.csv`: T1 and T2 of every rollable PoE2 mod, from the game data (0.5.5.10).
+- `data/PoE2_mod_pool.json`: every rollable prefix/suffix per item type and base label, with item level and
+  mod groups. PoE2's game files only say whether a mod can roll (weight 1/0); real weights are hidden
+  (community estimates on Craft of Exile / poe2db are not published as data and are not copied here). So the
+  estimate treats every allowed tier as equally likely and says it is a best case. `poe2_affixes.simulate`
+  models a full rare (3+3), one random non-fractured mod replaced per Chaos Orb by one of the same kind.
+- Prices: poe.ninja `/poe2/api/economy/leagues` and `/exchange/current/overview?league=..&type=Currency`
+  (primary currency is Divine; `primaryValue` per currency id). Fetched only on the button.
 - No updater yet. When one is added, its repo is `Tooshort14/PoE2Roller` (does not exist yet).
 
 ## Standing rules

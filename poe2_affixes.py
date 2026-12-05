@@ -75,11 +75,13 @@ class AffixData:
     def __init__(self, path=None):
         self.path = path or data_path()
         self.classes = defaultdict(dict)     # cls -> {(affix, family): Family}
+        self.category = {}                   # cls -> Weapons, Armour, ...
         self.error = None
         try:
             with open(self.path, "r", encoding="utf-8") as f:
                 for r in csv.DictReader(f):
                     r = {k: (v[1:] if isinstance(v, str) and v.startswith("'") else v) for k, v in r.items()}
+                    self.category.setdefault(r["Item class"], r.get("Category") or "Other")
                     key = (r["Affix"], r["Mod family"])
                     fam = self.classes[r["Item class"]].get(key)
                     if fam is None:
@@ -98,6 +100,17 @@ class AffixData:
 
     def class_names(self):
         return sorted(self.classes)
+
+    CATEGORY_ORDER = ("Weapons", "Off-hand", "Armour", "Jewellery", "Jewels", "Flasks & charms", "Endgame",
+                      "Sanctum relics", "Other")
+
+    def by_category(self):
+        """[(category, [item classes])] in a fixed order."""
+        out = defaultdict(list)
+        for c in self.class_names():
+            out[self.category.get(c, "Other")].append(c)
+        order = list(self.CATEGORY_ORDER) + sorted(k for k in out if k not in self.CATEGORY_ORDER)
+        return [(k, out[k]) for k in order if out.get(k)]
 
     def families(self, cls):
         return sorted(self.classes.get(cls, {}).values(), key=lambda f: (f.affix, f.label().lower()))
@@ -246,3 +259,197 @@ def check_item(targets, text, data=None):
         if target_hit(t, info, shared):
             hits.append(t)
     return info, hits
+
+
+# ---- roll cost estimate ----
+def pool_path():
+    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base, "data", "PoE2_mod_pool.json")
+
+
+class ModPool:
+    """Which mods can roll on each item type and base, from data/PoE2_mod_pool.json:
+    {item class: {base label: {"prefix": [[family, mod id, item level, weight, [groups]], ...], "suffix": [...]}}}.
+    The game files only say whether a mod can roll (weight 1) or not; the real weights are hidden."""
+
+    def __init__(self, path=None):
+        self.path = path or pool_path()
+        self.data, self.error = {}, None
+        try:
+            import json
+            with open(self.path, "r", encoding="utf-8") as f:
+                self.data = json.load(f)
+        except Exception as e:
+            self.error = f"Could not read {self.path}: {e}"
+
+    def variants(self, cls):
+        return list(self.data.get(cls, {}))
+
+    def best_variant(self, cls, targets):
+        """The first base whose pool has every target's mods."""
+        vs = self.variants(cls)
+        for v in vs:
+            ids = {m[1] for t in ("prefix", "suffix") for m in self.data[cls][v][t]}
+            if all(target_ids(t) & ids for t in targets):
+                return v
+        return vs[0] if vs else ""
+
+
+def target_ids(target):
+    return {r["Mod ID"] for r in target.family.rows(target.tiers)}
+
+
+def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, max_rolls=4000, seed=None):
+    """Monte Carlo of Chaos Orbs on a full rare (3 prefixes, 3 suffixes).
+    Each Chaos Orb removes one random mod that is not fractured, then adds a random mod of the same kind
+    (the only open slot), never one whose group is already on the item. Every allowed mod is equally likely
+    unless the pool gives other weights. The fractured mod is never one of the targets' groups.
+    pool: {"prefix": [...], "suffix": [...]} for one item type and base.
+    Returns {"rolls": sorted list, "capped": runs that hit max_rolls, "p_first": chance per orb at the start}."""
+    import bisect
+    import random
+    rng = random.Random(seed)
+    kinds = {}
+    for k in ("prefix", "suffix"):
+        ms = [(m[1], frozenset(m[4]), float(m[3])) for m in pool.get(k, []) if m[2] <= ilvl and m[3] > 0]
+        cum, t = [], 0.0
+        for m in ms:
+            t += m[2]
+            cum.append(t)
+        kinds[k] = (ms, cum, t)
+    want = [target_ids(t) for t in targets]
+    all_want = set().union(*want) if want else set()
+    want_groups = set()
+    for k in kinds.values():
+        for mid, g, w in k[0]:
+            if mid in all_want:
+                want_groups |= g
+    need = max(1, min(need, len(targets)))
+    frac_kind = (fractured or "").lower() if (fractured or "").lower() in ("prefix", "suffix") else None
+
+    def draw(kind, groups, avoid_groups=frozenset()):
+        ms, cum, tot = kinds[kind]
+        if not ms:
+            return None
+        for _ in range(200):                      # rejection sampling: fast with few blocked groups
+            m = ms[bisect.bisect_left(cum, rng.random() * tot)]
+            if not (m[1] & groups) and not (m[1] & avoid_groups):
+                return m
+        cands = [m for m in ms if not (m[1] & groups) and not (m[1] & avoid_groups)]
+        return rng.choices(cands, weights=[m[2] for m in cands])[0] if cands else None
+
+    def hits(slots):
+        ids = {s[1][0] for s in slots}
+        return sum(1 for w in want if w & ids)
+
+    def fresh():
+        for _ in range(50):
+            slots, groups = [], set()
+            ok = True
+            for kind in ("prefix", "suffix"):
+                for i in range(3):
+                    is_frac = frac_kind == kind and i == 0
+                    m = draw(kind, groups, frozenset(want_groups) if is_frac else frozenset())
+                    if m is None:
+                        ok = False
+                        break
+                    slots.append([kind, m, is_frac])
+                    groups |= m[1]
+            if ok and hits(slots) < need:
+                return slots
+        return None
+
+    rolls, capped = [], 0
+    for _ in range(trials):
+        slots = fresh()
+        if slots is None:
+            break
+        free = [i for i, s in enumerate(slots) if not s[2]]
+        n = 0
+        while n < max_rolls:
+            n += 1
+            i = rng.choice(free)
+            kind = slots[i][0]
+            groups = set()
+            for j, s in enumerate(slots):
+                if j != i:
+                    groups |= s[1][1]
+            m = draw(kind, groups)
+            if m is not None:
+                slots[i] = [kind, m, False]
+            if hits(slots) >= need:
+                break
+        if n >= max_rolls:
+            capped += 1
+        rolls.append(n)
+    rolls.sort()
+    p_first = 0.0
+    if targets and need == 1:
+        for kind in ("prefix", "suffix"):
+            ms, cum, tot = kinds[kind]
+            good = sum(m[2] for m in ms if m[0] in all_want)
+            free_kind = 3 - (1 if frac_kind == kind else 0)
+            free_all = 6 - (1 if frac_kind else 0)
+            if tot:
+                p_first += (free_kind / free_all) * good / tot
+    return {"rolls": rolls, "capped": capped, "p_first": p_first}
+
+
+def odds_per_orb(pool, family, tiers, ilvl=82):
+    """Chance that one Chaos Orb on a full rare (no fractured mod) adds this stat at these tiers,
+    with every allowed mod equally likely. None if the stat can't roll on this pool."""
+    kind = family.affix.lower()
+    ms = [m for m in pool.get(kind, []) if m[2] <= ilvl and m[3] > 0]
+    tot = sum(m[3] for m in ms)
+    ids = {r["Mod ID"] for r in family.rows(tiers)}
+    good = sum(m[3] for m in ms if m[1] in ids)
+    if not tot or not good:
+        return None
+    return 0.5 * good / tot
+
+
+def summarize(result):
+    r = result["rolls"]
+    if not r:
+        return None
+    pick = lambda q: r[min(len(r) - 1, int(q * len(r)))]
+    return {"mean": sum(r) / len(r), "median": pick(0.5), "p90": pick(0.9), "capped": result["capped"],
+            "trials": len(r), "p_first": result["p_first"]}
+
+
+# ---- live prices (poe.ninja, PoE2 currency exchange; values are in Divine Orbs) ----
+NINJA = "https://poe.ninja/poe2/api/economy"
+
+
+def fetch_json(url, timeout=10):
+    import json
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "PoE2Roller (crafting helper; on button press only)"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def fetch_leagues():
+    return [l.get("id") or l.get("name") for l in fetch_json(f"{NINJA}/leagues") if (l.get("id") or l.get("name"))]
+
+
+def fetch_rates(league):
+    """Returns (chaos per divine, exalted per chaos)."""
+    import urllib.parse
+    data = fetch_json(f"{NINJA}/exchange/current/overview?league={urllib.parse.quote(league)}&type=Currency")
+    core = data.get("core", {})
+    names = {}
+    for it in core.get("items", []) or []:
+        if isinstance(it, dict):
+            names[(it.get("name") or "").lower()] = it.get("id")
+    ids = {k: names.get(k) or k.split()[0] for k in ("chaos orb", "divine orb", "exalted orb")}
+    val = {}
+    for line in data.get("lines", []) or []:
+        val[line.get("id")] = line.get("primaryValue")
+    primary = core.get("primary")
+    if primary:
+        val.setdefault(primary, 1.0)
+    c, d, e = (val.get(ids["chaos orb"]), val.get(ids["divine orb"]), val.get(ids["exalted orb"]))
+    if not (c and d and e):
+        raise ValueError("Chaos, Divine or Exalted price missing from poe.ninja's answer.")
+    return d / c, c / e

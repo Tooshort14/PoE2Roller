@@ -12,7 +12,7 @@ class Var:
     def set(self,x): self.v=x
     def trace_add(self,*a): pass
 tk=types.ModuleType("tkinter"); ttk=types.ModuleType("tkinter.ttk")
-for n in ("Frame","Label","Canvas","Text","Toplevel","Listbox"): setattr(tk,n,W)
+for n in ("Frame","Label","Canvas","Text","Toplevel","Listbox","Button"): setattr(tk,n,W)
 tk.Tk=W
 for n in ("BooleanVar","IntVar","DoubleVar","StringVar"): setattr(tk,n,Var)
 for n in ("Style","Frame","Label","Button","Entry","Spinbox","Combobox","Checkbutton","Radiobutton","Notebook","Scrollbar","Progressbar","Treeview"): setattr(ttk,n,W)
@@ -77,3 +77,13 @@ import json; print("saved targets:", json.load(open(m.CONFIG_FILE))["targets"])
 b=m.App(); print("reloaded:", [t.describe() for t in b.targets], b.vars["item_class"].get())
 p=m.StatPicker(b); print("picker rows for Bows:", len(p.rows), "| chosen:", len(p.chosen))
 p.search_var.set("attack speed"); p._fill(); print("search 'attack speed':", [fam.label() for fam in p.rows.values()])
+# new picker: side menu, odds, cost
+p._select_class("Body Armours"); print("side menu sections:", [s["title"] for s in p.sections])
+print("body armour bases:", p.variant_box.config.call_args)
+fam=b.affixes.family("Body Armours","Prefix","IncreasedLife"); p.chosen=[(fam, m.tk.StringVar(value="T1 or T2"))]
+p.variant_var.set("Armour (Str)")
+res=m.AX.summarize(m.AX.simulate(p._pool(), p._targets(), 1, 82, "Prefix", trials=500, seed=2))
+p._show_calc(p._calc_seq, res, p._targets(), 1)
+print("cost big:", p.cost_big.config.call_args_list[-1]); print("cost text:", p.cost_text.config.call_args_list[-1][1]["text"]); print("money:", p.cost_money.config.call_args_list[-1][1]["text"])
+row=fam; print("first row odds:", p._odds_text(m.AX.odds_per_orb(p._pool(), row, ("T1",))))
+b.set_targets("Body Armours", p._targets(), "Armour (Str)", res); print("main tab estimate:", b.est_lbl.config.call_args_list[-1][1]["text"])
