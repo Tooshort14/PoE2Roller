@@ -41,6 +41,9 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 
 ## Standing rules
 
+- After every change to the app: close the running PoE2 Roller, copy the changed files to the owner's PC
+  (`Desktop\poestuff\PoE2Roller`), and start it again with `Start_PoE2Roller.bat`. Don't wait to be asked.
+
 - Do not push, publish or release anything to GitHub until the owner says so. The build workflow is
   manual-only for that reason.
 - No input randomization or anything meant to evade detection. Keep the plain at-your-own-risk notice.
