@@ -9,8 +9,18 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 
 ## Where this project stands
 
-- `poe2_roller.py` is a blank canvas: the theme and widget helpers, config load/save, a Home tab with only
-  the header and an empty frame (`self.home`), and a Settings tab. No features yet.
+- `poe2_roller.py` (v0.2.0) has two tabs:
+  - **Chaos spam**: right-clicks the Chaos Orb stack, left-clicks the item, copies it with Ctrl+Alt+C and repeats
+    until 1-3 chosen stats (T1, or T1 or T2) are on the item, or a limit is hit. F9 start, F10 pause, F8 stop,
+    mouse to a screen corner aborts. Stops on: match, max orbs, the item not changing (stall limit), wrong item
+    type, non-rare item, no item text. Dry run moves the mouse without clicking. Fixed waits, no randomisation.
+    "Regex: choose stats..." opens `StatPicker`, the T1/T2 list for an item type.
+  - **Settings**: always on top, click/copy waits, start countdown, dry run, risk notice.
+- `poe2_affixes.py`: loads `data/PoE2_T1_T2_affixes.csv` and matches copied item text. With Advanced Mod
+  Descriptions on, a mod matches by its affix name (e.g. "Merciless" = T1 % increased Physical Damage on bows);
+  the few names shared by two families on one item type also need the mod text to match. Without the headers it
+  falls back to the mod text and the value ranges. Not yet tested against real PoE2 copy text: check the
+  header format (`{ Prefix Modifier "Name" (Tier: N) ... }`) the first time it runs live.
 - All PoE1 features and game data were removed. Do not port or rebuild PoE1 crafting features
   (map rolling and the rest are useless in PoE2); design each PoE2 feature fresh from the PoE2 wiki or game. The PoE1 code is still in this repo's
   first commit and in the PoE1 repo if a generic piece is worth rebuilding (Pick/Find, clipboard item reader,

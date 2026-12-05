@@ -26,6 +26,7 @@ pyinstaller --noconfirm --clean --onefile --windowed --noupx ^
     --name PoE2Roller ^
     --hidden-import pynput.keyboard._win32 ^
     --hidden-import pynput.mouse._win32 ^
+    --add-data "data;data" ^
     poe2_roller.py || goto :fail
 
 echo.

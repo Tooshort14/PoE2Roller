@@ -28,6 +28,8 @@ if errorlevel 1 goto :fail
 if exist _bundle rmdir /s /q _bundle
 mkdir _bundle\PoE2Roller
 copy /y poe2_roller.py _bundle\PoE2Roller\ >nul
+copy /y poe2_affixes.py _bundle\PoE2Roller\ >nul
+xcopy /e /i /q data _bundle\PoE2Roller\data >nul
 copy /y Start_PoE2Roller.bat _bundle\PoE2Roller\ >nul
 copy /y Start-PoE2Roller.ps1 _bundle\PoE2Roller\ >nul
 copy /y README_FIRST.txt _bundle\PoE2Roller\ >nul

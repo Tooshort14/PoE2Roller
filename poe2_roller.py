@@ -1,18 +1,44 @@
 """
-PoE2 Roller - GUI shell.
+PoE2 Roller - crafting helper for Path of Exile 2.
 
-A fresh start for Path of Exile 2. Only the look of the PoE1 Roller is kept (see claude/ui-style.md);
-no PoE1 crafting data or logic is in here. Add PoE2 features as new tabs.
+Tabs: Chaos spam (use Chaos Orbs on one item until it has the T1/T2 stats you picked), Settings.
+Look: claude/ui-style.md. Mod data and matching: poe2_affixes.py.
 """
 import json
 import os
+import queue
 import sys
+import threading
 import time
 import tkinter as tk
 from tkinter import ttk
 
+import poe2_affixes as AX
+
+# Game input. Missing libraries leave the window usable and say what to do.
+INPUT_ERROR = None
+try:
+    if sys.platform == "win32":
+        import ctypes
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)   # screen positions in real pixels
+        except Exception:
+            try:
+                ctypes.windll.user32.SetProcessDPIAware()
+            except Exception:
+                pass
+    import pyautogui
+    import pyperclip
+    from pynput import keyboard
+    pyautogui.FAILSAFE = True    # mouse into a screen corner aborts
+    pyautogui.PAUSE = 0
+except Exception as _e:          # pragma: no cover - depends on the PC
+    INPUT_ERROR = (f"Missing library ({_e}). Start the program with Start_PoE2Roller.bat, which installs "
+                   "pyautogui, pyperclip and pynput.")
+    pyautogui = pyperclip = keyboard = None
+
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0"
 
 
 # ---- where settings and logs live ----
@@ -35,7 +61,19 @@ CONFIG_FILE = os.path.join(DATA_DIR, "poe2_roller_config.json")
 
 DEFAULTS = {
     "on_top": False,
+    # Chaos spam
+    "orb_x": 0, "orb_y": 0,          # Chaos Orb stack (stash or inventory)
+    "item_x": 0, "item_y": 0,        # the item being crafted
+    "max_chaos": 100,                # most Chaos Orbs one run may use
+    "stall_limit": 3,                # stop after this many uses in a row change nothing
+    "action_ms": 120,                # wait after each click
+    "copy_ms": 150,                  # wait for the game to copy the item text
+    "need": 1,                       # stop when this many of the chosen stats are on the item
+    "item_class": "",
+    "start_delay": 3,                # seconds to click into the game after pressing Start
+    "dry_run": False,                # move the mouse but never click
 }
+HOTKEYS = {"start": "f9", "pause": "f10", "stop": "f8"}
 
 # ---- colors (see claude/ui-style.md) ----
 BG = "#14161a"
@@ -226,20 +264,43 @@ class ScrollFrame(tk.Frame):
             self.canvas.yview_scroll(int(-event.delta / 120), "units")
 
 
+def hk_show(name):
+    return name.upper()
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(f"{APP_NAME} {APP_VERSION}")
         self.configure(bg=BG)
-        fit_window(self, 1020, 940, 900, 560)
+        fit_window(self, 1040, 940, 900, 560)
         self.vars = {}
         self.log_lines = []
+        self.affixes = AX.AffixData()
+        self.targets = []                 # AX.Target, at most 3
+        self.q = queue.Queue()
+        self.stop_event = threading.Event()
+        self.pause_event = threading.Event()
+        self.worker = None
+        self.run_started = None
+        self.used = 0
+        self._countdown_job = None
         self._build_style()
         self._load_config()
         self._build_ui()
         self.attributes("-topmost", self.vars["on_top"].get())
         self.protocol("WM_DELETE_WINDOW", self._close)
         self._log(f"{APP_NAME} {APP_VERSION} started.", MUTED)
+        if self.affixes.error:
+            self._log(self.affixes.error, RED)
+        if INPUT_ERROR:
+            self._log(INPUT_ERROR, RED)
+            self._set_status("NOT READY", RED, "Start the program with Start_PoE2Roller.bat.")
+        else:
+            self.hotkeys = keyboard.Listener(on_press=self._on_key)
+            self.hotkeys.daemon = True
+            self.hotkeys.start()
+        self.after(100, self._poll)
 
     # ---------- style ----------
     def _build_style(self):
@@ -326,22 +387,57 @@ class App(tk.Tk):
         data = dict(DEFAULTS)
         try:
             with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-                data.update(json.load(f))
+                saved = json.load(f)
+            if isinstance(saved, dict):
+                data.update(saved)
         except Exception:
             pass
+        saved_targets = data.pop("targets", [])
         for k, v in data.items():
-            if isinstance(v, bool):
-                self.vars[k] = tk.BooleanVar(value=v)
-            elif isinstance(v, int):
+            if k not in DEFAULTS:
+                continue
+            dv = DEFAULTS[k]
+            if isinstance(dv, bool):
+                self.vars[k] = tk.BooleanVar(value=bool(v))
+            elif isinstance(dv, int):
+                try:
+                    v = int(v)
+                except Exception:
+                    v = dv
                 self.vars[k] = tk.IntVar(value=v)
-            elif isinstance(v, float):
-                self.vars[k] = tk.DoubleVar(value=v)
             else:
-                self.vars[k] = tk.StringVar(value=v)
+                self.vars[k] = tk.StringVar(value=str(v))
+        self.targets = []
+        for t in saved_targets if isinstance(saved_targets, list) else []:
+            try:
+                fam = self.affixes.family(t["cls"], t["affix"], t["family"])
+                tiers = tuple(x for x in t.get("tiers", ["T1"]) if x in AX.TIERS) or ("T1",)
+                if fam:
+                    self.targets.append(AX.Target(fam, tiers))
+            except Exception:
+                pass
+        self.targets = self.targets[:3]
+
+    def _num(self, key, lo=None, hi=None):
+        try:
+            v = int(self.vars[key].get())
+        except Exception:
+            v = DEFAULTS[key]
+        if lo is not None:
+            v = max(lo, v)
+        if hi is not None:
+            v = min(hi, v)
+        return v
 
     def _save_config(self, quiet=False):
         try:
-            data = {k: v.get() for k, v in self.vars.items()}
+            data = {}
+            for k, v in self.vars.items():
+                try:
+                    data[k] = v.get()
+                except Exception:
+                    data[k] = DEFAULTS.get(k)
+            data["targets"] = [t.to_json() for t in self.targets]
             with open(CONFIG_FILE, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2)
             if not quiet:
@@ -368,7 +464,7 @@ class App(tk.Tk):
 
     def _textbox(self, parent, row, col):
         box = tk.Text(parent, wrap="word", bg=FIELD, fg=TEXT, relief="flat", padx=8, pady=6,
-                      font=("Consolas", 9), state="disabled", highlightthickness=0, height=8)
+                      font=("Consolas", 9), state="disabled", highlightthickness=0, height=12)
         box.grid(row=row, column=col, sticky="nsew", padx=(0, 6) if col == 0 else (6, 0))
         return box
 
@@ -380,23 +476,162 @@ class App(tk.Tk):
         ttk.Label(fr, text=label, style="Muted.TLabel").pack(anchor="w")
         return val
 
+    def _pos_row(self, parent, row, label, xk, yk, tip):
+        ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", pady=3)
+        InfoIcon(parent, tip).grid(row=row, column=1, padx=(6, 0))
+        ttk.Label(parent, text="X", style="Muted.TLabel").grid(row=row, column=2, padx=(10, 2))
+        ttk.Entry(parent, textvariable=self.vars[xk], width=6).grid(row=row, column=3)
+        ttk.Label(parent, text="Y", style="Muted.TLabel").grid(row=row, column=4, padx=(8, 2))
+        ttk.Entry(parent, textvariable=self.vars[yk], width=6).grid(row=row, column=5)
+        b = ttk.Button(parent, text="Pick", width=6, command=lambda: self.pick_position(label, xk, yk))
+        b.grid(row=row, column=6, padx=(10, 0))
+        Tooltip(b, "Click Pick, then hover the target in the game. The position is taken after 3 seconds.")
+
+    def _spin_row(self, parent, row, label, key, lo, hi, step, tip):
+        ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", pady=3)
+        InfoIcon(parent, tip).grid(row=row, column=1, padx=(6, 0))
+        ttk.Spinbox(parent, textvariable=self.vars[key], from_=lo, to=hi, increment=step,
+                    width=8).grid(row=row, column=2, columnspan=5, sticky="e", padx=(20, 0))
+
     # ---------- UI ----------
     def _build_ui(self):
         self.tabs = ttk.Notebook(self)
         self.tabs.pack(fill="both", expand=True)
+        self._build_chaos_tab()
+        self._build_settings()
 
-        # Home: just the header. Build new features below it or as new tabs.
-        root = self._tab("Home")
+    def _build_chaos_tab(self):
+        root = self._tab("Chaos spam")
+        root.columnconfigure(0, weight=0)
+        root.columnconfigure(1, weight=1)
+        root.rowconfigure(1, weight=1)
+
         head = tk.Frame(root, bg=BG)
-        head.pack(fill="x")
+        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
         ttk.Label(head, text=APP_NAME, style="Head.TLabel").pack(anchor="w")
         tk.Label(head, text=f"v{APP_VERSION}", bg=BG, fg=MUTED, font=("Segoe UI", 9)
                  ).place(relx=1.0, y=2, anchor="ne")
-        ttk.Label(head, text="Crafting helper for Path of Exile 2.", style="Sub.TLabel").pack(anchor="w")
-        self.home = tk.Frame(root, bg=BG)     # empty canvas
-        self.home.pack(fill="both", expand=True, pady=(14, 0))
+        ttk.Label(head, text="Uses Chaos Orbs on one rare item until it has the T1/T2 stats you chose.  "
+                             f"{hk_show(HOTKEYS['start'])} = start   {hk_show(HOTKEYS['pause'])} = pause   "
+                             f"{hk_show(HOTKEYS['stop'])} = stop   |   mouse to a screen corner = abort",
+                  style="Sub.TLabel").pack(anchor="w")
 
-        self._build_settings()
+        # left column
+        left = tk.Frame(root, bg=BG)
+        left.grid(row=1, column=0, sticky="ns", padx=(0, 14))
+
+        c1, f1 = self._card(left, "SCREEN POSITIONS")
+        c1.pack(fill="x", pady=(0, 12))
+        self._pos_row(f1, 1, "Chaos Orb", "orb_x", "orb_y",
+                      "Where your Chaos Orbs are: the stack in your stash or inventory.")
+        self._pos_row(f1, 2, "Item", "item_x", "item_y",
+                      "The rare item you are crafting, in your inventory or stash.")
+        ttk.Label(f1, style="Muted.TLabel", wraplength=300, justify="left",
+                  text="Click Pick, then hover the target in the game. Keep the stash open and "
+                       "don't move either one during a run.").grid(row=3, column=0, columnspan=7, sticky="w",
+                                                                   pady=(8, 0))
+
+        c2, f2 = self._card(left, "RUN SETTINGS")
+        c2.pack(fill="x", pady=(0, 12))
+        self._spin_row(f2, 1, "Max Chaos Orbs", "max_chaos", 1, 100000, 10,
+                       "The run stops after using this many Chaos Orbs.")
+        quick = ttk.Frame(f2, style="Card.TFrame")
+        quick.grid(row=2, column=0, columnspan=7, sticky="e", pady=(2, 6))
+        for n in (20, 50, 100, 250, 500):
+            ttk.Button(quick, text=str(n), width=4, command=lambda n=n: self.vars["max_chaos"].set(n)
+                       ).pack(side="left", padx=(4, 0))
+        self._spin_row(f2, 3, "Stall limit", "stall_limit", 1, 20, 1,
+                       "If this many Chaos Orbs in a row change nothing on the item, the run stops. "
+                       "It usually means you are out of orbs or a click is missing.")
+        ttk.Label(f2, style="Muted.TLabel", wraplength=300, justify="left",
+                  text="Click speed, start countdown and dry run are in the Settings tab."
+                  ).grid(row=4, column=0, columnspan=7, sticky="w", pady=(8, 0))
+
+        ctl = tk.Frame(left, bg=BG)
+        ctl.pack(fill="x")
+        self.start_btn = ttk.Button(ctl, text=f"▶ Start ({hk_show(HOTKEYS['start'])})", style="Start.TButton",
+                                    command=lambda: self.start(from_hotkey=False))
+        self.start_btn.pack(side="left", fill="x", expand=True, padx=(0, 5))
+        Tooltip(self.start_btn, f"Starts after a short countdown: click into the game window meanwhile. "
+                                f"Or press {hk_show(HOTKEYS['start'])} in the game to start at once.")
+        self.pause_btn = ttk.Button(ctl, text=f"Pause ({hk_show(HOTKEYS['pause'])})", style="Pause.TButton",
+                                    command=self.toggle_pause, state="disabled")
+        self.pause_btn.pack(side="left", fill="x", expand=True, padx=(0, 5))
+        self.stop_btn = ttk.Button(ctl, text=f"■ Stop ({hk_show(HOTKEYS['stop'])})", style="Stop.TButton",
+                                   command=self.stop, state="disabled")
+        self.stop_btn.pack(side="left", fill="x", expand=True)
+        Tooltip(self.stop_btn, f"Stops the run. {hk_show(HOTKEYS['stop'])} works from the game too, "
+                               "and so does moving the mouse into a screen corner.")
+        diag = tk.Frame(left, bg=BG)
+        diag.pack(fill="x", pady=(8, 0))
+        tipped(diag, ttk.Button, "Moves the mouse to the Chaos Orb, then to the item, without clicking. "
+                                 "Checks your positions.", text="Test positions",
+               command=self.test_positions).pack(side="left", fill="x", expand=True, padx=(0, 6))
+        tipped(diag, ttk.Button, "Copies the item under the Item position and shows which of your stats it "
+                                 "has. Nothing is clicked or used.", text="Test read",
+               command=self.test_read).pack(side="left", fill="x", expand=True)
+        diag2 = tk.Frame(left, bg=BG)
+        diag2.pack(fill="x", pady=(6, 0))
+        tipped(diag2, ttk.Button, "Copies the log to your clipboard, handy for bug reports.", text="Copy log",
+               command=self.copy_log).pack(side="left", fill="x", expand=True, padx=(0, 6))
+        tipped(diag2, ttk.Button, "Saves positions, stats and options now. They are also saved when you close "
+                                  "the program.", text="Save settings",
+               command=self._save_config).pack(side="left", fill="x", expand=True)
+
+        # right column
+        right = tk.Frame(root, bg=BG)
+        right.grid(row=1, column=1, sticky="nsew")
+        right.columnconfigure(0, weight=1)
+        right.rowconfigure(2, weight=1)
+
+        c3, f3 = self._card(right, "TARGET STATS  (up to 3)")
+        c3.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        f3.columnconfigure(0, weight=1)
+        self.class_lbl = ttk.Label(f3, text="", style="Muted.TLabel")
+        self.class_lbl.grid(row=1, column=0, columnspan=3, sticky="w")
+        self.target_box = tk.Frame(f3, bg=CARD)
+        self.target_box.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(6, 8))
+        brow = ttk.Frame(f3, style="Card.TFrame")
+        brow.grid(row=3, column=0, columnspan=3, sticky="ew")
+        tipped(brow, ttk.Button, "Opens the list of every T1 and T2 stat for your item type. "
+                                 "Pick 1 to 3 stats and whether T2 also counts.",
+               text="Regex: choose stats...", style="Accent.TButton",
+               command=self.open_picker).pack(side="left")
+        nrow = ttk.Frame(brow, style="Card.TFrame")
+        nrow.pack(side="right")
+        ttk.Label(nrow, text="Stop when", style="TLabel").pack(side="left", padx=(0, 6))
+        self.need_box = ttk.Combobox(nrow, width=3, state="readonly", textvariable=self.vars["need"])
+        self.need_box.pack(side="left")
+        self.need_lbl = ttk.Label(nrow, text="of them are on the item", style="TLabel")
+        self.need_lbl.pack(side="left", padx=(6, 0))
+        InfoIcon(nrow, "1 = stop as soon as any one of your stats rolls. "
+                       "2 or 3 = keep going until that many of them are on the item at once.").pack(
+            side="left", padx=(6, 0))
+        self._refresh_targets()
+
+        c4, f4 = self._card(right, "LIVE STATUS")
+        c4.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        for i in range(3):
+            f4.columnconfigure(i, weight=1)
+        self.status_lbl = tk.Label(f4, text="IDLE", bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 20), anchor="w")
+        self.status_lbl.grid(row=1, column=0, columnspan=3, sticky="w")
+        self.detail_lbl = ttk.Label(f4, text="Ready.", style="Muted.TLabel", wraplength=560, justify="left")
+        self.detail_lbl.grid(row=2, column=0, columnspan=3, sticky="w", pady=(0, 8))
+        self.stat_used = self._stat(f4, 3, 0, "Chaos used")
+        self.stat_rate = self._stat(f4, 3, 1, "Chaos / min")
+        self.stat_time = self._stat(f4, 3, 2, "Elapsed")
+        self.progress = ttk.Progressbar(f4, mode="determinate", maximum=100)
+        self.progress.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+
+        c5, f5 = self._card(right, "LAST ITEM  /  LOG")
+        c5.grid(row=2, column=0, sticky="nsew")
+        f5.columnconfigure(0, weight=1)
+        f5.columnconfigure(1, weight=1)
+        f5.rowconfigure(1, weight=1)
+        self.item_box = self._textbox(f5, 1, 0)
+        self.log_box = self._textbox(f5, 1, 1)
+        for tag, color in (("muted", MUTED), ("green", GREEN), ("red", RED), ("gold", ACCENT), ("blue", BLUE)):
+            self.log_box.tag_config(tag, foreground=color)
 
     def _build_settings(self):
         page = self._tab("Settings")
@@ -406,22 +641,608 @@ class App(tk.Tk):
                variable=self.vars["on_top"],
                command=lambda: self.attributes("-topmost", self.vars["on_top"].get())
                ).grid(row=1, column=0, sticky="w")
-        tipped(f, ttk.Button, "Saves your options now. They are also saved when you close the program.",
-               text="Save settings", command=self._save_config).grid(row=2, column=0, sticky="w", pady=(10, 0))
+
+        c1, f1 = self._card(page, "CHAOS SPAM")
+        c1.pack(fill="x", pady=(0, 12))
+        self._spin_row(f1, 1, "Wait after each click (ms)", "action_ms", 30, 2000, 10,
+                       "How long to wait after each click. Raise it if the game misses clicks.")
+        self._spin_row(f1, 2, "Wait for item text (ms)", "copy_ms", 50, 2000, 10,
+                       "How long to wait for the game to copy the item text after Ctrl+Alt+C.")
+        self._spin_row(f1, 3, "Start countdown (s)", "start_delay", 0, 10, 1,
+                       "Seconds you get after pressing Start to click into the game window. "
+                       f"Starting with {hk_show(HOTKEYS['start'])} in the game needs no countdown.")
+        tipped(f1, ttk.Checkbutton, "The run moves the mouse and reads the item but never clicks, and stops "
+                                    "after 5 rounds. Use it to check a setup.", text="Dry run (never click)",
+               variable=self.vars["dry_run"]).grid(row=4, column=0, columnspan=7, sticky="w", pady=(6, 0))
+        ttk.Label(f1, style="Muted.TLabel", wraplength=640, justify="left",
+                  text="In the game: turn on Advanced Mod Descriptions (Options > UI) so the copied item text "
+                       "shows each mod's tier name. Without it the program checks the numbers instead, which "
+                       "works for most stats.").grid(row=5, column=0, columnspan=7, sticky="w", pady=(8, 0))
+        tipped(f1, ttk.Button, "Saves your options now. They are also saved when you close the program.",
+               text="Save settings", command=self._save_config).grid(row=6, column=0, sticky="w", pady=(10, 0))
 
         c2, f2 = self._card(page, "PLEASE NOTE")
         c2.pack(fill="x")
         ttk.Label(f2, text=RISK_NOTE, style="Muted.TLabel", wraplength=640, justify="left"
                   ).grid(row=1, column=0, sticky="w")
 
-    # ---------- helpers ----------
+    # ---------- target stats ----------
+    def _refresh_targets(self):
+        for w in self.target_box.winfo_children():
+            w.destroy()
+        cls = self.vars["item_class"].get()
+        self.class_lbl.config(text=f"Item type: {cls}" if cls else "Item type: not chosen yet")
+        if not self.targets:
+            tk.Label(self.target_box, text="No stats chosen. Click \"Regex: choose stats...\".", bg=CARD, fg=MUTED,
+                     font=("Segoe UI", 10), anchor="w").pack(anchor="w")
+        for t in self.targets:
+            fam = t.family
+            row = tk.Frame(self.target_box, bg=CARD)
+            row.pack(fill="x", pady=2)
+            tier_txt = "T1" if t.tiers == ("T1",) else "T1/T2"
+            tk.Label(row, text=tier_txt, bg=ACCENT if t.tiers == ("T1",) else BORDER,
+                     fg="#14161a" if t.tiers == ("T1",) else TEXT, font=("Segoe UI Semibold", 9),
+                     width=6).pack(side="left", padx=(0, 8))
+            tk.Label(row, text=f"{fam.affix[:3]}.", bg=CARD, fg=MUTED, font=("Segoe UI", 9), width=4,
+                     anchor="w").pack(side="left")
+            ranges = fam.text("T1") if t.tiers == ("T1",) else f"{fam.text('T1')}   or   {fam.text('T2')}"
+            tk.Label(row, text=ranges, bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left",
+                     wraplength=520).pack(side="left", fill="x")
+        n = max(1, len(self.targets))
+        self.need_box.config(values=[str(i) for i in range(1, n + 1)])
+        need = self._num("need", 1, n)
+        self.vars["need"].set(need)
+        self.need_lbl.config(text="of them is on the item" if need == 1 else "of them are on the item")
+
+    def open_picker(self):
+        if getattr(self, "picker", None) and self.picker.winfo_exists():
+            self.picker.lift()
+            return
+        self.picker = StatPicker(self)
+
+    def set_targets(self, cls, targets):
+        self.vars["item_class"].set(cls)
+        self.targets = list(targets)[:3]
+        self._refresh_targets()
+        self._save_config(quiet=True)
+        if self.targets:
+            self._log(f"Target stats for {cls}: " + "; ".join(t.describe() for t in self.targets), ACCENT)
+
+    # ---------- run control ----------
+    def _running(self):
+        return bool(self.worker and self.worker.is_alive())
+
+    def _ready_check(self):
+        if INPUT_ERROR:
+            self._log(INPUT_ERROR, RED)
+            return False
+        if not self.targets:
+            self._set_status("NO STATS", RED, "Choose 1 to 3 stats first: \"Regex: choose stats...\".")
+            return False
+        for k in ("orb_x", "orb_y", "item_x", "item_y"):
+            if self._num(k) <= 0:
+                self._set_status("NO POSITIONS", RED, "Set the Chaos Orb and Item positions with Pick first.")
+                return False
+        return True
+
+    def start(self, from_hotkey=False):
+        if self._running() or self._countdown_job:
+            return
+        if not self._ready_check():
+            return
+        self._save_config(quiet=True)
+        delay = 0 if from_hotkey else self._num("start_delay", 0, 10)
+        self._countdown(delay, self._launch, "Click into the game window now. Starting in {}...")
+
+    def _countdown(self, n, then, msg):
+        if n <= 0:
+            self._countdown_job = None
+            then()
+            return
+        self._set_status("STARTING", ACCENT, msg.format(n))
+        self._countdown_job = self.after(1000, lambda: self._countdown(n - 1, then, msg))
+
+    def _cancel_countdown(self):
+        if self._countdown_job:
+            self.after_cancel(self._countdown_job)
+            self._countdown_job = None
+            self._set_status("IDLE", MUTED, "Cancelled.")
+
+    def _launch(self):
+        cfg = {k: self._num(k) for k in ("orb_x", "orb_y", "item_x", "item_y", "max_chaos", "stall_limit",
+                                          "action_ms", "copy_ms")}
+        cfg["need"] = self._num("need", 1, len(self.targets))
+        cfg["dry_run"] = bool(self.vars["dry_run"].get())
+        self.stop_event.clear()
+        self.pause_event.clear()
+        self.used = 0
+        self.run_started = time.time()
+        self.progress.config(value=0)
+        self.start_btn.config(state="disabled")
+        self.pause_btn.config(state="normal", text=f"Pause ({hk_show(HOTKEYS['pause'])})")
+        self.stop_btn.config(state="normal")
+        targets = list(self.targets)
+        self._log(f"Run started: up to {cfg['max_chaos']} Chaos Orbs, stop when {cfg['need']} of "
+                  f"{len(targets)} stat(s) are on the item." + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""),
+                  ACCENT)
+        self.worker = threading.Thread(target=self._run, args=(cfg, targets), daemon=True)
+        self.worker.start()
+
+    def stop(self):
+        if self._countdown_job:
+            self._cancel_countdown()
+            return
+        if self._running():
+            self.stop_event.set()
+            self.pause_event.clear()
+            self._set_status("STOPPING", ACCENT, "Finishing the current step...")
+
+    def toggle_pause(self):
+        if not self._running():
+            return
+        if self.pause_event.is_set():
+            self.pause_event.clear()
+            self.pause_btn.config(text=f"Pause ({hk_show(HOTKEYS['pause'])})")
+            self._set_status("ROLLING", GREEN, "Resumed.")
+            self._log("Resumed.", MUTED)
+        else:
+            self.pause_event.set()
+            self.pause_btn.config(text=f"Resume ({hk_show(HOTKEYS['pause'])})")
+            self._set_status("PAUSED", PURPLE, f"Paused. Press Resume ({hk_show(HOTKEYS['pause'])}) to go on.")
+            self._log("Paused.", MUTED)
+
+    def _on_key(self, key):
+        """Global hotkeys, from any window (runs on the listener's thread)."""
+        name = getattr(key, "name", None) or getattr(key, "char", None)
+        if not name:
+            return
+        name = str(name).lower()
+        if name == HOTKEYS["stop"]:
+            self.stop_event.set()
+            self.pause_event.clear()
+            self.q.put(("hotkey", "stop"))
+        elif name == HOTKEYS["pause"]:
+            self.q.put(("hotkey", "pause"))
+        elif name == HOTKEYS["start"]:
+            self.q.put(("hotkey", "start"))
+
+    # ---------- game input (worker thread) ----------
+    def _sleep(self, ms):
+        end = time.time() + ms / 1000.0
+        while time.time() < end:
+            if self.stop_event.is_set():
+                raise _Stopped()
+            time.sleep(0.01)
+
+    def _wait_if_paused(self):
+        while self.pause_event.is_set():
+            if self.stop_event.is_set():
+                raise _Stopped()
+            time.sleep(0.05)
+        if self.stop_event.is_set():
+            raise _Stopped()
+
+    def _copy_item(self, cfg):
+        """Hover the item and copy its text with Ctrl+Alt+C. Returns '' if nothing came."""
+        pyautogui.moveTo(cfg["item_x"], cfg["item_y"])
+        self._sleep(40)
+        for attempt in range(3):
+            try:
+                pyperclip.copy("")
+            except Exception:
+                pass
+            pyautogui.hotkey("ctrl", "alt", "c")
+            waited = 0
+            while waited < cfg["copy_ms"] + 400:
+                self._sleep(25)
+                waited += 25
+                try:
+                    text = pyperclip.paste() or ""
+                except Exception:
+                    text = ""
+                if "Rarity:" in text:
+                    if waited < cfg["copy_ms"]:
+                        continue
+                    return text
+        return ""
+
+    def _use_chaos(self, cfg):
+        pyautogui.moveTo(cfg["orb_x"], cfg["orb_y"])
+        self._sleep(30)
+        if not cfg["dry_run"]:
+            pyautogui.click(button="right")
+        self._sleep(cfg["action_ms"])
+        pyautogui.moveTo(cfg["item_x"], cfg["item_y"])
+        self._sleep(30)
+        if not cfg["dry_run"]:
+            pyautogui.click(button="left")
+        self._sleep(cfg["action_ms"])
+
+    def _run(self, cfg, targets):
+        q = self.q
+        used = 0
+        result = ("IDLE", MUTED, "Stopped.")
+        try:
+            text = self._copy_item(cfg)
+            if not text:
+                result = ("ERROR", RED, "Could not read the item. Check the Item position and that the game "
+                                        "window is in front.")
+                return
+            info, hits = AX.check_item(targets, text, self.affixes)
+            q.put(("item", text, hits, info))
+            cls = info["item_class"]
+            if not info["advanced"]:
+                q.put(("log", "No tier names in the copied text: turn on Advanced Mod Descriptions in the game "
+                              "(Options > UI). Checking the numbers instead.", ACCENT))
+            want_cls = targets[0].family.cls
+            if cls and want_cls and cls != want_cls:
+                result = ("WRONG ITEM", RED, f"The item is {cls}, but your stats are for {want_cls}. "
+                                             "Choose stats for this item type.")
+                return
+            if len(hits) >= cfg["need"]:
+                result = ("MATCH FOUND", ACCENT, "The item already has your stats. Nothing was used.")
+                return
+            if info["rarity"] and info["rarity"].lower() != "rare":
+                result = ("NOT RARE", RED, f"The item is {info['rarity']}. Chaos Orbs only work on rare items.")
+                return
+            prev = text
+            stalls = 0
+            limit = 5 if cfg["dry_run"] else cfg["max_chaos"]
+            while used < limit:
+                self._wait_if_paused()
+                self._use_chaos(cfg)
+                used += 1
+                q.put(("used", used))
+                text = self._copy_item(cfg)
+                if not text:
+                    result = ("ERROR", RED, "No item under the Item position any more. It may have been "
+                                            "picked up or moved: check the game before going on.")
+                    return
+                info, hits = AX.check_item(targets, text, self.affixes)
+                q.put(("item", text, hits, info))
+                if info["item_class"] and cls and info["item_class"] != cls:
+                    result = ("ERROR", RED, f"A different item ({info['item_class']}) is under the Item "
+                                            "position now. Stopped.")
+                    return
+                if len(hits) >= cfg["need"]:
+                    result = ("MATCH FOUND", ACCENT, f"Hit after {used} Chaos Orb(s): "
+                              + "; ".join(h.describe() for h in hits))
+                    return
+                if text == prev and not cfg["dry_run"]:
+                    stalls += 1
+                    if stalls >= cfg["stall_limit"]:
+                        result = ("STOPPED", ACCENT, f"The item did not change {stalls} times in a row: out of "
+                                                     "Chaos Orbs, or a click is missing. Check the Chaos Orb "
+                                                     "position.")
+                        return
+                else:
+                    stalls = 0
+                prev = text
+            if cfg["dry_run"]:
+                result = ("DRY RUN DONE", ACCENT, "5 rounds without clicking. Positions and reading work.")
+            else:
+                result = ("STOPPED", ACCENT, f"Used the maximum of {used} Chaos Orbs without a hit.")
+        except _Stopped:
+            result = ("STOPPED", ACCENT, f"Stopped by you after {used} Chaos Orb(s).")
+        except Exception as e:
+            if pyautogui and isinstance(e, pyautogui.FailSafeException):
+                result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
+            else:
+                result = ("ERROR", RED, f"{type(e).__name__}: {e}")
+        finally:
+            q.put(("done", used) + result)
+
+    # ---------- tests ----------
+    def pick_position(self, label, xk, yk):
+        if INPUT_ERROR:
+            self._log(INPUT_ERROR, RED)
+            return
+        if self._running():
+            return
+
+        def grab():
+            x, y = pyautogui.position()
+            self.vars[xk].set(int(x))
+            self.vars[yk].set(int(y))
+            self._set_status("IDLE", MUTED, f"{label} position set to {x}, {y}.")
+            self._log(f"{label} position: {x}, {y}", GREEN)
+            self._save_config(quiet=True)
+        self._countdown(3, grab, f"Hover the {label} in the game. Taking the position in {{}}...")
+
+    def test_positions(self):
+        if INPUT_ERROR or self._running() or self._countdown_job:
+            return
+        cfg = {k: self._num(k) for k in ("orb_x", "orb_y", "item_x", "item_y")}
+
+        def go():
+            def work():
+                try:
+                    for lbl, x, y in (("Chaos Orb", cfg["orb_x"], cfg["orb_y"]), ("Item", cfg["item_x"], cfg["item_y"])):
+                        self.q.put(("log", f"Mouse on {lbl} ({x}, {y})", BLUE))
+                        pyautogui.moveTo(x, y, duration=0.25)
+                        time.sleep(1.2)
+                    self.q.put(("status", "IDLE", MUTED, "Positions shown. Nothing was clicked."))
+                except Exception as e:
+                    self.q.put(("status", "ERROR", RED, str(e)))
+            threading.Thread(target=work, daemon=True).start()
+        self._countdown(self._num("start_delay", 0, 10), go, "Showing positions in {}... (no clicks)")
+
+    def test_read(self):
+        if INPUT_ERROR or self._running() or self._countdown_job:
+            return
+        cfg = {k: self._num(k) for k in ("item_x", "item_y", "copy_ms")}
+        targets = list(self.targets)
+
+        def go():
+            def work():
+                self.stop_event.clear()
+                try:
+                    text = self._copy_item(cfg)
+                    if not text:
+                        self.q.put(("status", "ERROR", RED, "Could not read the item. Check the Item position "
+                                                            "and that the game window is in front."))
+                        return
+                    info, hits = AX.check_item(targets, text, self.affixes)
+                    self.q.put(("item", text, hits, info))
+                    have = f"{len(hits)} of {len(targets)}" if targets else "no stats chosen"
+                    self.q.put(("status", "IDLE", MUTED, f"Read {info['item_class'] or 'item'} "
+                                f"({info['rarity'] or '?'}): {have} of your stats are on it."))
+                    if not info["advanced"]:
+                        self.q.put(("log", "No tier names in the copied text: turn on Advanced Mod Descriptions "
+                                           "(Options > UI).", ACCENT))
+                    if info["item_class"] and info["item_class"] not in self.affixes.classes:
+                        self.q.put(("log", f"No T1/T2 list for item type '{info['item_class']}'.", RED))
+                except Exception as e:
+                    self.q.put(("status", "ERROR", RED, str(e)))
+            threading.Thread(target=work, daemon=True).start()
+        self._countdown(self._num("start_delay", 0, 10), go, "Reading the item in {}... (nothing is used)")
+
+    def copy_log(self):
+        try:
+            self.clipboard_clear()
+            self.clipboard_append("\n".join(self.log_lines))
+            self._set_status(self.status_lbl.cget("text"), self.status_lbl.cget("fg"), "Log copied.")
+        except Exception:
+            pass
+
+    # ---------- UI updates (main thread) ----------
+    def _poll(self):
+        try:
+            while True:
+                msg = self.q.get_nowait()
+                kind = msg[0]
+                if kind == "used":
+                    self.used = msg[1]
+                    self._update_stats()
+                elif kind == "item":
+                    _, text, hits, info = msg
+                    self._set_item(text, hits)
+                    if hits:
+                        self._log("On the item: " + "; ".join(h.describe() for h in hits), GREEN)
+                elif kind == "log":
+                    self._log(msg[1], msg[2])
+                elif kind == "status":
+                    self._set_status(msg[1], msg[2], msg[3])
+                elif kind == "done":
+                    _, used, label, color, detail = msg
+                    self.used = used
+                    self._update_stats()
+                    self._set_status(label, color, detail)
+                    secs = int(time.time() - (self.run_started or time.time()))
+                    self._log(f"{label}: {detail}  ({used} Chaos Orbs, {secs // 60}m {secs % 60}s)",
+                              GREEN if label == "MATCH FOUND" else color)
+                    self.start_btn.config(state="normal")
+                    self.pause_btn.config(state="disabled", text=f"Pause ({hk_show(HOTKEYS['pause'])})")
+                    self.stop_btn.config(state="disabled")
+                    self.run_started = None
+                    try:
+                        self.bell()
+                    except Exception:
+                        pass
+                elif kind == "hotkey":
+                    if msg[1] == "stop":
+                        self.stop()
+                    elif msg[1] == "pause":
+                        self.toggle_pause()
+                    elif msg[1] == "start":
+                        self.start(from_hotkey=True)
+        except queue.Empty:
+            pass
+        if self.run_started:
+            self._update_stats()
+        self.after(100, self._poll)
+
+    def _update_stats(self):
+        self.stat_used.config(text=str(self.used))
+        if self.run_started:
+            secs = max(1, int(time.time() - self.run_started))
+            self.stat_time.config(text=f"{secs // 60}:{secs % 60:02d}")
+            self.stat_rate.config(text=f"{self.used * 60 / secs:.0f}")
+        mx = max(1, self._num("max_chaos", 1))
+        self.progress.config(value=min(100, self.used * 100 / mx))
+        if self._running() and not self.pause_event.is_set() and not self.stop_event.is_set():
+            self.status_lbl.config(text="ROLLING", fg=GREEN)
+            self.detail_lbl.config(text=f"Chaos Orb {self.used} of {self._num('max_chaos', 1)}.")
+
+    def _set_status(self, label, color, detail=""):
+        self.status_lbl.config(text=label, fg=color)
+        self.detail_lbl.config(text=detail)
+
+    def _set_item(self, text, hits=()):
+        self.item_box.config(state="normal")
+        self.item_box.delete("1.0", "end")
+        self.item_box.insert("1.0", text.strip())
+        self.item_box.config(state="disabled")
+
     def _log(self, msg, color=TEXT):
-        """Keeps log lines in memory. Point it at a _textbox once a screen has a log
-        (tags muted / green / red / gold / blue, see claude/ui-style.md)."""
-        self.log_lines.append(time.strftime("%H:%M:%S  ") + msg)
+        line = time.strftime("%H:%M:%S  ") + msg
+        self.log_lines.append(line)
+        box = getattr(self, "log_box", None)
+        if box is None:
+            return
+        tag = {MUTED: "muted", GREEN: "green", RED: "red", ACCENT: "gold", BLUE: "blue"}.get(color)
+        box.config(state="normal")
+        box.insert("end", line + "\n", tag)
+        box.see("end")
+        box.config(state="disabled")
 
     def _close(self):
+        self.stop_event.set()
         self._save_config(quiet=True)
+        self.destroy()
+
+
+class _Stopped(Exception):
+    pass
+
+
+class StatPicker(tk.Toplevel):
+    """Every T1/T2 stat for one item type. Pick up to 3, each T1 only or T1 or T2."""
+
+    MAX = 3
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.app = app
+        self.title("Choose stats - T1 / T2 list")
+        self.configure(bg=BG)
+        fit_window(self, 1060, 720, 860, 520)
+        try:
+            self.attributes("-topmost", bool(app.vars["on_top"].get()))
+        except Exception:
+            pass
+        data = app.affixes
+        self.data = data
+        self.cls_var = tk.StringVar(value=app.vars["item_class"].get() or (data.class_names()[0] if data.class_names() else ""))
+        self.search_var = tk.StringVar()
+        self.chosen = [(t.family, tk.StringVar(value="T1 only" if t.tiers == ("T1",) else "T1 or T2"))
+                       for t in app.targets if t.family.cls == self.cls_var.get()]
+
+        page = tk.Frame(self, bg=BG)
+        page.pack(fill="both", expand=True, padx=16, pady=14)
+        page.columnconfigure(0, weight=1)
+        page.rowconfigure(1, weight=1)
+
+        top = ttk.Frame(page, style="Card.TFrame", padding=12)
+        top.grid(row=0, column=0, sticky="ew", pady=(0, 10))
+        top.columnconfigure(5, weight=1)
+        ttk.Label(top, text="Item type").grid(row=0, column=0, padx=(0, 8))
+        self.cls_box = ttk.Combobox(top, textvariable=self.cls_var, values=data.class_names(), state="readonly",
+                                    width=22)
+        self.cls_box.grid(row=0, column=1)
+        self.cls_box.bind("<<ComboboxSelected>>", lambda e: self._class_changed())
+        b = ttk.Button(top, text="From clipboard", command=self._class_from_clipboard)
+        b.grid(row=0, column=2, padx=(8, 0))
+        Tooltip(b, "Hover your item in the game, press Ctrl+C, then click this to pick its item type.")
+        ttk.Label(top, text="Search").grid(row=0, column=3, padx=(18, 8))
+        e = ttk.Entry(top, textvariable=self.search_var, width=30)
+        e.grid(row=0, column=4, sticky="w")
+        self.search_var.trace_add("write", lambda *a: self._fill())
+        ttk.Label(top, text="Double-click a stat to add it.", style="Muted.TLabel").grid(row=0, column=5, sticky="e")
+
+        mid = tk.Frame(page, bg=BORDER)
+        mid.grid(row=1, column=0, sticky="nsew")
+        cols = ("affix", "stat", "t1", "t2", "bases")
+        self.tree = ttk.Treeview(mid, columns=cols, show="headings", selectmode="browse")
+        for c, txt, w, st in (("affix", "Affix", 60, False), ("stat", "Stat", 300, True),
+                              ("t1", "T1  (name, item level)", 300, True), ("t2", "T2  (name, item level)", 300, True),
+                              ("bases", "Bases", 130, False)):
+            self.tree.heading(c, text=txt, anchor="w")
+            self.tree.column(c, width=w, stretch=st, anchor="w")
+        vsb = ttk.Scrollbar(mid, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=vsb.set)
+        self.tree.pack(side="left", fill="both", expand=True, padx=(1, 0), pady=1)
+        vsb.pack(side="right", fill="y", pady=1)
+        self.tree.bind("<Double-1>", lambda e: self._add())
+        self.tree.bind("<Return>", lambda e: self._add())
+
+        bottom = ttk.Frame(page, style="Card.TFrame", padding=12)
+        bottom.grid(row=2, column=0, sticky="ew", pady=(10, 0))
+        bottom.columnconfigure(0, weight=1)
+        ttk.Label(bottom, text=f"CHOSEN STATS  (up to {self.MAX})", style="Title.TLabel").grid(row=0, column=0, sticky="w")
+        self.chosen_box = tk.Frame(bottom, bg=CARD)
+        self.chosen_box.grid(row=1, column=0, sticky="ew", pady=(8, 8))
+        btns = ttk.Frame(bottom, style="Card.TFrame")
+        btns.grid(row=2, column=0, sticky="ew")
+        ttk.Button(btns, text="Add selected  +", command=self._add).pack(side="left")
+        ttk.Button(btns, text="Clear", command=self._clear).pack(side="left", padx=(6, 0))
+        ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="right")
+        ttk.Button(btns, text="Use these stats", style="Hero.TButton", command=self._ok).pack(side="right", padx=(0, 8))
+        self._fill()
+        self._show_chosen()
+
+    def _class_changed(self):
+        self.chosen = []
+        self._show_chosen()
+        self._fill()
+
+    def _class_from_clipboard(self):
+        try:
+            text = self.clipboard_get()
+        except Exception:
+            text = ""
+        cls = AX.parse_item(text)["item_class"]
+        if cls in self.data.classes:
+            self.cls_var.set(cls)
+            self._class_changed()
+        else:
+            self.app._log(f"No item type found on the clipboard{': ' + cls if cls else ''}. Hover the item in the "
+                          "game and press Ctrl+C first.", RED)
+
+    def _fill(self):
+        self.tree.delete(*self.tree.get_children())
+        self.rows = {}
+        words = (self.search_var.get() or "").lower().split()
+        for fam in self.data.families(self.cls_var.get()):
+            t1 = ", ".join(sorted(fam.names(("T1",))))
+            t2 = ", ".join(sorted(fam.names(("T2",))))
+            vals = (fam.affix, fam.label(), f"{fam.text('T1')}   [{t1}, {fam.ilvl('T1')}]",
+                    f"{fam.text('T2')}   [{t2}, {fam.ilvl('T2')}]" if fam.text("T2") else "-", fam.applies_text())
+            hay = " ".join(str(v) for v in vals).lower() + " " + fam.family.lower()
+            if words and not all(w in hay for w in words):
+                continue
+            iid = self.tree.insert("", "end", values=vals)
+            self.rows[iid] = fam
+
+    def _add(self):
+        sel = self.tree.selection()
+        if not sel:
+            return
+        fam = self.rows.get(sel[0])
+        if fam is None or any(f is fam for f, _ in self.chosen):
+            return
+        if len(self.chosen) >= self.MAX:
+            self.bell()
+            return
+        self.chosen.append((fam, tk.StringVar(value="T1 only")))
+        self._show_chosen()
+
+    def _clear(self):
+        self.chosen = []
+        self._show_chosen()
+
+    def _remove(self, fam):
+        self.chosen = [(f, v) for f, v in self.chosen if f is not fam]
+        self._show_chosen()
+
+    def _show_chosen(self):
+        for w in self.chosen_box.winfo_children():
+            w.destroy()
+        if not self.chosen:
+            tk.Label(self.chosen_box, text="None yet. Double-click a stat in the list above.", bg=CARD, fg=MUTED,
+                     font=("Segoe UI", 10)).pack(anchor="w")
+        for fam, var in self.chosen:
+            row = tk.Frame(self.chosen_box, bg=CARD)
+            row.pack(fill="x", pady=2)
+            cb = ttk.Combobox(row, textvariable=var, values=["T1 only", "T1 or T2"], state="readonly", width=9)
+            cb.pack(side="left")
+            tk.Label(row, text=f"{fam.affix}:  {fam.label()}", bg=CARD, fg=TEXT, font=("Segoe UI", 10),
+                     anchor="w").pack(side="left", padx=(10, 0))
+            ttk.Button(row, text="Remove", width=8, command=lambda f=fam: self._remove(f)).pack(side="right")
+
+    def _ok(self):
+        targets = [AX.Target(f, ("T1",) if v.get() == "T1 only" else ("T1", "T2")) for f, v in self.chosen]
+        self.app.set_targets(self.cls_var.get(), targets)
         self.destroy()
 
 
