@@ -9,7 +9,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 
 ## Where this project stands
 
-- `poe2_roller.py` (v0.4.1) has three tabs:
+- `poe2_roller.py` (v0.4.2) has three tabs:
   - **Chaos spam**: right-clicks the Chaos Orb stack, left-clicks the item, copies it with Ctrl+Alt+C and repeats
     until 1-3 chosen stats (T1, or T1 or T2) are on the item, or a limit is hit. F9 start, F10 pause, F8 stop,
     mouse to a screen corner aborts. Stops on: match, max orbs, the item not changing (stall limit), wrong item
@@ -22,7 +22,9 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
     kind, blocks its mod group, and a target it blocks is reported as impossible.
   - **Transmute & Augment**: normal bases -> one Transmutation, then one Augmentation only when it can still
     complete the target (magic = 1 prefix + 1 suffix; PoE2 has no Alteration, so a base is crafted once).
-    Bases: one item, inventory (12x5), stash tab (12x12) or quad tab (24x24), with a cell grid to pick cells
+    Bases: one item, inventory (12x5), stash tab (12x12) or quad tab (24x24), with a cell grid to pick cells.
+    Stash and quad modes have 4 Transmutation + 4 Augmentation stacks (blank = unused); when an orb does not
+    apply, the next stack is tried on the same base, and the run stops only when all are empty
     (top-left/bottom-right cell centres picked once). Orb tiers Orb/Greater/Perfect = min mod level 0/55/70,
     a mod type's top tier never excluded. Stop on hit or keep going (hits marked green). Exact odds per base
     (`transaug_odds`), cost from poe.ninja orb prices. Empty cells are read once, quickly.

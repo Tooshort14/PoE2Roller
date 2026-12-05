@@ -38,7 +38,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.4.1"
+APP_VERSION = "0.4.2"
 
 
 # ---- where settings and logs live ----
@@ -83,8 +83,10 @@ DEFAULTS = {
     "orb_prices": "{}",              # poe.ninja prices in Divine Orbs, by lowercase currency name (JSON)
     # Transmute & Augment
     "ta_mode": "inventory",          # single, inventory, stash, quad
-    "ta_trans_x": 0, "ta_trans_y": 0,
+    "ta_trans_x": 0, "ta_trans_y": 0,           # stack 1 (the only one for One item and Inventory)
     "ta_aug_x": 0, "ta_aug_y": 0,
+    "ta_trans2_x": 0, "ta_trans2_y": 0, "ta_trans3_x": 0, "ta_trans3_y": 0, "ta_trans4_x": 0, "ta_trans4_y": 0,
+    "ta_aug2_x": 0, "ta_aug2_y": 0, "ta_aug3_x": 0, "ta_aug3_y": 0, "ta_aug4_x": 0, "ta_aug4_y": 0,
     "ta_item_x": 0, "ta_item_y": 0,  # one item
     "inventory_x1": 0, "inventory_y1": 0, "inventory_x2": 0, "inventory_y2": 0,
     "stash_x1": 0, "stash_y1": 0, "stash_x2": 0, "stash_y2": 0,
@@ -99,6 +101,13 @@ DEFAULTS = {
     "ta_variant": "",
 }
 TA_GRIDS = {"inventory": (12, 5), "stash": (12, 12), "quad": (24, 24)}   # columns, rows
+TA_STACKS = 4          # orb stacks of each kind for Stash tab and Quad stash tab crafting
+
+
+def stack_keys(kind, i):
+    """Config keys of orb stack i (1-4) of 'trans' or 'aug'."""
+    n = "" if i == 1 else str(i)
+    return f"ta_{kind}{n}_x", f"ta_{kind}{n}_y"
 TA_MODES = (("single", "One item"), ("inventory", "Inventory"), ("stash", "Stash tab"), ("quad", "Quad stash tab"))
 HOTKEYS = {"start": "f9", "pause": "f10", "stop": "f8"}
 
@@ -1027,19 +1036,31 @@ class App(tk.Tk):
         for w in f.grid_slaves():
             if int(w.grid_info().get("row", 0)) > 0:
                 w.destroy()
-        self._pos_row(f, 1, "Transmutation", "ta_trans_x", "ta_trans_y", "Your Orbs of Transmutation (stash or inventory).")
-        self._pos_row(f, 2, "Augmentation", "ta_aug_x", "ta_aug_y", "Your Orbs of Augmentation (stash or inventory).")
+        stacks = TA_STACKS if mode in ("stash", "quad") else 1
+        row = 1
+        for kind, name in (("trans", "Transmutation"), ("aug", "Augmentation")):
+            for i in range(1, stacks + 1):
+                xk, yk = stack_keys(kind, i)
+                label = name if stacks == 1 else f"{name} {i}"
+                tip = (f"Your Orbs of {name}." if stacks == 1 else
+                       f"Stack {i} of your Orbs of {name} (in your inventory). When a stack runs out the next one "
+                       "is used. Leave unused stacks at 0, 0.")
+                self._pos_row(f, row, label, xk, yk, tip)
+                row += 1
         if mode == "single":
-            self._pos_row(f, 3, "Base", "ta_item_x", "ta_item_y", "The normal base you are crafting.")
+            self._pos_row(f, row, "Base", "ta_item_x", "ta_item_y", "The normal base you are crafting.")
             self.ta_grid_card.grid_remove()
         else:
             name = dict(TA_MODES)[mode].lower()
-            self._pos_row(f, 3, "Top-left cell", f"{mode}_x1", f"{mode}_y1",
+            self._pos_row(f, row, "Top-left cell", f"{mode}_x1", f"{mode}_y1",
                           f"The centre of the top-left cell of your {name}.")
-            self._pos_row(f, 4, "Bottom-right", f"{mode}_x2", f"{mode}_y2",
+            self._pos_row(f, row + 1, "Bottom-right", f"{mode}_x2", f"{mode}_y2",
                           f"The centre of the bottom-right cell of your {name}.")
             self.ta_grid_card.grid()
             self._ta_draw_grid()
+        if stacks > 1:
+            ttk.Label(f, text="Unused stacks: leave at 0, 0.", style="Muted.TLabel").grid(
+                row=row + 2, column=0, columnspan=7, sticky="w", pady=(6, 0))
         if not first:
             self._save_config(quiet=True)
 
@@ -1216,6 +1237,17 @@ class App(tk.Tk):
         self.ta_update_estimate()
 
     # ---------- run ----------
+    def _ta_stacks(self, kind):
+        """[(x, y)] of the orb stacks in use: 4 in the stash modes (blank ones left out), else stack 1."""
+        n = TA_STACKS if self.vars["ta_mode"].get() in ("stash", "quad") else 1
+        out = []
+        for i in range(1, n + 1):
+            xk, yk = stack_keys(kind, i)
+            x, y = self._num(xk), self._num(yk)
+            if x > 0 and y > 0:
+                out.append((x, y))
+        return out
+
     def _ta_ready_check(self):
         if INPUT_ERROR:
             self._log(INPUT_ERROR, RED, kind="ta")
@@ -1223,12 +1255,10 @@ class App(tk.Tk):
         if not self.ta_targets:
             self._set_status("NO STATS", RED, "Choose 1 to 3 stats first: \"Choose stats...\".", kind="ta")
             return False
-        keys = ["ta_trans_x", "ta_trans_y"]
-        if self.vars["ta_use_aug"].get():
-            keys += ["ta_aug_x", "ta_aug_y"]
         mode = self.vars["ta_mode"].get()
-        keys += ["ta_item_x", "ta_item_y"] if mode == "single" else [f"{mode}_{k}" for k in ("x1", "y1", "x2", "y2")]
-        if any(self._num(k) <= 0 for k in keys):
+        keys = ["ta_item_x", "ta_item_y"] if mode == "single" else [f"{mode}_{k}" for k in ("x1", "y1", "x2", "y2")]
+        if (not self._ta_stacks("trans") or (self.vars["ta_use_aug"].get() and not self._ta_stacks("aug"))
+                or any(self._num(k) <= 0 for k in keys)):
             self._set_status("NO POSITIONS", RED, "Set the orb and base positions with Pick first.", kind="ta")
             return False
         if mode != "single" and not self._ta_selected(mode):
@@ -1241,6 +1271,8 @@ class App(tk.Tk):
                                           "action_ms", "copy_ms")}
         cfg["mode"] = self.vars["ta_mode"].get()
         cfg["cells"] = self._ta_cells_xy()
+        cfg["trans_stacks"] = self._ta_stacks("trans")
+        cfg["aug_stacks"] = self._ta_stacks("aug")
         cfg["use_aug"] = bool(self.vars["ta_use_aug"].get())
         cfg["stop_on_hit"] = self.vars["ta_on_hit"].get() != "Keep going"
         cfg["need"] = self._num("ta_need", 1, min(2, len(self.ta_targets)))
@@ -1282,6 +1314,25 @@ class App(tk.Tk):
         limit = 5 if cfg["dry_run"] else cfg["ta_max_bases"]
         single = cfg["mode"] == "single"
         warned_cls = set()
+        stacks = {"trans": list(cfg["trans_stacks"]), "aug": list(cfg["aug_stacks"])}
+        idx = {"trans": 0, "aug": 0}
+        names = {"trans": "Transmutation", "aug": "Augmentation"}
+
+        def use(kind, x, y, before, check):
+            """Apply an orb from the current stack; on a miss move to the next stack and try again.
+            Returns (text, info, hits) after it applied, or None when every stack is used up."""
+            while idx[kind] < len(stacks[kind]):
+                ox, oy = stacks[kind][idx[kind]]
+                self._apply_orb(ox, oy, x, y, cfg)
+                text, info, hits = read(x, y)
+                if not text:
+                    raise _Gone()
+                if cfg["dry_run"] or check(text, info):
+                    return text, info, hits
+                idx[kind] += 1
+                if idx[kind] < len(stacks[kind]):
+                    q.put(("log", f"{names[kind]} stack {idx[kind]} looks empty, using stack {idx[kind] + 1}.", ACCENT))
+            return None
 
         def push():
             q.put(("ta_stats", dict(st)))
@@ -1321,16 +1372,15 @@ class App(tk.Tk):
                 augment_only = False
                 if rarity == "normal":
                     before = text
-                    self._apply_orb(cfg["ta_trans_x"], cfg["ta_trans_y"], x, y, cfg)
+                    got = use("trans", x, y, before,
+                              lambda t, i: t != before and (i["rarity"] or "").lower() == "magic")
+                    if got is None:
+                        n = len(stacks["trans"])
+                        result = ("STOPPED", ACCENT, "Out of Orbs of Transmutation" + (f" (all {n} stacks)" if n > 1
+                                 else "") + ", or the click missed. Check the Transmutation position(s).")
+                        return
                     st["trans"] += 1
-                    text, info, hits = read(x, y)
-                    if not text:
-                        result = ("ERROR", RED, "The base is gone from its cell: check the game before going on.")
-                        return
-                    if not cfg["dry_run"] and (text == before or (info["rarity"] or "").lower() != "magic"):
-                        result = ("STOPPED", ACCENT, "The Transmutation didn't apply: out of orbs, or the click "
-                                                     "missed. Check the Transmutation position.")
-                        return
+                    text, info, hits = got
                 elif rarity == "magic" and single and len(info["blocks"]) <= 1:
                     augment_only = True
                 else:
@@ -1349,16 +1399,14 @@ class App(tk.Tk):
                                     and (open_kind is None or t.family.affix.lower() == open_kind)]
                     if (open_targets and len(hits) + 1 >= need) or augment_only:
                         before = text
-                        self._apply_orb(cfg["ta_aug_x"], cfg["ta_aug_y"], x, y, cfg)
+                        got = use("aug", x, y, before, lambda t, i: t != before)
+                        if got is None:
+                            n = len(stacks["aug"])
+                            result = ("STOPPED", ACCENT, "Out of Orbs of Augmentation" + (f" (all {n} stacks)" if n > 1
+                                     else "") + ", or the click missed. Check the Augmentation position(s).")
+                            return
                         st["augs"] += 1
-                        text, info, hits = read(x, y)
-                        if not text:
-                            result = ("ERROR", RED, "The base is gone from its cell: check the game before going on.")
-                            return
-                        if not cfg["dry_run"] and text == before:
-                            result = ("STOPPED", ACCENT, "The Augmentation didn't apply: out of orbs, or the click "
-                                                         "missed. Check the Augmentation position.")
-                            return
+                        text, info, hits = got
                 ok = len(hits) >= need
                 where = "the base" if single else f"row {r + 1}, column {c + 1}"
                 if ok:
@@ -1381,6 +1429,8 @@ class App(tk.Tk):
                 result = ("DONE", ACCENT, f"No hit in {st['bases']} base(s).")
         except _Stopped:
             result = ("STOPPED", ACCENT, f"Stopped by you after {st['bases']} base(s).")
+        except _Gone:
+            result = ("ERROR", RED, "The base is gone from its cell: check the game before going on.")
         except Exception as e:
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
@@ -1394,9 +1444,9 @@ class App(tk.Tk):
     def ta_test_positions(self):
         if INPUT_ERROR or self._running() or self._countdown_job:
             return
-        spots = [("Transmutation", self._num("ta_trans_x"), self._num("ta_trans_y"))]
+        spots = [(f"Transmutation stack {i + 1}", x, y) for i, (x, y) in enumerate(self._ta_stacks("trans"))]
         if self.vars["ta_use_aug"].get():
-            spots.append(("Augmentation", self._num("ta_aug_x"), self._num("ta_aug_y")))
+            spots += [(f"Augmentation stack {i + 1}", x, y) for i, (x, y) in enumerate(self._ta_stacks("aug"))]
         cells = self._ta_cells_xy()
         if cells:
             spots.append(("first base", cells[0][2], cells[0][3]))
@@ -1898,6 +1948,10 @@ class App(tk.Tk):
 
 class _Stopped(Exception):
     pass
+
+
+class _Gone(Exception):
+    """The item under the cursor disappeared mid-craft."""
 
 
 class StatPicker(tk.Toplevel):

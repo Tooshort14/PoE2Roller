@@ -62,18 +62,23 @@ class Inv:
         s.items={}
         for i in range(n_items): s.items[(i//cols, i%cols)]={"cls":cls,"rar":"Normal","mods":[]}
         s.held=None; s.mouse=(0,0); s.trans=0; s.aug=0
+        s.stacks={(10,20):999,(30,40):999}
     def cell(s):
         x,y=s.mouse; c=round((x-s.x1)/s.px); r=round((y-s.y1)/s.py)
         return (r,c) if abs(x-(s.x1+c*s.px))<3 and abs(y-(s.y1+r*s.py))<3 else None
     def click(s,b):
         x,y=s.mouse
-        if b=="right": s.held="trans" if (x,y)==(10,20) else "aug" if (x,y)==(30,40) else None; return
+        if b=="right":
+            s.held=None
+            if s.stacks.get((x,y),0)>0: s.held=("trans" if y==20 else "aug", (x,y))
+            return
         it=s.items.get(s.cell())
         if not it or not s.held: s.held=None; return
-        if s.held=="trans" and it["rar"]=="Normal":
-            k=rng.choice(["prefix","suffix"]); mm=rng.choice(AXm.eligible(pool[k],82,0)); it["rar"]="Magic"; it["mods"].append((k,mm[1])); s.trans+=1
-        elif s.held=="aug" and it["rar"]=="Magic" and len(it["mods"])==1:
-            k="suffix" if it["mods"][0][0]=="prefix" else "prefix"; mm=rng.choice(AXm.eligible(pool[k],82,0)); it["mods"].append((k,mm[1])); s.aug+=1
+        kind,pos=s.held
+        if kind=="trans" and it["rar"]=="Normal":
+            k=rng.choice(["prefix","suffix"]); mm=rng.choice(AXm.eligible(pool[k],82,0)); it["rar"]="Magic"; it["mods"].append((k,mm[1])); s.trans+=1; s.stacks[pos]-=1
+        elif kind=="aug" and it["rar"]=="Magic" and len(it["mods"])==1:
+            k="suffix" if it["mods"][0][0]=="prefix" else "prefix"; mm=rng.choice(AXm.eligible(pool[k],82,0)); it["mods"].append((k,mm[1])); s.aug+=1; s.stacks[pos]-=1
         s.held=None
     def copy(s):
         it=s.items.get(s.cell())
@@ -83,9 +88,11 @@ pg.moveTo=lambda x,y,**k: setattr(GAME,"mouse",(x,y))
 a=m.App()
 sd=AXm.Target(d.family("Wands","Prefix",[f.family for f in d.families("Wands") if "SpellDamage" in f.family and f.affix=="Prefix"][0]),("T1","T2"))
 cs=AXm.Target(d.family("Wands","Suffix",[f.family for f in d.families("Wands") if "CastSpeed" in f.family][0]),("T1","T2"))
-def run(targets, need, n_items=60, cells=None, **over):
+def run(targets, need, n_items=60, cells=None, stacks=None, **over):
     global GAME; GAME=Inv(n_items)
-    cfg=dict(ta_trans_x=10,ta_trans_y=20,ta_aug_x=30,ta_aug_y=40,ta_max_bases=60,action_ms=1,copy_ms=1,mode="inventory",
+    if stacks: GAME.stacks=dict(stacks)
+    ts=[p for p in (stacks or {(10,20):1}) if p[1]==20]; as_=[p for p in (stacks or {(30,40):1}) if p[1]==40]
+    cfg=dict(trans_stacks=ts,aug_stacks=as_,ta_max_bases=60,action_ms=1,copy_ms=1,mode="inventory",
              use_aug=True,stop_on_hit=True,need=need,dry_run=False)
     cfg.update(over)
     cfg["cells"]=cells or [(r,c,int(round(GAME.x1+c*GAME.px)),int(round(GAME.y1+r*GAME.py))) for r in range(5) for c in range(12)]
@@ -97,18 +104,10 @@ def run(targets, need, n_items=60, cells=None, **over):
         except queue.Empty: break
     done=[x for x in msgs if x[0]=="ta_done"][0]; st=[x for x in msgs if x[0]=="ta_stats"][-1][1]
     hits=[x for x in msgs if x[0]=="cell" and x[3]=="hit"]
-    return done[1:3], st, (GAME.trans, GAME.aug), len(hits)
-print("spell dmg, stop on hit:", run([sd],1))
-print("spell dmg, keep going:", run([sd],1,stop_on_hit=False))
-print("sd or cs, keep going:", run([sd,cs],1,stop_on_hit=False))
-print("sd AND cs, keep going:", run([sd,cs],2,stop_on_hit=False))
-print("no augment:", run([sd],1,stop_on_hit=False,use_aug=False))
-print("dry run:", run([sd],1,dry_run=True))
-print("only 5 bases filled (rest empty):", run([sd],1,n_items=5,stop_on_hit=False))
-G=Inv(1); 
-print("single item:", run([sd],1,n_items=1,mode="single",cells=[(0,0,100,500)]))
-# odds vs measured over many bases
-tot=0; hits=0
-for i in range(8):
-    r=run([sd],1,stop_on_hit=False); tot+=r[1]["bases"]; hits+=r[3]
-o=a.ta_odds([sd],1,"All",82); print(f"measured 1 hit per {tot/max(hits,1):.1f} bases over {tot}; formula says {1/o['p']:.1f}")
+    logs=[x[1] for x in msgs if x[0]=="log" and "stack" in x[1]]
+    return done[1:4], st, (GAME.trans, GAME.aug), len(hits), logs
+print("one stack each:", run([sd],1)[:4])
+r=run([sd],1,stop_on_hit=False,stacks={(10,20):7,(11,20):7,(12,20):7,(13,20):7,(30,40):5,(31,40):5,(32,40):5,(33,40):5})
+print("4 small stacks, keep going:", r[0], r[1], "orbs left:", {k:v for k,v in GAME.stacks.items()}); print("   ", r[4])
+r=run([sd],1,stop_on_hit=False,stacks={(10,20):3,(11,20):2,(30,40):50})
+print("2 tiny Transmute stacks:", r[0], r[1]); print("   ", r[4])
