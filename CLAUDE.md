@@ -9,7 +9,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 
 ## Where this project stands
 
-- `poe2_roller.py` (v0.4.3) has three tabs:
+- `poe2_roller.py` (v0.4.4) has three tabs:
   - **Chaos spam**: right-clicks the Chaos Orb stack, left-clicks the item, copies it with Ctrl+Alt+C and repeats
     until 1-3 chosen stats (T1, or T1 or T2) are on the item, or a limit is hit. F9 start, F10 pause, F8 stop,
     mouse to a screen corner aborts. Stops on: match, max orbs, the item not changing (stall limit), wrong item
@@ -41,13 +41,17 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 - Data folder `%APPDATA%\PoE2Roller` (exe) or next to the script; config `poe2_roller_config.json`;
   launcher data in `%LOCALAPPDATA%\PoE2Roller`; exe `PoE2Roller.exe`; `APP_VERSION = "0.1.0"`.
 - `data/PoE2_T1_T2_affixes.csv`: T1 and T2 of every rollable PoE2 mod, from the game data (0.5.5.10).
-- `data/PoE2_mod_pool.json`: every rollable prefix/suffix per item type and base label, with item level and
-  mod groups. PoE2's game files only say whether a mod can roll (weight 1/0); real weights are hidden
-  (community estimates on Craft of Exile / poe2db are not published as data and are not copied here). So the
-  estimate treats every allowed tier as equally likely and says it is a best case. `poe2_affixes.simulate`
-  models a full rare (3+3), one random non-fractured mod replaced per Chaos Orb by one of the same kind.
-- Both stat pickers have a Base selector (armour type, jewel type, Golden bases) at the top; only stats
-  whose mods are in that base's pool are listed, and chosen stats that can't roll there are dropped.
+- `data/PoE2_mod_pool.json`: per item type, every released base by name (1,774; [DNT] placeholders and
+  unique-only bases left out) with a group (armour type, spell element, Runeforged, Golden, jewel type), drop
+  level and its own mod pool (prefix/suffix with item level and mod groups). Built by `tools/build_mod_pool.py`
+  from the RePoE PoE2 export. Some item types have bases with different pools (Wands/Staves by spell element,
+  Crossbows vs Cannons, Waystones, Tablets, Relics), so the pool always comes from the chosen base. PoE2's game
+  files only say whether a mod can roll (weight 1/0); real weights are hidden (community estimates on Craft of
+  Exile / poe2db are not published as data and are not copied here). So estimates treat every allowed tier as
+  equally likely and say they are a best case.
+- Both stat pickers have a searchable Base dropdown (`BaseMenu`: search box, collapsible groups open by default)
+  at the top; only stats whose mods are in that base's pool are listed, and chosen stats that can't roll there
+  are dropped.
 - Prices: poe.ninja `/poe2/api/economy/leagues` and `/exchange/current/overview?league=..&type=Currency`
   (primary currency is Divine; `primaryValue` per currency id). core.items names only chaos/divine/exalted;
   other lines are known by id (`perfect-chaos-orb`, `transmute`, `aug`...): see `ninja_name`. Fetched only on the button.

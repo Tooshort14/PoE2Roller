@@ -38,7 +38,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.4.3"
+APP_VERSION = "0.4.4"
 
 
 # ---- where settings and logs live ----
@@ -788,9 +788,9 @@ class App(tk.Tk):
 
     def _class_base_text(self, cls, variant):
         """'Body Armours  ·  Evasion (Dex)', or just the item type when it has one base."""
-        variants = self.pool.variants(cls)
-        if len(variants) > 1 and variant in variants:
-            return f"{cls}  ·  {variant}"
+        if variant in self.pool.variants(cls):
+            g = self.pool.group(cls, variant)
+            return f"{cls}  ·  {variant}" + (f" ({g})" if g and g != "Standard" else "")
         return cls
 
     def open_picker(self, mode="chaos"):
@@ -1963,6 +1963,107 @@ class _Gone(Exception):
     """The item under the cursor disappeared mid-craft."""
 
 
+class BaseMenu(tk.Toplevel):
+    """Searchable base list in collapsible sections (open by default), like the item type menu.
+    Opens under `anchor`; calls on_pick(base name) and closes."""
+
+    def __init__(self, picker, anchor, pool, cls, current, on_pick):
+        super().__init__(picker)
+        self.pool, self.cls, self.current, self.on_pick = pool, cls, current, on_pick
+        self.title(f"Base - {cls}")
+        self.configure(bg=BORDER)
+        self.transient(picker)
+        try:
+            self.attributes("-topmost", bool(picker.attributes("-topmost")))
+        except Exception:
+            pass
+        w, h = 380, 460
+        try:
+            x, y = anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height() + 2
+            self.geometry(f"{w}x{h}+{x}+{y}")
+        except Exception:
+            self.geometry(f"{w}x{h}")
+        inner = tk.Frame(self, bg=CARD)
+        inner.pack(fill="both", expand=True, padx=1, pady=1)
+        top = tk.Frame(inner, bg=CARD)
+        top.pack(fill="x", padx=10, pady=(10, 6))
+        self.q = tk.StringVar(value="")
+        e = ttk.Entry(top, textvariable=self.q)
+        e.pack(fill="x")
+        e.focus_set()
+        self.q.trace_add("write", lambda *a: self._fill())
+        self.count = tk.Label(inner, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w")
+        self.count.pack(fill="x", padx=12)
+        self.sf = ScrollFrame(inner)
+        self.sf.canvas.configure(bg=CARD)
+        self.sf.inner.configure(bg=CARD)
+        self.sf.pack(fill="both", expand=True, pady=(4, 6))
+        self.closed = set()
+        self.bind("<Escape>", lambda ev: self.destroy())
+        e.bind("<Return>", lambda ev: self._pick_first())
+        self._fill()
+
+    def _groups(self, words):
+        out = {}
+        for b in self.pool.variants(self.cls):
+            g = self.pool.group(self.cls, b) or "Bases"
+            hay = f"{b} {g}".lower()
+            if words and not all(w in hay for w in words):
+                continue
+            out.setdefault(g, []).append(b)
+        return out
+
+    def _fill(self):
+        for w in self.sf.inner.winfo_children():
+            w.destroy()
+        words = (self.q.get() or "").lower().split()
+        groups = self._groups(words)
+        self.first = None
+        n = 0
+        for g, names in groups.items():
+            opened = g not in self.closed or bool(words)
+            head = tk.Label(self.sf.inner, text=("▾  " if opened else "▸  ") + f"{g.upper()}   ({len(names)})",
+                            bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 9), anchor="w", padx=10, pady=4,
+                            cursor="hand2")
+            head.pack(fill="x")
+            head.bind("<Button-1>", lambda ev, g=g: self._toggle(g))
+            if not opened:
+                continue
+            for b in names:
+                n += 1
+                self.first = self.first or b
+                sel = b == self.current
+                row = tk.Frame(self.sf.inner, bg=SELECT if sel else CARD, cursor="hand2")
+                row.pack(fill="x")
+                lbl = tk.Label(row, text=b, bg=row.cget("bg"), fg=TEXT,
+                               font=("Segoe UI Semibold", 10) if sel else ("Segoe UI", 10), anchor="w", padx=24, pady=2)
+                lbl.pack(side="left", fill="x", expand=True)
+                lv = tk.Label(row, text=f"lvl {self.pool.level(self.cls, b)}", bg=row.cget("bg"), fg=MUTED,
+                              font=("Segoe UI", 8), padx=10)
+                lv.pack(side="right")
+                for w in (row, lbl, lv):
+                    w.bind("<Button-1>", lambda ev, b=b: self._pick(b))
+                    if not sel:
+                        w.bind("<Enter>", lambda ev, ws=(row, lbl, lv): [x.config(bg=FIELD) for x in ws])
+                        w.bind("<Leave>", lambda ev, ws=(row, lbl, lv): [x.config(bg=CARD) for x in ws])
+        total = len(self.pool.variants(self.cls))
+        self.count.config(text=f"{n} of {total} bases" + ("" if words else "   ·   click a heading to fold it"))
+        if not groups:
+            tk.Label(self.sf.inner, text="No base matches.", bg=CARD, fg=MUTED, padx=12, pady=8).pack(anchor="w")
+
+    def _toggle(self, g):
+        (self.closed.discard if g in self.closed else self.closed.add)(g)
+        self._fill()
+
+    def _pick_first(self):
+        if self.first:
+            self._pick(self.first)
+
+    def _pick(self, b):
+        self.destroy()
+        self.on_pick(b)
+
+
 class StatPicker(tk.Toplevel):
     """Item types in a side menu, every T1/T2 stat of the chosen type with its odds, up to 3 chosen stats,
     and a cost estimate panel on the right."""
@@ -2029,11 +2130,17 @@ class StatPicker(tk.Toplevel):
         self.cls_lbl.grid(row=0, column=0, sticky="w", padx=(0, 14))
         ttk.Label(top, text="Base").grid(row=0, column=1, padx=(0, 8))
         self.variant_var = tk.StringVar(value="")
-        self.variant_box = ttk.Combobox(top, textvariable=self.variant_var, state="readonly", width=24)
-        self.variant_box.grid(row=0, column=2, sticky="w", padx=(0, 18))
-        self.variant_box.bind("<<ComboboxSelected>>", lambda e: self._base_changed())
-        Tooltip(self.variant_box, "Which base you are crafting. Only stats that can roll on it are listed: an "
-                                  "Energy Shield base can't roll Armour, and so on.")
+        self.base_field = tk.Frame(top, bg=FIELD, cursor="hand2", highlightthickness=1, highlightbackground=BORDER)
+        self.base_field.grid(row=0, column=2, sticky="w", padx=(0, 18))
+        self.base_lbl = tk.Label(self.base_field, text="", bg=FIELD, fg=TEXT, font=("Segoe UI", 10), anchor="w",
+                                 width=30, padx=8, pady=4, cursor="hand2")
+        self.base_lbl.pack(side="left")
+        arrow = tk.Label(self.base_field, text="▾", bg=FIELD, fg=MUTED, padx=6, cursor="hand2")
+        arrow.pack(side="right")
+        for w in (self.base_field, self.base_lbl, arrow):
+            w.bind("<Button-1>", lambda e: self._open_bases())
+        Tooltip(self.base_lbl, "Which base you are crafting. Only stats that can roll on it are listed: an Energy "
+                               "Shield base can't roll Armour, a Fire wand can't roll Cold spell damage, and so on.")
         ttk.Label(top, text="Search").grid(row=0, column=3, padx=(0, 8))
         e = ttk.Entry(top, textvariable=self.search_var, width=22)
         e.grid(row=0, column=4, sticky="w")
@@ -2129,14 +2236,13 @@ class StatPicker(tk.Toplevel):
                        font=("Segoe UI Semibold", 10) if c == cls else ("Segoe UI", 10))
         self.cls_lbl.config(text=cls)
         variants = self.pool.variants(cls)
-        self.variant_box.config(values=variants)
         saved = self.app.vars["ta_variant" if self.ta else "est_variant"].get()
         saved_cls = self.app.vars["ta_item_class" if self.ta else "item_class"].get()
         if saved in variants and saved_cls == cls:
             self.variant_var.set(saved)
         else:
             self.variant_var.set(self.pool.best_variant(cls, self._targets()) if variants else "")
-        self.variant_box.state(["!disabled"] if len(variants) > 1 else ["disabled"])
+        self._show_base()
         if not self.ta:
             self._frac_options()
         self._fill()
@@ -2150,6 +2256,22 @@ class StatPicker(tk.Toplevel):
         """Can this stat roll on the chosen base?"""
         ids = self._pool_ids() if ids is None else ids
         return bool(ids & {r["Mod ID"] for r in fam.rows(AX.TIERS)})
+
+    def _show_base(self):
+        b = self.variant_var.get()
+        g = self.pool.group(self.cls, b)
+        self.base_lbl.config(text=b + (f"   ·   {g}" if g and g != "Standard" else ""))
+
+    def _open_bases(self):
+        if getattr(self, "base_menu", None) and self.base_menu.winfo_exists():
+            self.base_menu.destroy()
+            return
+        self.base_menu = BaseMenu(self, self.base_field, self.pool, self.cls, self.variant_var.get(), self._set_base)
+
+    def _set_base(self, b):
+        self.variant_var.set(b)
+        self._show_base()
+        self._base_changed()
 
     def _base_changed(self):
         ids = self._pool_ids()

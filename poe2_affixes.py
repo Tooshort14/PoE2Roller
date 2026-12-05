@@ -268,26 +268,43 @@ def pool_path():
 
 
 class ModPool:
-    """Which mods can roll on each item type and base, from data/PoE2_mod_pool.json:
-    {item class: {base label: {"prefix": [[family, mod id, item level, weight, [groups]], ...], "suffix": [...]}}}.
-    The game files only say whether a mod can roll (weight 1) or not; the real weights are hidden."""
+    """Which mods can roll on each base, from data/PoE2_mod_pool.json:
+    {"pools": {item class: {key: {"prefix": [[family, mod id, item level, weight, [groups]], ...], "suffix": [...]}}},
+     "bases": {item class: [[base name, group, drop level, pool key], ...]}}  (groups: armour type, spell element...)
+    data[item class][base name] is that base's pool. The game files only say whether a mod can roll (weight 1/0);
+    the real weights are hidden."""
 
     def __init__(self, path=None):
         self.path = path or pool_path()
-        self.data, self.error = {}, None
+        self.data, self.info, self.error = {}, {}, None
         try:
             import json
             with open(self.path, "r", encoding="utf-8") as f:
-                self.data = json.load(f)
+                raw = json.load(f)
+            for cls, blist in raw.get("bases", {}).items():
+                pools = raw["pools"].get(cls, {})
+                self.data[cls] = {}
+                self.info[cls] = {}
+                for name, group, lvl, key in blist:
+                    if key in pools:
+                        self.data[cls][name] = pools[key]
+                        self.info[cls][name] = (group, lvl)
         except Exception as e:
             self.error = f"Could not read {self.path}: {e}"
 
     def variants(self, cls):
+        """Base names of an item type, grouped (armour type etc.), best bases first in each group."""
         return list(self.data.get(cls, {}))
 
+    def group(self, cls, base):
+        return self.info.get(cls, {}).get(base, ("", 0))[0]
+
+    def level(self, cls, base):
+        return self.info.get(cls, {}).get(base, ("", 0))[1]
+
     def best_variant(self, cls, targets):
-        """The first base whose pool has every target's mods."""
-        vs = self.variants(cls)
+        """The highest-level base whose pool has every target's mods."""
+        vs = sorted(self.variants(cls), key=lambda b: -self.level(cls, b))
         for v in vs:
             ids = {m[1] for t in ("prefix", "suffix") for m in self.data[cls][v][t]}
             if all(target_ids(t) & ids for t in targets):
