@@ -9,7 +9,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 
 ## Where this project stands
 
-- `poe2_roller.py` (v0.4.2) has three tabs:
+- `poe2_roller.py` (v0.4.3) has three tabs:
   - **Chaos spam**: right-clicks the Chaos Orb stack, left-clicks the item, copies it with Ctrl+Alt+C and repeats
     until 1-3 chosen stats (T1, or T1 or T2) are on the item, or a limit is hit. F9 start, F10 pause, F8 stop,
     mouse to a screen corner aborts. Stops on: match, max orbs, the item not changing (stall limit), wrong item
@@ -46,8 +46,11 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   (community estimates on Craft of Exile / poe2db are not published as data and are not copied here). So the
   estimate treats every allowed tier as equally likely and says it is a best case. `poe2_affixes.simulate`
   models a full rare (3+3), one random non-fractured mod replaced per Chaos Orb by one of the same kind.
+- Both stat pickers have a Base selector (armour type, jewel type, Golden bases) at the top; only stats
+  whose mods are in that base's pool are listed, and chosen stats that can't roll there are dropped.
 - Prices: poe.ninja `/poe2/api/economy/leagues` and `/exchange/current/overview?league=..&type=Currency`
-  (primary currency is Divine; `primaryValue` per currency id). Fetched only on the button.
+  (primary currency is Divine; `primaryValue` per currency id). core.items names only chaos/divine/exalted;
+  other lines are known by id (`perfect-chaos-orb`, `transmute`, `aug`...): see `ninja_name`. Fetched only on the button.
 - No updater yet. When one is added, its repo is `Tooshort14/PoE2Roller` (does not exist yet).
 
 ## Standing rules

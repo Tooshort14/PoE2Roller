@@ -543,23 +543,38 @@ def transaug_odds(pool, targets, need=1, ilvl=82, trans_min=0, aug_min=0, use_au
     return {"p": p_hit, "augs": augs}
 
 
+# poe.ninja ids that don't spell out the name (most others do, e.g. "perfect-chaos-orb")
+NINJA_IDS = {"chaos": "chaos orb", "divine": "divine orb", "exalted": "exalted orb",
+             "transmute": "orb of transmutation", "aug": "orb of augmentation"}
+
+
+def ninja_name(cid, names=None):
+    """A lowercase currency name for a poe.ninja id: its item name if given, else from the id."""
+    cid = str(cid or "")
+    if names and cid in names:
+        return names[cid]
+    return NINJA_IDS.get(cid) or cid.replace("-", " ").lower()
+
+
 def fetch_prices(league):
-    """All PoE2 currency prices from poe.ninja, in Divine Orbs: {lowercase name: value}."""
+    """All PoE2 currency prices from poe.ninja, in Divine Orbs: {lowercase name: value}.
+    Only a few currencies come with a name in core.items; the rest are known by id, such as
+    'perfect-chaos-orb', 'greater-orb-of-transmutation', 'transmute' or 'aug'."""
     import urllib.parse
     data = fetch_json(f"{NINJA}/exchange/current/overview?league={urllib.parse.quote(league)}&type=Currency")
     core = data.get("core", {})
-    id_name = {}
+    names = {}
     for it in core.get("items", []) or []:
         if isinstance(it, dict) and it.get("id"):
-            id_name[it["id"]] = (it.get("name") or it["id"]).lower()
+            names[it["id"]] = (it.get("name") or it["id"]).lower()
     out = {}
     for line in data.get("lines", []) or []:
         v = line.get("primaryValue")
         if v:
-            out[id_name.get(line.get("id"), str(line.get("id")).lower())] = float(v)
+            out[ninja_name(line.get("id"), names)] = float(v)
     primary = core.get("primary")
     if primary:
-        out.setdefault(id_name.get(primary, primary), 1.0)
+        out.setdefault(ninja_name(primary, names), 1.0)
     return out
 
 

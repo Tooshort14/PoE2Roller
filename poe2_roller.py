@@ -38,7 +38,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.4.2"
+APP_VERSION = "0.4.3"
 
 
 # ---- where settings and logs live ----
@@ -767,7 +767,8 @@ class App(tk.Tk):
         for w in self.target_box.winfo_children():
             w.destroy()
         cls = self.vars["item_class"].get()
-        self.class_lbl.config(text=cls if (cls and self.targets) else "No stats chosen yet")
+        self.class_lbl.config(text=self._class_base_text(cls, self.vars["est_variant"].get())
+                              if (cls and self.targets) else "No stats chosen yet")
         for t in self.targets:
             fam = t.family
             row = tk.Frame(self.target_box, bg=CARD)
@@ -784,6 +785,13 @@ class App(tk.Tk):
         need = self._num("need", 1, n)
         self.vars["need"].set(need)
         self.need_lbl.config(text=f"of {n}")
+
+    def _class_base_text(self, cls, variant):
+        """'Body Armours  ·  Evasion (Dex)', or just the item type when it has one base."""
+        variants = self.pool.variants(cls)
+        if len(variants) > 1 and variant in variants:
+            return f"{cls}  ·  {variant}"
+        return cls
 
     def open_picker(self, mode="chaos"):
         if getattr(self, "picker", None) and self.picker.winfo_exists():
@@ -1153,7 +1161,8 @@ class App(tk.Tk):
         for w in box.winfo_children():
             w.destroy()
         cls = self.vars["ta_item_class"].get()
-        self.ta_class_lbl.config(text=cls if (cls and self.ta_targets) else "No stats chosen yet")
+        self.ta_class_lbl.config(text=self._class_base_text(cls, self.vars["ta_variant"].get())
+                                 if (cls and self.ta_targets) else "No stats chosen yet")
         for t in self.ta_targets:
             fam = t.family
             row = tk.Frame(box, bg=CARD)
@@ -2015,15 +2024,22 @@ class StatPicker(tk.Toplevel):
         mid.rowconfigure(1, weight=1)
         top = ttk.Frame(mid, style="Card.TFrame", padding=10)
         top.grid(row=0, column=0, sticky="ew", pady=(0, 8))
-        top.columnconfigure(3, weight=1)
+        top.columnconfigure(5, weight=1)
         self.cls_lbl = tk.Label(top, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 13))
-        self.cls_lbl.grid(row=0, column=0, sticky="w", padx=(0, 18))
-        ttk.Label(top, text="Search").grid(row=0, column=1, padx=(0, 8))
-        e = ttk.Entry(top, textvariable=self.search_var, width=26)
-        e.grid(row=0, column=2, sticky="w")
+        self.cls_lbl.grid(row=0, column=0, sticky="w", padx=(0, 14))
+        ttk.Label(top, text="Base").grid(row=0, column=1, padx=(0, 8))
+        self.variant_var = tk.StringVar(value="")
+        self.variant_box = ttk.Combobox(top, textvariable=self.variant_var, state="readonly", width=24)
+        self.variant_box.grid(row=0, column=2, sticky="w", padx=(0, 18))
+        self.variant_box.bind("<<ComboboxSelected>>", lambda e: self._base_changed())
+        Tooltip(self.variant_box, "Which base you are crafting. Only stats that can roll on it are listed: an "
+                                  "Energy Shield base can't roll Armour, and so on.")
+        ttk.Label(top, text="Search").grid(row=0, column=3, padx=(0, 8))
+        e = ttk.Entry(top, textvariable=self.search_var, width=22)
+        e.grid(row=0, column=4, sticky="w")
         self.search_var.trace_add("write", lambda *a: self._fill())
-        ttk.Label(top, text="Click a stat to add it, click again to remove", style="Muted.TLabel").grid(
-            row=0, column=3, sticky="e")
+        ttk.Label(top, text="Click to add, click again to remove", style="Muted.TLabel").grid(
+            row=0, column=5, sticky="e")
 
         tree_outer = tk.Frame(mid, bg=BORDER)
         tree_outer.grid(row=1, column=0, sticky="nsew")
@@ -2114,16 +2130,46 @@ class StatPicker(tk.Toplevel):
         self.cls_lbl.config(text=cls)
         variants = self.pool.variants(cls)
         self.variant_box.config(values=variants)
+        saved = self.app.vars["ta_variant" if self.ta else "est_variant"].get()
+        saved_cls = self.app.vars["ta_item_class" if self.ta else "item_class"].get()
+        if saved in variants and saved_cls == cls:
+            self.variant_var.set(saved)
+        else:
+            self.variant_var.set(self.pool.best_variant(cls, self._targets()) if variants else "")
+        self.variant_box.state(["!disabled"] if len(variants) > 1 else ["disabled"])
         if not self.ta:
             self._frac_options()
-        self.variant_var.set(self.pool.best_variant(cls, self._targets()) if variants else "")
         self._fill()
         self._show_chosen()
+
+    def _pool_ids(self):
+        pool = self._pool()
+        return {m[1] for k in ("prefix", "suffix") for m in pool.get(k, [])}
+
+    def _on_base(self, fam, ids=None):
+        """Can this stat roll on the chosen base?"""
+        ids = self._pool_ids() if ids is None else ids
+        return bool(ids & {r["Mod ID"] for r in fam.rows(AX.TIERS)})
+
+    def _base_changed(self):
+        ids = self._pool_ids()
+        dropped = [f for f, _ in self.chosen if not self._on_base(f, ids)]
+        if dropped:
+            self.chosen = [(f, v) for f, v in self.chosen if self._on_base(f, ids)]
+        if not self.ta:
+            self._frac_options()
+        self._fill()
+        self._show_chosen()
+        if dropped:
+            self.detail.config(text="Removed (can't roll on this base): " + ", ".join(f.label() for f in dropped))
 
     def _frac_options(self):
         opts = [("None", "None"), ("A prefix (don't know which)", "Prefix"), ("A suffix (don't know which)", "Suffix")]
         seen = set()
+        ids = self._pool_ids()
         for fam in self.data.families(self.cls):
+            if ids and not self._on_base(fam, ids):
+                continue
             label = f"{fam.affix}: {fam.label()}"
             while label in seen:
                 label += " "
@@ -2175,7 +2221,10 @@ class StatPicker(tk.Toplevel):
         pool, ilvl = self._pool(), self._ilvl()
         chosen = {id(f) for f, _ in self.chosen}
         groups = {"Prefix": [], "Suffix": []}
+        ids = self._pool_ids()
         for fam in self.data.families(self.cls):
+            if ids and not self._on_base(fam, ids):
+                continue
             hay = " ".join([fam.affix, fam.label(), fam.text("T1"), fam.text("T2"), fam.family,
                             " ".join(fam.all_names())]).lower()
             if words and not all(w in hay for w in words):
@@ -2329,12 +2378,10 @@ class StatPicker(tk.Toplevel):
                    "counts as equally likely. Real T1s are usually rarer: treat it as a best case.").pack(side="left",
                                                                                                          padx=(6, 0))
         r = 1
-        self.variant_var = tk.StringVar(value="")
         self.need_var = tk.StringVar(value=str(self.app.vars["ta_need" if self.ta else "need"].get()))
         self.frac_var = tk.StringVar(value="")
         self.frac_map = {}
-        rows = [("Base", lambda: ttk.Combobox(f, textvariable=self.variant_var, state="readonly", width=24)),
-                ("Item level", lambda: ttk.Spinbox(f, textvariable=self.app.vars["est_ilvl"], from_=1, to=100,
+        rows = [("Item level", lambda: ttk.Spinbox(f, textvariable=self.app.vars["est_ilvl"], from_=1, to=100,
                                                    increment=1, width=6,
                                                    command=lambda: (self._fill(), self._recalc())))]
         if self.ta:
@@ -2351,10 +2398,7 @@ class StatPicker(tk.Toplevel):
             ttk.Label(f, text=label, style="Muted.TLabel").grid(row=r, column=0, sticky="w", pady=3, padx=(0, 10))
             w = make()
             w.grid(row=r, column=1, sticky="w")
-            if label == "Base":
-                self.variant_box = w
-                w.bind("<<ComboboxSelected>>", lambda e: (self._fill(), self._recalc()))
-            elif label == "Item level":
+            if label == "Item level":
                 w.bind("<KeyRelease>", lambda e: self._recalc())
             elif label == "Stop at":
                 self.need_box = w
