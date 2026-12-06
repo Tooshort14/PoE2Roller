@@ -1,6 +1,11 @@
-PoE2 Roller
-====================
+PoE2 Roller (beta)
+==================
 
+A crafting helper for Path of Exile 2 (Windows).
+
+
+GETTING STARTED
+---------------
 1. Unzip this folder anywhere (do not run it from inside the zip).
 2. Double-click  Start_PoE2Roller.bat
 
@@ -15,7 +20,46 @@ If Windows says "Windows protected your PC", click "More info" and then "Run any
 
 In the game: use Windowed Fullscreen.
 
-Please note: automating the game goes against Grinding Gear Games' rules and can get an account
-banned. Use this at your own risk.
 
-This is a beta. Please report bugs (what you did, what you expected, and the Copy log text).
+THE TABS
+--------
+Chaos spam
+  Picks the stats you want (T1, or T1 or T2), then right-clicks your Chaos Orbs and left-clicks
+  the item until the stats land or a limit is hit. Shows the expected cost from live poe.ninja
+  prices. Set the orb and item positions with the Pick buttons first.
+
+Transmute & Augment
+  Turns normal bases magic (one item, your inventory, a stash tab or a quad tab) until one has
+  your stats. Up to 4 stacks of each orb for stash crafting.
+
+Craft planner
+  Build a route (Transmute, Augment, Regal, Exalt, Chaos, Annul, Essence, Desecrate, with omens)
+  and see the chance and cost of each step. Can start from a fractured item. Clicks nothing.
+
+Search regex
+  Builds stash search text for waystones, tablets or gear stats. Click a mod to want it, again
+  to avoid it. Shows each waystone mod's bonuses (waystones, rarity, pack size...). Save your
+  searches by name.
+
+Waystone roller
+  Rolls waystones or tablets with Chaos Orbs until they have the mods you picked on the Search
+  regex tab and none you avoid.
+
+Item check
+  Hover an item in the game and press F6: shows the tier of every mod (T1 = best), and the open
+  prefix and suffix slots.
+
+Hotkeys (work from the game): F9 start, F10 pause, F8 stop, F6 item check.
+Moving the mouse into a screen corner stops a run at once.
+
+Tip: try a run with "Dry run" on (Settings tab) first: the mouse moves but nothing is clicked.
+Odds and costs treat every mod as equally likely (the game's real weights are hidden), so they are
+a best case.
+
+
+PLEASE NOTE
+-----------
+Automating the game goes against Grinding Gear Games' rules and can get an account banned.
+Use this at your own risk.
+
+This is a beta. Please report bugs: what you did, what you expected, and the "Copy log" text.
