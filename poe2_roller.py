@@ -1017,8 +1017,8 @@ class App(tk.Tk):
         self.rx_class_box = ttk.Combobox(flt, textvariable=self.vars["rx_gear_class"], state="readonly", width=24,
                                          values=self.affixes.class_names())
         self.rx_class_box.bind("<<ComboboxSelected>>", lambda e: (self._rx_fill(), self._rx_update()))
-        self.rx_hint = ttk.Label(flt, text="", style="Muted.TLabel")
-        self.rx_hint.pack(side="right")
+        self.rx_hint = ttk.Label(f1, text="", style="Muted.TLabel")
+        self.rx_hint.grid(row=3, column=0, sticky="w", pady=(6, 0))
         outer = tk.Frame(f1, bg=FIELD)
         outer.grid(row=2, column=0, sticky="nsew")
         outer.columnconfigure(0, weight=1)
@@ -1088,19 +1088,19 @@ class App(tk.Tk):
             w.pack_forget()
         if m:
             self.rx_des_ck.pack(side="left", padx=(14, 0))
-            cols = (("pick", "", 70), ("kind", "", 60), ("mod", "Mod", 380), ("waystones", "Waystones", 82),
-                    ("rarity", "Rarity", 64), ("pack", "Pack size", 72), ("magic_rare", "Magic/Rare", 82),
-                    ("effectiveness", "Effect.", 64))
+            cols = (("pick", "", 64), ("kind", "", 46), ("mod", "Mod", 250), ("waystones", "Waystones", 70),
+                    ("rarity", "Rarity", 52), ("pack", "Pack", 46), ("magic_rare", "Magic/Rare", 72),
+                    ("effectiveness", "Effect.", 52))
             self.rx_min_frame.grid()
         else:
             self.rx_class_lbl.pack(side="left", padx=(14, 6))
             self.rx_class_box.pack(side="left")
-            cols = (("pick", "", 80), ("kind", "", 60), ("mod", "Stat", 420), ("t2", "T2", 110), ("t1", "T1", 110))
+            cols = (("pick", "", 70), ("kind", "", 46), ("mod", "Stat", 300), ("t2", "T2", 100), ("t1", "T1", 100))
             self.rx_min_frame.grid_remove()
         self.rx_tree.configure(columns=[c[0] for c in cols])
         for key, title, width in cols:
             self.rx_tree.heading(key, text=title, command=lambda k=key: self._rx_sort_by(k))
-            self.rx_tree.column(key, width=width, stretch=(key == "mod"),
+            self.rx_tree.column(key, width=width, minwidth=40, stretch=(key == "mod"),
                                 anchor="w" if key in ("mod", "pick", "kind") else "center")
         self.rx_sort = None
         self._rx_fill()
@@ -1759,11 +1759,6 @@ class App(tk.Tk):
         cb.pack(side="left")
         cb.bind("<<ComboboxSelected>>", lambda e: self._pl_use_preset())
         ttk.Button(top, text="+ Add step", command=self._pl_add).pack(side="right")
-        hdr = ttk.Frame(f2, style="Card.TFrame")
-        hdr.grid(row=2, column=0, sticky="ew")
-        for i, (t, w) in enumerate((("#", 3), ("Step", 13), ("Tier", 22), ("Omen", 30), ("Repeat", 16), ("Max", 5),
-                                    ("Essence stat / price", 22))):
-            ttk.Label(hdr, text=t, style="Muted.TLabel", width=w).grid(row=0, column=i, sticky="w", padx=(0, 6))
         self.pl_box = ttk.Frame(f2, style="Card.TFrame")
         self.pl_box.grid(row=3, column=0, sticky="ew")
 
@@ -1849,11 +1844,13 @@ class App(tk.Tk):
         for w in self.pl_box.winfo_children():
             w.destroy()
         tnames = [f"{i + 1}: {t.family.label()[:28]}" for i, t in enumerate(self.targets)] or ["(no stats)"]
+        for c, t in enumerate(("#", "Step", "Tier", "Omen", "Repeat", "Max", "Essence stat / price")):
+            ttk.Label(self.pl_box, text=t, style="Muted.TLabel").grid(row=0, column=c, sticky="w", padx=(0, 6))
         for i, st in enumerate(self.pl_steps):
             k = st.get("kind", "Chaos")
-            r = i
+            r = i + 1
             ttk.Label(self.pl_box, text=str(i + 1), width=3).grid(row=r, column=0, sticky="w", padx=(0, 6), pady=2)
-            for col, key, values, width in ((1, "kind", TL.STEP_KINDS, 12),
+            for col, key, values, width in ((1, "kind", TL.STEP_KINDS, 14),
                                             (2, "tier", TL.STEP_TIERS[k], 21),
                                             (3, "omen", TL.STEP_OMENS.get(k, ("None",)), 29),
                                             (4, "repeat", TL.REPEATS, 15)):
@@ -1999,8 +1996,9 @@ class App(tk.Tk):
         else:
             parts = [f"{p * 100:.2f}% of tries end with your stats (about 1 in {1 / p:,.0f})."]
             if per_try:
-                parts.append(f"Cost per try ≈ {per_try:,.3f} Divine ({per_try * cpd:,.0f} Chaos).  "
-                             f"For one finished item ≈ {per_try / p:,.2f} Divine ({per_try * cpd / p:,.0f} Chaos).")
+                ch = lambda v: f"{v:,.1f}" if v < 10 else f"{v:,.0f}"
+                parts.append(f"Cost per try ≈ {per_try:,.3f} Divine ({ch(per_try * cpd)} Chaos).  "
+                             f"For one finished item ≈ {per_try / p:,.2f} Divine ({ch(per_try * cpd / p)} Chaos).")
             self.pl_sum.config(text="\n".join(parts), fg=ACCENT)
         note = ("Every mod that can roll is treated as equally likely (the real weights are hidden), so this is a "
                 "best case. Rare mods make it cost more.")

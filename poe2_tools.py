@@ -176,7 +176,7 @@ def _range_union(tiers):
     texts = [t["text"] for t in tiers]
     if len(texts) == 1:
         return texts[0]
-    num = re.compile(r"\((-?\d+)--?(-?\d+)\)|(-?\d+)")
+    num = re.compile(r"\((-?\d+)-(-?\d+)\)|(-?\d+)")
     parts = [num.findall(t) for t in texts]
     base = texts[0]
     if any(len(p) != len(parts[0]) for p in parts):
