@@ -1015,6 +1015,11 @@ class App(tk.Tk):
         self.rx_q.trace_add("write", lambda *a: self._rx_fill())
         self.rx_des_ck = ttk.Checkbutton(flt, text="Show desecrated (Abyss) mods", variable=self.vars["rx_show_des"],
                                          command=self._rx_fill)
+        self.rx_tab_var = tk.StringVar(value="All tablets")
+        self.rx_tab_box = ttk.Combobox(flt, textvariable=self.rx_tab_var, state="readonly", width=18,
+                                       values=["All tablets"] + self.pool.variants("Tablet"))
+        self.rx_tab_box.bind("<<ComboboxSelected>>", lambda e: self._rx_fill())
+        Tooltip(self.rx_tab_box, "Show only the mods that can roll on one kind of tablet.")
         self.rx_class_lbl = ttk.Label(flt, text="Item type", style="Muted.TLabel")
         self.rx_class_box = ttk.Combobox(flt, textvariable=self.vars["rx_gear_class"], state="readonly", width=24,
                                          values=self.affixes.class_names())
@@ -1111,18 +1116,22 @@ class App(tk.Tk):
 
     def _rx_mode_changed(self, first=False):
         m = self._rx_map_mode()
-        for w in (self.rx_des_ck, self.rx_class_lbl, self.rx_class_box):
+        for w in (self.rx_des_ck, self.rx_tab_box, self.rx_class_lbl, self.rx_class_box):
             w.pack_forget()
+        if m == "Tablet":
+            self.rx_tab_box.pack(side="left", padx=(14, 0))
         if m:
             self.rx_des_ck.pack(side="left", padx=(14, 0))
-            cols = (("pick", "", 28), ("mod", "Mod", 290), ("waystones", "Wayst.", 50),
-                    ("rarity", "Rarity", 48), ("pack", "Pack", 42), ("magic_rare", "Mag/Rare", 60),
-                    ("effectiveness", "Eff.", 40))
+            if m == "Waystones":
+                cols = (("pick", "", 28), ("mod", "Mod", 300), ("waystones", "Ways", 46), ("rarity", "Rar", 40),
+                        ("pack", "Pack", 42), ("magic_rare", "M/R", 40), ("effectiveness", "Eff", 38))
+            else:                        # tablet mods carry no waystone bonuses
+                cols = (("pick", "", 28), ("mod", "Mod", 520))
             self.rx_min_frame.grid()
         else:
             self.rx_class_lbl.pack(side="left", padx=(14, 6))
             self.rx_class_box.pack(side="left")
-            cols = (("pick", "", 70), ("mod", "Stat", 330), ("t2", "T2", 100), ("t1", "T1", 100))
+            cols = (("pick", "", 66), ("mod", "Stat", 300), ("t2", "T2", 118), ("t1", "T1", 118))
             self.rx_min_frame.grid_remove()
         self.rx_tree.configure(columns=[c[0] for c in cols])
         for key, title, width in cols:
@@ -1154,6 +1163,12 @@ class App(tk.Tk):
             sel = self.rx_sel[m]
             fams = [f for f in self.mapmods[m].fams if (self.vars["rx_show_des"].get() or not f["desecrated"])
                     and (not q or q in f["text"].lower() or q in (f["name"] or "").lower())]
+            tab = self.rx_tab_var.get()
+            if m == "Tablet" and tab in self.pool.variants("Tablet"):
+                pool = self.pool.data["Tablet"][tab]
+                ids = {x[1] for k in ("prefix", "suffix") for x in pool.get(k, [])}
+                ids |= {x[1] for k in ("prefix", "suffix") for x in self.extra.desecrated_pool("Tablet", tab).get(k, [])}
+                fams = [f for f in fams if any(t["id"] in ids for t in f["tiers"])]
             if self.rx_sort:
                 fams.sort(key=lambda f: -f["bonus"].get(self.rx_sort, 0))
             groups = (("PREFIXES", "prefix", False, "hdr_Prefix"), ("SUFFIXES", "suffix", False, "hdr_Suffix"),
@@ -1169,7 +1184,8 @@ class App(tk.Tk):
                     pick = "✓" if st == "want" else "✗" if st == "avoid" else ""
                     tags = (st,) if st else ("des",) if des else (kind.capitalize(),)
                     vals = [pick, "   " + f["text"]]
-                    vals += [f"{f['bonus'][k]}%" if f["bonus"].get(k) else "" for k, _ in TL.BONUS_KEYS]
+                    if m == "Waystones":
+                        vals += [f"{f['bonus'][k]}%" if f["bonus"].get(k) else "" for k, _ in TL.BONUS_KEYS]
                     tree.insert("", "end", iid=f["key"], values=vals, tags=tags)
             if not fams:
                 tree.insert("", "end", iid="__none", values=["", "No mod matches that search."] + [""] * (ncols - 2))
@@ -1186,9 +1202,9 @@ class App(tk.Tk):
                 for f in part:
                     key = f"{f.affix}|{f.family}"
                     st = sel.get(key, "")
-                    tree.insert("", "end", iid=key, values=(st, "   " + f.label(),
-                                                             range_text(f.text("T2")) if f.text("T2") else "",
-                                                             range_text(f.text("T1"))),
+                    short = lambda t: range_text(t).replace("  /  ", ", ") if t else ""
+                    tree.insert("", "end", iid=key, values=(st, "   " + f.label(), short(f.text("T2")),
+                                                             short(f.text("T1"))),
                                 tags=("want",) if st else (f.affix,))
             if not fams:
                 tree.insert("", "end", iid="__none", values=["", "No stat matches that search."] + [""] * (ncols - 2))
