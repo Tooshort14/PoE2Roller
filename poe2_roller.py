@@ -38,7 +38,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.4.4"
+APP_VERSION = "0.5.0"
 
 
 # ---- where settings and logs live ----
@@ -72,6 +72,7 @@ DEFAULTS = {
     "item_class": "",
     "start_delay": 3,                # seconds to click into the game after pressing Start
     "dry_run": False,                # move the mouse but never click
+    "check_popup": True,             # Item check: popup near the mouse after F6
     # roll cost estimate
     "est_ilvl": 82,
     "est_fractured": "Prefix",
@@ -109,7 +110,7 @@ def stack_keys(kind, i):
     n = "" if i == 1 else str(i)
     return f"ta_{kind}{n}_x", f"ta_{kind}{n}_y"
 TA_MODES = (("single", "One item"), ("inventory", "Inventory"), ("stash", "Stash tab"), ("quad", "Quad stash tab"))
-HOTKEYS = {"start": "f9", "pause": "f10", "stop": "f8"}
+HOTKEYS = {"start": "f9", "pause": "f10", "stop": "f8", "check": "f6"}
 
 # ---- colors (see claude/ui-style.md) ----
 BG = "#14161a"
@@ -333,6 +334,7 @@ class App(tk.Tk):
         self.log_lines = []
         self.affixes = AX.AffixData()
         self.pool = AX.ModPool()
+        self.extra = AX.ModExtra()
         self.targets = []                 # Chaos spam stats: AX.Target, at most 3
         self.ta_targets = []              # Transmute & Augment stats
         self.views = {}                   # per tab: status, stats, progress, item and log boxes
@@ -592,6 +594,8 @@ class App(tk.Tk):
         self.tabs.bind("<<NotebookTabChanged>>", lambda e: self._tab_changed())
         self._build_chaos_tab()
         self._build_ta_tab()
+        self.check_tab_index = self.tabs.index("end")
+        self._build_check_tab()
         self._build_settings()
 
     def _build_chaos_tab(self):
@@ -728,6 +732,195 @@ class App(tk.Tk):
     def _view(self, kind=None):
         kind = kind or (self.run_kind if self._running() or self._countdown_job else None) or self._visible_kind()
         return self.views.get(kind) or self.views.get("chaos")
+
+    # =====================================================================
+    # Item check tab
+    # =====================================================================
+    def _build_check_tab(self):
+        root = self._tab("Item check")
+        root.columnconfigure(0, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        ttk.Label(head, text="Item check", style="Head.TLabel").pack(anchor="w")
+        ttk.Label(head, text=f"Hover an item in the game and press {hk_show(HOTKEYS['check'])}, or copy it with "
+                             "Ctrl+Alt+C and click Read clipboard.", style="Sub.TLabel").pack(anchor="w")
+
+        bar = tk.Frame(root, bg=BG)
+        bar.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        ttk.Button(bar, text="Read clipboard", style="Accent.TButton", command=self.check_clipboard).pack(side="left")
+        ck = ttk.Checkbutton(bar, text="Show a popup at the mouse", variable=self.vars["check_popup"])
+        ck.pack(side="left", padx=(14, 0))
+        Tooltip(ck, f"When you press {hk_show(HOTKEYS['check'])} in the game, a small window with the tiers appears "
+                    "next to the mouse for a few seconds.")
+        ttk.Button(bar, text="Copy summary", command=self.copy_check).pack(side="right")
+
+        c1, f1 = self._card(root, "ITEM")
+        c1.grid(row=2, column=0, sticky="ew", pady=(0, 12))
+        f1.columnconfigure(0, weight=1)
+        self.chk_title = tk.Label(f1, text="Nothing checked yet", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 13),
+                                  anchor="w")
+        self.chk_title.grid(row=1, column=0, sticky="w")
+        self.chk_sub = tk.Label(f1, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w")
+        self.chk_sub.grid(row=2, column=0, sticky="w")
+        self.chk_sum = tk.Label(f1, text="", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 10), anchor="w",
+                                justify="left", wraplength=760)
+        self.chk_sum.grid(row=3, column=0, sticky="w", pady=(8, 0))
+
+        c2, f2 = self._card(root, "MODS")
+        c2.grid(row=3, column=0, sticky="ew", pady=(0, 12))
+        f2.columnconfigure(0, weight=1)
+        self.chk_box = tk.Frame(f2, bg=CARD)
+        self.chk_box.grid(row=1, column=0, sticky="ew")
+        tk.Label(self.chk_box, text="Tiers show here: T1 is the best tier a mod can have on this base.", bg=CARD,
+                 fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w")
+        self.chk_last = None
+        self.chk_lines = []
+
+    @staticmethod
+    def tier_colors(tier):
+        if tier == 1:
+            return ACCENT, "#14161a"
+        if tier == 2:
+            return GREEN, "#0c1a10"
+        if tier and tier <= 4:
+            return BORDER, TEXT
+        return "#24272e", MUTED
+
+    def check_text(self, text, popup=False):
+        res = AX.analyze_item(text, self.affixes, self.pool, self.extra)
+        self.chk_last = res
+        if not res["item_class"]:
+            self.chk_title.config(text="That isn't item text")
+            self.chk_sub.config(text="Hover an item in the game and press Ctrl+Alt+C first.")
+            self.chk_sum.config(text="")
+            return res
+        title = res["base"] or res["item_class"]
+        self.chk_title.config(text=f"{title}   ·   {res['rarity'] or '?'}")
+        sub = [res["item_class"]]
+        if res["ilvl"]:
+            sub.append(f"item level {res['ilvl']}")
+        if res["base"]:
+            g = self.pool.group(res["item_class"], res["base"])
+            if g and g != "Standard":
+                sub.append(g)
+        self.chk_sub.config(text="   ·   ".join(sub))
+        mods = res["mods"]
+        good = [m for m in mods if m["tier"] in (1, 2)]
+        lines = []
+        if mods:
+            lines.append(f"{len(good)} of {len(mods)} mods are T1 or T2.")
+        op = res.get("open", {})
+        if op.get("cap") and res["advanced"]:
+            lines.append(f"Open: {op['prefix']} prefix, {op['suffix']} suffix.")
+        if not res["advanced"]:
+            lines.append("No tier names in the text: turn on Advanced Mod Descriptions (Options > UI) for tiers.")
+        if not res["known_class"]:
+            lines.append(f"No tier data for {res['item_class']}.")
+        self.chk_sum.config(text="   ".join(lines))
+        for w in self.chk_box.winfo_children():
+            w.destroy()
+        self.chk_lines = [f"{title} ({res['rarity']}) " + " ".join(lines)]
+        for m in mods:
+            row = tk.Frame(self.chk_box, bg=CARD)
+            row.pack(fill="x", pady=3)
+            bg, fg = self.tier_colors(m["tier"])
+            chip = f"T{m['tier']}" if m["tier"] else "?"
+            tk.Label(row, text=chip, bg=bg, fg=fg, font=("Segoe UI Semibold", 10), width=4).pack(side="left",
+                                                                                                padx=(0, 8))
+            tk.Label(row, text=f"of {m['tiers']}" if m["tiers"] else "", bg=CARD, fg=MUTED, font=("Segoe UI", 8),
+                     width=5, anchor="w").pack(side="left")
+            affix_tag(row, m["kind"]).pack(side="left")
+            body = tk.Frame(row, bg=CARD)
+            body.pack(side="left", fill="x", expand=True)
+            text_line = "  /  ".join(m["lines"]) or "(no text)"
+            tk.Label(body, text=text_line, bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left",
+                     wraplength=620).pack(anchor="w")
+            extra = [f'"{m["name"]}"'] if m["name"] else []
+            if m["flags"]:
+                extra.append(m["flags"].upper())
+            tk.Label(body, text="   ".join(extra), bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w").pack(anchor="w")
+            self.chk_lines.append(f"[{chip}{'/' + str(m['tiers']) if m['tiers'] else ''}] {m['kind']}: {text_line}"
+                                  + (f" ({m['flags']})" if m["flags"] else ""))
+        if popup and self.vars["check_popup"].get():
+            self._check_popup(res)
+        return res
+
+    def check_clipboard(self):
+        try:
+            text = self.clipboard_get()
+        except Exception:
+            text = ""
+        self.tabs.select(self.check_tab_index)
+        self.check_text(text)
+
+    def copy_check(self):
+        if self.chk_lines:
+            self.clipboard_clear()
+            self.clipboard_append("\n".join(self.chk_lines))
+
+    def check_hovered(self):
+        """F6: copy the item under the mouse (no click) and show its tiers."""
+        if INPUT_ERROR or self._running():
+            return
+
+        def work():
+            try:
+                try:
+                    pyperclip.copy("")
+                except Exception:
+                    pass
+                pyautogui.hotkey("ctrl", "alt", "c")
+                text = ""
+                for _ in range(30):
+                    time.sleep(0.03)
+                    text = pyperclip.paste() or ""
+                    if "Rarity:" in text:
+                        break
+                self.q.put(("check", text))
+            except Exception as e:
+                self.q.put(("log", f"Item check failed: {e}", RED))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _check_popup(self, res):
+        old = getattr(self, "chk_pop", None)
+        if old is not None:
+            try:
+                old.destroy()
+            except Exception:
+                pass
+        try:
+            x, y = (pyautogui.position() if pyautogui else (self.winfo_pointerx(), self.winfo_pointery()))
+        except Exception:
+            x, y = 200, 200
+        pop = tk.Toplevel(self)
+        pop.wm_overrideredirect(True)
+        try:
+            pop.attributes("-topmost", True)
+        except Exception:
+            pass
+        outer = tk.Frame(pop, bg=ACCENT)
+        outer.pack()
+        inner = tk.Frame(outer, bg=CARD, padx=10, pady=8)
+        inner.pack(padx=1, pady=1)
+        tk.Label(inner, text=res["base"] or res["item_class"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10)
+                 ).pack(anchor="w")
+        for m in res["mods"]:
+            row = tk.Frame(inner, bg=CARD)
+            row.pack(anchor="w", pady=1)
+            bg, fg = self.tier_colors(m["tier"])
+            tk.Label(row, text=f"T{m['tier']}" if m["tier"] else "?", bg=bg, fg=fg, font=("Segoe UI Semibold", 9),
+                     width=4).pack(side="left", padx=(0, 6))
+            tk.Label(row, text=(m["lines"][0] if m["lines"] else m["name"])[:60], bg=CARD,
+                     fg=PREFIX_C if m["kind"] == "Prefix" else SUFFIX_C, font=("Segoe UI", 9)).pack(side="left")
+        op = res.get("open", {})
+        if op.get("cap") and res["advanced"]:
+            tk.Label(inner, text=f"Open: {op['prefix']} prefix, {op['suffix']} suffix", bg=CARD, fg=MUTED,
+                     font=("Segoe UI", 8)).pack(anchor="w", pady=(4, 0))
+        pop.update_idletasks()
+        pop.geometry(f"+{int(x) + 24}+{int(y) + 16}")
+        pop.bind("<Button-1>", lambda e: pop.destroy())
+        self.chk_pop = pop
+        self.after(9000, lambda: pop.winfo_exists() and pop.destroy())
 
     def _build_settings(self):
         page = self._tab("Settings")
@@ -1624,6 +1817,8 @@ class App(tk.Tk):
             self.q.put(("hotkey", "pause"))
         elif name == HOTKEYS["start"]:
             self.q.put(("hotkey", "start"))
+        elif name == HOTKEYS["check"]:
+            self.q.put(("hotkey", "check"))
 
     # ---------- game input (worker thread) ----------
     def _sleep(self, ms):
@@ -1891,6 +2086,11 @@ class App(tk.Tk):
                         self.toggle_pause()
                     elif msg[1] == "start":
                         self.start(from_hotkey=True)
+                    elif msg[1] == "check":
+                        self.check_hovered()
+                elif kind == "check":
+                    self.tabs.select(self.check_tab_index)
+                    self.check_text(msg[1], popup=True)
         except queue.Empty:
             pass
         if self.run_started:

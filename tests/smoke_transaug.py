@@ -46,7 +46,7 @@ class Game:
 import poe2_roller as m, random, json
 AXm=m.AX
 rng=random.Random(5)
-d=AXm.AffixData(); pool=AXm.ModPool().data["Wands"]["All"]
+d=AXm.AffixData(); pool=(lambda P: P.data["Wands"][P.best_variant("Wands", []) or P.variants("Wands")[0]])(AXm.ModPool())
 names={}
 for f in d.families("Wands"):
     for tier in ("T1","T2"):

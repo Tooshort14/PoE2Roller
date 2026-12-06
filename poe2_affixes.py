@@ -161,7 +161,7 @@ class Family:
 
 
 # ---- item text ----
-_HEADER_RE = re.compile(r'\{\s*(Prefix|Suffix)\s+Modifier\s+"([^"]*)"', re.I)
+_HEADER_RE = re.compile(r'\{\s*((?:[A-Za-z]+\s+)*?)(Prefix|Suffix)\s+Modifier\s+"([^"]*)"(?:\s*\(Tier:\s*(\d+)\))?', re.I)
 
 
 def parse_item(text):
@@ -179,7 +179,8 @@ def parse_item(text):
     for l in lines:
         m = _HEADER_RE.search(l)
         if m:
-            cur = {"affix": m.group(1).title(), "name": m.group(2), "lines": []}
+            cur = {"affix": m.group(2).title(), "name": m.group(3), "lines": [],
+                   "flags": m.group(1).strip().lower(), "game_tier": m.group(4)}
             info["blocks"].append(cur)
             info["advanced"] = True
             continue
@@ -599,3 +600,102 @@ def orb_name(kind, tier):
     """('Transmutation', 'Greater') -> 'greater orb of transmutation'."""
     base = f"orb of {kind.lower()}"
     return base if tier in ("", "Orb", None) else f"{tier.lower()} {base}"
+
+
+# ---- item checker ----
+def extra_path():
+    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base, "data", "PoE2_mod_extra.json")
+
+
+class ModExtra:
+    """Mod names/texts, Desecration pools per base and the waystone/tablet mod table (data/PoE2_mod_extra.json)."""
+
+    def __init__(self, path=None):
+        self.names, self.des_pools, self.des_bases, self.maps, self.error = {}, {}, {}, {}, None
+        try:
+            import json
+            with open(path or extra_path(), "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            self.names = raw.get("names", {})
+            self.des_pools = raw.get("desecrated_pools", {})
+            self.des_bases = raw.get("desecrated_bases", {})
+            self.maps = raw.get("maps", {})
+        except Exception as e:
+            self.error = f"Could not read the extra mod data: {e}"
+
+    def desecrated_pool(self, cls, base):
+        key = self.des_bases.get(cls, {}).get(base)
+        return self.des_pools.get(cls, {}).get(key) or {"prefix": [], "suffix": []}
+
+
+def find_base(text, info, pool):
+    """The base of a copied item: a known base name of its item class found in the text."""
+    cls = info["item_class"]
+    names = pool.variants(cls)
+    if not names:
+        return ""
+    lines = [l.strip() for l in (text or "").replace("\r", "").split("\n")]
+    for l in lines:
+        if l in names:
+            return l
+    best = ""
+    for l in lines[:6]:
+        for n in names:
+            if n in l and len(n) > len(best):
+                best = n
+    return best
+
+
+def ladders(pool_one):
+    """{family: [mod ids, best tier first]} for one base's pool (prefix and suffix)."""
+    out = {}
+    for k in ("prefix", "suffix"):
+        fams = {}
+        for fam, mid, lvl, w, g in pool_one.get(k, []):
+            fams.setdefault(fam, []).append((lvl, mid))
+        for fam, lst in fams.items():
+            out[(k, fam)] = [mid for lvl, mid in sorted(lst, key=lambda x: -x[0])]
+    return out
+
+
+def analyze_item(text, data, pool, extra):
+    """Read copied item text. Returns a dict with item class, base, rarity, item level and for each mod:
+    kind, name, lines, tier (1 = best), tiers in its family, flags (fractured, desecrated...), and the open slots."""
+    info = parse_item(text)
+    cls = info["item_class"]
+    out = {"item_class": cls, "rarity": info["rarity"], "base": "", "ilvl": None, "mods": [], "advanced": info["advanced"],
+           "known_class": cls in pool.data}
+    m = re.search(r"Item Level:\s*(\d+)", text or "")
+    out["ilvl"] = int(m.group(1)) if m else None
+    base = find_base(text, info, pool)
+    out["base"] = base
+    if not cls or cls not in pool.data:
+        return out
+    pool_one = pool.data[cls].get(base) or next(iter(pool.data[cls].values()))
+    lad = ladders(pool_one)
+    lad_des = ladders(extra.desecrated_pool(cls, base or next(iter(pool.data[cls]))))
+    by_name = {}
+    for (k, fam), mids in list(lad.items()) + list(lad_des.items()):
+        for mid in mids:
+            nm = (extra.names.get(mid) or ["", ""])[0]
+            by_name.setdefault((k, nm), []).append((fam, mid, mids))
+    for b in info["blocks"]:
+        k = b["affix"].lower()
+        cands = by_name.get((k, b["name"]), [])
+        if len(cands) > 1:
+            temps = {template(l) for l in b["lines"]}
+            narrowed = [c for c in cands if template(((extra.names.get(c[1]) or ["", ""])[1]).split(" / ")[0]) in temps]
+            cands = narrowed or cands
+        row = {"kind": b["affix"], "name": b["name"], "lines": b["lines"], "flags": b.get("flags", ""),
+               "tier": None, "tiers": None, "family": None, "game_tier": b.get("game_tier")}
+        if cands:
+            fam, mid, mids = cands[0]
+            row.update(tier=mids.index(mid) + 1, tiers=len(mids), family=fam)
+        out["mods"].append(row)
+    rare = (info["rarity"] or "").lower() == "rare"
+    cap = 3 if rare else 1 if (info["rarity"] or "").lower() == "magic" else 0
+    npre = sum(1 for r in out["mods"] if r["kind"] == "Prefix")
+    nsuf = sum(1 for r in out["mods"] if r["kind"] == "Suffix")
+    out["open"] = {"prefix": max(0, cap - npre), "suffix": max(0, cap - nsuf), "cap": cap}
+    return out
