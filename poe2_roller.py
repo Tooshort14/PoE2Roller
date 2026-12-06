@@ -1019,6 +1019,7 @@ class App(tk.Tk):
         self.rx_class_box.bind("<<ComboboxSelected>>", lambda e: (self._rx_fill(), self._rx_update()))
         self.rx_hint = ttk.Label(f1, text="", style="Muted.TLabel")
         self.rx_hint.grid(row=3, column=0, sticky="w", pady=(6, 0))
+        self.rx_hint.configure(wraplength=560)
         outer = tk.Frame(f1, bg=FIELD)
         outer.grid(row=2, column=0, sticky="nsew")
         outer.columnconfigure(0, weight=1)
@@ -1035,6 +1036,8 @@ class App(tk.Tk):
         self.rx_tree.tag_configure("Suffix", foreground=SUFFIX_C)
         self.rx_tree.tag_configure("des", foreground=PURPLE)
         self.rx_tree.bind("<ButtonRelease-1>", self._rx_click)
+        self.rx_tree.bind("<Motion>", self._rx_hover)
+        self.rx_tree.bind("<Leave>", lambda e: self._rx_hover(None))
         self.rx_sort = None
 
         right = tk.Frame(root, bg=BG, width=330)
@@ -1088,9 +1091,9 @@ class App(tk.Tk):
             w.pack_forget()
         if m:
             self.rx_des_ck.pack(side="left", padx=(14, 0))
-            cols = (("pick", "", 64), ("kind", "", 46), ("mod", "Mod", 250), ("waystones", "Waystones", 70),
-                    ("rarity", "Rarity", 52), ("pack", "Pack", 46), ("magic_rare", "Magic/Rare", 72),
-                    ("effectiveness", "Effect.", 52))
+            cols = (("pick", "", 56), ("kind", "", 36), ("mod", "Mod", 220), ("waystones", "Wayst.", 50),
+                    ("rarity", "Rarity", 48), ("pack", "Pack", 42), ("magic_rare", "Mag/Rare", 60),
+                    ("effectiveness", "Eff.", 40))
             self.rx_min_frame.grid()
         else:
             self.rx_class_lbl.pack(side="left", padx=(14, 6))
@@ -1131,7 +1134,7 @@ class App(tk.Tk):
                 vals = [pick, f["kind"].upper()[:3] + (" ◆" if f["desecrated"] else ""), f["text"]]
                 vals += [f"{f['bonus'][k]}%" if f["bonus"].get(k) else "" for k, _ in TL.BONUS_KEYS]
                 tree.insert("", "end", iid=f["key"], values=vals, tags=tags)
-            self.rx_hint.config(text="Click a mod: want → avoid → off.  Click a bonus heading to sort.")
+            self.rx_hint.config(text=self.RX_HINTS[True])
         else:
             cls = self.vars["rx_gear_class"].get()
             sel = self.rx_gear.get(cls, {})
@@ -1144,7 +1147,31 @@ class App(tk.Tk):
                 tree.insert("", "end", iid=key, values=(st, f.affix.upper()[:3], f.label(),
                                                          range_text(f.text("T2")) if f.text("T2") else "",
                                                          range_text(f.text("T1"))), tags=tags)
-            self.rx_hint.config(text="Click a stat: T1 or T2 → T1 only → off.")
+            self.rx_hint.config(text=self.RX_HINTS[False])
+
+    RX_HINTS = {True: "Click a mod: want → avoid → off.  Click a bonus heading to sort.",
+                False: "Click a stat: T1 or T2 → T1 only → off."}
+
+    def _rx_hover(self, e):
+        iid = self.rx_tree.identify_row(e.y) if e is not None else ""
+        if iid == getattr(self, "_rx_hover_iid", None):
+            return
+        self._rx_hover_iid = iid
+        m = self._rx_map_mode()
+        if not iid:
+            self.rx_hint.config(text=self.RX_HINTS[bool(m)])
+            return
+        if m:
+            f = self.mapmods[m].by_key.get(iid)
+            if f:
+                bon = ", ".join(f"{lbl} {f['bonus'][k]}%" for k, lbl in TL.BONUS_KEYS if f["bonus"].get(k))
+                self.rx_hint.config(text=f"{f['text']}   ·   {bon}   ·   searched as \"{self.mapmods[m].snippet(iid)}\"")
+        else:
+            cls = self.vars["rx_gear_class"].get()
+            f = self.affixes.family(cls, *iid.split("|", 1))
+            if f:
+                self.rx_hint.config(text=f"{f.label()}   ·   T1 {range_text(f.text('T1'))}"
+                                         + (f",  T2 {range_text(f.text('T2'))}" if f.text("T2") else ""))
 
     def _rx_click(self, e):
         if self.rx_tree.identify_region(e.x, e.y) != "cell":
