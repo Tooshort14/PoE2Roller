@@ -262,8 +262,9 @@ STEP_TIERS = {"Transmutation": ("Orb", "Greater", "Perfect"), "Augmentation": ("
 # minimum modifier level by orb tier; Regal and Exalted use the same steps as Transmutation (55/70)
 TIER_MIN = {"Chaos": CHAOS_TIERS, "Transmutation": ORB_TIERS, "Augmentation": ORB_TIERS, "Regal": ORB_TIERS,
             "Exalted": ORB_TIERS}
-STEP_OMENS = {"Regal": ("None", "Sinistral Coronation (prefix)", "Dextral Coronation (suffix)"),
-              "Exalted": ("None", "Sinistral Exaltation (prefix)", "Dextral Exaltation (suffix)",
+# only omens that can still be obtained in the current league (Coronation, Alchemy and Greater Annulment omens
+# stopped dropping in 0.3.0; Homogenising omens are Standard-only since 0.5.0)
+STEP_OMENS = {"Exalted": ("None", "Sinistral Exaltation (prefix)", "Dextral Exaltation (suffix)",
                           "Greater Exaltation (2 mods)"),
               "Chaos": ("None", "Sinistral Erasure (removes a prefix)", "Dextral Erasure (removes a suffix)",
                         "Whittling (removes the lowest level mod)"),
@@ -271,9 +272,7 @@ STEP_OMENS = {"Regal": ("None", "Sinistral Coronation (prefix)", "Dextral Corona
               "Essence": ("None", "Sinistral Crystallisation (removes a prefix)",
                           "Dextral Crystallisation (removes a suffix)"),
               "Desecrate": ("None", "Sinistral Necromancy (prefix)", "Dextral Necromancy (suffix)")}
-OMEN_PRICE_NAME = {"Sinistral Coronation (prefix)": "omen of sinistral coronation",
-                   "Dextral Coronation (suffix)": "omen of dextral coronation",
-                   "Whittling (removes the lowest level mod)": "omen of whittling","Sinistral Exaltation (prefix)": "omen of sinistral exaltation",
+OMEN_PRICE_NAME = {                   "Whittling (removes the lowest level mod)": "omen of whittling","Sinistral Exaltation (prefix)": "omen of sinistral exaltation",
                    "Dextral Exaltation (suffix)": "omen of dextral exaltation",
                    "Greater Exaltation (2 mods)": "omen of greater exaltation",
                    "Sinistral Erasure (removes a prefix)": "omen of sinistral erasure",
