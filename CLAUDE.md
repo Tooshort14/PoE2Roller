@@ -68,3 +68,5 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 - Any feature that clicks in the game needs an emergency stop hotkey (PoE1 used F9/F10).
 - New screens follow `claude/ui-style.md`: use `_tab`, `_card`, `tipped`, `InfoIcon`, the button styles.
 - Smoke-test with stubbed tkinter before any live testing.
+
+- Owner keeps Chrome open on the other monitor. Before any screenshot of the PC, check Chrome is in the granted apps (view-only) so it is not hidden; never click, type in or close it.
