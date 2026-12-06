@@ -1127,7 +1127,7 @@ class App(tk.Tk):
                         ("pack", "Pack", 42), ("magic_rare", "M/R", 40), ("effectiveness", "Eff", 38))
             else:                        # tablet mods carry no waystone bonuses
                 cols = (("pick", "", 28), ("mod", "Mod", 520))
-            self.rx_min_frame.grid()
+            (self.rx_min_frame.grid() if m == "Waystones" else self.rx_min_frame.grid_remove())
         else:
             self.rx_class_lbl.pack(side="left", padx=(14, 6))
             self.rx_class_box.pack(side="left")
@@ -1189,7 +1189,7 @@ class App(tk.Tk):
                     tree.insert("", "end", iid=f["key"], values=vals, tags=tags)
             if not fams:
                 tree.insert("", "end", iid="__none", values=["", "No mod matches that search."] + [""] * (ncols - 2))
-            self.rx_hint.config(text=self.RX_HINTS[True])
+            self.rx_hint.config(text=self.RX_HINTS[m])
         else:
             cls = self.vars["rx_gear_class"].get()
             sel = self.rx_gear.get(cls, {})
@@ -1208,10 +1208,11 @@ class App(tk.Tk):
                                 tags=("want",) if st else (f.affix,))
             if not fams:
                 tree.insert("", "end", iid="__none", values=["", "No stat matches that search."] + [""] * (ncols - 2))
-            self.rx_hint.config(text=self.RX_HINTS[False])
+            self.rx_hint.config(text=self.RX_HINTS[None])
 
-    RX_HINTS = {True: "Click a mod: want → avoid → off.  Click a bonus heading to sort.",
-                False: "Click a stat: T1 or T2 → T1 only → off."}
+    RX_HINTS = {"Waystones": "Click a mod: want → avoid → off.  Click a bonus heading to sort.  Hover for details.",
+                "Tablet": "Click a mod: want → avoid → off.  Hover for the search text.",
+                None: "Click a stat: T1 or T2 → T1 only → off.  Hover for details."}
 
     def _rx_hover(self, e):
         iid = self.rx_tree.identify_row(e.y) if e is not None else ""
@@ -1220,7 +1221,7 @@ class App(tk.Tk):
         self._rx_hover_iid = iid
         m = self._rx_map_mode()
         if not iid or iid.startswith("__"):
-            self.rx_hint.config(text=self.RX_HINTS[bool(m)])
+            self.rx_hint.config(text=self.RX_HINTS[m])
             return
         if m:
             f = self.mapmods[m].by_key.get(iid)
