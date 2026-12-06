@@ -1091,19 +1091,19 @@ class App(tk.Tk):
             w.pack_forget()
         if m:
             self.rx_des_ck.pack(side="left", padx=(14, 0))
-            cols = (("pick", "", 56), ("kind", "", 36), ("mod", "Mod", 220), ("waystones", "Wayst.", 50),
+            cols = (("pick", "", 28), ("kind", "", 36), ("mod", "Mod", 248), ("waystones", "Wayst.", 50),
                     ("rarity", "Rarity", 48), ("pack", "Pack", 42), ("magic_rare", "Mag/Rare", 60),
                     ("effectiveness", "Eff.", 40))
             self.rx_min_frame.grid()
         else:
             self.rx_class_lbl.pack(side="left", padx=(14, 6))
             self.rx_class_box.pack(side="left")
-            cols = (("pick", "", 70), ("kind", "", 46), ("mod", "Stat", 300), ("t2", "T2", 100), ("t1", "T1", 100))
+            cols = (("pick", "", 70), ("kind", "", 36), ("mod", "Stat", 300), ("t2", "T2", 100), ("t1", "T1", 100))
             self.rx_min_frame.grid_remove()
         self.rx_tree.configure(columns=[c[0] for c in cols])
         for key, title, width in cols:
             self.rx_tree.heading(key, text=title, command=lambda k=key: self._rx_sort_by(k))
-            self.rx_tree.column(key, width=width, minwidth=40, stretch=(key == "mod"),
+            self.rx_tree.column(key, width=width, minwidth=24, stretch=(key == "mod"),
                                 anchor="w" if key in ("mod", "pick", "kind") else "center")
         self.rx_sort = None
         self._rx_fill()
@@ -1129,7 +1129,7 @@ class App(tk.Tk):
                 fams.sort(key=lambda f: -f["bonus"].get(self.rx_sort, 0))
             for f in fams:
                 st = sel.get(f["key"], "")
-                pick = "✓ WANT" if st == "want" else "✗ AVOID" if st == "avoid" else ""
+                pick = "✓" if st == "want" else "✗" if st == "avoid" else ""
                 tags = (st,) if st else ("des",) if f["desecrated"] else (f["kind"].capitalize(),)
                 vals = [pick, f["kind"].upper()[:3] + (" ◆" if f["desecrated"] else ""), f["text"]]
                 vals += [f"{f['bonus'][k]}%" if f["bonus"].get(k) else "" for k, _ in TL.BONUS_KEYS]
