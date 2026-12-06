@@ -39,7 +39,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.6.1"
 
 
 # ---- where settings and logs live ----
@@ -109,6 +109,7 @@ DEFAULTS = {
     "rx_show_des": False,
     "rx_gear_class": "",
     "rx_state": "{}",                # chosen mods (JSON)
+    "rx_saved": "{}",                # saved searches by name (JSON)
     # Waystone roller
     "wr_table": "Waystones",         # Waystones or Tablet
     "wr_mode": "stash",              # single, inventory, stash, quad
@@ -1080,6 +1081,25 @@ class App(tk.Tk):
         self.rx_note = tk.Label(f3, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w", justify="left",
                                 wraplength=300)
         self.rx_note.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+
+        c4, f4 = self._card(right, "SAVED SEARCHES")
+        c4.pack(fill="x", pady=(12, 0))
+        f4.columnconfigure(0, weight=1)
+        self.rx_save_name = tk.StringVar(value="")
+        en = ttk.Entry(f4, textvariable=self.rx_save_name, width=24)
+        en.grid(row=1, column=0, sticky="ew")
+        en.bind("<Return>", lambda e: self._rx_save())
+        Tooltip(en, "A name for this search, like \"Rarity juice\" or \"No reflect\".")
+        ttk.Button(f4, text="Save", style="Accent.TButton", command=self._rx_save).grid(row=1, column=1, padx=(8, 0))
+        self.rx_saved_var = tk.StringVar(value="")
+        self.rx_saved_box = ttk.Combobox(f4, textvariable=self.rx_saved_var, state="readonly", width=24)
+        self.rx_saved_box.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        self.rx_saved_box.bind("<<ComboboxSelected>>", lambda e: self._rx_load_saved())
+        Tooltip(self.rx_saved_box, "Pick a saved search to load its choices back.")
+        ttk.Button(f4, text="Delete", command=self._rx_delete_saved).grid(row=2, column=1, padx=(8, 0), pady=(8, 0))
+        self.rx_saved_note = tk.Label(f4, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w")
+        self.rx_saved_note.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        self._rx_saved_refresh()
         if not self.vars["rx_gear_class"].get():
             self.vars["rx_gear_class"].set("Body Armours" if "Body Armours" in self.affixes.classes else
                                            (self.affixes.class_names() or [""])[0])
@@ -1298,6 +1318,95 @@ class App(tk.Tk):
         self.rx_count.config(text=f"{n} / {lim} characters" + ("   too long: drop a mod or two" if n > lim else ""),
                              fg=RED if n > lim else GREEN if n else MUTED)
         self.rx_note.config(text="  ".join(notes))
+
+    # ---------- saved searches ----------
+    def _rx_saved_all(self):
+        try:
+            d = json.loads(self.vars["rx_saved"].get() or "{}")
+            return d if isinstance(d, dict) else {}
+        except Exception:
+            return {}
+
+    MODE_NAMES = {"Waystones": "Waystones", "Tablet": "Tablets", "Gear": "Gear"}
+
+    def _rx_saved_label(self, name, entry):
+        what = self.MODE_NAMES.get(entry.get("mode"), "?")
+        if entry.get("mode") == "Gear":
+            what += f", {entry.get('cls', '')}"
+        return f"{name}   ({what})"
+
+    def _rx_saved_refresh(self, select=None):
+        saved = self._rx_saved_all()
+        labels = [self._rx_saved_label(n, e) for n, e in sorted(saved.items(), key=lambda x: x[0].lower())]
+        self.rx_saved_box.config(values=labels)
+        self.rx_saved_labels = dict(zip(labels, sorted(saved, key=str.lower)))
+        if select is not None:
+            self.rx_saved_var.set(next((l for l, n in self.rx_saved_labels.items() if n == select), ""))
+        self.rx_saved_note.config(text=f"{len(saved)} saved" if saved else "Nothing saved yet.")
+
+    def _rx_save(self):
+        name = self.rx_save_name.get().strip()
+        if not name:
+            self.rx_saved_note.config(text="Type a name first.", fg=RED)
+            return
+        m = self.vars["rx_mode"].get()
+        text, _notes = self.rx_text()
+        entry = {"mode": m, "text": text, "any": self.vars["rx_any"].get()}
+        if m in ("Waystones", "Tablet"):
+            entry["sel"] = dict(self.rx_sel[m])
+            entry["mins"] = self.rx_minimums()
+        else:
+            cls = self.vars["rx_gear_class"].get()
+            entry["cls"] = cls
+            entry["sel"] = dict(self.rx_gear.get(cls, {}))
+        if not entry["sel"] and not any((entry.get("mins") or {}).values()):
+            self.rx_saved_note.config(text="Choose some mods first.", fg=RED)
+            return
+        saved = self._rx_saved_all()
+        existed = name in saved
+        saved[name] = entry
+        self.vars["rx_saved"].set(json.dumps(saved))
+        self._save_config(quiet=True)
+        self._rx_saved_refresh(select=name)
+        self.rx_saved_note.config(text=("Updated" if existed else "Saved") + f" \"{name}\".", fg=GREEN)
+
+    def _rx_load_saved(self):
+        name = self.rx_saved_labels.get(self.rx_saved_var.get())
+        e = self._rx_saved_all().get(name)
+        if not e:
+            return
+        m = e.get("mode", "Waystones")
+        self.vars["rx_mode"].set(m)
+        self.vars["rx_any"].set(e.get("any", "Any"))
+        if m in ("Waystones", "Tablet"):
+            self.rx_sel[m] = {k: v for k, v in (e.get("sel") or {}).items() if k in self.mapmods[m].by_key}
+            mins = e.get("mins") or {}
+            self.vars["rx_min_rarity"].set(int(mins.get("rarity", 0) or 0))
+            self.vars["rx_min_pack"].set(int(mins.get("pack", 0) or 0))
+            self.vars["rx_min_waystones"].set(int(mins.get("waystones", 0) or 0))
+        else:
+            cls = e.get("cls") or self.vars["rx_gear_class"].get()
+            self.vars["rx_gear_class"].set(cls)
+            self.rx_gear[cls] = dict(e.get("sel") or {})
+        self.rx_save_name.set(name)
+        self._rx_save_state()
+        self._rx_mode_changed()
+        if hasattr(self, "wr_goal_lbl"):
+            self._wr_show_goal()
+        self.rx_saved_note.config(text=f"Loaded \"{name}\".", fg=GREEN)
+
+    def _rx_delete_saved(self):
+        name = self.rx_saved_labels.get(self.rx_saved_var.get())
+        saved = self._rx_saved_all()
+        if name not in saved:
+            self.rx_saved_note.config(text="Pick a saved search to delete.", fg=MUTED)
+            return
+        del saved[name]
+        self.vars["rx_saved"].set(json.dumps(saved))
+        self._save_config(quiet=True)
+        self.rx_saved_var.set("")
+        self._rx_saved_refresh()
+        self.rx_saved_note.config(text=f"Deleted \"{name}\".", fg=MUTED)
 
     def _rx_copy(self):
         text = self.rx_out.get("1.0", "end").strip()
