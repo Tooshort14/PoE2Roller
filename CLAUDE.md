@@ -9,7 +9,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 
 ## Where this project stands
 
-- `poe2_roller.py` (v0.6.0) has these tabs (Chaos spam, Transmute & Augment, Craft planner, Search regex,
+- `poe2_roller.py` (v0.7.0) has these tabs (Chaos spam, Transmute & Augment, Craft planner, Search regex,
   Waystone roller, Item check, Settings):
   - **Chaos spam**: right-clicks the Chaos Orb stack, left-clicks the item, copies it with Ctrl+Alt+C and repeats
     until 1-3 chosen stats (T1, or T1 or T2) are on the item, or a limit is hit. F9 start, F10 pause, F8 stop,
@@ -57,11 +57,11 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   falls back to the mod text and the value ranges. Not yet tested against real PoE2 copy text: check the
   header format (`{ Prefix Modifier "Name" (Tier: N) ... }`) the first time it runs live.
 - All PoE1 features and game data were removed. Do not port or rebuild PoE1 crafting features
-  (map rolling and the rest are useless in PoE2); design each PoE2 feature fresh from the PoE2 wiki or game. The PoE1 code is still in this repo's
-  first commit and in the PoE1 repo if a generic piece is worth rebuilding (Pick/Find, clipboard item reader,
+  (map rolling and the rest are useless in PoE2); design each PoE2 feature fresh from the PoE2 wiki or game. The PoE1 code was removed from this repo's
+  history (2026-12-06); it is in the PoE1 repo if a generic piece is worth rebuilding (Pick/Find, clipboard item reader,
   regex matching, hotkeys, updater).
 - Data folder `%APPDATA%\PoE2Roller` (exe) or next to the script; config `poe2_roller_config.json`;
-  launcher data in `%LOCALAPPDATA%\PoE2Roller`; exe `PoE2Roller.exe`; `APP_VERSION = "0.1.0"`.
+  launcher data in `%LOCALAPPDATA%\PoE2Roller`; exe `PoE2Roller.exe`.
 - `data/PoE2_T1_T2_affixes.csv`: T1 and T2 of every rollable PoE2 mod, from the game data (0.5.5.10).
 - `data/PoE2_mod_pool.json`: per item type, every released base by name (1,774; [DNT] placeholders and
   unique-only bases left out) with a group (armour type, spell element, Runeforged, Golden, jewel type), drop
@@ -91,7 +91,8 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 - After every change to the app: close the running PoE2 Roller, copy the changed files to the owner's PC
   (`Desktop\poestuff\PoE2Roller`), and start it again with `Start_PoE2Roller.bat`. Don't wait to be asked.
 
-- Do not push, publish or release anything to GitHub until the owner says so. The build workflow is
+- GitHub: github.com/Tooshort14/PoE2Roller (public, created 2026-12-06; v0.7.0 released by the owner).
+  Push, publish or release only when the owner says so. The build workflow is
   manual-only for that reason.
 - No input randomization or anything meant to evade detection. Keep the plain at-your-own-risk notice.
 - Any feature that clicks in the game needs an emergency stop hotkey (PoE1 used F9/F10).
