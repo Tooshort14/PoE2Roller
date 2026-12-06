@@ -1894,12 +1894,12 @@ class App(tk.Tk):
             {"kind": "Transmutation"}, {"kind": "Augmentation"}, {"kind": "Regal"},
             {"kind": "Exalted", "repeat": "Until done", "max": 3}, {"kind": "Chaos", "repeat": "Until done", "max": 50}],
         "Essence for stat 1, then Exalt": [
-            {"kind": "Transmutation"}, {"kind": "Essence", "tier": "Lesser/normal/Greater (magic to rare)", "essence": 0},
+            {"kind": "Transmutation"}, {"kind": "Essence", "tier": "Magic → rare", "essence": 0},
             {"kind": "Exalted", "repeat": "Until done", "max": 4}],
         "Rare, Perfect Essence swap": [
             {"kind": "Transmutation"}, {"kind": "Augmentation"}, {"kind": "Regal"},
             {"kind": "Exalted", "repeat": "Until done", "max": 3},
-            {"kind": "Essence", "tier": "Perfect (rare: swaps a mod)", "essence": 0}],
+            {"kind": "Essence", "tier": "Perfect (on a rare)", "essence": 0}],
         "Fill with Exalts, finish with Desecrate": [
             {"kind": "Transmutation"}, {"kind": "Augmentation"}, {"kind": "Regal"},
             {"kind": "Exalted", "repeat": "Until done", "max": 2}, {"kind": "Desecrate"}],
@@ -1908,6 +1908,9 @@ class App(tk.Tk):
     def _build_pl_tab(self):
         try:
             self.pl_steps = [s for s in json.loads(self.vars["pl_steps"].get() or "[]") if s.get("kind") in TL.STEP_KINDS]
+            for st in self.pl_steps:
+                if st.get("kind") == "Essence":
+                    st["tier"] = "Perfect (on a rare)" if str(st.get("tier", "")).startswith("Perfect") else "Magic → rare"
         except Exception:
             self.pl_steps = []
         if not self.pl_steps:
@@ -2135,9 +2138,9 @@ class App(tk.Tk):
             r = i + 1
             ttk.Label(self.pl_box, text=str(i + 1), width=3).grid(row=r, column=0, sticky="w", padx=(0, 6), pady=2)
             for col, key, values, width in ((1, "kind", TL.STEP_KINDS, 14),
-                                            (2, "tier", TL.STEP_TIERS[k], 21),
-                                            (3, "omen", TL.STEP_OMENS.get(k, (NO_OMEN,)), 29),
-                                            (4, "repeat", TL.REPEATS, 15)):
+                                            (2, "tier", TL.STEP_TIERS[k], 15),
+                                            (3, "omen", TL.STEP_OMENS.get(k, (NO_OMEN,)), 27),
+                                            (4, "repeat", TL.REPEATS, 14)):
                 cur = st.get(key)
                 var = tk.StringVar(value=cur if cur in values else values[0])
                 st[key] = "None" if var.get() == NO_OMEN else var.get()
@@ -2157,7 +2160,7 @@ class App(tk.Tk):
             if k in ("Essence", "Desecrate"):
                 if k == "Essence":
                     ev = tk.StringVar(value=tnames[min(int(st.get("essence", 0) or 0), len(tnames) - 1)])
-                    cb = ttk.Combobox(extra, textvariable=ev, values=tnames, state="readonly", width=20)
+                    cb = ttk.Combobox(extra, textvariable=ev, values=tnames, state="readonly", width=16)
                     cb.pack(side="left")
                     cb.bind("<<ComboboxSelected>>",
                             lambda e, i=i, ev=ev: self._pl_set(i, "essence", tnames.index(ev.get())))

@@ -257,7 +257,7 @@ STEP_KINDS = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Ann
 STEP_TIERS = {"Transmutation": ("Orb", "Greater", "Perfect"), "Augmentation": ("Orb", "Greater", "Perfect"),
               "Regal": ("Orb", "Greater", "Perfect"), "Exalted": ("Orb", "Greater", "Perfect"),
               "Chaos": ("Orb", "Greater", "Perfect"), "Annulment": ("Orb",),
-              "Essence": ("Lesser/normal/Greater (magic to rare)", "Perfect (rare: swaps a mod)"),
+              "Essence": ("Magic → rare", "Perfect (on a rare)"),
               "Desecrate": ("Bone (any)",)}
 # minimum modifier level by orb tier; Regal and Exalted use the same steps as Transmutation (55/70)
 TIER_MIN = {"Chaos": CHAOS_TIERS, "Transmutation": ORB_TIERS, "Augmentation": ORB_TIERS, "Regal": ORB_TIERS,
