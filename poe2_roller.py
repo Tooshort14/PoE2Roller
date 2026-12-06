@@ -127,6 +127,7 @@ for _k in ("alch", "chaos", "exalt"):
         DEFAULTS[f"wr_{_k}{_n}_x"] = 0
         DEFAULTS[f"wr_{_k}{_n}_y"] = 0
 TA_GRIDS = {"inventory": (12, 5), "stash": (12, 12), "quad": (24, 24)}   # columns, rows
+NO_OMEN = "(no omens for this step)"
 TA_STACKS = 4          # orb stacks of each kind for Stash tab and Quad stash tab crafting
 
 
@@ -1879,10 +1880,11 @@ class App(tk.Tk):
             ttk.Label(self.pl_box, text=str(i + 1), width=3).grid(row=r, column=0, sticky="w", padx=(0, 6), pady=2)
             for col, key, values, width in ((1, "kind", TL.STEP_KINDS, 14),
                                             (2, "tier", TL.STEP_TIERS[k], 21),
-                                            (3, "omen", TL.STEP_OMENS.get(k, ("None",)), 29),
+                                            (3, "omen", TL.STEP_OMENS.get(k, (NO_OMEN,)), 29),
                                             (4, "repeat", TL.REPEATS, 15)):
-                var = tk.StringVar(value=st.get(key) or values[0])
-                st.setdefault(key, var.get())
+                cur = st.get(key)
+                var = tk.StringVar(value=cur if cur in values else values[0])
+                st[key] = "None" if var.get() == NO_OMEN else var.get()
                 cb = ttk.Combobox(self.pl_box, textvariable=var, values=list(values), state="readonly", width=width)
                 cb.grid(row=r, column=col, sticky="w", padx=(0, 6), pady=2)
                 cb.bind("<<ComboboxSelected>>", lambda e, i=i, key=key, var=var: self._pl_set(i, key, var.get()))

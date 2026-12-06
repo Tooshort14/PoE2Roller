@@ -262,14 +262,18 @@ STEP_TIERS = {"Transmutation": ("Orb", "Greater", "Perfect"), "Augmentation": ("
 # minimum modifier level by orb tier; Regal and Exalted use the same steps as Transmutation (55/70)
 TIER_MIN = {"Chaos": CHAOS_TIERS, "Transmutation": ORB_TIERS, "Augmentation": ORB_TIERS, "Regal": ORB_TIERS,
             "Exalted": ORB_TIERS}
-STEP_OMENS = {"Exalted": ("None", "Sinistral Exaltation (prefix)", "Dextral Exaltation (suffix)",
+STEP_OMENS = {"Regal": ("None", "Sinistral Coronation (prefix)", "Dextral Coronation (suffix)"),
+              "Exalted": ("None", "Sinistral Exaltation (prefix)", "Dextral Exaltation (suffix)",
                           "Greater Exaltation (2 mods)"),
-              "Chaos": ("None", "Sinistral Erasure (removes a prefix)", "Dextral Erasure (removes a suffix)"),
+              "Chaos": ("None", "Sinistral Erasure (removes a prefix)", "Dextral Erasure (removes a suffix)",
+                        "Whittling (removes the lowest level mod)"),
               "Annulment": ("None", "Sinistral Annulment (removes a prefix)", "Dextral Annulment (removes a suffix)"),
               "Essence": ("None", "Sinistral Crystallisation (removes a prefix)",
                           "Dextral Crystallisation (removes a suffix)"),
               "Desecrate": ("None", "Sinistral Necromancy (prefix)", "Dextral Necromancy (suffix)")}
-OMEN_PRICE_NAME = {"Sinistral Exaltation (prefix)": "omen of sinistral exaltation",
+OMEN_PRICE_NAME = {"Sinistral Coronation (prefix)": "omen of sinistral coronation",
+                   "Dextral Coronation (suffix)": "omen of dextral coronation",
+                   "Whittling (removes the lowest level mod)": "omen of whittling","Sinistral Exaltation (prefix)": "omen of sinistral exaltation",
                    "Dextral Exaltation (suffix)": "omen of dextral exaltation",
                    "Greater Exaltation (2 mods)": "omen of greater exaltation",
                    "Sinistral Erasure (removes a prefix)": "omen of sinistral erasure",
@@ -380,7 +384,7 @@ class Planner:
             if r != "magic":
                 return False
             item["rarity"] = "rare"
-            return self._add(item, k, tier) or True
+            return self._add(item, k, tier, side) or True
         if k == "Exalted":
             if r != "rare" or n >= 6:
                 return False
@@ -391,7 +395,11 @@ class Planner:
         if k == "Chaos":
             if r != "rare" or not n:
                 return False
-            if not self._remove(item, side):
+            if (st.get("omen") or "").startswith("Whittling"):
+                low = min(m[2] for m in item["mods"])
+                lows = [i for i, m in enumerate(item["mods"]) if m[2] == low]
+                item["mods"].pop(self.rng.choice(lows))
+            elif not self._remove(item, side):
                 return False
             self._add(item, k, tier)
             return True
