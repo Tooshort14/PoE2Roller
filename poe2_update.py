@@ -1,0 +1,185 @@
+"""Updates for PoE2 Roller from its GitHub releases (no GUI).
+
+A release is tagged like v0.6.3 and has these files attached:
+- PoE2Roller-<version>.zip   the program folder (what testers unzip); used by the script version
+- PoE2Roller.exe             optional, for the single-file version
+- <file>.sha256              optional checksum next to either file; checked when present
+
+The script version replaces its own files (program, data, launcher, readme) from the zip and keeps the user's
+settings; the files it replaces are copied to a backup folder first. Nothing is checked or downloaded unless
+the program asks (on start, if the user leaves that on, or with the button).
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+import zipfile
+
+GITHUB_REPO = "Tooshort14/PoE2Roller"
+RELEASES_PAGE = f"https://github.com/{GITHUB_REPO}/releases/latest"
+EXE_ASSET = "PoE2Roller.exe"
+ZIP_RE = re.compile(r"^PoE2Roller-[\d.]+\.zip$", re.I)
+# files and folders an update may write in the program folder; anything else in the zip is ignored
+UPDATABLE = re.compile(r"^(poe2_[a-z_]+\.py|data/[A-Za-z0-9_.-]+\.(json|csv)|Start_PoE2Roller\.bat|Start-PoE2Roller\.ps1|"
+                       r"README_FIRST\.txt|README\.md|LICENSE|requirements\.txt)$")
+NEVER = {"poe2_roller_config.json"}
+
+
+def _get(url, timeout=12):
+    req = urllib.request.Request(url, headers={"User-Agent": "PoE2Roller-updater",
+                                               "Accept": "application/vnd.github+json"})
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def parse_version(v):
+    """'v0.6.10' -> (0, 6, 10); junk -> (0,)."""
+    nums = re.findall(r"\d+", str(v or ""))
+    return tuple(int(n) for n in nums[:4]) or (0,)
+
+
+def is_newer(remote, local):
+    return parse_version(remote) > parse_version(local)
+
+
+def fetch_latest_release(repo=GITHUB_REPO):
+    """{version, zip_url, zip_sha, exe_url, exe_sha, notes, page} for the newest release, or None if there is
+    no release yet. Raises on network errors."""
+    try:
+        with _get(f"https://api.github.com/repos/{repo}/releases/latest") as r:
+            data = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+    assets = {a.get("name", ""): a.get("browser_download_url") for a in data.get("assets", []) or []}
+    zip_name = next((n for n in assets if ZIP_RE.match(n)), None)
+    return {"version": str(data.get("tag_name", "")).lstrip("vV"),
+            "zip_url": assets.get(zip_name) if zip_name else None,
+            "zip_sha": assets.get(f"{zip_name}.sha256") if zip_name else None,
+            "exe_url": assets.get(EXE_ASSET), "exe_sha": assets.get(EXE_ASSET + ".sha256"),
+            "notes": (data.get("body") or "").strip(), "page": data.get("html_url") or RELEASES_PAGE}
+
+
+def download(url, dest, sha_url=None, progress=None, min_size=1000):
+    """Download url to dest; check its SHA-256 when sha_url is given. progress(done, total)."""
+    expected = None
+    if sha_url:
+        with _get(sha_url) as r:
+            expected = r.read().decode("utf-8", "replace").split()[0].strip().lower()
+    h = hashlib.sha256()
+    with _get(url, timeout=30) as r, open(dest, "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        done = 0
+        while True:
+            chunk = r.read(1 << 16)
+            if not chunk:
+                break
+            f.write(chunk)
+            h.update(chunk)
+            done += len(chunk)
+            if progress and total:
+                progress(done, total)
+    if expected and h.hexdigest().lower() != expected:
+        os.remove(dest)
+        raise RuntimeError("The download did not match its checksum, so it was discarded.")
+    if os.path.getsize(dest) < min_size:
+        os.remove(dest)
+        raise RuntimeError("The download is too small to be the program.")
+
+
+def zip_files(zip_path):
+    """{relative path inside the program folder: zip member} of the files an update may write.
+    The zip holds one top folder (PoE2Roller/...) or the files at its root."""
+    with zipfile.ZipFile(zip_path) as z:
+        names = [n for n in z.namelist() if not n.endswith("/")]
+    main = next((n for n in names if n.rsplit("/", 1)[-1] == "poe2_roller.py"), None)
+    if not main:
+        raise RuntimeError("The download has no poe2_roller.py in it.")
+    prefix = main[:-len("poe2_roller.py")]
+    out = {}
+    for n in names:
+        if not n.startswith(prefix):
+            continue
+        rel = n[len(prefix):]
+        if ".." in rel.split("/") or rel.startswith("/") or ":" in rel:
+            continue                                    # never write outside the program folder
+        if rel in NEVER or not UPDATABLE.match(rel):
+            continue
+        out[rel] = n
+    if "poe2_roller.py" not in out:
+        raise RuntimeError("The download is not a PoE2 Roller program folder.")
+    return out
+
+
+def apply_zip(zip_path, app_dir, old_version):
+    """Replace the program's files with the zip's. The replaced files go to backup_v<old>/ first.
+    Returns (number of files written, backup folder)."""
+    files = zip_files(zip_path)
+    backup = os.path.join(app_dir, f"backup_v{old_version}")
+    stage = tempfile.mkdtemp(prefix="poe2roller_update_")
+    try:
+        with zipfile.ZipFile(zip_path) as z:            # unpack everything first, so a bad zip changes nothing
+            for rel, member in files.items():
+                dst = os.path.join(stage, *rel.split("/"))
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                with z.open(member) as src, open(dst, "wb") as f:
+                    shutil.copyfileobj(src, f)
+        for rel in files:
+            cur = os.path.join(app_dir, *rel.split("/"))
+            if os.path.exists(cur):
+                b = os.path.join(backup, *rel.split("/"))
+                os.makedirs(os.path.dirname(b), exist_ok=True)
+                shutil.copy2(cur, b)
+        for rel in files:
+            dst = os.path.join(app_dir, *rel.split("/"))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            tmp = dst + ".new"
+            shutil.copyfile(os.path.join(stage, *rel.split("/")), tmp)
+            os.replace(tmp, dst)
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+    return len(files), backup
+
+
+def restart_script(script):
+    """Start the program again (run after this one has saved and is closing). The launcher is used when it is
+    there, so a library a new version needs gets installed; otherwise the same Python runs the script."""
+    launcher = os.path.join(os.path.dirname(script), "Start_PoE2Roller.bat")
+    if os.name == "nt" and os.path.exists(launcher):
+        subprocess.Popen(["cmd", "/c", launcher], cwd=os.path.dirname(script),
+                         creationflags=0x08000000 | 0x00000008, close_fds=True)   # no window, detached
+        return
+    exe = sys.executable
+    if os.name == "nt" and exe.lower().endswith("python.exe"):
+        w = exe[:-len("python.exe")] + "pythonw.exe"
+        if os.path.exists(w):
+            exe = w
+    flags = 0x00000008 if os.name == "nt" else 0          # DETACHED_PROCESS
+    subprocess.Popen([exe, script], cwd=os.path.dirname(script), creationflags=flags, close_fds=True)
+
+
+def swap_exe(new_exe, old_exe):
+    """Exe version: a helper waits for this program to exit, replaces the exe and starts it again."""
+    bat = os.path.join(os.path.dirname(new_exe), "PoE2Roller_update.bat")
+    with open(bat, "w", encoding="utf-8") as f:
+        f.write(f'''@echo off
+set /a n=0
+:retry
+ping 127.0.0.1 -n 2 >nul
+move /Y "{new_exe}" "{old_exe}" >nul 2>&1
+if errorlevel 1 (
+  set /a n+=1
+  if %n% lss 30 goto retry
+  exit /b 1
+)
+start "" "{old_exe}"
+del "%~f0"
+''')
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI"))}
+    subprocess.Popen(["cmd", "/c", bat], env=env, creationflags=0x08000000 | 0x00000008, close_fds=True)

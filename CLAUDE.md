@@ -77,7 +77,14 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 - Prices: poe.ninja `/poe2/api/economy/leagues` and `/exchange/current/overview?league=..&type=Currency`
   (primary currency is Divine; `primaryValue` per currency id). core.items names only chaos/divine/exalted;
   other lines are known by id (`perfect-chaos-orb`, `transmute`, `aug`...): see `ninja_name`. Fetched only on the button.
-- No updater yet. When one is added, its repo is `Tooshort14/PoE2Roller` (does not exist yet).
+- Updater (`poe2_update.py`, v0.7.0+): on start (Settings: "Check for updates", on by default) and with
+  "Check for updates now", it reads `api.github.com/repos/Tooshort14/PoE2Roller/releases/latest`. A newer tag
+  shows a bar with Update / What's new / Later. Script version: downloads the release's `PoE2Roller-<ver>.zip`
+  (checks `<zip>.sha256` if attached), backs up the files it replaces to `backup_v<old>/`, writes only app files
+  (`poe2_*.py`, `data/*.json|csv`, launcher, readmes; never the config), and restarts through the launcher.
+  Exe version: downloads `PoE2Roller.exe` and swaps it like PoE1. 404/no release = quiet.
+  Release steps: bump APP_VERSION, commit, `python tools/make_release_zip.py`, create release tag `v<ver>` on
+  GitHub and attach the zip and its .sha256 (only when the owner says to publish). The repo must be public.
 
 ## Standing rules
 

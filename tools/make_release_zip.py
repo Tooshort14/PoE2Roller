@@ -1,0 +1,39 @@
+"""Builds the tester/release zip from the committed files: dist/PoE2Roller-<version>.zip and its .sha256.
+Run from the repo: python tools/make_release_zip.py. Attach both files to a GitHub release tagged v<version>
+so the in-app updater finds them."""
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FILES = ["poe2_roller.py", "poe2_affixes.py", "poe2_tools.py", "poe2_update.py", "Start_PoE2Roller.bat",
+         "Start-PoE2Roller.ps1", "README_FIRST.txt", "README.md", "LICENSE", "requirements.txt"]
+
+
+def main(out_dir=None):
+    src = open(os.path.join(ROOT, "poe2_roller.py"), encoding="utf-8").read()
+    version = re.search(r'APP_VERSION = "([^"]+)"', src).group(1)
+    tracked = subprocess.run(["git", "-C", ROOT, "ls-files"], capture_output=True, text=True).stdout.split()
+    files = [f for f in FILES if f in tracked] + sorted(f for f in tracked if f.startswith("data/"))
+    missing = [f for f in FILES if f not in tracked]
+    if missing:
+        sys.exit(f"Not committed: {missing}")
+    out_dir = out_dir or os.path.join(ROOT, "dist")
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, f"PoE2Roller-{version}.zip")
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in files:
+            blob = subprocess.run(["git", "-C", ROOT, "show", f"HEAD:{f}"], capture_output=True).stdout
+            z.writestr(f"PoE2Roller/{f}", blob)
+    sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
+    with open(path + ".sha256", "w") as f:
+        f.write(f"{sha}  {os.path.basename(path)}\n")
+    print(path, os.path.getsize(path), "bytes,", len(files), "files, sha256", sha)
+    return path
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else None)

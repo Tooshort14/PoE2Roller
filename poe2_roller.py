@@ -8,6 +8,7 @@ import json
 import os
 import queue
 import sys
+import tempfile
 import threading
 import time
 import tkinter as tk
@@ -15,6 +16,7 @@ from tkinter import ttk
 
 import poe2_affixes as AX
 import poe2_tools as TL
+import poe2_update as UP
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -39,7 +41,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.6.2"
+APP_VERSION = "0.7.0"
 
 
 # ---- where settings and logs live ----
@@ -58,6 +60,7 @@ def _data_dir():
 
 
 DATA_DIR = _data_dir()
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(DATA_DIR, "poe2_roller_config.json")
 
 DEFAULTS = {
@@ -74,6 +77,7 @@ DEFAULTS = {
     "start_delay": 3,                # seconds to click into the game after pressing Start
     "dry_run": False,                # move the mouse but never click
     "check_popup": True,             # Item check: popup near the mouse after F6
+    "check_updates": True,           # ask GitHub for a newer release when the program starts
     # roll cost estimate
     "est_ilvl": 82,
     "est_fractured": "Prefix",
@@ -622,6 +626,7 @@ class App(tk.Tk):
 
     # ---------- UI ----------
     def _build_ui(self):
+        self._build_update_bar()
         self.tabs = ttk.Notebook(self)
         self.tabs.pack(fill="both", expand=True)
         self.tabs.bind("<<NotebookTabChanged>>", lambda e: self._tab_changed())
@@ -2323,6 +2328,144 @@ class App(tk.Tk):
                 self.after(0, lambda: self.pl_note.config(text=f"Couldn't reach poe.ninja: {err}"))
         threading.Thread(target=work, daemon=True).start()
 
+    # =====================================================================
+    # Updates
+    # =====================================================================
+    def _build_update_bar(self):
+        self.update_info = None
+        bar = tk.Frame(self, bg=BORDER)
+        inner = tk.Frame(bar, bg=CARD, padx=12, pady=8)
+        inner.pack(fill="x", padx=1, pady=1)
+        self.upd_bar_lbl = tk.Label(inner, text="", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 10), anchor="w")
+        self.upd_bar_lbl.pack(side="left")
+        self.upd_later = ttk.Button(inner, text="Later", command=lambda: self.update_bar.pack_forget())
+        self.upd_later.pack(side="right")
+        self.upd_notes_btn = ttk.Button(inner, text="What's new", command=self._update_notes)
+        self.upd_notes_btn.pack(side="right", padx=(0, 6))
+        self.upd_btn = ttk.Button(inner, text="Update", style="Accent.TButton", command=self.do_update)
+        self.upd_btn.pack(side="right", padx=(0, 6))
+        self.update_bar = bar
+        if self.vars["check_updates"].get():
+            self.after(2500, lambda: self.check_updates(quiet=True))
+
+    def check_updates(self, quiet=True):
+        if not quiet and hasattr(self, "upd_lbl"):
+            self.upd_lbl.config(text="Checking...")
+
+        def work():
+            try:
+                info = UP.fetch_latest_release()
+            except Exception as e:
+                self.q.put(("upd_error", quiet, str(e)[:120]))
+                return
+            if info and UP.is_newer(info["version"], APP_VERSION):
+                self.q.put(("upd_found", info))
+            else:
+                self.q.put(("upd_none", quiet, info["version"] if info else None))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _update_msg(self, kind, args):
+        lbl = getattr(self, "upd_lbl", None)
+        if kind == "upd_found":
+            info = self.update_info = args[0]
+            frozen = getattr(sys, "frozen", False)
+            can = info["exe_url"] if frozen else info["zip_url"]
+            self.upd_bar_lbl.config(text=f"Update available: version {info['version']}  (you have {APP_VERSION})")
+            self.upd_btn.config(state="normal", text="Update" if can else "Open download page")
+            self.update_bar.pack(fill="x", padx=12, pady=(8, 0), before=self.tabs)
+            if lbl:
+                lbl.config(text=f"Version {info['version']} is out (you have {APP_VERSION}).")
+            self._log(f"Update available: version {info['version']}.", ACCENT, kind="all")
+        elif kind == "upd_none":
+            quiet, latest = args
+            if lbl:
+                lbl.config(text=f"You have the newest version ({APP_VERSION})." if latest else
+                           f"You have version {APP_VERSION}. No releases are published yet.")
+        elif kind == "upd_error":
+            quiet, err = args
+            if lbl and not quiet:
+                lbl.config(text=f"Couldn't check for updates: {err}")
+        elif kind == "upd_progress":
+            self.upd_bar_lbl.config(text=f"Downloading the update... {args[0]}%")
+        elif kind == "upd_failed":
+            self.upd_bar_lbl.config(text=f"Update failed: {args[0]}")
+            self.upd_btn.config(state="normal", text="Try again")
+            self.upd_later.config(state="normal")
+        elif kind == "upd_ready":
+            n, backup = args
+            self._log(f"Updated {n} files (old ones in {os.path.basename(backup)}). Restarting...", GREEN, kind="all")
+            self.upd_bar_lbl.config(text="Update installed. Restarting...")
+            self.after(600, self._restart_after_update)
+
+    def _update_notes(self):
+        info = self.update_info
+        if not info:
+            return
+        win = tk.Toplevel(self)
+        win.title(f"What's new in {info['version']}")
+        win.configure(bg=BG)
+        fit_window(win, 560, 420, 400, 260)
+        box = tk.Text(win, wrap="word", bg=FIELD, fg=TEXT, relief="flat", padx=12, pady=10, font=("Segoe UI", 10))
+        box.pack(fill="both", expand=True, padx=12, pady=12)
+        box.insert("1.0", info.get("notes") or "No notes for this release.")
+        box.config(state="disabled")
+
+    def do_update(self):
+        info = self.update_info
+        if not info:
+            return
+        if self._running() or self._countdown_job:
+            self.upd_bar_lbl.config(text="Stop the current run first, then update.")
+            return
+        frozen = getattr(sys, "frozen", False)
+        url, sha = (info["exe_url"], info["exe_sha"]) if frozen else (info["zip_url"], info["zip_sha"])
+        if not url:
+            import webbrowser
+            webbrowser.open(info.get("page") or UP.RELEASES_PAGE)
+            return
+        self.upd_btn.config(state="disabled")
+        self.upd_later.config(state="disabled")
+        self._save_config(quiet=True)
+
+        def work():
+            last = [-1]
+
+            def prog(done, total):
+                pct = int(done * 100 / total)
+                if pct != last[0]:
+                    last[0] = pct
+                    self.q.put(("upd_progress", pct))
+            try:
+                if frozen:
+                    old_exe = sys.executable
+                    new_exe = os.path.join(os.path.dirname(old_exe), "PoE2Roller.update.exe")
+                    UP.download(url, new_exe, sha, prog, min_size=1_000_000)
+                    self._upd_exe = (new_exe, old_exe)
+                    self.q.put(("upd_ready", 1, os.path.dirname(old_exe)))
+                else:
+                    tmp = os.path.join(tempfile.gettempdir(), f"PoE2Roller-{info['version']}.zip")
+                    UP.download(url, tmp, sha, prog)
+                    n, backup = UP.apply_zip(tmp, APP_DIR, APP_VERSION)
+                    try:
+                        os.remove(tmp)
+                    except Exception:
+                        pass
+                    self.q.put(("upd_ready", n, backup))
+            except Exception as e:
+                self.q.put(("upd_failed", str(e)[:140]))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _restart_after_update(self):
+        try:
+            if getattr(sys, "frozen", False):
+                UP.swap_exe(*self._upd_exe)
+            else:
+                UP.restart_script(os.path.join(APP_DIR, "poe2_roller.py"))
+        except Exception as e:
+            self.upd_bar_lbl.config(text=f"Updated, but couldn't restart: {e}. Please start it again.")
+            return
+        self._close()
+
     def _build_settings(self):
         page = self._tab("Settings")
         c, f = self._card(page, "WINDOW")
@@ -2350,6 +2493,17 @@ class App(tk.Tk):
                        "works for most stats.").grid(row=5, column=0, columnspan=7, sticky="w", pady=(8, 0))
         tipped(f1, ttk.Button, "Saves your options now. They are also saved when you close the program.",
                text="Save settings", command=self._save_config).grid(row=6, column=0, sticky="w", pady=(10, 0))
+
+        cu, fu = self._card(page, "UPDATES")
+        cu.pack(fill="x", pady=(0, 12))
+        tipped(fu, ttk.Checkbutton, "When the program starts it asks GitHub whether there is a newer version. "
+                                    "Nothing is downloaded unless you press Update.",
+               text="Check for updates when the program starts", variable=self.vars["check_updates"],
+               command=lambda: self._save_config(quiet=True)).grid(row=1, column=0, sticky="w")
+        tipped(fu, ttk.Button, "Asks GitHub now.", text="Check for updates now",
+               command=lambda: self.check_updates(quiet=False)).grid(row=2, column=0, sticky="w", pady=(8, 0))
+        self.upd_lbl = ttk.Label(fu, text=f"You have version {APP_VERSION}.", style="Muted.TLabel")
+        self.upd_lbl.grid(row=3, column=0, sticky="w", pady=(6, 0))
 
         c2, f2 = self._card(page, "PLEASE NOTE")
         c2.pack(fill="x")
@@ -3509,6 +3663,8 @@ class App(tk.Tk):
                         self.start(from_hotkey=True)
                     elif msg[1] == "check":
                         self.check_hovered()
+                elif kind.startswith("upd_"):
+                    self._update_msg(kind, msg[1:])
                 elif kind == "check":
                     self.tabs.select(self.check_tab_index)
                     self.check_text(msg[1], popup=True)

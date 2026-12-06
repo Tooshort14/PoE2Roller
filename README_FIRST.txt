@@ -49,6 +49,10 @@ Item check
   Hover an item in the game and press F6: shows the tier of every mod (T1 = best), and the open
   prefix and suffix slots.
 
+UPDATES
+  When a new version is out, a bar appears at the top of the window: press Update and the program
+  updates itself and restarts. Your settings are kept. (Turn the check off on the Settings tab.)
+
 Hotkeys (work from the game): F9 start, F10 pause, F8 stop, F6 item check.
 Moving the mouse into a screen corner stops a run at once.
 
