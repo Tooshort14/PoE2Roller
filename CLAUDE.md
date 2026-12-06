@@ -92,7 +92,8 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   (`Desktop\poestuff\PoE2Roller`), and start it again with `Start_PoE2Roller.bat`. Don't wait to be asked.
 
 - GitHub: github.com/Tooshort14/PoE2Roller (public, created 2026-12-06; v0.7.0 released by the owner).
-  Push, publish or release only when the owner says so. The build workflow is
+  Since 2026-12-06 15:59 the owner wants everything kept local: no push, release or other GitHub change
+  until they say so again (commit locally only). The build workflow is
   manual-only for that reason.
 - No input randomization or anything meant to evade detection. Keep the plain at-your-own-risk notice.
 - Any feature that clicks in the game needs an emergency stop hotkey (PoE1 used F9/F10).
