@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import poe2_affixes as AX
+import poe2_tools as TL
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -38,7 +39,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.6.0"
 
 
 # ---- where settings and logs live ----
@@ -100,7 +101,31 @@ DEFAULTS = {
     "ta_item_class": "",
     "ta_need": 1,
     "ta_variant": "",
+    # Search regex
+    "rx_mode": "Waystones",          # Waystones, Tablet, Gear
+    "rx_limit": 250,                 # the game's search box limit (older sources say 50)
+    "rx_any": "Any",                 # wanted mods: Any or All
+    "rx_min_rarity": 0, "rx_min_pack": 0, "rx_min_waystones": 0,
+    "rx_show_des": False,
+    "rx_gear_class": "",
+    "rx_state": "{}",                # chosen mods (JSON)
+    # Waystone roller
+    "wr_table": "Waystones",         # Waystones or Tablet
+    "wr_mode": "stash",              # single, inventory, stash, quad
+    "wr_item_x": 0, "wr_item_y": 0,
+    "wr_use_alch": True, "wr_use_exalt": False,
+    "wr_max_chaos": 30, "wr_max_total": 400,
+    "wr_on_hit": "Keep going",
+    # Craft planner
+    "pl_steps": "[]",
+    "pl_trials": 3000,
+    "pl_base_price": "0",
 }
+for _k in ("alch", "chaos", "exalt"):
+    for _i in range(1, 5):
+        _n = "" if _i == 1 else str(_i)
+        DEFAULTS[f"wr_{_k}{_n}_x"] = 0
+        DEFAULTS[f"wr_{_k}{_n}_y"] = 0
 TA_GRIDS = {"inventory": (12, 5), "stash": (12, 12), "quad": (24, 24)}   # columns, rows
 TA_STACKS = 4          # orb stacks of each kind for Stash tab and Quad stash tab crafting
 
@@ -463,13 +488,14 @@ class App(tk.Tk):
             pass
         saved_targets = data.pop("targets", [])
         saved_ta = data.pop("ta_targets", [])
-        self.ta_cells = {}
-        for area in TA_GRIDS:
-            raw = data.pop(f"ta_cells_{area}", None)
-            try:
-                self.ta_cells[area] = {(int(r), int(c)) for r, c in raw} if raw is not None else None
-            except Exception:
-                self.ta_cells[area] = None
+        self.ta_cells, self.wr_cells = {}, {}
+        for prefix, store in (("ta", self.ta_cells), ("wr", self.wr_cells)):
+            for area in TA_GRIDS:
+                raw = data.pop(f"{prefix}_cells_{area}", None)
+                try:
+                    store[area] = {(int(r), int(c)) for r, c in raw} if raw is not None else None
+                except Exception:
+                    store[area] = None
         for k, v in data.items():
             if k not in DEFAULTS:
                 continue
@@ -529,9 +555,10 @@ class App(tk.Tk):
                     data[k] = DEFAULTS.get(k)
             data["targets"] = [t.to_json() for t in self.targets]
             data["ta_targets"] = [t.to_json() for t in self.ta_targets]
-            for area, cells in getattr(self, "ta_cells", {}).items():
-                if cells is not None:
-                    data[f"ta_cells_{area}"] = sorted([list(x) for x in cells])
+            for prefix in ("ta", "wr"):
+                for area, cells in getattr(self, f"{prefix}_cells", {}).items():
+                    if cells is not None:
+                        data[f"{prefix}_cells_{area}"] = sorted([list(x) for x in cells])
             with open(CONFIG_FILE, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2)
             if not quiet:
@@ -594,6 +621,9 @@ class App(tk.Tk):
         self.tabs.bind("<<NotebookTabChanged>>", lambda e: self._tab_changed())
         self._build_chaos_tab()
         self._build_ta_tab()
+        self._build_pl_tab()
+        self._build_rx_tab()
+        self._build_wr_tab()
         self.check_tab_index = self.tabs.index("end")
         self._build_check_tab()
         self._build_settings()
@@ -684,7 +714,8 @@ class App(tk.Tk):
         ttk.Label(nrow, text="Stop at", style="Muted.TLabel").pack(side="left", padx=(0, 6))
         self.need_box = ttk.Combobox(nrow, width=3, state="readonly", textvariable=self.vars["need"])
         self.need_box.pack(side="left")
-        self.need_box.bind("<<ComboboxSelected>>", lambda e: (self._refresh_targets(), self.update_estimate()))
+        self.need_box.bind("<<ComboboxSelected>>", lambda e: (self._refresh_targets(), self.update_estimate(),
+                                                                  self._pl_show_target()))
         self.need_lbl = ttk.Label(nrow, text="", style="Muted.TLabel")
         self.need_lbl.pack(side="left", padx=(6, 0))
         Tooltip(self.need_box, "1 = stop when any one of your stats rolls. 2 or 3 = they must all be on the item "
@@ -727,7 +758,12 @@ class App(tk.Tk):
             tab = self.tabs.index(self.tabs.select())
         except Exception:
             tab = 0
-        return {0: "chaos", 1: "ta"}.get(tab, self.run_kind or self.work_kind)
+        try:
+            name = self.tabs.tab(tab, "text").strip()
+        except Exception:
+            name = ""
+        return {"Chaos spam": "chaos", "Transmute & Augment": "ta", "Waystone roller": "wr"}.get(
+            name, self.run_kind or self.work_kind)
 
     def _view(self, kind=None):
         kind = kind or (self.run_kind if self._running() or self._countdown_job else None) or self._visible_kind()
@@ -922,6 +958,1081 @@ class App(tk.Tk):
         self.chk_pop = pop
         self.after(9000, lambda: pop.winfo_exists() and pop.destroy())
 
+    # =====================================================================
+    # Search regex tab
+    # =====================================================================
+    RX_MODES = (("Waystones", "Waystones"), ("Tablet", "Tablets"), ("Gear", "Gear stats"))
+
+    def _rx_load_state(self):
+        try:
+            raw = json.loads(self.vars["rx_state"].get() or "{}")
+        except Exception:
+            raw = {}
+        self.rx_sel = {k: dict(raw.get("maps", {}).get(k, {})) for k in ("Waystones", "Tablet")}
+        self.rx_gear = {c: dict(v) for c, v in raw.get("gear", {}).items()}
+
+    def _rx_save_state(self):
+        self.vars["rx_state"].set(json.dumps({"maps": self.rx_sel, "gear": self.rx_gear}))
+
+    def _build_rx_tab(self):
+        self.mapmods = {k: TL.MapMods(self.extra.maps.get(k, [])) for k in ("Waystones", "Tablet")}
+        self._rx_load_state()
+        root = self._tab("Search regex")
+        root.columnconfigure(0, weight=1)
+        root.columnconfigure(1, weight=0)
+        root.rowconfigure(2, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 12))
+        ttk.Label(head, text="Search regex", style="Head.TLabel").pack(anchor="w")
+        ttk.Label(head, text="Build a stash search: click mods to want or avoid them, then paste the text into the "
+                             "game's search box.", style="Sub.TLabel").pack(anchor="w")
+
+        bar = tk.Frame(root, bg=BG)
+        bar.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 10))
+        ttk.Label(bar, text="Search for").pack(side="left", padx=(0, 10))
+        for key, text in self.RX_MODES:
+            ttk.Radiobutton(bar, text=text, value=key, variable=self.vars["rx_mode"],
+                            command=self._rx_mode_changed).pack(side="left", padx=(0, 12))
+        lim = ttk.Spinbox(bar, textvariable=self.vars["rx_limit"], from_=20, to=500, increment=10, width=6,
+                          command=self._rx_update)
+        lim.pack(side="right")
+        ttk.Label(bar, text="Character limit", style="Muted.TLabel").pack(side="right", padx=(0, 8))
+        Tooltip(lim, "The game's search box only takes so many characters (250 now; it was 50 before). "
+                     "Lower this if the game cuts your search off.")
+
+        c1, f1 = self._card(root, "MODS")
+        c1.grid(row=2, column=0, sticky="nsew", padx=(0, 12))
+        f1.columnconfigure(0, weight=1)
+        f1.rowconfigure(2, weight=1)
+        flt = ttk.Frame(f1, style="Card.TFrame")
+        flt.grid(row=1, column=0, sticky="ew", pady=(0, 8))
+        ttk.Label(flt, text="Find", style="Muted.TLabel").pack(side="left", padx=(0, 6))
+        self.rx_q = tk.StringVar(value="")
+        e = ttk.Entry(flt, textvariable=self.rx_q, width=26)
+        e.pack(side="left")
+        self.rx_q.trace_add("write", lambda *a: self._rx_fill())
+        self.rx_des_ck = ttk.Checkbutton(flt, text="Show desecrated (Abyss) mods", variable=self.vars["rx_show_des"],
+                                         command=self._rx_fill)
+        self.rx_class_lbl = ttk.Label(flt, text="Item type", style="Muted.TLabel")
+        self.rx_class_box = ttk.Combobox(flt, textvariable=self.vars["rx_gear_class"], state="readonly", width=24,
+                                         values=self.affixes.class_names())
+        self.rx_class_box.bind("<<ComboboxSelected>>", lambda e: (self._rx_fill(), self._rx_update()))
+        self.rx_hint = ttk.Label(flt, text="", style="Muted.TLabel")
+        self.rx_hint.pack(side="right")
+        outer = tk.Frame(f1, bg=FIELD)
+        outer.grid(row=2, column=0, sticky="nsew")
+        outer.columnconfigure(0, weight=1)
+        outer.rowconfigure(0, weight=1)
+        ttk.Style(self).configure("Rx.Treeview", rowheight=26)
+        self.rx_tree = ttk.Treeview(outer, show="headings", selectmode="none", style="Rx.Treeview", height=18)
+        self.rx_tree.grid(row=0, column=0, sticky="nsew")
+        sb = ttk.Scrollbar(outer, orient="vertical", command=self.rx_tree.yview)
+        sb.grid(row=0, column=1, sticky="ns")
+        self.rx_tree.configure(yscrollcommand=sb.set)
+        self.rx_tree.tag_configure("want", foreground=GREEN)
+        self.rx_tree.tag_configure("avoid", foreground=RED)
+        self.rx_tree.tag_configure("Prefix", foreground=PREFIX_C)
+        self.rx_tree.tag_configure("Suffix", foreground=SUFFIX_C)
+        self.rx_tree.tag_configure("des", foreground=PURPLE)
+        self.rx_tree.bind("<ButtonRelease-1>", self._rx_click)
+        self.rx_sort = None
+
+        right = tk.Frame(root, bg=BG, width=330)
+        right.grid(row=2, column=1, sticky="nsew")
+        c2, f2 = self._card(right, "WHAT TO MATCH")
+        c2.pack(fill="x", pady=(0, 12))
+        ttk.Label(f2, text="Wanted mods").grid(row=1, column=0, sticky="w")
+        for i, (v, t) in enumerate((("Any", "any of them"), ("All", "all of them"))):
+            ttk.Radiobutton(f2, text=t, value=v, variable=self.vars["rx_any"], command=self._rx_update).grid(
+                row=2, column=i, sticky="w", padx=(0, 10))
+        self.rx_min_frame = ttk.Frame(f2, style="Card.TFrame")
+        self.rx_min_frame.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+        ttk.Label(self.rx_min_frame, text="At least (0 = any)", style="Muted.TLabel").grid(row=0, column=0,
+                                                                                          columnspan=2, sticky="w")
+        for r, (key, label) in enumerate((("rx_min_rarity", "Item Rarity %"), ("rx_min_pack", "Pack Size %"),
+                                          ("rx_min_waystones", "Waystone Drop Chance %"))):
+            ttk.Label(self.rx_min_frame, text=label).grid(row=1 + r, column=0, sticky="w", pady=2)
+            sp = ttk.Spinbox(self.rx_min_frame, textvariable=self.vars[key], from_=0, to=999, increment=5, width=6,
+                             command=self._rx_update)
+            sp.grid(row=1 + r, column=1, sticky="e", padx=(12, 0))
+            sp.bind("<KeyRelease>", lambda e: self._rx_update())
+        Tooltip(self.rx_min_frame, "Matches the totals at the top of the waystone, like \"Item Rarity: +45%\".")
+        b = ttk.Button(f2, text="Clear choices", command=self._rx_clear)
+        b.grid(row=4, column=0, columnspan=2, sticky="w", pady=(12, 0))
+
+        c3, f3 = self._card(right, "SEARCH TEXT")
+        c3.pack(fill="x")
+        f3.columnconfigure(0, weight=1)
+        self.rx_out = tk.Text(f3, wrap="char", bg=FIELD, fg=ACCENT, relief="flat", padx=8, pady=6, height=7,
+                              width=36, font=("Consolas", 10), highlightthickness=0)
+        self.rx_out.grid(row=1, column=0, columnspan=2, sticky="ew")
+        self.rx_count = tk.Label(f3, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w")
+        self.rx_count.grid(row=2, column=0, sticky="w", pady=(6, 0))
+        ttk.Button(f3, text="Copy", style="Accent.TButton", command=self._rx_copy).grid(row=2, column=1, sticky="e",
+                                                                                        pady=(6, 0))
+        self.rx_note = tk.Label(f3, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w", justify="left",
+                                wraplength=300)
+        self.rx_note.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        if not self.vars["rx_gear_class"].get():
+            self.vars["rx_gear_class"].set("Body Armours" if "Body Armours" in self.affixes.classes else
+                                           (self.affixes.class_names() or [""])[0])
+        self._rx_mode_changed(first=True)
+
+    def _rx_map_mode(self):
+        m = self.vars["rx_mode"].get()
+        return m if m in ("Waystones", "Tablet") else None
+
+    def _rx_mode_changed(self, first=False):
+        m = self._rx_map_mode()
+        for w in (self.rx_des_ck, self.rx_class_lbl, self.rx_class_box):
+            w.pack_forget()
+        if m:
+            self.rx_des_ck.pack(side="left", padx=(14, 0))
+            cols = (("pick", "", 70), ("kind", "", 60), ("mod", "Mod", 380), ("waystones", "Waystones", 82),
+                    ("rarity", "Rarity", 64), ("pack", "Pack size", 72), ("magic_rare", "Magic/Rare", 82),
+                    ("effectiveness", "Effect.", 64))
+            self.rx_min_frame.grid()
+        else:
+            self.rx_class_lbl.pack(side="left", padx=(14, 6))
+            self.rx_class_box.pack(side="left")
+            cols = (("pick", "", 80), ("kind", "", 60), ("mod", "Stat", 420), ("t2", "T2", 110), ("t1", "T1", 110))
+            self.rx_min_frame.grid_remove()
+        self.rx_tree.configure(columns=[c[0] for c in cols])
+        for key, title, width in cols:
+            self.rx_tree.heading(key, text=title, command=lambda k=key: self._rx_sort_by(k))
+            self.rx_tree.column(key, width=width, stretch=(key == "mod"),
+                                anchor="w" if key in ("mod", "pick", "kind") else "center")
+        self.rx_sort = None
+        self._rx_fill()
+        self._rx_update()
+        if not first:
+            self._save_config(quiet=True)
+
+    def _rx_sort_by(self, col):
+        if col in ("waystones", "rarity", "pack", "magic_rare", "effectiveness"):
+            self.rx_sort = None if self.rx_sort == col else col
+            self._rx_fill()
+
+    def _rx_fill(self):
+        tree = self.rx_tree
+        tree.delete(*tree.get_children())
+        q = self.rx_q.get().strip().lower()
+        m = self._rx_map_mode()
+        if m:
+            sel = self.rx_sel[m]
+            fams = [f for f in self.mapmods[m].fams if (self.vars["rx_show_des"].get() or not f["desecrated"])
+                    and (not q or q in f["text"].lower() or q in (f["name"] or "").lower())]
+            if self.rx_sort:
+                fams.sort(key=lambda f: -f["bonus"].get(self.rx_sort, 0))
+            for f in fams:
+                st = sel.get(f["key"], "")
+                pick = "✓ WANT" if st == "want" else "✗ AVOID" if st == "avoid" else ""
+                tags = (st,) if st else ("des",) if f["desecrated"] else (f["kind"].capitalize(),)
+                vals = [pick, f["kind"].upper()[:3] + (" ◆" if f["desecrated"] else ""), f["text"]]
+                vals += [f"{f['bonus'][k]}%" if f["bonus"].get(k) else "" for k, _ in TL.BONUS_KEYS]
+                tree.insert("", "end", iid=f["key"], values=vals, tags=tags)
+            self.rx_hint.config(text="Click a mod: want → avoid → off.  Click a bonus heading to sort.")
+        else:
+            cls = self.vars["rx_gear_class"].get()
+            sel = self.rx_gear.get(cls, {})
+            for f in self.affixes.families(cls):
+                key = f"{f.affix}|{f.family}"
+                if q and q not in f.label().lower():
+                    continue
+                st = sel.get(key, "")
+                tags = ("want",) if st else (f.affix,)
+                tree.insert("", "end", iid=key, values=(st, f.affix.upper()[:3], f.label(),
+                                                         range_text(f.text("T2")) if f.text("T2") else "",
+                                                         range_text(f.text("T1"))), tags=tags)
+            self.rx_hint.config(text="Click a stat: T1 or T2 → T1 only → off.")
+
+    def _rx_click(self, e):
+        if self.rx_tree.identify_region(e.x, e.y) != "cell":
+            return
+        iid = self.rx_tree.identify_row(e.y)
+        if not iid:
+            return
+        m = self._rx_map_mode()
+        if m:
+            sel = self.rx_sel[m]
+            nxt = {"": "want", "want": "avoid", "avoid": ""}[sel.get(iid, "")]
+            if nxt:
+                sel[iid] = nxt
+            else:
+                sel.pop(iid, None)
+        else:
+            cls = self.vars["rx_gear_class"].get()
+            sel = self.rx_gear.setdefault(cls, {})
+            nxt = {"": "T1 or T2", "T1 or T2": "T1 only", "T1 only": ""}[sel.get(iid, "")]
+            if nxt:
+                sel[iid] = nxt
+            else:
+                sel.pop(iid, None)
+        y = self.rx_tree.yview()[0]
+        self._rx_fill()
+        self.rx_tree.yview_moveto(y)
+        self._rx_save_state()
+        self._rx_update()
+        if hasattr(self, "wr_goal_lbl"):
+            self._wr_show_goal()
+
+    def _rx_clear(self):
+        m = self._rx_map_mode()
+        if m:
+            self.rx_sel[m] = {}
+        else:
+            self.rx_gear[self.vars["rx_gear_class"].get()] = {}
+        for k in ("rx_min_rarity", "rx_min_pack", "rx_min_waystones"):
+            self.vars[k].set(0)
+        self._rx_save_state()
+        self._rx_fill()
+        self._rx_update()
+        if hasattr(self, "wr_goal_lbl"):
+            self._wr_show_goal()
+
+    def rx_minimums(self):
+        return {"rarity": self._num("rx_min_rarity", 0), "pack": self._num("rx_min_pack", 0),
+                "waystones": self._num("rx_min_waystones", 0)}
+
+    def rx_goal(self, table):
+        sel = self.rx_sel.get(table, {})
+        want = [k for k, v in sel.items() if v == "want" and k in self.mapmods[table].by_key]
+        avoid = [k for k, v in sel.items() if v == "avoid" and k in self.mapmods[table].by_key]
+        return want, avoid, self.vars["rx_any"].get() == "All", self.rx_minimums()
+
+    def rx_text(self):
+        m = self._rx_map_mode()
+        notes = []
+        if m:
+            want, avoid, want_all, mins = self.rx_goal(m)
+            if m == "Tablet":
+                mins = {}
+            text = self.mapmods[m].regex(want, avoid, want_all, mins)
+            if mins and any(mins.values()):
+                notes.append("Totals need Ctrl+Alt+C-style header lines like \"Item Rarity: +45%\".")
+        else:
+            cls = self.vars["rx_gear_class"].get()
+            fams = self.affixes.families(cls)
+            groups, hybrid, skipped = [], False, []
+            for key, tier in self.rx_gear.get(cls, {}).items():
+                affix, family = key.split("|", 1)
+                f = self.affixes.family(cls, affix, family)
+                if not f:
+                    continue
+                rx = TL.stat_regex(f, ("T1",) if tier == "T1 only" else ("T1", "T2"), fams)
+                if rx:
+                    groups.append(rx)
+                    hybrid = hybrid or " / " in f.text("T1")
+                else:
+                    skipped.append(f.label())
+            if self.vars["rx_any"].get() == "All":
+                text = TL.join_groups(groups)
+            else:
+                text = TL.join_groups(["|".join(groups)]) if groups else ""
+            if hybrid:
+                notes.append("Two-line stats are found by one line, so the plain stat can light up too.")
+            if skipped:
+                notes.append("No number to search for: " + ", ".join(skipped))
+        return text, notes
+
+    def _rx_update(self):
+        if not hasattr(self, "rx_out"):
+            return
+        text, notes = self.rx_text()
+        self.rx_out.delete("1.0", "end")
+        self.rx_out.insert("1.0", text)
+        lim = self._num("rx_limit", 20, 1000)
+        n = len(text)
+        self.rx_count.config(text=f"{n} / {lim} characters" + ("   too long: drop a mod or two" if n > lim else ""),
+                             fg=RED if n > lim else GREEN if n else MUTED)
+        self.rx_note.config(text="  ".join(notes))
+
+    def _rx_copy(self):
+        text = self.rx_out.get("1.0", "end").strip()
+        if text:
+            self.clipboard_clear()
+            self.clipboard_append(text)
+            self.rx_count.config(text=self.rx_count.cget("text").split("   ")[0] + "   copied")
+
+    # =====================================================================
+    # Waystone roller tab
+    # =====================================================================
+    WR_ORBS = (("alch", "Alchemy"), ("chaos", "Chaos"), ("exalt", "Exalted"))
+
+    def _build_wr_tab(self):
+        root = self._tab("Waystone roller")
+        root.columnconfigure(0, weight=0)
+        root.columnconfigure(1, weight=1)
+        root.rowconfigure(1, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
+        ttk.Label(head, text="Waystone roller", style="Head.TLabel").pack(anchor="w")
+        ttk.Label(head, text="Roll waystones or tablets with Chaos Orbs until they have the mods you want and none "
+                             "you avoid.", style="Sub.TLabel").pack(anchor="w")
+        left = tk.Frame(root, bg=BG)
+        left.grid(row=1, column=0, sticky="ns", padx=(0, 14))
+
+        c0, f0 = self._card(left, "WHAT AND WHERE")
+        c0.pack(fill="x", pady=(0, 12))
+        for i, (v, t) in enumerate((("Waystones", "Waystones"), ("Tablet", "Tablets"))):
+            ttk.Radiobutton(f0, text=t, value=v, variable=self.vars["wr_table"],
+                            command=self._wr_show_goal).grid(row=1, column=i, sticky="w", padx=(0, 14))
+        for i, (key, text) in enumerate(TA_MODES):
+            ttk.Radiobutton(f0, text=text, value=key, variable=self.vars["wr_mode"],
+                            command=self._wr_mode_changed).grid(row=2 + i // 2, column=i % 2, sticky="w",
+                                                                padx=(0, 14), pady=(6 if i < 2 else 0, 0))
+
+        c1, self.wr_pos_frame = self._card(left, "SCREEN POSITIONS")
+        c1.pack(fill="x", pady=(0, 12))
+
+        c2, f2 = self._card(left, "ORBS AND LIMITS")
+        c2.pack(fill="x", pady=(0, 12))
+        ck = ttk.Checkbutton(f2, text="Alchemy normal ones first", variable=self.vars["wr_use_alch"],
+                             command=self._wr_mode_changed)
+        ck.grid(row=1, column=0, columnspan=7, sticky="w")
+        Tooltip(ck, "Makes a normal (white) waystone rare before rolling. Without it, normal ones are skipped.")
+        ck = ttk.Checkbutton(f2, text="Exalt to fill open slots", variable=self.vars["wr_use_exalt"],
+                             command=self._wr_mode_changed)
+        ck.grid(row=2, column=0, columnspan=7, sticky="w")
+        Tooltip(ck, "Before each Chaos Orb, adds mods with Exalted Orbs while the waystone has fewer than 6.")
+        self._spin_row(f2, 3, "Chaos per item", "wr_max_chaos", 1, 500, 5,
+                       "Gives up on a waystone after this many Chaos Orbs and moves on.")
+        self._spin_row(f2, 4, "Chaos in total", "wr_max_total", 1, 5000, 10, "The run stops after this many.")
+        ttk.Label(f2, text="When one is done").grid(row=5, column=0, sticky="w", pady=3)
+        cb = ttk.Combobox(f2, textvariable=self.vars["wr_on_hit"], values=["Keep going", "Stop"], state="readonly",
+                          width=11)
+        cb.grid(row=5, column=2, columnspan=5, sticky="e", padx=(20, 0))
+
+        ctl = tk.Frame(left, bg=BG)
+        ctl.pack(fill="x")
+        v = {}
+        v["start_btn"] = ttk.Button(ctl, text=f"▶ Start ({hk_show(HOTKEYS['start'])})", style="Start.TButton",
+                                    command=lambda: self.start(kind="wr"))
+        v["start_btn"].pack(side="left", fill="x", expand=True, padx=(0, 5))
+        v["pause_btn"] = ttk.Button(ctl, text=f"Pause ({hk_show(HOTKEYS['pause'])})", style="Pause.TButton",
+                                    command=self.toggle_pause, state="disabled")
+        v["pause_btn"].pack(side="left", fill="x", expand=True, padx=(0, 5))
+        v["stop_btn"] = ttk.Button(ctl, text=f"■ Stop ({hk_show(HOTKEYS['stop'])})", style="Stop.TButton",
+                                   command=self.stop, state="disabled")
+        v["stop_btn"].pack(side="left", fill="x", expand=True)
+        diag = tk.Frame(left, bg=BG)
+        diag.pack(fill="x", pady=(8, 0))
+        for i, (text, tip, cmd) in enumerate((
+                ("Test positions", "Moves the mouse over the orbs and the first and last cell. No clicks.",
+                 self.wr_test_positions),
+                ("Test read", "Copies the first chosen item and shows which of your mods it has.", self.wr_test_read),
+                ("Copy log", "Copies the log to your clipboard.", self.copy_log),
+                ("Save", "Saves positions and options. Also saved when you close.", self._save_config))):
+            b = ttk.Button(diag, text=text, command=cmd)
+            b.grid(row=i // 2, column=i % 2, sticky="ew", padx=(0, 6) if i % 2 == 0 else 0, pady=(0, 6))
+            Tooltip(b, tip)
+        diag.columnconfigure(0, weight=1)
+        diag.columnconfigure(1, weight=1)
+
+        right = tk.Frame(root, bg=BG)
+        right.grid(row=1, column=1, sticky="nsew")
+        right.columnconfigure(0, weight=1)
+        right.rowconfigure(3, weight=1)
+        c4, f4 = self._card(right, "GOAL")
+        c4.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        f4.columnconfigure(0, weight=1)
+        self.wr_goal_lbl = tk.Label(f4, text="", bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left",
+                                    wraplength=640)
+        self.wr_goal_lbl.grid(row=1, column=0, sticky="w")
+        b = ttk.Button(f4, text="Choose mods...", style="Accent.TButton", command=self._wr_edit_goal)
+        b.grid(row=1, column=1, sticky="ne", padx=(12, 0))
+        Tooltip(b, "Opens the Search regex tab: the mods you want and avoid there are the goal here too.")
+
+        self.wr_grid_card, gf = self._card(right, "ITEMS")
+        self.wr_grid_card.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        self.wr_grid = CellGrid(self, gf, self.wr_cells, lambda: self.vars["wr_mode"].get())
+
+        v.update(self._status_card(right, 2, ("Items", "Done", "Chaos", "Alchemy")))
+        v.update(self._log_card(right, 3))
+        self.views["wr"] = v
+        self.wr_stats = {"items": 0, "good": 0, "chaos": 0, "alch": 0, "exalt": 0}
+        self._wr_mode_changed(first=True)
+        self._wr_show_goal()
+
+    def _wr_edit_goal(self):
+        self.vars["rx_mode"].set(self.vars["wr_table"].get())
+        self._rx_mode_changed()
+        for i in range(self.tabs.index("end")):
+            if self.tabs.tab(i, "text").strip() == "Search regex":
+                self.tabs.select(i)
+
+    def _wr_show_goal(self):
+        table = self.vars["wr_table"].get()
+        want, avoid, want_all, mins = self.rx_goal(table)
+        W = self.mapmods[table]
+        lines = []
+        if want:
+            lines.append(("All of: " if want_all and len(want) > 1 else "Any of: ")
+                         + ";  ".join(W.by_key[k]["text"] for k in want))
+        if avoid:
+            lines.append("None of: " + ";  ".join(W.by_key[k]["text"] for k in avoid))
+        if table == "Waystones":
+            m = [f"{TL.HEADER_LABELS[k]} {v}%+" for k, v in mins.items() if v]
+            if m:
+                lines.append("At least: " + ",  ".join(m))
+        if not lines:
+            lines = ["No mods chosen yet: click \"Choose mods...\" and pick mods to want or avoid."]
+        self.wr_goal_lbl.config(text="\n".join(lines))
+
+    def _wr_keys(self, kind, i):
+        n = "" if i == 1 else str(i)
+        return f"wr_{kind}{n}_x", f"wr_{kind}{n}_y"
+
+    def _wr_used_orbs(self):
+        out = ["chaos"]
+        if self.vars["wr_use_alch"].get():
+            out.insert(0, "alch")
+        if self.vars["wr_use_exalt"].get():
+            out.append("exalt")
+        return out
+
+    def _wr_mode_changed(self, first=False):
+        mode = self.vars["wr_mode"].get()
+        f = self.wr_pos_frame
+        for w in f.grid_slaves():
+            if int(w.grid_info().get("row", 0)) > 0:
+                w.destroy()
+        stacks = TA_STACKS if mode in ("stash", "quad") else 1
+        names = dict(self.WR_ORBS)
+        row = 1
+        for kind in self._wr_used_orbs():
+            for i in range(1, stacks + 1):
+                xk, yk = self._wr_keys(kind, i)
+                label = f"{names[kind]}" if stacks == 1 else f"{names[kind]} {i}"
+                self._pos_row(f, row, label, xk, yk, f"Your {names[kind]} Orbs" + (
+                    "" if stacks == 1 else f", stack {i} (in your inventory). Unused stacks: leave at 0, 0."))
+                row += 1
+        if mode == "single":
+            self._pos_row(f, row, "Item", "wr_item_x", "wr_item_y", "The waystone or tablet you are rolling.")
+            self.wr_grid_card.grid_remove()
+        else:
+            name = dict(TA_MODES)[mode].lower()
+            self._pos_row(f, row, "Top-left cell", f"{mode}_x1", f"{mode}_y1",
+                          f"The centre of the top-left cell of your {name} (shared with Transmute & Augment).")
+            self._pos_row(f, row + 1, "Bottom-right", f"{mode}_x2", f"{mode}_y2",
+                          f"The centre of the bottom-right cell of your {name}.")
+            self.wr_grid_card.grid()
+            self.wr_grid.draw()
+        if not first:
+            self._save_config(quiet=True)
+
+    def _wr_stacks(self, kind):
+        n = TA_STACKS if self.vars["wr_mode"].get() in ("stash", "quad") else 1
+        out = []
+        for i in range(1, n + 1):
+            xk, yk = self._wr_keys(kind, i)
+            x, y = self._num(xk), self._num(yk)
+            if x > 0 and y > 0:
+                out.append((x, y))
+        return out
+
+    def _wr_cells_xy(self):
+        mode = self.vars["wr_mode"].get()
+        if mode == "single":
+            return [(0, 0, self._num("wr_item_x"), self._num("wr_item_y"))]
+        cols, rows = TA_GRIDS[mode]
+        x1, y1, x2, y2 = (self._num(f"{mode}_{k}") for k in ("x1", "y1", "x2", "y2"))
+        px = (x2 - x1) / (cols - 1) if cols > 1 else 0
+        py = (y2 - y1) / (rows - 1) if rows > 1 else 0
+        return [(r, c, int(round(x1 + c * px)), int(round(y1 + r * py)))
+                for r in range(rows) for c in range(cols) if (r, c) in self.wr_grid.selected(mode)]
+
+    def _wr_ready_check(self):
+        if INPUT_ERROR:
+            self._log(INPUT_ERROR, RED, kind="wr")
+            return False
+        want, avoid, _a, mins = self.rx_goal(self.vars["wr_table"].get())
+        if not want and not avoid and not any(mins.values()):
+            self._set_status("NO GOAL", RED, "Choose mods to want or avoid first: \"Choose mods...\".", kind="wr")
+            return False
+        mode = self.vars["wr_mode"].get()
+        keys = ["wr_item_x", "wr_item_y"] if mode == "single" else [f"{mode}_{k}" for k in ("x1", "y1", "x2", "y2")]
+        if any(not self._wr_stacks(k) for k in self._wr_used_orbs()) or any(self._num(k) <= 0 for k in keys):
+            self._set_status("NO POSITIONS", RED, "Set the orb and item positions with Pick first.", kind="wr")
+            return False
+        if mode != "single" and not self.wr_grid.selected(mode):
+            self._set_status("NO CELLS", RED, "Choose the cells that hold items on the grid.", kind="wr")
+            return False
+        return True
+
+    def _wr_launch(self):
+        table = self.vars["wr_table"].get()
+        want, avoid, want_all, mins = self.rx_goal(table)
+        cfg = {k: self._num(k) for k in ("wr_max_chaos", "wr_max_total", "action_ms", "copy_ms")}
+        cfg.update(mode=self.vars["wr_mode"].get(), cells=self._wr_cells_xy(), table=table,
+                   stacks={k: self._wr_stacks(k) for k in self._wr_used_orbs()},
+                   use_alch=bool(self.vars["wr_use_alch"].get()), use_exalt=bool(self.vars["wr_use_exalt"].get()),
+                   stop_on_hit=self.vars["wr_on_hit"].get() == "Stop", dry_run=bool(self.vars["dry_run"].get()),
+                   goal=(want, avoid, want_all, mins if table == "Waystones" else {}))
+        self.stop_event.clear()
+        self.pause_event.clear()
+        self.wr_stats = {"items": 0, "good": 0, "chaos": 0, "alch": 0, "exalt": 0}
+        self.run_started = time.time()
+        self.wr_grid.clear_states()
+        self._view("wr")["progress"].config(value=0)
+        self._run_buttons(True)
+        self._log(f"Run started: {dict(TA_MODES)[cfg['mode']]}, {len(cfg['cells'])} cell(s), up to "
+                  f"{cfg['wr_max_chaos']} Chaos per item and {cfg['wr_max_total']} in total."
+                  + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""), ACCENT, kind="wr")
+        self.worker = threading.Thread(target=self._wr_run, args=(cfg,), daemon=True)
+        self.worker.start()
+
+    def _wr_update_stats(self):
+        v = self._view("wr")
+        st = self.wr_stats
+        for lbl, key in zip(v["stats"], ("items", "good", "chaos", "alch")):
+            lbl.config(text=str(st[key]))
+        mx = max(1, self._num("wr_max_total", 1))
+        v["progress"].config(value=min(100, st["chaos"] * 100 / mx))
+        if self.run_kind == "wr" and self._running() and not self.pause_event.is_set() and not self.stop_event.is_set():
+            v["status_lbl"].config(text="ROLLING", fg=GREEN)
+            v["detail_lbl"].config(text=f"Item {st['items']}, {st['chaos']} of up to {mx} Chaos Orbs.")
+
+    def _wr_run(self, cfg):
+        q = self.q
+        st = {"items": 0, "good": 0, "chaos": 0, "alch": 0, "exalt": 0}
+        result = ("IDLE", MUTED, "Stopped.")
+        W = self.mapmods[cfg["table"]]
+        want, avoid, want_all, mins = cfg["goal"]
+        single = cfg["mode"] == "single"
+        cls_word = "waystone" if cfg["table"] == "Waystones" else "tablet"
+        stacks = cfg["stacks"]
+        idx = {k: 0 for k in stacks}
+        names = dict(self.WR_ORBS)
+        warned = set()
+        limit_items = 3 if cfg["dry_run"] else 10 ** 6
+
+        def read(x, y, quick=False):
+            text = self._copy_at(x, y, cfg, quick)
+            if not text:
+                return "", None, None
+            info = AX.parse_item(text)
+            rd = W.read(text)
+            q.put(("item", text, [], info))
+            return text, info, rd
+
+        def use(kind, x, y, before):
+            while idx[kind] < len(stacks[kind]):
+                ox, oy = stacks[kind][idx[kind]]
+                self._apply_orb(ox, oy, x, y, cfg)
+                text, info, rd = read(x, y)
+                if not text:
+                    raise _Gone()
+                if cfg["dry_run"] or text != before:
+                    return text, info, rd
+                idx[kind] += 1
+                if idx[kind] < len(stacks[kind]):
+                    q.put(("log", f"{names[kind]} stack {idx[kind]} looks empty, using stack {idx[kind] + 1}.",
+                           ACCENT))
+            return None
+
+        def push():
+            q.put(("wr_stats", dict(st)))
+
+        def nmods(info, rd):
+            return len(info["blocks"]) if info and info.get("advanced") else rd["mods"]
+
+        try:
+            for r, c, x, y in cfg["cells"]:
+                if st["items"] >= limit_items or st["chaos"] >= cfg["wr_max_total"]:
+                    break
+                self._wait_if_paused()
+                if not single:
+                    q.put(("wcell", r, c, "work"))
+                text, info, rd = read(x, y, quick=not single)
+                if not text:
+                    q.put(("wcell", r, c, "empty"))
+                    if single:
+                        result = ("ERROR", RED, "No item under the Item position.")
+                        return
+                    continue
+                ic = (info["item_class"] or "").lower()
+                why = None
+                if cls_word not in ic:
+                    why = f"{info['item_class'] or 'that item'} is not a {cls_word}"
+                elif rd["corrupted"]:
+                    why = "corrupted"
+                elif rd["rarity"] == "magic":
+                    why = "magic (Chaos needs a rare one; Regal it first)"
+                elif rd["rarity"] == "normal" and not cfg["use_alch"]:
+                    why = "normal (turn on \"Alchemy normal ones first\")"
+                if why:
+                    q.put(("wcell", r, c, "skip"))
+                    if why not in warned:
+                        warned.add(why)
+                        q.put(("log", f"Skipping: {why}.", MUTED))
+                    if single:
+                        result = ("SKIPPED", RED, f"The item is {why}.")
+                        return
+                    continue
+                st["items"] += 1
+                where = "the item" if single else f"row {r + 1}, column {c + 1}"
+                if rd["rarity"] == "normal":
+                    got = use("alch", x, y, text)
+                    if got is None:
+                        result = ("STOPPED", ACCENT, "Out of Orbs of Alchemy, or the click missed. Check the "
+                                                     "Alchemy position(s).")
+                        return
+                    st["alch"] += 1
+                    text, info, rd = got
+                ok = False
+                here = 0
+                exalts = 0
+                while True:
+                    self._wait_if_paused()
+                    if W.good(rd, want, avoid, want_all, mins):
+                        ok = True
+                        break
+                    if cfg["use_exalt"] and exalts < 6 and nmods(info, rd) < 6:
+                        got = use("exalt", x, y, text)
+                        if got is None:
+                            result = ("STOPPED", ACCENT, "Out of Exalted Orbs, or the click missed.")
+                            return
+                        st["exalt"] += 1
+                        exalts += 1
+                        text, info, rd = got
+                        push()
+                        continue
+                    if here >= cfg["wr_max_chaos"] or st["chaos"] >= cfg["wr_max_total"]:
+                        break
+                    got = use("chaos", x, y, text)
+                    if got is None:
+                        result = ("STOPPED", ACCENT, "Out of Chaos Orbs, or the click missed. Check the Chaos "
+                                                     "position(s).")
+                        return
+                    st["chaos"] += 1
+                    here += 1
+                    exalts = 0
+                    text, info, rd = got
+                    push()
+                    if cfg["dry_run"] and here >= 2:
+                        break
+                if ok:
+                    st["good"] += 1
+                    q.put(("log", f"DONE at {where} after {here} Chaos.", GREEN))
+                else:
+                    q.put(("log", f"Gave up on {where} after {here} Chaos.", MUTED))
+                if not single:
+                    q.put(("wcell", r, c, "hit" if ok else "miss"))
+                push()
+                if ok and (cfg["stop_on_hit"] or single):
+                    result = ("DONE", ACCENT, f"{where.capitalize()} has your mods after {here} Chaos.")
+                    return
+                if single:
+                    result = ("GAVE UP", ACCENT, f"No match after {here} Chaos Orbs.")
+                    return
+            if cfg["dry_run"]:
+                result = ("DRY RUN DONE", ACCENT, "Positions and reading work. Nothing was clicked.")
+            else:
+                result = ("DONE", ACCENT, f"{st['good']} of {st['items']} item(s) have your mods "
+                                          f"({st['chaos']} Chaos used).")
+        except _Stopped:
+            result = ("STOPPED", ACCENT, f"Stopped by you after {st['items']} item(s).")
+        except _Gone:
+            result = ("ERROR", RED, "The item is gone from its cell: check the game before going on.")
+        except Exception as e:
+            if pyautogui and isinstance(e, pyautogui.FailSafeException):
+                result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
+            else:
+                result = ("ERROR", RED, f"{type(e).__name__}: {e}")
+        finally:
+            q.put(("wr_stats", dict(st)))
+            q.put(("wr_done",) + result)
+
+    def wr_test_positions(self):
+        if INPUT_ERROR or self._running() or self._countdown_job:
+            return
+        names = dict(self.WR_ORBS)
+        spots = [(f"{names[k]} stack {i + 1}", x, y) for k in self._wr_used_orbs()
+                 for i, (x, y) in enumerate(self._wr_stacks(k))]
+        cells = self._wr_cells_xy()
+        if cells:
+            spots.append(("first item", cells[0][2], cells[0][3]))
+            if len(cells) > 1:
+                spots.append(("last item", cells[-1][2], cells[-1][3]))
+
+        def go():
+            def work():
+                try:
+                    for lbl, x, y in spots:
+                        self.q.put(("log", f"Mouse on {lbl} ({x}, {y})", BLUE))
+                        pyautogui.moveTo(x, y, duration=0.25)
+                        time.sleep(1.0)
+                    self.q.put(("status", "IDLE", MUTED, "Positions shown. Nothing was clicked."))
+                except Exception as e:
+                    self.q.put(("status", "ERROR", RED, str(e)))
+            threading.Thread(target=work, daemon=True).start()
+        self.run_kind = None
+        self._countdown(self._num("start_delay", 0, 10), go, "Showing positions in {}... (no clicks)")
+
+    def wr_test_read(self):
+        if INPUT_ERROR or self._running() or self._countdown_job:
+            return
+        cells = self._wr_cells_xy()
+        if not cells:
+            return
+        x, y = cells[0][2], cells[0][3]
+        cfg = {"copy_ms": self._num("copy_ms")}
+        table = self.vars["wr_table"].get()
+        W = self.mapmods[table]
+        want, avoid, want_all, mins = self.rx_goal(table)
+
+        def go():
+            def work():
+                self.stop_event.clear()
+                try:
+                    text = self._copy_at(x, y, cfg)
+                    if not text:
+                        self.q.put(("status", "ERROR", RED, "Could not read an item there. Check the positions."))
+                        return
+                    rd = W.read(text)
+                    self.q.put(("item", text, [], AX.parse_item(text)))
+                    tot = ", ".join(f"{TL.HEADER_LABELS[k]} {v}%" for k, v in rd["totals"].items())
+                    good = W.good(rd, want, avoid, want_all, mins)
+                    self.q.put(("status", "IDLE", MUTED, f"{rd['rarity'] or '?'}, {len(rd['have'])} known mod(s)"
+                                + (f"; {tot}" if tot else "") + ("; matches your goal" if good else "")))
+                except Exception as e:
+                    self.q.put(("status", "ERROR", RED, str(e)))
+            threading.Thread(target=work, daemon=True).start()
+        self._countdown(self._num("start_delay", 0, 10), go, "Reading the first item in {}... (nothing is used)")
+
+    # =====================================================================
+    # Craft planner tab
+    # =====================================================================
+    PL_PRESETS = {
+        "Transmute, Augment, Regal, Exalt to 6 mods": [
+            {"kind": "Transmutation"}, {"kind": "Augmentation"}, {"kind": "Regal"},
+            {"kind": "Exalted", "repeat": "Until done", "max": 3}],
+        "...then Chaos until done (up to 50)": [
+            {"kind": "Transmutation"}, {"kind": "Augmentation"}, {"kind": "Regal"},
+            {"kind": "Exalted", "repeat": "Until done", "max": 3}, {"kind": "Chaos", "repeat": "Until done", "max": 50}],
+        "Essence for stat 1, then Exalt": [
+            {"kind": "Transmutation"}, {"kind": "Essence", "tier": "Lesser/normal/Greater (magic to rare)", "essence": 0},
+            {"kind": "Exalted", "repeat": "Until done", "max": 4}],
+        "Rare, Perfect Essence swap": [
+            {"kind": "Transmutation"}, {"kind": "Augmentation"}, {"kind": "Regal"},
+            {"kind": "Exalted", "repeat": "Until done", "max": 3},
+            {"kind": "Essence", "tier": "Perfect (rare: swaps a mod)", "essence": 0}],
+        "Fill with Exalts, finish with Desecrate": [
+            {"kind": "Transmutation"}, {"kind": "Augmentation"}, {"kind": "Regal"},
+            {"kind": "Exalted", "repeat": "Until done", "max": 2}, {"kind": "Desecrate"}],
+    }
+
+    def _build_pl_tab(self):
+        try:
+            self.pl_steps = [s for s in json.loads(self.vars["pl_steps"].get() or "[]") if s.get("kind") in TL.STEP_KINDS]
+        except Exception:
+            self.pl_steps = []
+        if not self.pl_steps:
+            self.pl_steps = [dict(s) for s in self.PL_PRESETS["Transmute, Augment, Regal, Exalt to 6 mods"]]
+        root = self._tab("Craft planner")
+        root.columnconfigure(0, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        ttk.Label(head, text="Craft planner", style="Head.TLabel").pack(anchor="w")
+        ttk.Label(head, text="Build a route of orbs, essences and omens and see the chance and cost of each step. "
+                             "Nothing is clicked here.", style="Sub.TLabel").pack(anchor="w")
+
+        c1, f1 = self._card(root, "ITEM AND STATS")
+        c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        f1.columnconfigure(0, weight=1)
+        self.pl_target_lbl = tk.Label(f1, text="", bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left",
+                                      wraplength=760)
+        self.pl_target_lbl.grid(row=1, column=0, sticky="w")
+        b = ttk.Button(f1, text="Choose stats...", style="Accent.TButton", command=lambda: self.open_picker("chaos"))
+        b.grid(row=1, column=1, sticky="ne", padx=(12, 0))
+        Tooltip(b, "The same stats, base and item level as the Chaos spam tab.")
+
+        c2, f2 = self._card(root, "ROUTE")
+        c2.grid(row=2, column=0, sticky="ew", pady=(0, 12))
+        f2.columnconfigure(0, weight=1)
+        top = ttk.Frame(f2, style="Card.TFrame")
+        top.grid(row=1, column=0, sticky="ew", pady=(0, 8))
+        ttk.Label(top, text="Start from", style="Muted.TLabel").pack(side="left", padx=(0, 6))
+        self.pl_preset = tk.StringVar(value="")
+        cb = ttk.Combobox(top, textvariable=self.pl_preset, values=list(self.PL_PRESETS), state="readonly", width=40)
+        cb.pack(side="left")
+        cb.bind("<<ComboboxSelected>>", lambda e: self._pl_use_preset())
+        ttk.Button(top, text="+ Add step", command=self._pl_add).pack(side="right")
+        hdr = ttk.Frame(f2, style="Card.TFrame")
+        hdr.grid(row=2, column=0, sticky="ew")
+        for i, (t, w) in enumerate((("#", 3), ("Step", 13), ("Tier", 22), ("Omen", 30), ("Repeat", 16), ("Max", 5),
+                                    ("Essence stat / price", 22))):
+            ttk.Label(hdr, text=t, style="Muted.TLabel", width=w).grid(row=0, column=i, sticky="w", padx=(0, 6))
+        self.pl_box = ttk.Frame(f2, style="Card.TFrame")
+        self.pl_box.grid(row=3, column=0, sticky="ew")
+
+        c3, f3 = self._card(root, "RESULT")
+        c3.grid(row=3, column=0, sticky="ew", pady=(0, 12))
+        f3.columnconfigure(0, weight=1)
+        bar = ttk.Frame(f3, style="Card.TFrame")
+        bar.grid(row=1, column=0, sticky="ew")
+        ttk.Button(bar, text="Simulate", style="Accent.TButton", command=self.pl_simulate).pack(side="left")
+        ttk.Label(bar, text="Tries", style="Muted.TLabel").pack(side="left", padx=(14, 6))
+        ttk.Spinbox(bar, textvariable=self.vars["pl_trials"], from_=500, to=50000, increment=500, width=7).pack(
+            side="left")
+        ttk.Label(bar, text="Base price (Chaos)", style="Muted.TLabel").pack(side="left", padx=(14, 6))
+        ttk.Entry(bar, textvariable=self.vars["pl_base_price"], width=7).pack(side="left")
+        ttk.Button(bar, text="Get live prices", command=self._pl_fetch_prices).pack(side="right")
+        self.pl_sum = tk.Label(f3, text="Press Simulate.", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 11),
+                               anchor="w", justify="left", wraplength=780)
+        self.pl_sum.grid(row=2, column=0, sticky="w", pady=(10, 6))
+        self.pl_res = ttk.Frame(f3, style="Card.TFrame")
+        self.pl_res.grid(row=3, column=0, sticky="ew")
+        self.pl_note = tk.Label(f3, text="Every mod that can roll is treated as equally likely (the real weights "
+                                         "are hidden), so this is a best case. Rare mods make it cost more.",
+                                bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w", justify="left", wraplength=780)
+        self.pl_note.grid(row=4, column=0, sticky="w", pady=(8, 0))
+        self._pl_draw()
+        self._pl_show_target()
+
+    def _pl_show_target(self):
+        if not hasattr(self, "pl_target_lbl"):
+            return
+        cls = self.vars["item_class"].get()
+        if not self.targets:
+            self.pl_target_lbl.config(text="No stats chosen yet: click \"Choose stats...\".")
+            return
+        need = self._num("need", 1, len(self.targets))
+        lines = [f"{self._class_base_text(cls, self.vars['est_variant'].get())}   ·   item level "
+                 f"{self._num('est_ilvl', 1, 100)}   ·   goal: {need} of {len(self.targets)} stat(s)"]
+        lines += [f"  {i + 1}.  {t.describe()}" for i, t in enumerate(self.targets)]
+        self.pl_target_lbl.config(text="\n".join(lines))
+        self._pl_draw()
+
+    def _pl_save(self):
+        self.vars["pl_steps"].set(json.dumps(self.pl_steps))
+
+    def _pl_use_preset(self):
+        steps = self.PL_PRESETS.get(self.pl_preset.get())
+        if steps:
+            self.pl_steps = [dict(s) for s in steps]
+            self._pl_save()
+            self._pl_draw()
+
+    def _pl_add(self):
+        self.pl_steps.append({"kind": "Chaos", "tier": "Orb", "omen": "None", "repeat": "Once", "max": 1})
+        self._pl_save()
+        self._pl_draw()
+
+    def _pl_move(self, i, d):
+        j = i + d
+        if 0 <= j < len(self.pl_steps):
+            self.pl_steps[i], self.pl_steps[j] = self.pl_steps[j], self.pl_steps[i]
+            self._pl_save()
+            self._pl_draw()
+
+    def _pl_del(self, i):
+        del self.pl_steps[i]
+        self._pl_save()
+        self._pl_draw()
+
+    def _pl_set(self, i, key, val):
+        st = self.pl_steps[i]
+        st[key] = val
+        if key == "kind":
+            st["tier"] = TL.STEP_TIERS[val][0]
+            st["omen"] = "None"
+            self._pl_save()
+            self._pl_draw()
+            return
+        self._pl_save()
+
+    def _pl_draw(self):
+        if not hasattr(self, "pl_box"):
+            return
+        for w in self.pl_box.winfo_children():
+            w.destroy()
+        tnames = [f"{i + 1}: {t.family.label()[:28]}" for i, t in enumerate(self.targets)] or ["(no stats)"]
+        for i, st in enumerate(self.pl_steps):
+            k = st.get("kind", "Chaos")
+            r = i
+            ttk.Label(self.pl_box, text=str(i + 1), width=3).grid(row=r, column=0, sticky="w", padx=(0, 6), pady=2)
+            for col, key, values, width in ((1, "kind", TL.STEP_KINDS, 12),
+                                            (2, "tier", TL.STEP_TIERS[k], 21),
+                                            (3, "omen", TL.STEP_OMENS.get(k, ("None",)), 29),
+                                            (4, "repeat", TL.REPEATS, 15)):
+                var = tk.StringVar(value=st.get(key) or values[0])
+                st.setdefault(key, var.get())
+                cb = ttk.Combobox(self.pl_box, textvariable=var, values=list(values), state="readonly", width=width)
+                cb.grid(row=r, column=col, sticky="w", padx=(0, 6), pady=2)
+                cb.bind("<<ComboboxSelected>>", lambda e, i=i, key=key, var=var: self._pl_set(i, key, var.get()))
+                if len(values) == 1:
+                    cb.config(state="disabled")
+            mv = tk.StringVar(value=str(st.get("max", 1)))
+            en = ttk.Entry(self.pl_box, textvariable=mv, width=5)
+            en.grid(row=r, column=5, sticky="w", padx=(0, 6))
+            mv.trace_add("write", lambda *a, i=i, mv=mv: self._pl_set(i, "max", mv.get()))
+            Tooltip(en, "For Repeat: the most uses of this step. 'Until a stat lands' stops when a new stat of yours "
+                        "appears, 'Until done' when your goal is met.")
+            extra = ttk.Frame(self.pl_box, style="Card.TFrame")
+            extra.grid(row=r, column=6, sticky="w", padx=(0, 6))
+            if k in ("Essence", "Desecrate"):
+                if k == "Essence":
+                    ev = tk.StringVar(value=tnames[min(int(st.get("essence", 0) or 0), len(tnames) - 1)])
+                    cb = ttk.Combobox(extra, textvariable=ev, values=tnames, state="readonly", width=20)
+                    cb.pack(side="left")
+                    cb.bind("<<ComboboxSelected>>",
+                            lambda e, i=i, ev=ev: self._pl_set(i, "essence", tnames.index(ev.get())))
+                    Tooltip(cb, "The stat the essence adds for sure (its best tier on this base).")
+                pv = tk.StringVar(value=str(st.get("price", "")))
+                pe = ttk.Entry(extra, textvariable=pv, width=6)
+                pe.pack(side="left", padx=(6, 0))
+                pv.trace_add("write", lambda *a, i=i, pv=pv: self._pl_set(i, "price", pv.get()))
+                Tooltip(pe, f"Price of one {'essence' if k == 'Essence' else 'bone'} in Chaos Orbs.")
+            btns = ttk.Frame(self.pl_box, style="Card.TFrame")
+            btns.grid(row=r, column=7, sticky="e")
+            for t, cmd in (("↑", lambda i=i: self._pl_move(i, -1)), ("↓", lambda i=i: self._pl_move(i, 1)),
+                           ("✕", lambda i=i: self._pl_del(i))):
+                ttk.Button(btns, text=t, width=3, command=cmd).pack(side="left", padx=(0, 3))
+
+    def _pl_price_div(self, st):
+        """Price of one use of a step in Divine Orbs (orb + omen), and what is missing."""
+        try:
+            prices = json.loads(self.vars["orb_prices"].get() or "{}")
+        except Exception:
+            prices = {}
+        try:
+            cpd = float(str(self.vars["chaos_per_div"].get()).replace(",", ""))
+        except Exception:
+            cpd = 0.0
+        k, tier = st.get("kind"), st.get("tier", "Orb")
+        missing = []
+        total = 0.0
+        if k in ("Essence", "Desecrate"):
+            try:
+                total += float(st.get("price") or 0) / cpd if cpd else 0.0
+                if not st.get("price"):
+                    missing.append("essence" if k == "Essence" else "bone")
+            except Exception:
+                missing.append("essence" if k == "Essence" else "bone")
+        else:
+            name = TL.orb_price_name(k, tier)
+            p = prices.get(name)
+            if p is None and k == "Chaos" and tier == "Orb" and cpd:
+                p = 1 / cpd
+            if p is None:
+                missing.append(name)
+            else:
+                total += p
+        omen = st.get("omen") or "None"
+        if omen != "None":
+            p = prices.get(TL.OMEN_PRICE_NAME.get(omen, ""))
+            if p is None:
+                missing.append(TL.OMEN_PRICE_NAME.get(omen, omen).replace("omen of ", "omen: "))
+            else:
+                total += p
+        return total, missing
+
+    def pl_simulate(self):
+        if not self.targets:
+            self.pl_sum.config(text="Choose stats first.", fg=RED)
+            return
+        cls = self.vars["item_class"].get()
+        base = self.vars["est_variant"].get()
+        if base not in self.pool.variants(cls):
+            base = self.pool.best_variant(cls, self.targets)
+        pool = self.pool.data.get(cls, {}).get(base)
+        if not pool:
+            self.pl_sum.config(text=f"No mod data for {cls}.", fg=RED)
+            return
+        steps = [dict(s) for s in self.pl_steps]
+        targets = list(self.targets)
+        need = self._num("need", 1, len(targets))
+        ilvl = self._num("est_ilvl", 1, 100)
+        trials = self._num("pl_trials", 200, 50000)
+        des = self.extra.desecrated_pool(cls, base)
+        self.pl_sum.config(text="Simulating...", fg=MUTED)
+        self._pl_seq = getattr(self, "_pl_seq", 0) + 1
+        seq = self._pl_seq
+
+        def work():
+            try:
+                res = TL.Planner(pool, targets, need, ilvl, des).run(steps, trials)
+                self.after(0, lambda: self._pl_show(seq, steps, res))
+            except Exception as e:
+                self.after(0, lambda: self.pl_sum.config(text=f"Simulation failed: {e}", fg=RED))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _pl_show(self, seq, steps, res):
+        if seq != getattr(self, "_pl_seq", 0):
+            return
+        for w in self.pl_res.winfo_children():
+            w.destroy()
+        try:
+            cpd = float(str(self.vars["chaos_per_div"].get()).replace(",", ""))
+        except Exception:
+            cpd = 0.0
+        heads = ("#", "Step", "Uses per try", "Goal reached by here", "Cost per try")
+        for c, h in enumerate(heads):
+            ttk.Label(self.pl_res, text=h, style="Muted.TLabel").grid(row=0, column=c, sticky="w", padx=(0, 18))
+        per_try = 0.0
+        missing = set()
+        for i, (st, uses, reach) in enumerate(zip(steps, res["uses"], res["hits_after"])):
+            price, miss = self._pl_price_div(st)
+            missing |= set(miss)
+            cost = uses * price
+            per_try += cost
+            name = st["kind"] + ("" if st.get("tier") in (None, "Orb") else f" ({st['tier'].split(' (')[0]})")
+            if st.get("omen") not in (None, "None"):
+                name += " + " + st["omen"].split(" (")[0]
+            vals = (str(i + 1), name, f"{uses:,.2f}", f"{reach * 100:.1f}%",
+                    f"{cost:,.3f} Div" if price else "?")
+            for c, v in enumerate(vals):
+                tk.Label(self.pl_res, text=v, bg=CARD, fg=GREEN if (c == 3 and reach >= 0.5) else TEXT,
+                         font=("Segoe UI", 10), anchor="w").grid(row=i + 1, column=c, sticky="w", padx=(0, 18))
+        try:
+            base_c = float(str(self.vars["pl_base_price"].get() or 0))
+        except Exception:
+            base_c = 0.0
+        if cpd:
+            per_try += base_c / cpd
+        p = res["p"]
+        if p <= 0:
+            self.pl_sum.config(text=f"0 of {res['trials']:,} tries reached your goal: this route can't do it "
+                                    "(check the steps, the base and the item level).", fg=RED)
+        else:
+            parts = [f"{p * 100:.2f}% of tries end with your stats (about 1 in {1 / p:,.0f})."]
+            if per_try:
+                parts.append(f"Cost per try ≈ {per_try:,.3f} Divine ({per_try * cpd:,.0f} Chaos).  "
+                             f"For one finished item ≈ {per_try / p:,.2f} Divine ({per_try * cpd / p:,.0f} Chaos).")
+            self.pl_sum.config(text="\n".join(parts), fg=ACCENT)
+        note = ("Every mod that can roll is treated as equally likely (the real weights are hidden), so this is a "
+                "best case. Rare mods make it cost more.")
+        if missing:
+            note += "  No price for: " + ", ".join(sorted(missing)) + " (Get live prices, or type a price)."
+        self.pl_note.config(text=note)
+
+    def _pl_fetch_prices(self):
+        league = (self.vars["league"].get() or "").strip()
+        self.pl_note.config(text="Fetching prices from poe.ninja...")
+
+        def work():
+            try:
+                leagues = AX.fetch_leagues()
+                lg = league if league in leagues else (leagues[0] if leagues else "Standard")
+                prices = AX.fetch_prices(lg)
+                c, d, e = prices.get("chaos orb"), prices.get("divine orb"), prices.get("exalted orb")
+                if not (c and d and e):
+                    raise ValueError("Chaos, Divine or Exalted price missing.")
+
+                def done():
+                    self.vars["league"].set(lg)
+                    self.vars["chaos_per_div"].set(f"{d / c:.2f}")
+                    self.vars["ex_per_chaos"].set(f"{c / e:.2f}")
+                    self.vars["orb_prices"].set(json.dumps(prices))
+                    self.pl_note.config(text=f"Prices from poe.ninja ({lg}), {time.strftime('%H:%M')}.")
+                    self._save_config(quiet=True)
+                self.after(0, done)
+            except Exception as err:
+                self.after(0, lambda: self.pl_note.config(text=f"Couldn't reach poe.ninja: {err}"))
+        threading.Thread(target=work, daemon=True).start()
+
     def _build_settings(self):
         page = self._tab("Settings")
         c, f = self._card(page, "WINDOW")
@@ -1007,6 +2118,7 @@ class App(tk.Tk):
             self._show_estimate(estimate)
         else:
             self.update_estimate()
+        self._pl_show_target()
 
     def chaos_min_level(self):
         return AX.CHAOS_TIERS.get(self.vars["est_chaos_tier"].get(), 0)
@@ -1714,7 +2826,7 @@ class App(tk.Tk):
 
     def _tab_changed(self):
         k = self._visible_kind()
-        if k in ("chaos", "ta") and not (self._running() or self._countdown_job):
+        if k in ("chaos", "ta", "wr") and not (self._running() or self._countdown_job):
             self.work_kind = k
 
     def _run_buttons(self, running):
@@ -1734,6 +2846,10 @@ class App(tk.Tk):
             if not self._ta_ready_check():
                 return
             launch = self._ta_launch
+        elif kind == "wr":
+            if not self._wr_ready_check():
+                return
+            launch = self._wr_launch
         else:
             kind = "chaos"
             if not self._ready_check():
@@ -2076,6 +3192,21 @@ class App(tk.Tk):
                     self._run_finished()
                 elif kind == "cell":
                     self._ta_set_cell(msg[1], msg[2], msg[3])
+                elif kind == "wcell":
+                    self.wr_grid.set_cell(msg[1], msg[2], msg[3])
+                elif kind == "wr_stats":
+                    self.wr_stats.update(msg[1])
+                    self._wr_update_stats()
+                elif kind == "wr_done":
+                    _, label, color, detail = msg
+                    self._wr_update_stats()
+                    self._set_status(label, color, detail)
+                    secs = int(time.time() - (self.run_started or time.time()))
+                    st = self.wr_stats
+                    self._log(f"{label}: {detail}  ({st['items']} item(s), {st['good']} done, {st['chaos']} Chaos, "
+                              f"{st['alch']} Alchemy, {st['exalt']} Exalted, {secs // 60}m {secs % 60}s)",
+                              GREEN if st["good"] else color)
+                    self._run_finished()
                 elif kind == "ta_stats":
                     self.ta_stats.update(msg[1])
                     self._ta_update_stats()
@@ -2109,6 +3240,9 @@ class App(tk.Tk):
     def _update_stats(self):
         if self.run_kind == "ta":
             self._ta_update_stats()
+            return
+        if self.run_kind == "wr":
+            self._wr_update_stats()
             return
         v = self._view("chaos")
         used, rate, tm = v["stats"]
@@ -2153,6 +3287,115 @@ class App(tk.Tk):
         self.stop_event.set()
         self._save_config(quiet=True)
         self.destroy()
+
+
+class CellGrid:
+    """A grid of inventory or stash cells to choose with the mouse (left-drag adds, right-drag removes), which
+    also shows the state of each cell during a run. cells: {area: set of (row, col) or None}."""
+    LEGEND = (("Selected", "sel"), ("Working", "work"), ("Done", "hit"), ("Gave up", "miss"), ("Skipped", "skip"),
+              ("Not used", "off"))
+
+    def __init__(self, app, parent, cells, area_fn):
+        self.app, self.cells, self.area_fn = app, cells, area_fn
+        self.state, self.rects, self.geom, self.add = {}, {}, (10, 2, 1, 1), True
+        self.canvas = tk.Canvas(parent, bg=FIELD, highlightthickness=0, width=10, height=10)
+        self.canvas.grid(row=1, column=0, rowspan=3, sticky="w")
+        legend = ttk.Frame(parent, style="Card.TFrame")
+        legend.grid(row=1, column=1, sticky="nw", padx=(16, 0))
+        for name, key in self.LEGEND:
+            row = ttk.Frame(legend, style="Card.TFrame")
+            row.pack(anchor="w", pady=1)
+            tk.Label(row, bg=app.CELL[key], width=2).pack(side="left", padx=(0, 6))
+            ttk.Label(row, text=name, style="Muted.TLabel").pack(side="left")
+        brow = ttk.Frame(parent, style="Card.TFrame")
+        brow.grid(row=2, column=1, sticky="sw", padx=(16, 0), pady=(8, 0))
+        ttk.Button(brow, text="All", width=5, command=lambda: self.select_all(True)).pack(side="left")
+        ttk.Button(brow, text="None", width=5, command=lambda: self.select_all(False)).pack(side="left", padx=(6, 0))
+        self.lbl = ttk.Label(parent, text="", style="Muted.TLabel")
+        self.lbl.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        Tooltip(self.canvas, "Left-drag to choose the cells that hold items, right-drag to remove cells.")
+        for ev, add in (("<ButtonPress-1>", True), ("<ButtonPress-3>", False)):
+            self.canvas.bind(ev, lambda e, a=add: self._press(e, a))
+        for ev in ("<B1-Motion>", "<B3-Motion>"):
+            self.canvas.bind(ev, self._drag)
+
+    def area(self):
+        a = self.area_fn()
+        return a if a in TA_GRIDS else None
+
+    def selected(self, area=None):
+        area = area or self.area()
+        if not area:
+            return set()
+        cols, rows = TA_GRIDS[area]
+        cells = self.cells.get(area)
+        if cells is None:
+            cells = self.cells[area] = {(r, c) for r in range(rows) for c in range(cols)}
+        return cells
+
+    def draw(self):
+        area = self.area()
+        if not area:
+            return
+        cols, rows = TA_GRIDS[area]
+        size = {"inventory": 26, "stash": 20, "quad": 11}[area]
+        gap = 2 if area != "quad" else 1
+        cv = self.canvas
+        cv.delete("all")
+        cv.config(width=cols * (size + gap) + gap, height=rows * (size + gap) + gap)
+        self.geom = (size, gap, cols, rows)
+        self.rects = {}
+        sel = self.selected(area)
+        for r in range(rows):
+            for c in range(cols):
+                x, y = gap + c * (size + gap), gap + r * (size + gap)
+                st = self.state.get((r, c)) or ("sel" if (r, c) in sel else "off")
+                self.rects[(r, c)] = cv.create_rectangle(x, y, x + size, y + size, fill=self.app.CELL[st],
+                                                         outline="")
+        self.lbl.config(text=f"{len(sel)} of {cols * rows} cells chosen")
+
+    def _at(self, e):
+        size, gap, cols, rows = self.geom
+        c, r = int((e.x - gap) // (size + gap)), int((e.y - gap) // (size + gap))
+        return (r, c) if 0 <= r < rows and 0 <= c < cols else None
+
+    def _press(self, e, add):
+        if self.app._running():
+            return
+        self.state = {}
+        self.add = add
+        self._drag(e)
+
+    def _drag(self, e):
+        if self.app._running() or not self.area():
+            return
+        cell = self._at(e)
+        if not cell or cell not in self.rects:
+            return
+        sel = self.selected()
+        (sel.add if self.add else sel.discard)(cell)
+        self.canvas.itemconfig(self.rects[cell], fill=self.app.CELL["sel" if cell in sel else "off"])
+        cols, rows = TA_GRIDS[self.area()]
+        self.lbl.config(text=f"{len(sel)} of {cols * rows} cells chosen")
+
+    def select_all(self, on):
+        area = self.area()
+        if not area or self.app._running():
+            return
+        cols, rows = TA_GRIDS[area]
+        self.cells[area] = {(r, c) for r in range(rows) for c in range(cols)} if on else set()
+        self.state = {}
+        self.draw()
+
+    def set_cell(self, r, c, state):
+        self.state[(r, c)] = state
+        rect = self.rects.get((r, c))
+        if rect:
+            self.canvas.itemconfig(rect, fill=self.app.CELL.get(state, self.app.CELL["sel"]))
+
+    def clear_states(self):
+        self.state = {}
+        self.draw()
 
 
 class _Stopped(Exception):

@@ -1,0 +1,468 @@
+"""PoE2 Roller tools without GUI: stash search regex, waystone/tablet checks, craft planner simulation.
+
+Facts used here (checked against the game data export and poe2db):
+- Stash search is case-insensitive and takes a regular expression. Quoted groups are ANDed, '|' inside quotes is OR,
+  a leading '!' in a group excludes. The box has a character limit (newer sources say 250, older 50: settable).
+- Waystone mods carry bonus stats (waystones found, item rarity, pack size, magic and rare monsters, monster
+  effectiveness); the waystone header shows the totals.
+"""
+import random
+import re
+
+from poe2_affixes import template, eligible, target_ids, CHAOS_TIERS, ORB_TIERS
+
+# ---------------------------------------------------------------------------------------------------------------
+# regex helpers
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def num_ge(n):
+    """Regex for a whole number >= n (no leading zeros), e.g. 150 -> (15\\d|1[6-9]\\d|...)."""
+    n = max(0, int(n))
+    if n == 0:
+        return r"\d+"
+    s = str(n)
+    alts = [s]
+    for i in range(len(s)):
+        d = int(s[i])
+        if d < 9:
+            lo = d + 1
+            cls = "9" if lo == 9 else f"[{lo}-9]"
+            alts.append(s[:i] + cls + r"\d" * (len(s) - i - 1))
+    alts.append(r"\d{%d,}" % (len(s) + 1))
+    # n itself also covers values that only differ in later digits being larger (handled by the alternatives)
+    return "(" + "|".join(alts) + ")"
+
+
+_SAFE = re.compile(r"^[a-z][a-z ]*[a-z]$")
+
+
+def unique_snippet(text, others, minlen=3, maxlen=24):
+    """Shortest piece of `text` (letters and spaces only) that is in none of `others` (all lower case)."""
+    t = text.lower()
+    words = re.sub(r"[^a-z ]+", " ", t)
+    for L in range(minlen, maxlen + 1):
+        seen = set()
+        for i in range(0, len(words) - L + 1):
+            piece = words[i:i + L]
+            if piece in seen or not _SAFE.match(piece):
+                continue
+            seen.add(piece)
+            if not any(piece in o for o in others):
+                return piece
+    return None
+
+
+def join_groups(groups):
+    return " ".join(f'"{g}"' for g in groups if g)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# waystones and tablets
+# ---------------------------------------------------------------------------------------------------------------
+BONUS_KEYS = (("waystones", "Waystones"), ("rarity", "Rarity"), ("pack", "Pack size"),
+              ("magic_rare", "Magic/Rare"), ("effectiveness", "Effect."))
+# header totals on a waystone, and the bonus key that feeds each one
+HEADER_LABELS = {"rarity": "Item Rarity", "waystones": "Waystone Drop Chance", "pack": "Pack Size",
+                 "magic_rare": "Monster Rarity", "effectiveness": "Monster Effectiveness"}
+HEADER_SNIPPET = {"rarity": "item rarity", "waystones": "drop chance", "pack": "pack size",
+                  "magic_rare": "monster rarity", "effectiveness": "effectiveness"}
+
+
+# other text on a waystone or tablet tooltip that a search must not hit
+COMMON_LINES = ["item class: waystones", "item class: tablet", "rarity: normal", "rarity: magic", "rarity: rare",
+                "waystone (tier", "waystone tier", "revives available", "item level", "requires level", "corrupted",
+                "unmodifiable", "can be used in a map device", "modifies the area", "monster level", "precursor tablet",
+                "uses remaining", "abyssal", "irradiated", "breach", "delirium", "ritual", "expedition",
+                # bonus lines (hidden on most tooltips, but kept out of the search to be safe)
+                "more waystones found in area", "increased waystones found in area",
+                "more rarity of items found in this area", "more pack size", "more magic and rare monsters",
+                "rare monsters have more chance of monster modifiers", "monsters have more effectiveness"]
+
+
+class MapMods:
+    """The waystone or tablet mod table, grouped by mod type (family)."""
+
+    def __init__(self, rows):
+        fams = {}
+        for r in rows:
+            key = (r["kind"], r["family"], r["desecrated"])
+            f = fams.get(key)
+            if f is None:
+                f = fams[key] = {"key": "|".join([r["kind"], r["family"], "d" if r["desecrated"] else ""]),
+                                 "kind": r["kind"], "family": r["family"], "desecrated": r["desecrated"],
+                                 "name": r["name"], "tiers": [], "bonus": {}, "templates": set()}
+            f["tiers"].append(r)
+            for k, v in r["bonus"].items():
+                f["bonus"][k] = max(f["bonus"].get(k, 0), v)
+            for part in r["text"].split(" / "):
+                f["templates"].add(template(part))
+        self.fams = sorted(fams.values(), key=lambda f: (f["desecrated"], f["kind"], f["tiers"][0]["text"].lower()))
+        self.by_key = {f["key"]: f for f in self.fams}
+        for f in self.fams:
+            f["text"] = _range_union(f["tiers"])
+        self._snips = {}
+
+    def snippet(self, key):
+        """Shortest search text that finds this mod type and no other one (or a header line)."""
+        if key in self._snips:
+            return self._snips[key]
+        f = self.by_key[key]
+        others = [o["tiers"][0]["text"].lower() for o in self.fams if o["key"] != key and
+                  not (o["templates"] & f["templates"])]
+        others += [v.lower() for v in HEADER_LABELS.values()] + COMMON_LINES
+        best = None
+        for part in f["tiers"][0]["text"].split(" / "):
+            for seg in re.split(r"[-+\d.()%]+", part):       # never across a number
+                seg = re.sub(r"\s+", " ", seg).strip()
+                sn = unique_snippet(seg, others, minlen=4) if len(seg) >= 4 else None
+                if sn and (best is None or len(sn) < len(best)):
+                    best = sn
+        self._snips[key] = best or f["tiers"][0]["text"].split(" / ")[0].lower()[:20]
+        return self._snips[key]
+
+    def regex(self, want=(), avoid=(), want_all=False, minimums=None):
+        """Search string: wanted types (any or all), avoided types, minimum header totals."""
+        groups = []
+        if avoid:
+            groups.append("!" + "|".join(self.snippet(k) for k in avoid))
+        if want:
+            if want_all:
+                groups += [self.snippet(k) for k in want]
+            else:
+                groups.append("|".join(self.snippet(k) for k in want))
+        for k, v in (minimums or {}).items():
+            if v and v > 0:
+                groups.append(HEADER_SNIPPET[k] + r": \+" + num_ge(v) + "%")
+        return join_groups(groups)
+
+    def read(self, text):
+        """Which mod types a copied waystone has, its header totals and whether it is corrupted."""
+        lines = [l.strip() for l in (text or "").replace("\r", "").split("\n") if l.strip()]
+        temps = {template(l) for l in lines}
+        have = [f["key"] for f in self.fams if f["templates"] & temps]
+        totals = {}
+        for k, label in HEADER_LABELS.items():
+            m = re.search(re.escape(label) + r"\s*:\s*\+?(-?\d+)%", text or "", re.I)
+            if m:
+                totals[k] = int(m.group(1))
+        summed = {}
+        for key in have:
+            for k, v in self.by_key[key]["bonus"].items():
+                summed[k] = summed.get(k, 0) + v
+        for k, v in summed.items():
+            totals.setdefault(k, v)           # no header line: the mods' own bonuses (a lower bound)
+        rarity = re.search(r"Rarity:\s*(\w+)", text or "")
+        return {"have": have, "totals": totals, "corrupted": bool(re.search(r"^Corrupted$", text or "", re.M)),
+                "rarity": rarity.group(1).lower() if rarity else "", "mods": len(have)}
+
+    @staticmethod
+    def good(read, want=(), avoid=(), want_all=False, minimums=None):
+        have = set(read["have"])
+        if any(k in have for k in avoid):
+            return False
+        if want:
+            n = sum(1 for k in want if k in have)
+            if (want_all and n < len(want)) or (not want_all and n == 0):
+                return False
+        for k, v in (minimums or {}).items():
+            if v and read["totals"].get(k, 0) < v:
+                return False
+        return True
+
+
+def _range_union(tiers):
+    """'Monsters deal (5-24)% of Damage as Extra Fire': the low end of the worst tier to the top of the best."""
+    texts = [t["text"] for t in tiers]
+    if len(texts) == 1:
+        return texts[0]
+    num = re.compile(r"\((-?\d+)--?(-?\d+)\)|(-?\d+)")
+    parts = [num.findall(t) for t in texts]
+    base = texts[0]
+    if any(len(p) != len(parts[0]) for p in parts):
+        return base
+    out, i = [], 0
+    for idx, m in enumerate(num.finditer(base)):
+        vals = []
+        for p in parts:
+            a, b, c = p[idx]
+            vals += [int(a), int(b)] if a else [int(c)]
+        lo, hi = min(vals), max(vals)
+        out.append(base[i:m.start()])
+        out.append(f"({lo}-{hi})" if lo != hi else str(lo))
+        i = m.end()
+    out.append(base[i:])
+    return "".join(out)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# item stat regex
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def stat_regex(fam, tiers, families):
+    """Search text for one stat at these tiers: a number of one of its lines at least the lowest allowed roll,
+    plus the shortest following text that no other stat of this item type has (the most unique line is used).
+    None if the stat has no number."""
+    rows = fam.rows(tiers)
+    if not rows:
+        return None
+    others = set()
+    for f in families:
+        if f is fam:
+            continue
+        for r in f.rows(("T1", "T2")):
+            others |= {template(x) for x in r["Mod"].split(" / ")}
+    nlines = len(rows[0]["Mod"].split(" / "))
+    best = None
+    for li in range(nlines):
+        lows = []
+        for r in rows:
+            parts = r["Mod"].split(" / ")
+            if li >= len(parts):
+                lows = None
+                break
+            m = re.search(r"\((-?\d+)-(-?\d+)\)|(\d+)", parts[li])
+            if not m:
+                lows = None
+                break
+            lows.append(min(abs(int(m.group(1))), abs(int(m.group(2)))) if m.group(1) else int(m.group(3)))
+        if not lows:
+            continue
+        t = template(rows[0]["Mod"].split(" / ")[li])
+        before, after = t.split("#", 1)
+        lead = before[-1:] if before[-1:] in ("+", "-") else ""
+        clash = [o for o in others if o != t]
+        piece, unique = after, False
+        for k in range(3, len(after) + 1):
+            cand = after[:k]
+            if cand.endswith(" "):
+                continue
+            if not any(("#" + cand) in o for o in clash):
+                piece, unique = cand, True
+                break
+        if not unique and t in others:
+            unique = False
+        rx = (re.escape(lead) if lead else "") + num_ge(min(lows)) + re.escape(piece).replace("\\ ", " ")
+        score = (not unique, len(rx))
+        if best is None or score < best[0]:
+            best = (score, rx)
+    return best[1] if best else None
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# craft planner
+# ---------------------------------------------------------------------------------------------------------------
+STEP_KINDS = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Annulment", "Essence", "Desecrate")
+STEP_TIERS = {"Transmutation": ("Orb", "Greater", "Perfect"), "Augmentation": ("Orb", "Greater", "Perfect"),
+              "Regal": ("Orb", "Greater", "Perfect"), "Exalted": ("Orb", "Greater", "Perfect"),
+              "Chaos": ("Orb", "Greater", "Perfect"), "Annulment": ("Orb",),
+              "Essence": ("Lesser/normal/Greater (magic to rare)", "Perfect (rare: swaps a mod)"),
+              "Desecrate": ("Bone (any)",)}
+# minimum modifier level by orb tier; Regal and Exalted use the same steps as Transmutation (55/70)
+TIER_MIN = {"Chaos": CHAOS_TIERS, "Transmutation": ORB_TIERS, "Augmentation": ORB_TIERS, "Regal": ORB_TIERS,
+            "Exalted": ORB_TIERS}
+STEP_OMENS = {"Exalted": ("None", "Sinistral Exaltation (prefix)", "Dextral Exaltation (suffix)",
+                          "Greater Exaltation (2 mods)"),
+              "Chaos": ("None", "Sinistral Erasure (removes a prefix)", "Dextral Erasure (removes a suffix)"),
+              "Annulment": ("None", "Sinistral Annulment (removes a prefix)", "Dextral Annulment (removes a suffix)"),
+              "Essence": ("None", "Sinistral Crystallisation (removes a prefix)",
+                          "Dextral Crystallisation (removes a suffix)"),
+              "Desecrate": ("None", "Sinistral Necromancy (prefix)", "Dextral Necromancy (suffix)")}
+OMEN_PRICE_NAME = {"Sinistral Exaltation (prefix)": "omen of sinistral exaltation",
+                   "Dextral Exaltation (suffix)": "omen of dextral exaltation",
+                   "Greater Exaltation (2 mods)": "omen of greater exaltation",
+                   "Sinistral Erasure (removes a prefix)": "omen of sinistral erasure",
+                   "Dextral Erasure (removes a suffix)": "omen of dextral erasure",
+                   "Sinistral Annulment (removes a prefix)": "omen of sinistral annulment",
+                   "Dextral Annulment (removes a suffix)": "omen of dextral annulment",
+                   "Sinistral Crystallisation (removes a prefix)": "omen of sinistral crystallisation",
+                   "Dextral Crystallisation (removes a suffix)": "omen of dextral crystallisation",
+                   "Sinistral Necromancy (prefix)": "omen of sinistral necromancy",
+                   "Dextral Necromancy (suffix)": "omen of dextral necromancy"}
+REPEATS = ("Once", "Until a stat lands", "Until done")
+
+
+def side_of(omen):
+    o = (omen or "").lower()
+    return "prefix" if o.startswith("sinistral") else "suffix" if o.startswith("dextral") else None
+
+
+def orb_price_name(kind, tier):
+    """Price lookup name (poe.ninja, lower case) of a step's orb."""
+    base = {"Transmutation": "orb of transmutation", "Augmentation": "orb of augmentation", "Regal": "regal orb",
+            "Exalted": "exalted orb", "Chaos": "chaos orb", "Annulment": "orb of annulment"}.get(kind)
+    if not base:
+        return None
+    return base if tier in ("Orb", "", None) else f"{tier.lower()} {base}"
+
+
+class Planner:
+    """Monte Carlo of a crafting route on one base. Every allowed mod is equally likely (the real weights are
+    hidden), so results are a best case. steps: [{"kind", "tier", "omen", "repeat", "max", "essence"}],
+    where essence is the index of the target stat the essence guarantees."""
+
+    def __init__(self, pool_one, targets, need, ilvl=82, des_pool=None, seed=None):
+        self.rng = random.Random(seed)
+        self.ilvl = ilvl
+        self.targets = list(targets)
+        self.need = max(1, min(need, len(self.targets) or 1))
+        self.want = [target_ids(t) for t in self.targets]
+        self.pool = {k: [m for m in pool_one.get(k, []) if m[2] <= ilvl and m[3] > 0] for k in ("prefix", "suffix")}
+        self.des = {k: [m for m in (des_pool or {}).get(k, []) if m[2] <= ilvl] for k in ("prefix", "suffix")}
+        self._adds = {}
+        # essence mod per target: the best allowed tier of that target in the pool
+        self.ess = []
+        for t, ids in zip(self.targets, self.want):
+            kind = t.family.affix.lower()
+            ms = [m for m in self.pool[kind] if m[1] in ids]
+            self.ess.append((kind, max(ms, key=lambda m: m[2])) if ms else None)
+
+    def adds(self, kind, step_kind, tier):
+        key = (kind, step_kind, tier)
+        if key not in self._adds:
+            mn = TIER_MIN.get(step_kind, {}).get(tier, 0)
+            self._adds[key] = eligible(self.pool[kind], self.ilvl, mn) or self.pool[kind]
+        return self._adds[key]
+
+    def hits(self, item):
+        ids = {m[1] for m in item["mods"]}
+        return sum(1 for w in self.want if w & ids)
+
+    def _add(self, item, step_kind, tier, side=None, src=None):
+        cap = 3 if item["rarity"] == "rare" else 1
+        kinds = [k for k in ("prefix", "suffix") if sum(1 for m in item["mods"] if m[5] == k) < cap]
+        if side:
+            kinds = [k for k in kinds if k == side]
+        groups = set()
+        for m in item["mods"]:
+            groups |= set(m[4])
+        cands = []
+        for k in kinds:
+            pool = (src or {}).get(k) if src else self.adds(k, step_kind, tier)
+            for m in pool or []:
+                if not (set(m[4]) & groups):
+                    cands.append((m, k))
+        if not cands:
+            return False
+        if src is not None:                # desecration: reveal 3, keep the best (a target if offered)
+            picks = [self.rng.choice(cands) for _ in range(3)]
+            want_all = set().union(*self.want) if self.want else set()
+            pick = next((p for p in picks if p[0][1] in want_all), picks[0])
+        else:
+            pick = self.rng.choice(cands)
+        m, k = pick
+        item["mods"].append(tuple(m) + (k,))
+        return True
+
+    def _remove(self, item, side=None):
+        free = [i for i, m in enumerate(item["mods"]) if not (side and m[5] != side)]
+        if not free:
+            return False
+        item["mods"].pop(self.rng.choice(free))
+        return True
+
+    def apply(self, item, st):
+        """One use of a step. Returns False if it can't be used on this item (nothing happens)."""
+        k, tier, side = st["kind"], st.get("tier", "Orb"), side_of(st.get("omen"))
+        r = item["rarity"]
+        n = len(item["mods"])
+        if k == "Transmutation":
+            if r != "normal":
+                return False
+            item["rarity"] = "magic"
+            return self._add(item, k, tier) or True
+        if k == "Augmentation":
+            if r != "magic" or n >= 2:
+                return False
+            return self._add(item, k, tier)
+        if k == "Regal":
+            if r != "magic":
+                return False
+            item["rarity"] = "rare"
+            return self._add(item, k, tier) or True
+        if k == "Exalted":
+            if r != "rare" or n >= 6:
+                return False
+            ok = self._add(item, k, tier, side)
+            if st.get("omen", "").startswith("Greater"):
+                self._add(item, k, tier)
+            return ok
+        if k == "Chaos":
+            if r != "rare" or not n:
+                return False
+            if not self._remove(item, side):
+                return False
+            self._add(item, k, tier)
+            return True
+        if k == "Annulment":
+            if r not in ("magic", "rare") or not n:
+                return False
+            return self._remove(item, side)
+        if k == "Essence":
+            i = st.get("essence", 0) or 0
+            e = self.ess[i] if 0 <= i < len(self.ess) else None
+            perfect = str(tier).startswith("Perfect")
+            if perfect:
+                if r != "rare" or not n:
+                    return False
+                self._remove(item, side)
+            else:
+                if r != "magic":
+                    return False
+                item["rarity"] = "rare"
+            if e is None:
+                return True
+            kind, m = e
+            groups = set()
+            for x in item["mods"]:
+                groups |= set(x[4])
+            cap = 3
+            if set(m[4]) & groups or sum(1 for x in item["mods"] if x[5] == kind) >= cap:
+                return True                 # can't add (the game would refuse; counted as a wasted try)
+            item["mods"].append(tuple(m) + (kind,))
+            return True
+        if k == "Desecrate":
+            if r != "rare" or n >= 6:
+                return False
+            return self._add(item, k, tier, side, src=self.des if (self.des["prefix"] or self.des["suffix"])
+                             else {"prefix": self.pool["prefix"], "suffix": self.pool["suffix"]})
+        return False
+
+    def run(self, steps, trials=3000, safety=500):
+        """Returns {"p": chance the route ends with `need` stats, "uses": [mean uses per step], "hits_after":
+        [chance the goal is reached after each step], "mods": mean mods at the end}."""
+        uses = [0.0] * len(steps)
+        reached = [0] * len(steps)
+        ok = 0
+        for _ in range(trials):
+            item = {"rarity": "normal", "mods": []}
+            done = False
+            for i, st in enumerate(steps):
+                if done:
+                    reached[i] += 1
+                    continue
+                rep = st.get("repeat", "Once")
+                try:
+                    mx = max(1, int(float(st.get("max", 1) or 1))) if rep != "Once" else 1
+                except (TypeError, ValueError):
+                    mx = 1
+                before = self.hits(item)
+                for _n in range(min(mx, safety)):
+                    if not self.apply(item, st):
+                        break
+                    uses[i] += 1
+                    h = self.hits(item)
+                    if h >= self.need:
+                        done = True
+                        break
+                    if rep == "Until a stat lands" and h > before:
+                        break
+                if self.hits(item) >= self.need:
+                    done = True
+                if done:
+                    reached[i] += 1
+            if done:
+                ok += 1
+        return {"p": ok / trials, "uses": [u / trials for u in uses], "hits_after": [r / trials for r in reached],
+                "trials": trials}

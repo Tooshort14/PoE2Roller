@@ -9,7 +9,8 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 
 ## Where this project stands
 
-- `poe2_roller.py` (v0.4.4) has three tabs:
+- `poe2_roller.py` (v0.6.0) has these tabs (Chaos spam, Transmute & Augment, Craft planner, Search regex,
+  Waystone roller, Item check, Settings):
   - **Chaos spam**: right-clicks the Chaos Orb stack, left-clicks the item, copies it with Ctrl+Alt+C and repeats
     until 1-3 chosen stats (T1, or T1 or T2) are on the item, or a limit is hit. F9 start, F10 pause, F8 stop,
     mouse to a screen corner aborts. Stops on: match, max orbs, the item not changing (stall limit), wrong item
@@ -28,7 +29,28 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
     (top-left/bottom-right cell centres picked once). Orb tiers Orb/Greater/Perfect = min mod level 0/55/70,
     a mod type's top tier never excluded. Stop on hit or keep going (hits marked green). Exact odds per base
     (`transaug_odds`), cost from poe.ninja orb prices. Empty cells are read once, quickly.
+  - **Craft planner**: a route of steps (Transmutation, Augmentation, Regal, Exalted, Chaos, Annulment, Essence,
+    Desecrate) with orb tier, omen (Sinistral/Dextral Exaltation, Greater Exaltation, Erasure, Annulment,
+    Crystallisation, Necromancy) and repeat (once / until a stat lands / until done, max N). Monte Carlo
+    (`poe2_tools.Planner`) on the Chaos spam tab's stats, base and item level: chance per try, uses per step,
+    cost per try and per finished item from poe.ninja prices (Currency, Ritual = omens, Essences, Abyss) or
+    typed essence/bone prices. Presets. Nothing is clicked.
+  - **Search regex**: stash search text. Waystones/Tablets: the mod table with each type's bonuses
+    (waystones, rarity, pack size, magic/rare, effectiveness), click to want -> avoid -> off, sort by a bonus,
+    want any/all, minimum header totals (Item Rarity, Pack Size, Waystone Drop Chance). Gear: item type, click a
+    stat for T1 or T2 / T1 only -> number-range regex on the shortest unique text. Character count vs a settable
+    limit (default 250). Snippets are at least 4 letters, never across a number, and avoid common tooltip lines.
+  - **Waystone roller**: goal = the Search regex tab's choices for Waystones or Tablets. One item / inventory /
+    stash / quad (own cell grid, shared corner positions), Alchemy, Chaos and optional Exalted stacks (4 each in
+    stash modes). Skips corrupted, magic, wrong item types; gives up on an item after N Chaos; total cap.
+    Header label names ("Item Rarity: +X%" etc.) are inferred: confirm with a real Ctrl+Alt+C waystone copy.
+  - **Item check**: F6 copies the hovered item (no click) and shows each mod's tier (T# of N on that base),
+    prefix/suffix, fractured/desecrated, open slots; optional popup at the mouse. "Read clipboard" too.
   - **Settings**: always on top, click/copy waits, start countdown, dry run, risk notice.
+- `poe2_tools.py`: no-GUI logic for the regex builder (`num_ge`, `unique_snippet`, `stat_regex`, `MapMods`),
+  waystone reading and goals, and the craft planner. `data/PoE2_mod_extra.json` (`tools/build_mod_extra.py`):
+  mod names, desecrated pools per base, waystone (130) and tablet (86) mods with bonuses; checked against the
+  owner's poe2db list (105 of 106 identical).
 - `poe2_affixes.py`: loads `data/PoE2_T1_T2_affixes.csv` and matches copied item text. With Advanced Mod
   Descriptions on, a mod matches by its affix name (e.g. "Merciless" = T1 % increased Physical Damage on bows);
   the few names shared by two families on one item type also need the mod text to match. Without the headers it

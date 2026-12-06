@@ -563,7 +563,8 @@ def transaug_odds(pool, targets, need=1, ilvl=82, trans_min=0, aug_min=0, use_au
 
 # poe.ninja ids that don't spell out the name (most others do, e.g. "perfect-chaos-orb")
 NINJA_IDS = {"chaos": "chaos orb", "divine": "divine orb", "exalted": "exalted orb",
-             "transmute": "orb of transmutation", "aug": "orb of augmentation"}
+             "transmute": "orb of transmutation", "aug": "orb of augmentation", "regal": "regal orb",
+             "alch": "orb of alchemy", "annul": "orb of annulment", "chance": "orb of chance", "vaal": "vaal orb"}
 
 
 def ninja_name(cid, names=None):
@@ -574,25 +575,35 @@ def ninja_name(cid, names=None):
     return NINJA_IDS.get(cid) or cid.replace("-", " ").lower()
 
 
-def fetch_prices(league):
-    """All PoE2 currency prices from poe.ninja, in Divine Orbs: {lowercase name: value}.
-    Only a few currencies come with a name in core.items; the rest are known by id, such as
-    'perfect-chaos-orb', 'greater-orb-of-transmutation', 'transmute' or 'aug'."""
+PRICE_TYPES = ("Currency", "Ritual", "Essences", "Abyss")    # Ritual holds the omens, Abyss the bones
+
+
+def fetch_prices(league, types=PRICE_TYPES):
+    """PoE2 prices from poe.ninja, in Divine Orbs: {lowercase name: value}, for currency, omens, essences and
+    bones. Only a few items come with a name in core.items; the rest are known by id, such as
+    'perfect-chaos-orb', 'omen-of-sinistral-exaltation', 'transmute' or 'aug'. A category that fails is skipped,
+    but Currency has to work."""
     import urllib.parse
-    data = fetch_json(f"{NINJA}/exchange/current/overview?league={urllib.parse.quote(league)}&type=Currency")
-    core = data.get("core", {})
-    names = {}
-    for it in core.get("items", []) or []:
-        if isinstance(it, dict) and it.get("id"):
-            names[it["id"]] = (it.get("name") or it["id"]).lower()
     out = {}
-    for line in data.get("lines", []) or []:
-        v = line.get("primaryValue")
-        if v:
-            out[ninja_name(line.get("id"), names)] = float(v)
-    primary = core.get("primary")
-    if primary:
-        out.setdefault(ninja_name(primary, names), 1.0)
+    for i, typ in enumerate(types):
+        try:
+            data = fetch_json(f"{NINJA}/exchange/current/overview?league={urllib.parse.quote(league)}&type={typ}")
+        except Exception:
+            if i == 0:
+                raise
+            continue
+        core = data.get("core", {})
+        names = {}
+        for it in (core.get("items", []) or []) + (data.get("items", []) or []):
+            if isinstance(it, dict) and it.get("id"):
+                names[it["id"]] = (it.get("name") or it["id"]).lower()
+        for line in data.get("lines", []) or []:
+            v = line.get("primaryValue")
+            if v:
+                out.setdefault(ninja_name(line.get("id"), names), float(v))
+        primary = core.get("primary")
+        if primary:
+            out.setdefault(ninja_name(primary, names), 1.0)
     return out
 
 
