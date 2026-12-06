@@ -359,7 +359,8 @@ class Planner:
         return True
 
     def _remove(self, item, side=None):
-        free = [i for i, m in enumerate(item["mods"]) if not (side and m[5] != side)]
+        frac = item.get("frac")
+        free = [i for i, m in enumerate(item["mods"]) if not (side and m[5] != side) and m[1] != frac]
         if not free:
             return False
         item["mods"].pop(self.rng.choice(free))
@@ -395,8 +396,11 @@ class Planner:
             if r != "rare" or not n:
                 return False
             if (st.get("omen") or "").startswith("Whittling"):
-                low = min(m[2] for m in item["mods"])
-                lows = [i for i, m in enumerate(item["mods"]) if m[2] == low]
+                cands = [m for m in item["mods"] if m[1] != item.get("frac")]
+                if not cands:
+                    return False
+                low = min(m[2] for m in cands)
+                lows = [i for i, m in enumerate(item["mods"]) if m[2] == low and m[1] != item.get("frac")]
                 item["mods"].pop(self.rng.choice(lows))
             elif not self._remove(item, side):
                 return False
@@ -436,14 +440,35 @@ class Planner:
                              else {"prefix": self.pool["prefix"], "suffix": self.pool["suffix"]})
         return False
 
-    def run(self, steps, trials=3000, safety=500):
+    def frac_mod(self, kind, family, tier=1):
+        """The pool entry of a fractured mod: tier 1 = the best tier this item level allows."""
+        lad = sorted([m for m in self.pool.get(kind, []) if m[0] == family], key=lambda m: -m[2])
+        if not lad:
+            return None
+        return lad[min(max(1, int(tier)), len(lad)) - 1]
+
+    def start_item(self, start):
+        """A fresh item: normal, or with a fractured mod as magic (that mod only) or rare (plus `extra` random mods)."""
+        if not start or not start.get("frac"):
+            return {"rarity": "normal", "mods": []}
+        kind, family, tier = start["frac"]
+        m = self.frac_mod(kind, family, tier)
+        if m is None:
+            return {"rarity": "normal", "mods": []}
+        item = {"rarity": start.get("rarity", "magic"), "mods": [tuple(m) + (kind,)], "frac": m[1]}
+        if item["rarity"] == "rare":
+            for _ in range(int(start.get("extra", 0))):
+                self._add(item, "Chaos", "Orb")
+        return item
+
+    def run(self, steps, trials=3000, safety=500, start=None):
         """Returns {"p": chance the route ends with `need` stats, "uses": [mean uses per step], "hits_after":
-        [chance the goal is reached after each step], "mods": mean mods at the end}."""
+        [chance the goal is reached after each step]}. start: see start_item (None = a normal base)."""
         uses = [0.0] * len(steps)
         reached = [0] * len(steps)
         ok = 0
         for _ in range(trials):
-            item = {"rarity": "normal", "mods": []}
+            item = self.start_item(start)
             done = False
             for i, st in enumerate(steps):
                 if done:

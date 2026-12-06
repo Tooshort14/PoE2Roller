@@ -107,3 +107,14 @@ print("saved:", list(a.rx_saved_labels))
 a.rx_saved_var.set([l for l in a.rx_saved_labels if l.startswith("Cold")][0]); a._rx_load_saved()
 print("loaded mode:", a.vars["rx_mode"].get(), "| sel:", list(a.rx_sel["Waystones"].values()), "| pack min:", a.vars["rx_min_pack"].get(), "| text:", a.rx_text()[0])
 a._rx_delete_saved(); print("after delete:", list(a.rx_saved_labels))
+# ---- planner: fractured ----
+a._pl_frac_refresh()
+opts = a.pl_frac_opts; life = [l for l in opts if l.endswith("+# to maximum Life")][0]
+a.vars["pl_frac"].set(True); a.pl_frac_box.set(life); a._pl_frac_pick(); a.vars["pl_start"].set("Rare: fractured + 5 random (full)")
+print("fractured options:", len(opts), "| picked:", life, "| tiers:", opts[life][2], "| start:", a._pl_start())
+plain = [l for l in opts if l == "PREFIX  ·  +# to maximum Life"]
+a.pl_frac_box.get = lambda: plain[0]; a.vars["pl_frac_tier"].set("T1")
+st = a._pl_start(); print("start:", st)
+cls, base, pool = a._pl_base_pool()
+r1 = TL.Planner(pool, a.targets, 2, 82).run([{"kind": "Chaos", "repeat": "Until done", "max": 60}], 1500, start=st)
+print("chaos x60 with fractured T1 life: %.2f" % r1["p"])

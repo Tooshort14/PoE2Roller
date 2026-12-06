@@ -39,7 +39,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.6.1"
+APP_VERSION = "0.6.2"
 
 
 # ---- where settings and logs live ----
@@ -121,6 +121,10 @@ DEFAULTS = {
     "pl_steps": "[]",
     "pl_trials": 3000,
     "pl_base_price": "0",
+    "pl_frac": False,                # the item has a fractured mod
+    "pl_frac_mod": "",               # "prefix|family"
+    "pl_frac_tier": "T1",
+    "pl_start": "Rare: fractured + 5 random (full)",
 }
 for _k in ("alch", "chaos", "exalt"):
     for _i in range(1, 5):
@@ -1925,6 +1929,25 @@ class App(tk.Tk):
         b = ttk.Button(f1, text="Choose stats...", style="Accent.TButton", command=lambda: self.open_picker("chaos"))
         b.grid(row=1, column=1, sticky="ne", padx=(12, 0))
         Tooltip(b, "The same stats, base and item level as the Chaos spam tab.")
+        fr = ttk.Frame(f1, style="Card.TFrame")
+        fr.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        ck = ttk.Checkbutton(fr, text="Item is fractured", variable=self.vars["pl_frac"], command=self._pl_frac_changed)
+        ck.pack(side="left")
+        Tooltip(ck, "A fractured mod can't be removed by Chaos, Annulment or essences, and blocks its mod group. "
+                    "If it is one of your stats, that stat is already done.")
+        self.pl_frac_box = ttk.Combobox(fr, state="readonly", width=44)
+        self.pl_frac_box.pack(side="left", padx=(12, 0))
+        self.pl_frac_box.bind("<<ComboboxSelected>>", lambda e: self._pl_frac_pick())
+        self.pl_frac_tier_box = ttk.Combobox(fr, textvariable=self.vars["pl_frac_tier"], state="readonly", width=5)
+        self.pl_frac_tier_box.pack(side="left", padx=(8, 0))
+        self.pl_frac_tier_box.bind("<<ComboboxSelected>>", lambda e: self._save_config(quiet=True))
+        Tooltip(self.pl_frac_tier_box, "The fractured mod's tier (T1 = the best this item level allows).")
+        self.pl_start_box = ttk.Combobox(fr, textvariable=self.vars["pl_start"], state="readonly", width=30,
+                                         values=list(self.PL_STARTS))
+        self.pl_start_box.pack(side="left", padx=(8, 0))
+        self.pl_start_box.bind("<<ComboboxSelected>>", lambda e: self._save_config(quiet=True))
+        Tooltip(self.pl_start_box, "What the item looks like before step 1. Steps that can't be used on it "
+                                   "(like Transmutation on a rare) are skipped.")
 
         c2, f2 = self._card(root, "ROUTE")
         c2.grid(row=2, column=0, sticky="ew", pady=(0, 12))
@@ -1963,6 +1986,88 @@ class App(tk.Tk):
         self.pl_note.grid(row=4, column=0, sticky="w", pady=(8, 0))
         self._pl_draw()
         self._pl_show_target()
+        self._pl_frac_refresh()
+
+    PL_STARTS = {"Magic: only the fractured mod": ("magic", 0),
+                 "Rare: fractured + 3 random": ("rare", 3),
+                 "Rare: fractured + 5 random (full)": ("rare", 5)}
+
+    def _pl_base_pool(self):
+        cls = self.vars["item_class"].get()
+        base = self.vars["est_variant"].get()
+        if base not in self.pool.variants(cls):
+            base = self.pool.best_variant(cls, self.targets) if self.targets else ""
+        return cls, base, self.pool.data.get(cls, {}).get(base)
+
+    def _pl_frac_options(self):
+        """{label: (kind, family, tier count)} of the mods that can roll on the base at this item level."""
+        cls, base, pool = self._pl_base_pool()
+        out = {}
+        if not pool:
+            return out
+        ilvl = self._num("est_ilvl", 1, 100)
+        for kind in ("prefix", "suffix"):
+            fams = {}
+            for fam, mid, lvl, w, g in pool.get(kind, []):
+                if lvl <= ilvl and w > 0:
+                    fams.setdefault(fam, []).append((lvl, mid))
+            rows = []
+            for fam, lst in fams.items():
+                mid = max(lst)[1]
+                text = (self.extra.names.get(mid) or ["", fam])[1] or fam
+                rows.append((AX._RANGE_RE.sub("#", text), fam, len(lst)))
+            for text, fam, n in sorted(rows, key=lambda r: r[0].lower()):
+                out[f"{kind.upper()}  ·  {text}"] = (kind, fam, n)
+        return out
+
+    def _pl_frac_changed(self):
+        on = bool(self.vars["pl_frac"].get())
+        for w in (self.pl_frac_box, self.pl_frac_tier_box, self.pl_start_box):
+            w.config(state="readonly" if on else "disabled")
+        self._save_config(quiet=True)
+
+    def _pl_frac_refresh(self):
+        if not hasattr(self, "pl_frac_box"):
+            return
+        self.pl_frac_opts = self._pl_frac_options()
+        labels = list(self.pl_frac_opts)
+        self.pl_frac_box.config(values=labels)
+        cur = self.vars["pl_frac_mod"].get()
+        lbl = next((l for l, v in self.pl_frac_opts.items() if f"{v[0]}|{v[1]}" == cur), "")
+        self.pl_frac_box.set(lbl or "Choose the fractured mod")
+        self._pl_frac_tiers()
+        self._pl_frac_changed()
+
+    def _pl_frac_tiers(self):
+        v = self.pl_frac_opts.get(self.pl_frac_box.get())
+        n = v[2] if v else 1
+        self.pl_frac_tier_box.config(values=[f"T{i}" for i in range(1, n + 1)])
+        try:
+            t = int(str(self.vars["pl_frac_tier"].get()).lstrip("T"))
+        except Exception:
+            t = 1
+        self.vars["pl_frac_tier"].set(f"T{min(max(1, t), n)}")
+
+    def _pl_frac_pick(self):
+        v = self.pl_frac_opts.get(self.pl_frac_box.get())
+        if v:
+            self.vars["pl_frac_mod"].set(f"{v[0]}|{v[1]}")
+        self._pl_frac_tiers()
+        self._save_config(quiet=True)
+
+    def _pl_start(self):
+        """The planner's start for Planner.run, or None for a normal base."""
+        if not self.vars["pl_frac"].get():
+            return None
+        v = self.pl_frac_opts.get(self.pl_frac_box.get()) if hasattr(self, "pl_frac_opts") else None
+        if not v:
+            return None
+        try:
+            tier = int(str(self.vars["pl_frac_tier"].get()).lstrip("T"))
+        except Exception:
+            tier = 1
+        rarity, extra = self.PL_STARTS.get(self.vars["pl_start"].get(), ("rare", 5))
+        return {"frac": (v[0], v[1], tier), "rarity": rarity, "extra": extra}
 
     def _pl_show_target(self):
         if not hasattr(self, "pl_target_lbl"):
@@ -1977,6 +2082,7 @@ class App(tk.Tk):
         lines += [f"  {i + 1}.  {t.describe()}" for i, t in enumerate(self.targets)]
         self.pl_target_lbl.config(text="\n".join(lines))
         self._pl_draw()
+        self._pl_frac_refresh()
 
     def _pl_save(self):
         self.vars["pl_steps"].set(json.dumps(self.pl_steps))
@@ -2123,13 +2229,17 @@ class App(tk.Tk):
         ilvl = self._num("est_ilvl", 1, 100)
         trials = self._num("pl_trials", 200, 50000)
         des = self.extra.desecrated_pool(cls, base)
+        start = self._pl_start()
+        if self.vars["pl_frac"].get() and not start:
+            self.pl_sum.config(text="Choose the fractured mod, or untick \"Item is fractured\".", fg=RED)
+            return
         self.pl_sum.config(text="Simulating...", fg=MUTED)
         self._pl_seq = getattr(self, "_pl_seq", 0) + 1
         seq = self._pl_seq
 
         def work():
             try:
-                res = TL.Planner(pool, targets, need, ilvl, des).run(steps, trials)
+                res = TL.Planner(pool, targets, need, ilvl, des).run(steps, trials, start=start)
                 self.after(0, lambda: self._pl_show(seq, steps, res))
             except Exception as e:
                 self.after(0, lambda: self.pl_sum.config(text=f"Simulation failed: {e}", fg=RED))
