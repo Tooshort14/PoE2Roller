@@ -1036,6 +1036,9 @@ class App(tk.Tk):
         self.rx_tree.tag_configure("Prefix", foreground=PREFIX_C)
         self.rx_tree.tag_configure("Suffix", foreground=SUFFIX_C)
         self.rx_tree.tag_configure("des", foreground=PURPLE)
+        self.rx_tree.tag_configure("hdr_Prefix", background=CARD, foreground=PREFIX_C, font=("Segoe UI Semibold", 9))
+        self.rx_tree.tag_configure("hdr_Suffix", background=CARD, foreground=SUFFIX_C, font=("Segoe UI Semibold", 9))
+        self.rx_tree.tag_configure("hdr_des", background=CARD, foreground=PURPLE, font=("Segoe UI Semibold", 9))
         self.rx_tree.bind("<ButtonRelease-1>", self._rx_click)
         self.rx_tree.bind("<Motion>", self._rx_hover)
         self.rx_tree.bind("<Leave>", lambda e: self._rx_hover(None))
@@ -1092,20 +1095,20 @@ class App(tk.Tk):
             w.pack_forget()
         if m:
             self.rx_des_ck.pack(side="left", padx=(14, 0))
-            cols = (("pick", "", 28), ("kind", "", 36), ("mod", "Mod", 248), ("waystones", "Wayst.", 50),
+            cols = (("pick", "", 28), ("mod", "Mod", 290), ("waystones", "Wayst.", 50),
                     ("rarity", "Rarity", 48), ("pack", "Pack", 42), ("magic_rare", "Mag/Rare", 60),
                     ("effectiveness", "Eff.", 40))
             self.rx_min_frame.grid()
         else:
             self.rx_class_lbl.pack(side="left", padx=(14, 6))
             self.rx_class_box.pack(side="left")
-            cols = (("pick", "", 70), ("kind", "", 36), ("mod", "Stat", 300), ("t2", "T2", 100), ("t1", "T1", 100))
+            cols = (("pick", "", 70), ("mod", "Stat", 330), ("t2", "T2", 100), ("t1", "T1", 100))
             self.rx_min_frame.grid_remove()
         self.rx_tree.configure(columns=[c[0] for c in cols])
         for key, title, width in cols:
             self.rx_tree.heading(key, text=title, command=lambda k=key: self._rx_sort_by(k))
             self.rx_tree.column(key, width=width, minwidth=24, stretch=(key == "mod"),
-                                anchor="w" if key in ("mod", "pick", "kind") else "center")
+                                anchor="w" if key == "mod" else "center")
         self.rx_sort = None
         self._rx_fill()
         self._rx_update()
@@ -1117,37 +1120,58 @@ class App(tk.Tk):
             self.rx_sort = None if self.rx_sort == col else col
             self._rx_fill()
 
+    def _rx_section(self, iid, title, n, tag, ncols):
+        """A heading row (not clickable) above a group of mods."""
+        self.rx_tree.insert("", "end", iid=iid, values=["", f"{title}   ·   {n}"] + [""] * (ncols - 2), tags=(tag,))
+
     def _rx_fill(self):
         tree = self.rx_tree
         tree.delete(*tree.get_children())
         q = self.rx_q.get().strip().lower()
         m = self._rx_map_mode()
+        ncols = len(tree["columns"])
         if m:
             sel = self.rx_sel[m]
             fams = [f for f in self.mapmods[m].fams if (self.vars["rx_show_des"].get() or not f["desecrated"])
                     and (not q or q in f["text"].lower() or q in (f["name"] or "").lower())]
             if self.rx_sort:
                 fams.sort(key=lambda f: -f["bonus"].get(self.rx_sort, 0))
-            for f in fams:
-                st = sel.get(f["key"], "")
-                pick = "✓" if st == "want" else "✗" if st == "avoid" else ""
-                tags = (st,) if st else ("des",) if f["desecrated"] else (f["kind"].capitalize(),)
-                vals = [pick, f["kind"].upper()[:3] + (" ◆" if f["desecrated"] else ""), f["text"]]
-                vals += [f"{f['bonus'][k]}%" if f["bonus"].get(k) else "" for k, _ in TL.BONUS_KEYS]
-                tree.insert("", "end", iid=f["key"], values=vals, tags=tags)
+            groups = (("PREFIXES", "prefix", False, "hdr_Prefix"), ("SUFFIXES", "suffix", False, "hdr_Suffix"),
+                      ("DESECRATED PREFIXES (Abyss)", "prefix", True, "hdr_des"),
+                      ("DESECRATED SUFFIXES (Abyss)", "suffix", True, "hdr_des"))
+            for title, kind, des, htag in groups:
+                part = [f for f in fams if f["kind"] == kind and bool(f["desecrated"]) == des]
+                if not part:
+                    continue
+                self._rx_section(f"__{kind}{'_d' if des else ''}", title, len(part), htag, ncols)
+                for f in part:
+                    st = sel.get(f["key"], "")
+                    pick = "✓" if st == "want" else "✗" if st == "avoid" else ""
+                    tags = (st,) if st else ("des",) if des else (kind.capitalize(),)
+                    vals = [pick, "   " + f["text"]]
+                    vals += [f"{f['bonus'][k]}%" if f["bonus"].get(k) else "" for k, _ in TL.BONUS_KEYS]
+                    tree.insert("", "end", iid=f["key"], values=vals, tags=tags)
+            if not fams:
+                tree.insert("", "end", iid="__none", values=["", "No mod matches that search."] + [""] * (ncols - 2))
             self.rx_hint.config(text=self.RX_HINTS[True])
         else:
             cls = self.vars["rx_gear_class"].get()
             sel = self.rx_gear.get(cls, {})
-            for f in self.affixes.families(cls):
-                key = f"{f.affix}|{f.family}"
-                if q and q not in f.label().lower():
+            fams = [f for f in self.affixes.families(cls) if not q or q in f.label().lower()]
+            for title, affix in (("PREFIXES", "Prefix"), ("SUFFIXES", "Suffix")):
+                part = [f for f in fams if f.affix == affix]
+                if not part:
                     continue
-                st = sel.get(key, "")
-                tags = ("want",) if st else (f.affix,)
-                tree.insert("", "end", iid=key, values=(st, f.affix.upper()[:3], f.label(),
-                                                         range_text(f.text("T2")) if f.text("T2") else "",
-                                                         range_text(f.text("T1"))), tags=tags)
+                self._rx_section(f"__{affix}", title, len(part), f"hdr_{affix}", ncols)
+                for f in part:
+                    key = f"{f.affix}|{f.family}"
+                    st = sel.get(key, "")
+                    tree.insert("", "end", iid=key, values=(st, "   " + f.label(),
+                                                             range_text(f.text("T2")) if f.text("T2") else "",
+                                                             range_text(f.text("T1"))),
+                                tags=("want",) if st else (f.affix,))
+            if not fams:
+                tree.insert("", "end", iid="__none", values=["", "No stat matches that search."] + [""] * (ncols - 2))
             self.rx_hint.config(text=self.RX_HINTS[False])
 
     RX_HINTS = {True: "Click a mod: want → avoid → off.  Click a bonus heading to sort.",
@@ -1159,7 +1183,7 @@ class App(tk.Tk):
             return
         self._rx_hover_iid = iid
         m = self._rx_map_mode()
-        if not iid:
+        if not iid or iid.startswith("__"):
             self.rx_hint.config(text=self.RX_HINTS[bool(m)])
             return
         if m:
@@ -1178,7 +1202,7 @@ class App(tk.Tk):
         if self.rx_tree.identify_region(e.x, e.y) != "cell":
             return
         iid = self.rx_tree.identify_row(e.y)
-        if not iid:
+        if not iid or iid.startswith("__"):
             return
         m = self._rx_map_mode()
         if m:
