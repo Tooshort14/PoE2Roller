@@ -72,8 +72,9 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 - Roll weights (v0.8.0, owner's decision 2026-12-06): `data/PoE2_mod_weights.json` holds Craft of Exile's PoE2
   community estimates, imported by `tools/build_coe_weights.py` from their public `poec_data.json` (matched to
   game mods by affix, mod groups, level and value ranges: 7,852 of 8,012 estimated tiers). `ModPool` applies
-  them per base (mods they miss get their type's median); bases without estimates (claws, daggers, flails,
-  one/two-hand axes and swords, tablets, waystones) keep equal tiers and the "best case" warnings.
+  them per base (mods they miss get their type's median). Claws, daggers, flails, one/two-hand axes and
+  swords come from the Craft of Exile beta (beta.craftofexile.com, data 0.5.5.5, keyed by game mod id; packed
+  file merged with COE_BETA_EXTRA=path). Tablets and waystones have no estimates: equal tiers + warnings.
   The weights file is git-ignored: it stays local and must NOT go into a release or GitHub until Craft of
   Exile's owner agrees (request pending). Releases without it fall back to equal tiers automatically.
 - Both stat pickers have a searchable Base dropdown (`BaseMenu`: search box, collapsible groups open by default)

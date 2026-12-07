@@ -41,7 +41,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.8.0"
+APP_VERSION = "0.8.1"
 
 
 # ---- where settings and logs live ----
@@ -4409,8 +4409,8 @@ class StatPicker(tk.Toplevel):
                        "(a magic item has 1 prefix + 1 suffix). " if self.ta else
                        "Simulated from thousands of Chaos Orbs on a full rare (3 prefixes, 3 suffixes). ")
                  + "Uses the real mod pool for the base, with Craft of Exile's community estimates of the roll "
-                  "weights where they have them (most gear). Where they don't (claws, daggers, flails, axes, "
-                  "swords), every allowed tier counts as equally likely: a best case.").pack(side="left",
+                  "weights where they have them (all gear and jewels). Where they don't (tablets, waystones), "
+                  "every allowed tier counts as equally likely: a best case.").pack(side="left",
                                                                                                          padx=(6, 0))
         r = 1
         self.need_var = tk.StringVar(value=str(self.app.vars["ta_need" if self.ta else "need"].get()))

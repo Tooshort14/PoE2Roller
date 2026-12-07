@@ -119,6 +119,16 @@ def main(coe_path, mods_path):
                     break
         if groups:
             plan[cls] = groups
+    # extra item types from the Craft of Exile beta (keyed by game mod id), where the main site has none
+    extra = os.environ.get("COE_BETA_EXTRA")
+    if extra and os.path.exists(extra):
+        bx = json.load(open(extra, encoding="utf-8"))
+        for i, name in enumerate(bx["names"]):
+            table = {k: int(r.split(",")[i]) for k, r in zip(bx["keys"], bx["w"]) if int(r.split(",")[i]) > 1}
+            if table:
+                weights["beta: " + name] = table
+                plan[name] = {g: "beta: " + name for _n, g, _l, _k in pool["bases"].get(name, [])}
+        print("beta item types added:", bx["names"])
     out = {"source": "Craft of Exile community estimates (craftofexile.com), imported "
                      + time.strftime("%Y-%m-%d"),
            "note": "Estimated weights: PoE2's game files do not hold real ones. Local use only until the owner "
