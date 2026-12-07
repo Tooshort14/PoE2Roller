@@ -9,7 +9,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 
 ## Where this project stands
 
-- `poe2_roller.py` (v0.7.0) has these tabs (Chaos spam, Transmute & Augment, Craft planner, Search regex,
+- `poe2_roller.py` (v0.8.0) has these tabs (Chaos spam, Transmute & Augment, Craft planner, Search regex,
   Waystone roller, Item check, Settings):
   - **Chaos spam**: right-clicks the Chaos Orb stack, left-clicks the item, copies it with Ctrl+Alt+C and repeats
     until 1-3 chosen stats (T1, or T1 or T2) are on the item, or a limit is hit. F9 start, F10 pause, F8 stop,
@@ -68,9 +68,14 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   level and its own mod pool (prefix/suffix with item level and mod groups). Built by `tools/build_mod_pool.py`
   from the RePoE PoE2 export. Some item types have bases with different pools (Wands/Staves by spell element,
   Crossbows vs Cannons, Waystones, Tablets, Relics), so the pool always comes from the chosen base. PoE2's game
-  files only say whether a mod can roll (weight 1/0); real weights are hidden (community estimates on Craft of
-  Exile / poe2db are not published as data and are not copied here). So estimates treat every allowed tier as
-  equally likely and say they are a best case.
+  files only say whether a mod can roll (weight 1/0); real weights are hidden.
+- Roll weights (v0.8.0, owner's decision 2026-12-06): `data/PoE2_mod_weights.json` holds Craft of Exile's PoE2
+  community estimates, imported by `tools/build_coe_weights.py` from their public `poec_data.json` (matched to
+  game mods by affix, mod groups, level and value ranges: 7,852 of 8,012 estimated tiers). `ModPool` applies
+  them per base (mods they miss get their type's median); bases without estimates (claws, daggers, flails,
+  one/two-hand axes and swords, tablets, waystones) keep equal tiers and the "best case" warnings.
+  The weights file is git-ignored: it stays local and must NOT go into a release or GitHub until Craft of
+  Exile's owner agrees (request pending). Releases without it fall back to equal tiers automatically.
 - Both stat pickers have a searchable Base dropdown (`BaseMenu`: search box, collapsible groups open by default)
   at the top; only stats whose mods are in that base's pool are listed, and chosen stats that can't roll there
   are dropped.

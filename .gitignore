@@ -18,3 +18,6 @@ PoE2Roller-offline.zip
 
 # old files kept by the updater
 backup_v*/
+
+# Craft of Exile weight estimates: local use only until their owner agrees to redistribution
+data/PoE2_mod_weights.json

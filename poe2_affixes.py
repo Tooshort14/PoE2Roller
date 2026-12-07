@@ -275,9 +275,11 @@ class ModPool:
     data[item class][base name] is that base's pool. The game files only say whether a mod can roll (weight 1/0);
     the real weights are hidden."""
 
-    def __init__(self, path=None):
+    def __init__(self, path=None, weights_path=None):
         self.path = path or pool_path()
         self.data, self.info, self.error = {}, {}, None
+        self.weighted = {}              # (item class, base) -> Craft of Exile item type whose weights are used
+        self.weight_source = ""
         try:
             import json
             with open(self.path, "r", encoding="utf-8") as f:
@@ -292,6 +294,54 @@ class ModPool:
                         self.info[cls][name] = (group, lvl)
         except Exception as e:
             self.error = f"Could not read {self.path}: {e}"
+        self._apply_weights(weights_path or os.path.join(os.path.dirname(self.path), "PoE2_mod_weights.json"))
+
+    def _apply_weights(self, path):
+        """Use estimated roll weights (data/PoE2_mod_weights.json, built by tools/build_coe_weights.py) where
+        they exist. A mod the estimates miss gets the median weight of its own mod type in that pool, or the
+        pool's median. Bases without estimates keep weight 1 for every allowed mod (all tiers equally likely)."""
+        try:
+            import json
+            with open(path, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+        except Exception:
+            return
+        self.weight_source = raw.get("source", "")
+        cache = {}
+
+        def median(xs):
+            xs = sorted(xs)
+            return xs[len(xs) // 2] if xs else 1000
+
+        for cls, plan in raw.get("plan", {}).items():
+            for base, pool in self.data.get(cls, {}).items():
+                t = plan.get(self.info[cls][base][0])
+                table = raw.get("weights", {}).get(t)
+                if not table:
+                    continue
+                key = (id(pool), t)
+                if key not in cache:
+                    new = {}
+                    for kind in ("prefix", "suffix"):
+                        rows = pool.get(kind, [])
+                        known = [table[m[1]] for m in rows if m[1] in table and m[3] > 0]
+                        by_fam = {}
+                        for m in rows:
+                            if m[1] in table:
+                                by_fam.setdefault(m[0], []).append(table[m[1]])
+                        out = []
+                        for m in rows:
+                            w = 0 if m[3] <= 0 else table.get(m[1]) or median(by_fam.get(m[0]) or known)
+                            out.append([m[0], m[1], m[2], w, m[4]] + list(m[5:]))
+                        new[kind] = out
+                    for k, v in pool.items():
+                        new.setdefault(k, v)
+                    cache[key] = new
+                self.data[cls][base] = cache[key]
+                self.weighted[(cls, base)] = t
+
+    def is_weighted(self, cls, base):
+        return (cls, base) in self.weighted
 
     def variants(self, cls):
         """Base names of an item type, grouped (armour type etc.), best bases first in each group."""

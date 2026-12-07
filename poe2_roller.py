@@ -41,7 +41,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.7.1"
+APP_VERSION = "0.8.0"
 
 
 # ---- where settings and logs live ----
@@ -140,6 +140,9 @@ NO_OMEN = "(no omens for this step)"
 # PoE2's game files don't hold real roll weights, so every estimate treats every allowed tier as equally likely.
 # Top tiers are much rarer in the game, so the real cost is often far higher. Shown wherever odds or costs are.
 WEIGHT_WARN_SHORT = "Best case only: real costs are often 10 to 50 times higher. Use Craft of Exile for weighted odds."
+WEIGHTED_NOTE = ("Odds use Craft of Exile's community estimates of the roll weights (craftofexile.com): much closer "
+                 "than counting every tier as equally likely, but still estimates, not GGG's own numbers.")
+WEIGHTED_SHORT = "Odds: Craft of Exile's community weight estimates (craftofexile.com)."
 WEIGHT_WARN = ("Best case only. PoE2 hides the real roll weights, so every allowed tier counts as equally likely "
                "here, but top tiers are much rarer in the game: real costs are often 10 to 50 times higher. "
                "Craft of Exile has weighted odds.")
@@ -1994,7 +1997,8 @@ class App(tk.Tk):
         self.pl_sum.grid(row=2, column=0, sticky="w", pady=(10, 6))
         self.pl_res = ttk.Frame(f3, style="Card.TFrame")
         self.pl_res.grid(row=3, column=0, sticky="ew")
-        self.pl_note = tk.Label(f3, text="⚠ " + WEIGHT_WARN,
+        self.pl_note = tk.Label(f3, text="Odds use Craft of Exile's weight estimates where they exist; elsewhere "
+                                         "every tier counts as equally likely (a best case).",
                                 bg=CARD, fg="#e0a050", font=("Segoe UI", 9), anchor="w", justify="left", wraplength=780)
         self.pl_note.grid(row=4, column=0, sticky="w", pady=(8, 0))
         self._pl_draw()
@@ -2242,6 +2246,7 @@ class App(tk.Tk):
         ilvl = self._num("est_ilvl", 1, 100)
         trials = self._num("pl_trials", 200, 50000)
         des = self.extra.desecrated_pool(cls, base)
+        self._pl_weighted = self.pool.is_weighted(cls, base)
         start = self._pl_start()
         if self.vars["pl_frac"].get() and not start:
             self.pl_sum.config(text="Choose the fractured mod, or untick \"Item is fractured\".", fg=RED)
@@ -2296,16 +2301,17 @@ class App(tk.Tk):
             self.pl_sum.config(text=f"0 of {res['trials']:,} tries reached your goal: this route can't do it "
                                     "(check the steps, the base and the item level).", fg=RED)
         else:
-            parts = [f"Best case: {p * 100:.2f}% of tries end with your stats (about 1 in {1 / p:,.0f})."]
+            parts = [("" if getattr(self, "_pl_weighted", False) else "Best case: ")
+                     + f"{p * 100:.2f}% of tries end with your stats (about 1 in {1 / p:,.0f})."]
             if per_try:
                 ch = lambda v: f"{v:,.1f}" if v < 10 else f"{v:,.0f}"
                 parts.append(f"Cost per try ≈ {per_try:,.3f} Divine ({ch(per_try * cpd)} Chaos).  "
                              f"For one finished item ≈ {per_try / p:,.2f} Divine ({ch(per_try * cpd / p)} Chaos).")
             self.pl_sum.config(text="\n".join(parts), fg=ACCENT)
-        note = "⚠ " + WEIGHT_WARN
+        note = WEIGHTED_NOTE if getattr(self, "_pl_weighted", False) else "⚠ " + WEIGHT_WARN
         if missing:
             note += "  No price for: " + ", ".join(sorted(missing)) + " (Get live prices, or type a price)."
-        self.pl_note.config(text=note)
+        self.pl_note.config(text=note, fg=MUTED if getattr(self, "_pl_weighted", False) else "#e0a050")
 
     def _pl_fetch_prices(self):
         league = (self.vars["league"].get() or "").strip()
@@ -2513,6 +2519,10 @@ class App(tk.Tk):
         c2.pack(fill="x")
         ttk.Label(f2, text=RISK_NOTE, style="Muted.TLabel", wraplength=640, justify="left"
                   ).grid(row=1, column=0, sticky="w")
+        ttk.Label(f2, text=("Roll weights: " + self.pool.weight_source + ". PoE2's game files don't hold the real "
+                            "weights, so every odds and cost figure is an estimate.") if self.pool.weight_source else
+                  "Odds count every allowed tier as equally likely: a best case.",
+                  style="Muted.TLabel", wraplength=640, justify="left").grid(row=2, column=0, sticky="w", pady=(8, 0))
 
     # ---------- target stats ----------
     def _refresh_targets(self):
@@ -2620,13 +2630,14 @@ class App(tk.Tk):
         if variant not in self.pool.variants(cls):
             variant = self.pool.best_variant(cls, self.targets)
         pool = self.pool.data.get(cls, {}).get(variant) or {}
+        self._est_weighted = self.pool.is_weighted(cls, variant)
         targets, need = list(self.targets), self._num("need", 1, len(self.targets))
         ilvl, fr = self._num("est_ilvl", 1, 100), self.fractured_spec()
         self.est_lbl.config(text="Working out the cost...")
 
         def work():
             try:
-                res = AX.summarize(AX.simulate(pool, targets, need, ilvl, fr, trials=800, max_rolls=5000,
+                res = AX.summarize(AX.simulate(pool, targets, need, ilvl, fr, trials=600, max_rolls=30000,
                                                min_level=self.chaos_min_level()))
             except Exception:
                 res = None
@@ -2637,13 +2648,15 @@ class App(tk.Tk):
         if not res:
             self.est_lbl.config(text="Can't roll on this base at this item level.")
             return
-        parts = [f"Best case {res['mean']:,.0f}+ {self.chaos_name()}"]
+        w = getattr(self, "_est_weighted", False)
+        parts = [f"≈ {res['mean']:,.0f} {self.chaos_name()}" if w else
+                 f"Best case {res['mean']:,.0f}+ {self.chaos_name()}"]
         money = self.chaos_money(res["mean"])
         if money:
             parts.append(money)
         self.est_lbl.config(text="  ·  ".join(parts))
         self.est_tip.text = (f"Average from simulated rolls. Half the time within {res['median']:,}, "
-                              f"9 in 10 within {res['p90']:,}. " + WEIGHT_WARN)
+                              f"9 in 10 within {res['p90']:,}. " + (WEIGHTED_NOTE if w else WEIGHT_WARN))
 
     # =====================================================================
     # Transmute & Augment tab
@@ -2942,10 +2955,13 @@ class App(tk.Tk):
             variant = self.pool.best_variant(cls, targets)
         pool = self.pool.data.get(cls, {}).get(variant) or {}
         need = need or self._num("ta_need", 1, min(2, len(targets)))
-        return AX.transaug_odds(pool, targets, need, ilvl or self._num("est_ilvl", 1, 100),
-                                AX.ORB_TIERS.get(self.vars["ta_trans_tier"].get(), 0),
-                                AX.ORB_TIERS.get(self.vars["ta_aug_tier"].get(), 0),
-                                bool(self.vars["ta_use_aug"].get()))
+        res = AX.transaug_odds(pool, targets, need, ilvl or self._num("est_ilvl", 1, 100),
+                               AX.ORB_TIERS.get(self.vars["ta_trans_tier"].get(), 0),
+                               AX.ORB_TIERS.get(self.vars["ta_aug_tier"].get(), 0),
+                               bool(self.vars["ta_use_aug"].get()))
+        if res is not None:
+            res["weighted"] = self.pool.is_weighted(cls, variant)
+        return res
 
     def orb_price(self, kind, tier):
         """Price of one orb in Divine Orbs, from the last poe.ninja fetch, or None."""
@@ -2960,7 +2976,8 @@ class App(tk.Tk):
             return "Can't roll on this base with these orbs."
         bases = 1 / odds["p"]
         augs = odds["augs"] / odds["p"]
-        parts = [f"Best case: 1 hit per {bases:,.0f}+ bases", f"{bases:,.0f} Transmute + {augs:,.0f} Augment"]
+        parts = [f"1 hit per ≈ {bases:,.0f} bases" if odds.get("weighted") else
+                 f"Best case: 1 hit per {bases:,.0f}+ bases", f"{bases:,.0f} Transmute + {augs:,.0f} Augment"]
         pt = self.orb_price("Transmutation", self.vars["ta_trans_tier"].get())
         pa = self.orb_price("Augmentation", self.vars["ta_aug_tier"].get())
         if pt is not None and pa is not None:
@@ -2983,7 +3000,8 @@ class App(tk.Tk):
         odds = self.ta_odds()
         self.ta_est_lbl.config(text=self.ta_cost_text(odds))
         self.ta_est_tip.text = ("Chance per base with one Transmute and, when it can still help, one Augment. "
-                                "Bases don't include the base's own price. " + WEIGHT_WARN)
+                                "Bases don't include the base's own price. "
+                                + (WEIGHTED_NOTE if odds and odds.get("weighted") else WEIGHT_WARN))
 
     def set_ta_targets(self, cls, targets, variant=None):
         self.vars["ta_item_class"].set(cls)
@@ -4280,8 +4298,9 @@ class StatPicker(tk.Toplevel):
         if fam is None:
             self.detail.config(text=("*Odds = chance per base with one Transmute and, if it helps, one Augment. "
                                      if self.ta else "*Odds = chance per Chaos Orb on a full rare. ")
-                               + "Best case: every allowed tier counts as equally likely, but top tiers are much "
-                                 "rarer in the game (often 10 to 50 times).")
+                               + ("Weights: Craft of Exile's community estimates." if self._weighted() else
+                                  "Best case: every allowed tier counts as equally likely, but top tiers are much "
+                                  "rarer in the game (often 10 to 50 times)."))
             return
         t1 = ", ".join(sorted(fam.names(("T1",))))
         t2 = ", ".join(sorted(fam.names(("T2",))))
@@ -4389,7 +4408,9 @@ class StatPicker(tk.Toplevel):
         InfoIcon(hdr, ("Exact chance per normal base: one Transmute, then one Augment when it can still help "
                        "(a magic item has 1 prefix + 1 suffix). " if self.ta else
                        "Simulated from thousands of Chaos Orbs on a full rare (3 prefixes, 3 suffixes). ")
-                 + "Uses the real mod pool for the base. " + WEIGHT_WARN).pack(side="left",
+                 + "Uses the real mod pool for the base, with Craft of Exile's community estimates of the roll "
+                  "weights where they have them (most gear). Where they don't (claws, daggers, flails, axes, "
+                  "swords), every allowed tier counts as equally likely: a best case.").pack(side="left",
                                                                                                          padx=(6, 0))
         r = 1
         self.need_var = tk.StringVar(value=str(self.app.vars["ta_need" if self.ta else "need"].get()))
@@ -4443,9 +4464,10 @@ class StatPicker(tk.Toplevel):
                                   anchor="w", justify="left", wraplength=250)
         self.cost_text.grid(row=r, column=0, columnspan=2, sticky="w", pady=(6, 0))
         r += 1
-        tk.Label(f, text="⚠ " + WEIGHT_WARN_SHORT, bg=CARD, fg="#e0a050", font=("Segoe UI Semibold", 9),
-                 anchor="w", justify="left", wraplength=260).grid(row=r, column=0, columnspan=2, sticky="w",
-                                                                  pady=(8, 0))
+        self.weight_lbl = tk.Label(f, text="", bg=CARD, fg="#e0a050", font=("Segoe UI Semibold", 9),
+                                   anchor="w", justify="left", wraplength=260)
+        self.weight_lbl.grid(row=r, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self._show_weight_note()
         r += 1
 
         tk.Frame(f, bg=BORDER, height=1).grid(row=r, column=0, columnspan=2, sticky="ew", pady=(18, 12))
@@ -4479,8 +4501,18 @@ class StatPicker(tk.Toplevel):
             self.after_cancel(self._calc_job)
         self._calc_job = self.after(250, self._start_calc)
 
+    def _weighted(self):
+        return self.pool.is_weighted(self.cls, self.variant_var.get())
+
+    def _show_weight_note(self):
+        if hasattr(self, "weight_lbl"):
+            w = self._weighted()
+            self.weight_lbl.config(text=(WEIGHTED_SHORT if w else "⚠ " + WEIGHT_WARN_SHORT),
+                                   fg=MUTED if w else "#e0a050")
+
     def _start_calc(self):
         self._calc_job = None
+        self._show_weight_note()
         targets = self._targets()
         if not targets:
             self.last = None
@@ -4526,7 +4558,7 @@ class StatPicker(tk.Toplevel):
 
         def work():
             try:
-                res = AX.summarize(AX.simulate(pool, targets, need, ilvl, fr, trials=1200, max_rolls=5000,
+                res = AX.summarize(AX.simulate(pool, targets, need, ilvl, fr, trials=800, max_rolls=30000,
                                                min_level=self.app.chaos_min_level()))
             except Exception as e:
                 res = {"error": str(e)}
@@ -4544,10 +4576,11 @@ class StatPicker(tk.Toplevel):
             self.cost_money.config(text="")
             return
         self.last = res
-        self.cost_big.config(text=f"{res['mean']:,.0f}+ {self.app.chaos_name()}")
+        self.cost_big.config(text=(f"≈ {res['mean']:,.0f} " if self._weighted() else f"{res['mean']:,.0f}+ ")
+                             + self.app.chaos_name())
         txt = f"Half the time within {res['median']:,}\n9 in 10 within {res['p90']:,}"
         if res["capped"]:
-            txt += "\nSome tries passed 5,000 orbs: very unlikely."
+            txt += "\nSome tries passed 30,000 orbs: very unlikely."
         self.cost_text.config(text=txt)
         self._show_money()
 

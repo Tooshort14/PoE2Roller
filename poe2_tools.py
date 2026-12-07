@@ -349,11 +349,11 @@ class Planner:
         if not cands:
             return False
         if src is not None:                # desecration: reveal 3, keep the best (a target if offered)
-            picks = [self.rng.choice(cands) for _ in range(3)]
+            picks = self.rng.choices(cands, weights=[max(c[0][3], 0) or 1 for c in cands], k=3)
             want_all = set().union(*self.want) if self.want else set()
             pick = next((p for p in picks if p[0][1] in want_all), picks[0])
         else:
-            pick = self.rng.choice(cands)
+            pick = self.rng.choices(cands, weights=[c[0][3] for c in cands])[0]   # estimated roll weights
         m, k = pick
         item["mods"].append(tuple(m) + (k,))
         return True
