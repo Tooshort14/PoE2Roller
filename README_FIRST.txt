@@ -57,8 +57,9 @@ Hotkeys (work from the game): F9 start, F10 pause, F8 stop, F6 item check.
 Moving the mouse into a screen corner stops a run at once.
 
 Tip: try a run with "Dry run" on (Settings tab) first: the mouse moves but nothing is clicked.
-Odds and costs treat every mod as equally likely (the game's real weights are hidden), so they are
-a best case.
+Odds and costs are a BEST CASE ONLY. The game hides the real roll weights, so every tier is treated
+as equally likely, but top tiers are much rarer: real costs are often 10 to 50 times higher. Use
+Craft of Exile (craftofexile.com) for weighted odds.
 
 
 PLEASE NOTE

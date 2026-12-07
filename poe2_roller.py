@@ -41,7 +41,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.7.0"
+APP_VERSION = "0.7.1"
 
 
 # ---- where settings and logs live ----
@@ -137,6 +137,12 @@ for _k in ("alch", "chaos", "exalt"):
         DEFAULTS[f"wr_{_k}{_n}_y"] = 0
 TA_GRIDS = {"inventory": (12, 5), "stash": (12, 12), "quad": (24, 24)}   # columns, rows
 NO_OMEN = "(no omens for this step)"
+# PoE2's game files don't hold real roll weights, so every estimate treats every allowed tier as equally likely.
+# Top tiers are much rarer in the game, so the real cost is often far higher. Shown wherever odds or costs are.
+WEIGHT_WARN_SHORT = "Best case only: real costs are often 10 to 50 times higher. Use Craft of Exile for weighted odds."
+WEIGHT_WARN = ("Best case only. PoE2 hides the real roll weights, so every allowed tier counts as equally likely "
+               "here, but top tiers are much rarer in the game: real costs are often 10 to 50 times higher. "
+               "Craft of Exile has weighted odds.")
 TA_STACKS = 4          # orb stacks of each kind for Stash tab and Quad stash tab crafting
 
 
@@ -1988,9 +1994,8 @@ class App(tk.Tk):
         self.pl_sum.grid(row=2, column=0, sticky="w", pady=(10, 6))
         self.pl_res = ttk.Frame(f3, style="Card.TFrame")
         self.pl_res.grid(row=3, column=0, sticky="ew")
-        self.pl_note = tk.Label(f3, text="Every mod that can roll is treated as equally likely (the real weights "
-                                         "are hidden), so this is a best case. Rare mods make it cost more.",
-                                bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w", justify="left", wraplength=780)
+        self.pl_note = tk.Label(f3, text="⚠ " + WEIGHT_WARN,
+                                bg=CARD, fg="#e0a050", font=("Segoe UI", 9), anchor="w", justify="left", wraplength=780)
         self.pl_note.grid(row=4, column=0, sticky="w", pady=(8, 0))
         self._pl_draw()
         self._pl_show_target()
@@ -2291,14 +2296,13 @@ class App(tk.Tk):
             self.pl_sum.config(text=f"0 of {res['trials']:,} tries reached your goal: this route can't do it "
                                     "(check the steps, the base and the item level).", fg=RED)
         else:
-            parts = [f"{p * 100:.2f}% of tries end with your stats (about 1 in {1 / p:,.0f})."]
+            parts = [f"Best case: {p * 100:.2f}% of tries end with your stats (about 1 in {1 / p:,.0f})."]
             if per_try:
                 ch = lambda v: f"{v:,.1f}" if v < 10 else f"{v:,.0f}"
                 parts.append(f"Cost per try ≈ {per_try:,.3f} Divine ({ch(per_try * cpd)} Chaos).  "
                              f"For one finished item ≈ {per_try / p:,.2f} Divine ({ch(per_try * cpd / p)} Chaos).")
             self.pl_sum.config(text="\n".join(parts), fg=ACCENT)
-        note = ("Every mod that can roll is treated as equally likely (the real weights are hidden), so this is a "
-                "best case. Rare mods make it cost more.")
+        note = "⚠ " + WEIGHT_WARN
         if missing:
             note += "  No price for: " + ", ".join(sorted(missing)) + " (Get live prices, or type a price)."
         self.pl_note.config(text=note)
@@ -2633,13 +2637,13 @@ class App(tk.Tk):
         if not res:
             self.est_lbl.config(text="Can't roll on this base at this item level.")
             return
-        parts = [f"≈ {res['mean']:,.0f} {self.chaos_name()}"]
+        parts = [f"Best case {res['mean']:,.0f}+ {self.chaos_name()}"]
         money = self.chaos_money(res["mean"])
         if money:
             parts.append(money)
         self.est_lbl.config(text="  ·  ".join(parts))
         self.est_tip.text = (f"Average from simulated rolls. Half the time within {res['median']:,}, "
-                              f"9 in 10 within {res['p90']:,}. A best case: PoE2 hides the real roll weights.")
+                              f"9 in 10 within {res['p90']:,}. " + WEIGHT_WARN)
 
     # =====================================================================
     # Transmute & Augment tab
@@ -2956,7 +2960,7 @@ class App(tk.Tk):
             return "Can't roll on this base with these orbs."
         bases = 1 / odds["p"]
         augs = odds["augs"] / odds["p"]
-        parts = [f"1 hit per ≈ {bases:,.0f} bases", f"{bases:,.0f} Transmute + {augs:,.0f} Augment"]
+        parts = [f"Best case: 1 hit per {bases:,.0f}+ bases", f"{bases:,.0f} Transmute + {augs:,.0f} Augment"]
         pt = self.orb_price("Transmutation", self.vars["ta_trans_tier"].get())
         pa = self.orb_price("Augmentation", self.vars["ta_aug_tier"].get())
         if pt is not None and pa is not None:
@@ -2978,9 +2982,8 @@ class App(tk.Tk):
             return
         odds = self.ta_odds()
         self.ta_est_lbl.config(text=self.ta_cost_text(odds))
-        self.ta_est_tip.text = ("Exact chance per base with one Transmute and, when it can still help, one Augment, "
-                                "treating every allowed mod as equally likely (PoE2 hides the real weights: a best "
-                                "case). Bases don't include the base's own price.")
+        self.ta_est_tip.text = ("Chance per base with one Transmute and, when it can still help, one Augment. "
+                                "Bases don't include the base's own price. " + WEIGHT_WARN)
 
     def set_ta_targets(self, cls, targets, variant=None):
         self.vars["ta_item_class"].set(cls)
@@ -4044,8 +4047,8 @@ class StatPicker(tk.Toplevel):
         st.configure("Pick.Treeview", rowheight=28)
         self.tree = ttk.Treeview(tree_outer, columns=cols, show="headings", selectmode="browse", style="Pick.Treeview")
         for c, txt, w, stretch, anchor in (("stat", "Stat", 330, True, "w"), ("t1", "T1", 120, False, "w"),
-                                           ("t2", "T2", 120, False, "w"), ("o1", "T1 odds", 90, False, "e"),
-                                           ("o2", "T1 or T2", 90, False, "e")):
+                                           ("t2", "T2", 120, False, "w"), ("o1", "T1 odds*", 90, False, "e"),
+                                           ("o2", "T1 or T2*", 90, False, "e")):
             self.tree.heading(c, text=txt, anchor=anchor)
             self.tree.column(c, width=w, stretch=stretch, anchor=anchor)
         self.tree.tag_configure("prefix_head", foreground=PREFIX_C, background=CARD, font=("Segoe UI Semibold", 10))
@@ -4275,9 +4278,10 @@ class StatPicker(tk.Toplevel):
         sel = self.tree.selection()
         fam = self.rows.get(sel[0]) if sel else None
         if fam is None:
-            self.detail.config(text="Odds = chance per base with one Transmute and, if it helps, one Augment (every "
-                                    "allowed mod equally likely)." if self.ta else
-                               "Odds = chance per Chaos Orb on a full rare (every allowed tier equally likely).")
+            self.detail.config(text=("*Odds = chance per base with one Transmute and, if it helps, one Augment. "
+                                     if self.ta else "*Odds = chance per Chaos Orb on a full rare. ")
+                               + "Best case: every allowed tier counts as equally likely, but top tiers are much "
+                                 "rarer in the game (often 10 to 50 times).")
             return
         t1 = ", ".join(sorted(fam.names(("T1",))))
         t2 = ", ".join(sorted(fam.names(("T2",))))
@@ -4385,8 +4389,7 @@ class StatPicker(tk.Toplevel):
         InfoIcon(hdr, ("Exact chance per normal base: one Transmute, then one Augment when it can still help "
                        "(a magic item has 1 prefix + 1 suffix). " if self.ta else
                        "Simulated from thousands of Chaos Orbs on a full rare (3 prefixes, 3 suffixes). ")
-                 + "Uses the real mod pool for the base. PoE2 hides the true roll weights, so every allowed tier "
-                   "counts as equally likely. Real T1s are usually rarer: treat it as a best case.").pack(side="left",
+                 + "Uses the real mod pool for the base. " + WEIGHT_WARN).pack(side="left",
                                                                                                          padx=(6, 0))
         r = 1
         self.need_var = tk.StringVar(value=str(self.app.vars["ta_need" if self.ta else "need"].get()))
@@ -4439,6 +4442,10 @@ class StatPicker(tk.Toplevel):
         self.cost_text = tk.Label(f, text="Pick stats to see the cost.", bg=CARD, fg=MUTED, font=("Segoe UI", 9),
                                   anchor="w", justify="left", wraplength=250)
         self.cost_text.grid(row=r, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        r += 1
+        tk.Label(f, text="⚠ " + WEIGHT_WARN_SHORT, bg=CARD, fg="#e0a050", font=("Segoe UI Semibold", 9),
+                 anchor="w", justify="left", wraplength=260).grid(row=r, column=0, columnspan=2, sticky="w",
+                                                                  pady=(8, 0))
         r += 1
 
         tk.Frame(f, bg=BORDER, height=1).grid(row=r, column=0, columnspan=2, sticky="ew", pady=(18, 12))
@@ -4537,7 +4544,7 @@ class StatPicker(tk.Toplevel):
             self.cost_money.config(text="")
             return
         self.last = res
-        self.cost_big.config(text=f"≈ {res['mean']:,.0f} {self.app.chaos_name()}")
+        self.cost_big.config(text=f"{res['mean']:,.0f}+ {self.app.chaos_name()}")
         txt = f"Half the time within {res['median']:,}\n9 in 10 within {res['p90']:,}"
         if res["capped"]:
             txt += "\nSome tries passed 5,000 orbs: very unlikely."
