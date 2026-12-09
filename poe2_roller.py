@@ -86,6 +86,7 @@ DEFAULTS = {
     "chaos_per_div": "11.9",         # poe.ninja, Dec 2026; "Get live prices" updates them
     "ex_per_chaos": "33.4",
     "league": "",
+    "league_manual": False,          # True once the user picks a league; otherwise follow poe.ninja's current one
     "orb_prices": "{}",              # poe.ninja prices in Divine Orbs, by lowercase currency name (JSON)
     # Transmute & Augment
     "ta_mode": "inventory",          # single, inventory, stash, quad
@@ -2320,7 +2321,7 @@ class App(tk.Tk):
         def work():
             try:
                 leagues = AX.fetch_leagues()
-                lg = league if league in leagues else (leagues[0] if leagues else "Standard")
+                lg = AX.pick_league(league, leagues, self.vars["league_manual"].get())
                 prices = AX.fetch_prices(lg)
                 c, d, e = prices.get("chaos orb"), prices.get("divine orb"), prices.get("exalted orb")
                 if not (c and d and e):
@@ -4488,6 +4489,7 @@ class StatPicker(tk.Toplevel):
         self.league_box = ttk.Combobox(f, textvariable=self.app.vars["league"], width=16,
                                        values=[self.app.vars["league"].get()] if self.app.vars["league"].get() else [])
         self.league_box.grid(row=r, column=1, sticky="w")
+        self.league_box.bind("<<ComboboxSelected>>", lambda ev: self.app.vars["league_manual"].set(True))
         r += 1
         ttk.Button(f, text="Get live prices", command=self._fetch_prices).grid(row=r, column=0, columnspan=2,
                                                                                 sticky="ew", pady=(8, 0))
@@ -4612,7 +4614,7 @@ class StatPicker(tk.Toplevel):
         def work():
             try:
                 leagues = AX.fetch_leagues()
-                lg = league if league in leagues else (leagues[0] if leagues else "Standard")
+                lg = AX.pick_league(league, leagues, self.app.vars["league_manual"].get())
                 prices = AX.fetch_prices(lg)
                 c, d, e = prices.get("chaos orb"), prices.get("divine orb"), prices.get("exalted orb")
                 if not (c and d and e):

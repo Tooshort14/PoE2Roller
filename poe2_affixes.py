@@ -97,6 +97,16 @@ class AffixData:
                 for n in fam.all_names():
                     seen[(affix, n)].add(family)
             self.shared[cls] = {k for k, v in seen.items() if len(v) > 1}
+        # for items whose tier names the data doesn't know (renamed in a patch): every known name, and the
+        # line patterns that more than one family of the same affix kind has (those can't tell families apart)
+        self.known, self.ambiguous = {}, {}
+        for cls, fams in self.classes.items():
+            self.known[cls] = {(affix, n) for (affix, _), fam in fams.items() for n in fam.all_names()}
+            seen = defaultdict(set)
+            for (affix, family), fam in fams.items():
+                for t in fam.template_sets():
+                    seen[(affix, t)].add(family)
+            self.ambiguous[cls] = {k for k, v in seen.items() if len(v) > 1}
 
     def class_names(self):
         return sorted(self.classes)
@@ -116,7 +126,9 @@ class AffixData:
         return sorted(self.classes.get(cls, {}).values(), key=lambda f: (f.affix, f.label().lower()))
 
     def family(self, cls, affix, family):
-        return self.classes.get(cls, {}).get((affix, family))
+        fams = self.classes.get(cls, {})
+        # a saved stat whose mod moved between prefix and suffix in a patch (1.0: caster gem levels)
+        return fams.get((affix, family)) or fams.get(({"Prefix": "Suffix", "Suffix": "Prefix"}.get(affix), family))
 
 
 class Family:
@@ -153,6 +165,10 @@ class Family:
     def all_names(self):
         return self.names(TIERS)
 
+    def template_sets(self, tiers=TIERS):
+        """The line patterns of each tier row: {frozenset({'+# to level of all spell skills'})}."""
+        return {frozenset(template(p) for p in r["Mod"].split(" / ")) for r in self.rows(tiers)}
+
     def rows(self, tiers):
         return [r for t in tiers for r in self.tiers.get(t, [])]
 
@@ -161,6 +177,8 @@ class Family:
 
 
 # ---- item text ----
+# 1.0 split Shields into three item classes; their mods still come from the Shields data
+CLASS_ALIASES = {"Tower Shields": "Shields", "Crest Shields": "Shields", "Targes": "Shields"}
 _HEADER_RE = re.compile(r'\{\s*((?:[A-Za-z]+\s+)*?)(Prefix|Suffix)\s+Modifier\s+"([^"]*)"(?:\s*\(Tier:\s*(\d+)\))?', re.I)
 
 
@@ -170,7 +188,9 @@ def parse_item(text):
     info = {"item_class": "", "rarity": "", "name": "", "blocks": [], "lines": [], "advanced": False}
     for i, l in enumerate(lines):
         if l.startswith("Item Class:"):
-            info["item_class"] = l.split(":", 1)[1].strip()
+            raw = l.split(":", 1)[1].strip()
+            info["item_class_raw"] = raw
+            info["item_class"] = CLASS_ALIASES.get(raw, raw)
         elif l.startswith("Rarity:"):
             info["rarity"] = l.split(":", 1)[1].strip()
             if i + 1 < len(lines):
@@ -220,8 +240,11 @@ def _templates(rows):
     return out
 
 
-def target_hit(target, info, shared=frozenset()):
-    """True if the parsed item has this target's mod at an allowed tier."""
+def target_hit(target, info, shared=frozenset(), known=None, ambiguous=frozenset()):
+    """True if the parsed item has this target's mod at an allowed tier.
+    known: every (affix, name) the data has for this item class. A block whose name is not among them (a tier
+    renamed by a patch) still counts when the game's own tier number is allowed and its lines are exactly
+    this stat's lines (and no other stat of the class has the same lines)."""
     fam = target.family
     rows = fam.rows(target.tiers)
     if not rows:
@@ -229,8 +252,17 @@ def target_hit(target, info, shared=frozenset()):
     if info["advanced"]:
         names = fam.names(target.tiers)
         temps = _templates(rows)
+        top = max(int(t[1:]) for t in target.tiers)
         for b in info["blocks"]:
-            if b["affix"] != fam.affix or b["name"] not in names:
+            if b["affix"] != fam.affix:
+                continue
+            if b["name"] not in names:
+                if known is None or (fam.affix, b["name"]) in known or not b.get("game_tier"):
+                    continue
+                lines = frozenset(template(l) for l in b["lines"])
+                if (int(b["game_tier"]) <= top and lines in fam.template_sets()
+                        and (fam.affix, lines) not in ambiguous):
+                    return True
                 continue
             if (fam.affix, b["name"]) not in shared:
                 return True
@@ -256,8 +288,13 @@ def check_item(targets, text, data=None):
     info = parse_item(text)
     hits = []
     for t in targets:
-        shared = data.shared.get(t.family.cls, set()) if data else set()
-        if target_hit(t, info, shared):
+        cls = t.family.cls
+        if data:
+            hit = target_hit(t, info, data.shared.get(cls, set()), data.known.get(cls, set()),
+                             data.ambiguous.get(cls, set()))
+        else:
+            hit = target_hit(t, info)
+        if hit:
             hits.append(t)
     return info, hits
 
@@ -535,6 +572,14 @@ def fetch_json(url, timeout=10):
 
 def fetch_leagues():
     return [l.get("id") or l.get("name") for l in fetch_json(f"{NINJA}/leagues") if (l.get("id") or l.get("name"))]
+
+
+def pick_league(saved, leagues, manual=False):
+    """The league to price in: the user's own pick if they chose one and poe.ninja still lists it, otherwise
+    poe.ninja's first (current) league, so a new league is followed automatically."""
+    if manual and saved in leagues:
+        return saved
+    return leagues[0] if leagues else (saved or "Standard")
 
 
 def fetch_rates(league):

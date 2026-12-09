@@ -77,6 +77,22 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   file merged with COE_BETA_EXTRA=path). Tablets and waystones have no estimates: equal tiers + warnings.
   The weights file is git-ignored: it stays local and must NOT go into a release or GitHub until Craft of
   Exile's owner agrees (request pending). Releases without it fall back to equal tiers automatically.
+- **1.0 (patch notes of 2026-12-08, launch 2026-12-11)**: the 0.5.5 data has a 1.0 overlay from
+  `tools/patch_1_0.py` (run once, stamped in the pool JSON): gloves lost Critical Damage Bonus; quivers lost
+  the Cremating/Entombing/Electrocuting tiers; jewels lost crit chance, typed crit damage, bleed/blind/daze/
+  incision chance and weapon-type attack speed; desecrated Amanamu daze, Ulaman incision/bleed chance and the
+  jewel bleed hybrid are gone, the wand bleed-magnitude one is now Damage over Time; staff/wand/focus spell
+  gem levels are prefixes capped at +4/+5, +3/+4, +1 (tiers above the cap dropped); new T1 ranges for weapon
+  crit (now increased local crit), Body Armour life, amulet spell damage, ring element/chaos damage, cast
+  speed, quiver projectile speed and bow damage (T2 scaled from T1 = estimate); Sword Spear -> Bladed Spear.
+  Not covered (needs the 1.0 game data): new mods (18 weapon suffixes, belt flask prefix, gloves crit chance,
+  new caster suffixes and "more damage" prefixes), the 120+ new bases, the Traps class, new tier names,
+  values the notes don't give. When a 1.0 export exists, rebuild the data and drop the overlay.
+  Code: Tower Shields / Crest Shields / Targes read as Shields (`CLASS_ALIASES`); a tier name the data
+  doesn't know counts by the game's `(Tier: N)` plus an exact match of the stat's lines (`target_hit`
+  known/ambiguous); saved stats whose mod moved prefix<->suffix still load (`AffixData.family`); prices
+  follow poe.ninja's current league unless the user picked one (`pick_league`, `league_manual`).
+  Test: `tests/smoke_patch10.py`.
 - Both stat pickers have a searchable Base dropdown (`BaseMenu`: search box, collapsible groups open by default)
   at the top; only stats whose mods are in that base's pool are listed, and chosen stats that can't roll there
   are dropped.

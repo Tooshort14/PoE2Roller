@@ -29,8 +29,8 @@ Weapons,Bows,All,Suffix,T1,Leeches (9-9.9)% of Physical Damage as Life,65,LifeLe
 Weapons,Bows,All,Suffix,T2,Leeches (8-8.9)% of Physical Damage as Life,54,LifeLeechLocalPermyriad,of the Lamprey,4,LifeLeechLocal4
 Weapons,Bows,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Weapons,Bows,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Weapons,Bows,All,Suffix,T1,+(4.41-5)% to Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
-Weapons,Bows,All,Suffix,T2,+(3.81-4.4)% to Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
+Weapons,Bows,All,Suffix,T1,(57-66)% increased Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
+Weapons,Bows,All,Suffix,T2,(49-56)% increased Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
 Weapons,Bows,All,Suffix,T1,+(23-25)% to Critical Damage Bonus,73,LocalCriticalStrikeMultiplier,of Destruction,6,LocalCriticalMultiplier6
 Weapons,Bows,All,Suffix,T2,+(20-22)% to Critical Damage Bonus,59,LocalCriticalStrikeMultiplier,of Ferocity,6,LocalCriticalMultiplier5
 Weapons,Bows,All,Suffix,T1,(17-19)% increased Attack Speed,37,LocalIncreasedAttackSpeed,of Acclaim,5,LocalIncreasedAttackSpeed5
@@ -69,8 +69,8 @@ Weapons,Claws,All,Suffix,T1,Leeches (9-9.9)% of Physical Damage as Life,65,LifeL
 Weapons,Claws,All,Suffix,T2,Leeches (8-8.9)% of Physical Damage as Life,54,LifeLeechLocalPermyriad,of the Lamprey,4,LifeLeechLocal4
 Weapons,Claws,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Weapons,Claws,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Weapons,Claws,All,Suffix,T1,+(4.41-5)% to Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
-Weapons,Claws,All,Suffix,T2,+(3.81-4.4)% to Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
+Weapons,Claws,All,Suffix,T1,(57-66)% increased Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
+Weapons,Claws,All,Suffix,T2,(49-56)% increased Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
 Weapons,Claws,All,Suffix,T1,+(23-25)% to Critical Damage Bonus,73,LocalCriticalStrikeMultiplier,of Destruction,6,LocalCriticalMultiplier6
 Weapons,Claws,All,Suffix,T2,+(20-22)% to Critical Damage Bonus,59,LocalCriticalStrikeMultiplier,of Ferocity,6,LocalCriticalMultiplier5
 Weapons,Claws,All,Suffix,T1,(26-28)% increased Attack Speed,77,LocalIncreasedAttackSpeed,of Celebration,8,LocalIncreasedAttackSpeed8
@@ -121,8 +121,8 @@ Weapons,Crossbows,All,Suffix,T1,Leeches (9-9.9)% of Physical Damage as Life,65,L
 Weapons,Crossbows,All,Suffix,T2,Leeches (8-8.9)% of Physical Damage as Life,54,LifeLeechLocalPermyriad,of the Lamprey,4,LifeLeechLocal4
 Weapons,Crossbows,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Weapons,Crossbows,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Weapons,Crossbows,All,Suffix,T1,+(4.41-5)% to Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
-Weapons,Crossbows,All,Suffix,T2,+(3.81-4.4)% to Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
+Weapons,Crossbows,All,Suffix,T1,(57-66)% increased Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
+Weapons,Crossbows,All,Suffix,T2,(49-56)% increased Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
 Weapons,Crossbows,All,Suffix,T1,+(23-25)% to Critical Damage Bonus,73,LocalCriticalStrikeMultiplier,of Destruction,6,LocalCriticalMultiplier6
 Weapons,Crossbows,All,Suffix,T2,+(20-22)% to Critical Damage Bonus,59,LocalCriticalStrikeMultiplier,of Ferocity,6,LocalCriticalMultiplier5
 Weapons,Crossbows,All,Suffix,T1,(17-19)% increased Attack Speed,37,LocalIncreasedAttackSpeed,of Acclaim,5,LocalIncreasedAttackSpeed5
@@ -165,8 +165,8 @@ Weapons,Daggers,All,Suffix,T1,Leeches (9-9.9)% of Physical Damage as Life,65,Lif
 Weapons,Daggers,All,Suffix,T2,Leeches (8-8.9)% of Physical Damage as Life,54,LifeLeechLocalPermyriad,of the Lamprey,4,LifeLeechLocal4
 Weapons,Daggers,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Weapons,Daggers,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Weapons,Daggers,All,Suffix,T1,+(4.41-5)% to Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
-Weapons,Daggers,All,Suffix,T2,+(3.81-4.4)% to Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
+Weapons,Daggers,All,Suffix,T1,(57-66)% increased Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
+Weapons,Daggers,All,Suffix,T2,(49-56)% increased Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
 Weapons,Daggers,All,Suffix,T1,+(23-25)% to Critical Damage Bonus,73,LocalCriticalStrikeMultiplier,of Destruction,6,LocalCriticalMultiplier6
 Weapons,Daggers,All,Suffix,T2,+(20-22)% to Critical Damage Bonus,59,LocalCriticalStrikeMultiplier,of Ferocity,6,LocalCriticalMultiplier5
 Weapons,Daggers,All,Suffix,T1,(26-28)% increased Attack Speed,77,LocalIncreasedAttackSpeed,of Celebration,8,LocalIncreasedAttackSpeed8
@@ -209,8 +209,8 @@ Weapons,Flails,All,Suffix,T1,Leeches (9-9.9)% of Physical Damage as Life,65,Life
 Weapons,Flails,All,Suffix,T2,Leeches (8-8.9)% of Physical Damage as Life,54,LifeLeechLocalPermyriad,of the Lamprey,4,LifeLeechLocal4
 Weapons,Flails,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Weapons,Flails,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Weapons,Flails,All,Suffix,T1,+(4.41-5)% to Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
-Weapons,Flails,All,Suffix,T2,+(3.81-4.4)% to Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
+Weapons,Flails,All,Suffix,T1,(57-66)% increased Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
+Weapons,Flails,All,Suffix,T2,(49-56)% increased Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
 Weapons,Flails,All,Suffix,T1,+(23-25)% to Critical Damage Bonus,73,LocalCriticalStrikeMultiplier,of Destruction,6,LocalCriticalMultiplier6
 Weapons,Flails,All,Suffix,T2,+(20-22)% to Critical Damage Bonus,59,LocalCriticalStrikeMultiplier,of Ferocity,6,LocalCriticalMultiplier5
 Weapons,Flails,All,Suffix,T1,(26-28)% increased Attack Speed,77,LocalIncreasedAttackSpeed,of Celebration,8,LocalIncreasedAttackSpeed8
@@ -253,8 +253,8 @@ Weapons,One Hand Axes,All,Suffix,T1,Leeches (9-9.9)% of Physical Damage as Life,
 Weapons,One Hand Axes,All,Suffix,T2,Leeches (8-8.9)% of Physical Damage as Life,54,LifeLeechLocalPermyriad,of the Lamprey,4,LifeLeechLocal4
 Weapons,One Hand Axes,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Weapons,One Hand Axes,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Weapons,One Hand Axes,All,Suffix,T1,+(4.41-5)% to Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
-Weapons,One Hand Axes,All,Suffix,T2,+(3.81-4.4)% to Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
+Weapons,One Hand Axes,All,Suffix,T1,(57-66)% increased Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
+Weapons,One Hand Axes,All,Suffix,T2,(49-56)% increased Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
 Weapons,One Hand Axes,All,Suffix,T1,+(23-25)% to Critical Damage Bonus,73,LocalCriticalStrikeMultiplier,of Destruction,6,LocalCriticalMultiplier6
 Weapons,One Hand Axes,All,Suffix,T2,+(20-22)% to Critical Damage Bonus,59,LocalCriticalStrikeMultiplier,of Ferocity,6,LocalCriticalMultiplier5
 Weapons,One Hand Axes,All,Suffix,T1,(26-28)% increased Attack Speed,77,LocalIncreasedAttackSpeed,of Celebration,8,LocalIncreasedAttackSpeed8
@@ -297,8 +297,8 @@ Weapons,One Hand Maces,All,Suffix,T1,Leeches (9-9.9)% of Physical Damage as Life
 Weapons,One Hand Maces,All,Suffix,T2,Leeches (8-8.9)% of Physical Damage as Life,54,LifeLeechLocalPermyriad,of the Lamprey,4,LifeLeechLocal4
 Weapons,One Hand Maces,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Weapons,One Hand Maces,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Weapons,One Hand Maces,All,Suffix,T1,+(4.41-5)% to Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
-Weapons,One Hand Maces,All,Suffix,T2,+(3.81-4.4)% to Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
+Weapons,One Hand Maces,All,Suffix,T1,(57-66)% increased Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
+Weapons,One Hand Maces,All,Suffix,T2,(49-56)% increased Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
 Weapons,One Hand Maces,All,Suffix,T1,+(23-25)% to Critical Damage Bonus,73,LocalCriticalStrikeMultiplier,of Destruction,6,LocalCriticalMultiplier6
 Weapons,One Hand Maces,All,Suffix,T2,+(20-22)% to Critical Damage Bonus,59,LocalCriticalStrikeMultiplier,of Ferocity,6,LocalCriticalMultiplier5
 Weapons,One Hand Maces,All,Suffix,T1,(26-28)% increased Attack Speed,77,LocalIncreasedAttackSpeed,of Celebration,8,LocalIncreasedAttackSpeed8
@@ -343,8 +343,8 @@ Weapons,One Hand Swords,All,Suffix,T1,Leeches (9-9.9)% of Physical Damage as Lif
 Weapons,One Hand Swords,All,Suffix,T2,Leeches (8-8.9)% of Physical Damage as Life,54,LifeLeechLocalPermyriad,of the Lamprey,4,LifeLeechLocal4
 Weapons,One Hand Swords,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Weapons,One Hand Swords,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Weapons,One Hand Swords,All,Suffix,T1,+(4.41-5)% to Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
-Weapons,One Hand Swords,All,Suffix,T2,+(3.81-4.4)% to Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
+Weapons,One Hand Swords,All,Suffix,T1,(57-66)% increased Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
+Weapons,One Hand Swords,All,Suffix,T2,(49-56)% increased Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
 Weapons,One Hand Swords,All,Suffix,T1,+(23-25)% to Critical Damage Bonus,73,LocalCriticalStrikeMultiplier,of Destruction,6,LocalCriticalMultiplier6
 Weapons,One Hand Swords,All,Suffix,T2,+(20-22)% to Critical Damage Bonus,59,LocalCriticalStrikeMultiplier,of Ferocity,6,LocalCriticalMultiplier5
 Weapons,One Hand Swords,All,Suffix,T1,(26-28)% increased Attack Speed,77,LocalIncreasedAttackSpeed,of Celebration,8,LocalIncreasedAttackSpeed8
@@ -391,8 +391,8 @@ Weapons,Quarterstaves,All,Suffix,T1,Leeches (9-9.9)% of Physical Damage as Life,
 Weapons,Quarterstaves,All,Suffix,T2,Leeches (8-8.9)% of Physical Damage as Life,54,LifeLeechLocalPermyriad,of the Lamprey,4,LifeLeechLocal4
 Weapons,Quarterstaves,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Weapons,Quarterstaves,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Weapons,Quarterstaves,All,Suffix,T1,+(4.41-5)% to Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
-Weapons,Quarterstaves,All,Suffix,T2,+(3.81-4.4)% to Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
+Weapons,Quarterstaves,All,Suffix,T1,(57-66)% increased Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
+Weapons,Quarterstaves,All,Suffix,T2,(49-56)% increased Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
 Weapons,Quarterstaves,All,Suffix,T1,+(23-25)% to Critical Damage Bonus,73,LocalCriticalStrikeMultiplier,of Destruction,6,LocalCriticalMultiplier6
 Weapons,Quarterstaves,All,Suffix,T2,+(20-22)% to Critical Damage Bonus,59,LocalCriticalStrikeMultiplier,of Ferocity,6,LocalCriticalMultiplier5
 Weapons,Quarterstaves,All,Suffix,T1,(26-28)% increased Attack Speed,77,LocalIncreasedAttackSpeed,of Celebration,8,LocalIncreasedAttackSpeed8
@@ -425,7 +425,7 @@ Weapons,Sceptres,All,Prefix,T1,(61-65)% increased Spirit,82,LocalIncreasedSpirit
 Weapons,Sceptres,All,Prefix,T2,(56-60)% increased Spirit,75,LocalIncreasedSpiritPercent,Prince's,8,LocalIncreasedSpiritPercent7
 Weapons,Sceptres,All,Suffix,T1,Allies in your Presence have +(17-18)% to all Elemental Resistances,80,AlliesInPresenceAllResistances,of Metamorphosis,6,NearbyAlliesAllResistances6
 Weapons,Sceptres,All,Suffix,T2,Allies in your Presence have +(15-16)% to all Elemental Resistances,68,AlliesInPresenceAllResistances,of Progression,6,NearbyAlliesAllResistances5
-Weapons,Sceptres,All,Suffix,T1,Allies in your Presence have (35-38)% increased Critical Hit Chance,76,AlliesInPresenceCriticalStrikeChance,of Unmaking,6,NearbyAlliesCriticalStrikeChance6
+Weapons,Sceptres,All,Suffix,T1,Allies in your Presence have (35-40)% increased Critical Hit Chance,76,AlliesInPresenceCriticalStrikeChance,of Unmaking,6,NearbyAlliesCriticalStrikeChance6
 Weapons,Sceptres,All,Suffix,T2,Allies in your Presence have (30-34)% increased Critical Hit Chance,59,AlliesInPresenceCriticalStrikeChance,of Ruin,6,NearbyAlliesCriticalStrikeChance5
 Weapons,Sceptres,All,Suffix,T1,Allies in your Presence have (35-39)% increased Critical Damage Bonus,73,AlliesInPresenceCriticalStrikeMultiplier,of Destruction,6,NearbyAlliesCriticalMultiplier6
 Weapons,Sceptres,All,Suffix,T2,Allies in your Presence have (30-34)% increased Critical Damage Bonus,59,AlliesInPresenceCriticalStrikeMultiplier,of Ferocity,6,NearbyAlliesCriticalMultiplier5
@@ -481,8 +481,8 @@ Weapons,Spears,All,Suffix,T1,Leeches (9-9.9)% of Physical Damage as Life,65,Life
 Weapons,Spears,All,Suffix,T2,Leeches (8-8.9)% of Physical Damage as Life,54,LifeLeechLocalPermyriad,of the Lamprey,4,LifeLeechLocal4
 Weapons,Spears,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Weapons,Spears,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Weapons,Spears,All,Suffix,T1,+(4.41-5)% to Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
-Weapons,Spears,All,Suffix,T2,+(3.81-4.4)% to Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
+Weapons,Spears,All,Suffix,T1,(57-66)% increased Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
+Weapons,Spears,All,Suffix,T2,(49-56)% increased Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
 Weapons,Spears,All,Suffix,T1,+(23-25)% to Critical Damage Bonus,73,LocalCriticalStrikeMultiplier,of Destruction,6,LocalCriticalMultiplier6
 Weapons,Spears,All,Suffix,T2,+(20-22)% to Critical Damage Bonus,59,LocalCriticalStrikeMultiplier,of Ferocity,6,LocalCriticalMultiplier5
 Weapons,Spears,All,Suffix,T1,(26-28)% increased Attack Speed,77,LocalIncreasedAttackSpeed,of Celebration,8,LocalIncreasedAttackSpeed8
@@ -523,22 +523,22 @@ Weapons,Staves,All,Prefix,T1,(89-98)% increased Spell Damage / +(83-90) to maxim
 Weapons,Staves,All,Prefix,T2,(79-88)% increased Spell Damage / +(75-82) to maximum Mana,63,WeaponSpellDamageAndMana,Archmage's,7,SpellDamageAndManaOnTwoHandWeapon6
 Weapons,Staves,All,Suffix,T1,(71-80)% increased Freeze Buildup,75,FreezeDamageIncrease,of the Arctic,5,FreezeDamageIncrease5
 Weapons,Staves,All,Suffix,T2,(61-70)% increased Freeze Buildup,60,FreezeDamageIncrease,of the Hyperboreal,5,FreezeDamageIncrease4
-Weapons,Staves,All,Suffix,T1,+7 to Level of all Chaos Spell Skills,81,GlobalIncreaseChaosSpellSkillGemLevelWeapon,of Armageddon,5,GlobalChaosSpellGemsLevelTwoHandWeapon5
-Weapons,Staves,All,Suffix,T2,+(5-6) to Level of all Chaos Spell Skills,55,GlobalIncreaseChaosSpellSkillGemLevelWeapon,of Havoc,5,GlobalChaosSpellGemsLevelTwoHandWeapon4
-Weapons,Staves,All,Suffix,T1,+7 to Level of all Cold Spell Skills,81,GlobalIncreaseColdSpellSkillGemLevelWeapon,of Frostbite,5,GlobalColdSpellGemsLevelTwoHandWeapon5
-Weapons,Staves,All,Suffix,T2,+(5-6) to Level of all Cold Spell Skills,55,GlobalIncreaseColdSpellSkillGemLevelWeapon,of Rime,5,GlobalColdSpellGemsLevelTwoHandWeapon4
-Weapons,Staves,All,Suffix,T1,+7 to Level of all Fire Spell Skills,81,GlobalIncreaseFireSpellSkillGemLevelWeapon,of Inferno,5,GlobalFireSpellGemsLevelTwoHandWeapon5
-Weapons,Staves,All,Suffix,T2,+(5-6) to Level of all Fire Spell Skills,55,GlobalIncreaseFireSpellSkillGemLevelWeapon,of Immolation,5,GlobalFireSpellGemsLevelTwoHandWeapon4
-Weapons,Staves,All,Suffix,T1,+7 to Level of all Lightning Spell Skills,81,GlobalIncreaseLightningSpellSkillGemLevelWeapon,of Thunder,5,GlobalLightningSpellGemsLevelTwoHandWeapon5
-Weapons,Staves,All,Suffix,T2,+(5-6) to Level of all Lightning Spell Skills,55,GlobalIncreaseLightningSpellSkillGemLevelWeapon,of Voltage,5,GlobalLightningSpellGemsLevelTwoHandWeapon4
-Weapons,Staves,All,Suffix,T1,+7 to Level of all Physical Spell Skills,81,GlobalIncreasePhysicalSpellSkillGemLevelWeapon,of Grief,5,GlobalPhysicalSpellGemsLevelTwoHandWeapon5
-Weapons,Staves,All,Suffix,T2,+(5-6) to Level of all Physical Spell Skills,55,GlobalIncreasePhysicalSpellSkillGemLevelWeapon,of Desolation,5,GlobalPhysicalSpellGemsLevelTwoHandWeapon4
-Weapons,Staves,All,Suffix,T1,+(5-6) to Level of all Spell Skills,78,GlobalIncreaseSpellSkillGemLevelWeapon,of the Sorcerer,4,GlobalSpellGemsLevelTwoHandWeapon4
-Weapons,Staves,All,Suffix,T2,+4 to Level of all Spell Skills,55,GlobalIncreaseSpellSkillGemLevelWeapon,of the Evoker,4,GlobalSpellGemsLevelTwoHandWeapon3
+Weapons,Staves,All,Prefix,T1,+5 to Level of all Chaos Spell Skills,55,GlobalIncreaseChaosSpellSkillGemLevelWeapon,of Havoc,4,GlobalChaosSpellGemsLevelTwoHandWeapon4
+Weapons,Staves,All,Prefix,T2,+(3-4) to Level of all Chaos Spell Skills,36,GlobalIncreaseChaosSpellSkillGemLevelWeapon,of Ruin,4,GlobalChaosSpellGemsLevelTwoHandWeapon3
+Weapons,Staves,All,Prefix,T1,+5 to Level of all Cold Spell Skills,55,GlobalIncreaseColdSpellSkillGemLevelWeapon,of Rime,4,GlobalColdSpellGemsLevelTwoHandWeapon4
+Weapons,Staves,All,Prefix,T2,+(3-4) to Level of all Cold Spell Skills,36,GlobalIncreaseColdSpellSkillGemLevelWeapon,of Ice,4,GlobalColdSpellGemsLevelTwoHandWeapon3
+Weapons,Staves,All,Prefix,T1,+5 to Level of all Fire Spell Skills,55,GlobalIncreaseFireSpellSkillGemLevelWeapon,of Immolation,4,GlobalFireSpellGemsLevelTwoHandWeapon4
+Weapons,Staves,All,Prefix,T2,+(3-4) to Level of all Fire Spell Skills,36,GlobalIncreaseFireSpellSkillGemLevelWeapon,of Flames,4,GlobalFireSpellGemsLevelTwoHandWeapon3
+Weapons,Staves,All,Prefix,T1,+5 to Level of all Lightning Spell Skills,55,GlobalIncreaseLightningSpellSkillGemLevelWeapon,of Voltage,4,GlobalLightningSpellGemsLevelTwoHandWeapon4
+Weapons,Staves,All,Prefix,T2,+(3-4) to Level of all Lightning Spell Skills,36,GlobalIncreaseLightningSpellSkillGemLevelWeapon,of Electricity,4,GlobalLightningSpellGemsLevelTwoHandWeapon3
+Weapons,Staves,All,Prefix,T1,+5 to Level of all Physical Spell Skills,55,GlobalIncreasePhysicalSpellSkillGemLevelWeapon,of Desolation,4,GlobalPhysicalSpellGemsLevelTwoHandWeapon4
+Weapons,Staves,All,Prefix,T2,+(3-4) to Level of all Physical Spell Skills,36,GlobalIncreasePhysicalSpellSkillGemLevelWeapon,of Torment,4,GlobalPhysicalSpellGemsLevelTwoHandWeapon3
+Weapons,Staves,All,Prefix,T1,+4 to Level of all Spell Skills,55,GlobalIncreaseSpellSkillGemLevelWeapon,of the Evoker,3,GlobalSpellGemsLevelTwoHandWeapon3
+Weapons,Staves,All,Prefix,T2,+3 to Level of all Spell Skills,25,GlobalIncreaseSpellSkillGemLevelWeapon,of the Enchanter,3,GlobalSpellGemsLevelTwoHandWeapon2
 Weapons,Staves,All,Suffix,T1,(91-100)% increased Flammability Magnitude,75,IgniteChanceIncrease,of Conflagration,5,IgniteChanceIncrease5
 Weapons,Staves,All,Suffix,T2,(81-90)% increased Flammability Magnitude,60,IgniteChanceIncrease,of Combustion,5,IgniteChanceIncrease4
-Weapons,Staves,All,Suffix,T1,(50-52)% increased Cast Speed,80,IncreasedCastSpeed,of Finesse,7,IncreasedCastSpeedTwoHand7
-Weapons,Staves,All,Suffix,T2,(44-49)% increased Cast Speed,70,IncreasedCastSpeed,of Prestidigitation,7,IncreasedCastSpeedTwoHand6
+Weapons,Staves,All,Suffix,T1,(43-48)% increased Cast Speed,80,IncreasedCastSpeed,of Finesse,7,IncreasedCastSpeedTwoHand7
+Weapons,Staves,All,Suffix,T2,(38-42)% increased Cast Speed,70,IncreasedCastSpeed,of Prestidigitation,7,IncreasedCastSpeedTwoHand6
 Weapons,Staves,All,Suffix,T1,+(31-33) to Intelligence,74,Intelligence,of the Virtuoso,8,Intelligence8
 Weapons,Staves,All,Suffix,T2,+(28-30) to Intelligence,66,Intelligence,of the Savant,8,Intelligence7
 Weapons,Staves,All,Suffix,T1,Gain (69-84) Life per enemy killed,77,LifeGainedFromEnemyDeath,of Legend,8,LifeGainedFromEnemyDeath8
@@ -585,8 +585,8 @@ Weapons,Talismans,All,Suffix,T1,Leeches (9-9.9)% of Physical Damage as Life,65,L
 Weapons,Talismans,All,Suffix,T2,Leeches (8-8.9)% of Physical Damage as Life,54,LifeLeechLocalPermyriad,of the Lamprey,4,LifeLeechLocal4
 Weapons,Talismans,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Weapons,Talismans,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Weapons,Talismans,All,Suffix,T1,+(4.41-5)% to Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
-Weapons,Talismans,All,Suffix,T2,+(3.81-4.4)% to Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
+Weapons,Talismans,All,Suffix,T1,(57-66)% increased Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
+Weapons,Talismans,All,Suffix,T2,(49-56)% increased Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
 Weapons,Talismans,All,Suffix,T1,+(23-25)% to Critical Damage Bonus,73,LocalCriticalStrikeMultiplier,of Destruction,6,LocalCriticalMultiplier6
 Weapons,Talismans,All,Suffix,T2,+(20-22)% to Critical Damage Bonus,59,LocalCriticalStrikeMultiplier,of Ferocity,6,LocalCriticalMultiplier5
 Weapons,Talismans,All,Suffix,T1,(26-28)% increased Attack Speed,77,LocalIncreasedAttackSpeed,of Celebration,8,LocalIncreasedAttackSpeed8
@@ -629,8 +629,8 @@ Weapons,Two Hand Axes,All,Suffix,T1,Leeches (9-9.9)% of Physical Damage as Life,
 Weapons,Two Hand Axes,All,Suffix,T2,Leeches (8-8.9)% of Physical Damage as Life,54,LifeLeechLocalPermyriad,of the Lamprey,4,LifeLeechLocal4
 Weapons,Two Hand Axes,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Weapons,Two Hand Axes,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Weapons,Two Hand Axes,All,Suffix,T1,+(4.41-5)% to Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
-Weapons,Two Hand Axes,All,Suffix,T2,+(3.81-4.4)% to Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
+Weapons,Two Hand Axes,All,Suffix,T1,(57-66)% increased Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
+Weapons,Two Hand Axes,All,Suffix,T2,(49-56)% increased Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
 Weapons,Two Hand Axes,All,Suffix,T1,+(23-25)% to Critical Damage Bonus,73,LocalCriticalStrikeMultiplier,of Destruction,6,LocalCriticalMultiplier6
 Weapons,Two Hand Axes,All,Suffix,T2,+(20-22)% to Critical Damage Bonus,59,LocalCriticalStrikeMultiplier,of Ferocity,6,LocalCriticalMultiplier5
 Weapons,Two Hand Axes,All,Suffix,T1,(26-28)% increased Attack Speed,77,LocalIncreasedAttackSpeed,of Celebration,8,LocalIncreasedAttackSpeed8
@@ -673,8 +673,8 @@ Weapons,Two Hand Maces,All,Suffix,T1,Leeches (9-9.9)% of Physical Damage as Life
 Weapons,Two Hand Maces,All,Suffix,T2,Leeches (8-8.9)% of Physical Damage as Life,54,LifeLeechLocalPermyriad,of the Lamprey,4,LifeLeechLocal4
 Weapons,Two Hand Maces,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Weapons,Two Hand Maces,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Weapons,Two Hand Maces,All,Suffix,T1,+(4.41-5)% to Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
-Weapons,Two Hand Maces,All,Suffix,T2,+(3.81-4.4)% to Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
+Weapons,Two Hand Maces,All,Suffix,T1,(57-66)% increased Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
+Weapons,Two Hand Maces,All,Suffix,T2,(49-56)% increased Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
 Weapons,Two Hand Maces,All,Suffix,T1,+(23-25)% to Critical Damage Bonus,73,LocalCriticalStrikeMultiplier,of Destruction,6,LocalCriticalMultiplier6
 Weapons,Two Hand Maces,All,Suffix,T2,+(20-22)% to Critical Damage Bonus,59,LocalCriticalStrikeMultiplier,of Ferocity,6,LocalCriticalMultiplier5
 Weapons,Two Hand Maces,All,Suffix,T1,(26-28)% increased Attack Speed,77,LocalIncreasedAttackSpeed,of Celebration,8,LocalIncreasedAttackSpeed8
@@ -719,8 +719,8 @@ Weapons,Two Hand Swords,All,Suffix,T1,Leeches (9-9.9)% of Physical Damage as Lif
 Weapons,Two Hand Swords,All,Suffix,T2,Leeches (8-8.9)% of Physical Damage as Life,54,LifeLeechLocalPermyriad,of the Lamprey,4,LifeLeechLocal4
 Weapons,Two Hand Swords,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Weapons,Two Hand Swords,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Weapons,Two Hand Swords,All,Suffix,T1,+(4.41-5)% to Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
-Weapons,Two Hand Swords,All,Suffix,T2,+(3.81-4.4)% to Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
+Weapons,Two Hand Swords,All,Suffix,T1,(57-66)% increased Critical Hit Chance,73,LocalBaseCriticalStrikeChance,of Unmaking,6,LocalCriticalStrikeChance6
+Weapons,Two Hand Swords,All,Suffix,T2,(49-56)% increased Critical Hit Chance,59,LocalBaseCriticalStrikeChance,of Ruin,6,LocalCriticalStrikeChance5
 Weapons,Two Hand Swords,All,Suffix,T1,+(23-25)% to Critical Damage Bonus,73,LocalCriticalStrikeMultiplier,of Destruction,6,LocalCriticalMultiplier6
 Weapons,Two Hand Swords,All,Suffix,T2,+(20-22)% to Critical Damage Bonus,59,LocalCriticalStrikeMultiplier,of Ferocity,6,LocalCriticalMultiplier5
 Weapons,Two Hand Swords,All,Suffix,T1,(26-28)% increased Attack Speed,77,LocalIncreasedAttackSpeed,of Celebration,8,LocalIncreasedAttackSpeed8
@@ -761,22 +761,22 @@ Weapons,Wands,All,Prefix,T1,(45-49)% increased Spell Damage / +(42-45) to maximu
 Weapons,Wands,All,Prefix,T2,(40-44)% increased Spell Damage / +(38-41) to maximum Mana,60,WeaponSpellDamageAndMana,Archmage's,7,SpellDamageAndManaOnWeapon6
 Weapons,Wands,All,Suffix,T1,(71-80)% increased Freeze Buildup,75,FreezeDamageIncrease,of the Arctic,5,FreezeDamageIncrease5
 Weapons,Wands,All,Suffix,T2,(61-70)% increased Freeze Buildup,60,FreezeDamageIncrease,of the Hyperboreal,5,FreezeDamageIncrease4
-Weapons,Wands,All,Suffix,T1,+5 to Level of all Chaos Spell Skills,81,GlobalIncreaseChaosSpellSkillGemLevelWeapon,of Armageddon,5,GlobalChaosSpellGemsLevelWeapon5
-Weapons,Wands,All,Suffix,T2,+4 to Level of all Chaos Spell Skills,55,GlobalIncreaseChaosSpellSkillGemLevelWeapon,of Havoc,5,GlobalChaosSpellGemsLevelWeapon4
-Weapons,Wands,All,Suffix,T1,+5 to Level of all Cold Spell Skills,81,GlobalIncreaseColdSpellSkillGemLevelWeapon,of Frostbite,5,GlobalColdSpellGemsLevelWeapon5
-Weapons,Wands,All,Suffix,T2,+4 to Level of all Cold Spell Skills,55,GlobalIncreaseColdSpellSkillGemLevelWeapon,of Rime,5,GlobalColdSpellGemsLevelWeapon4
-Weapons,Wands,All,Suffix,T1,+5 to Level of all Fire Spell Skills,81,GlobalIncreaseFireSpellSkillGemLevelWeapon,of Inferno,5,GlobalFireSpellGemsLevelWeapon5
-Weapons,Wands,All,Suffix,T2,+4 to Level of all Fire Spell Skills,55,GlobalIncreaseFireSpellSkillGemLevelWeapon,of Immolation,5,GlobalFireSpellGemsLevelWeapon4
-Weapons,Wands,All,Suffix,T1,+5 to Level of all Lightning Spell Skills,81,GlobalIncreaseLightningSpellSkillGemLevelWeapon,of Thunder,5,GlobalLightningSpellGemsLevelWeapon5
-Weapons,Wands,All,Suffix,T2,+4 to Level of all Lightning Spell Skills,55,GlobalIncreaseLightningSpellSkillGemLevelWeapon,of Voltage,5,GlobalLightningSpellGemsLevelWeapon4
-Weapons,Wands,All,Suffix,T1,+5 to Level of all Physical Spell Skills,81,GlobalIncreasePhysicalSpellSkillGemLevelWeapon,of Grief,5,GlobalPhysicalSpellGemsLevelWeapon5
-Weapons,Wands,All,Suffix,T2,+4 to Level of all Physical Spell Skills,55,GlobalIncreasePhysicalSpellSkillGemLevelWeapon,of Desolation,5,GlobalPhysicalSpellGemsLevelWeapon4
-Weapons,Wands,All,Suffix,T1,+4 to Level of all Spell Skills,78,GlobalIncreaseSpellSkillGemLevelWeapon,of the Wizard,4,GlobalSpellGemsLevelWeapon4
-Weapons,Wands,All,Suffix,T2,+3 to Level of all Spell Skills,55,GlobalIncreaseSpellSkillGemLevelWeapon,of the Sorcerer,4,GlobalSpellGemsLevelWeapon3
+Weapons,Wands,All,Prefix,T1,+4 to Level of all Chaos Spell Skills,55,GlobalIncreaseChaosSpellSkillGemLevelWeapon,of Havoc,4,GlobalChaosSpellGemsLevelWeapon4
+Weapons,Wands,All,Prefix,T2,+3 to Level of all Chaos Spell Skills,36,GlobalIncreaseChaosSpellSkillGemLevelWeapon,of Ruin,4,GlobalChaosSpellGemsLevelWeapon3
+Weapons,Wands,All,Prefix,T1,+4 to Level of all Cold Spell Skills,55,GlobalIncreaseColdSpellSkillGemLevelWeapon,of Rime,4,GlobalColdSpellGemsLevelWeapon4
+Weapons,Wands,All,Prefix,T2,+3 to Level of all Cold Spell Skills,36,GlobalIncreaseColdSpellSkillGemLevelWeapon,of Ice,4,GlobalColdSpellGemsLevelWeapon3
+Weapons,Wands,All,Prefix,T1,+4 to Level of all Fire Spell Skills,55,GlobalIncreaseFireSpellSkillGemLevelWeapon,of Immolation,4,GlobalFireSpellGemsLevelWeapon4
+Weapons,Wands,All,Prefix,T2,+3 to Level of all Fire Spell Skills,36,GlobalIncreaseFireSpellSkillGemLevelWeapon,of Flames,4,GlobalFireSpellGemsLevelWeapon3
+Weapons,Wands,All,Prefix,T1,+4 to Level of all Lightning Spell Skills,55,GlobalIncreaseLightningSpellSkillGemLevelWeapon,of Voltage,4,GlobalLightningSpellGemsLevelWeapon4
+Weapons,Wands,All,Prefix,T2,+3 to Level of all Lightning Spell Skills,36,GlobalIncreaseLightningSpellSkillGemLevelWeapon,of Electricity,4,GlobalLightningSpellGemsLevelWeapon3
+Weapons,Wands,All,Prefix,T1,+4 to Level of all Physical Spell Skills,55,GlobalIncreasePhysicalSpellSkillGemLevelWeapon,of Desolation,4,GlobalPhysicalSpellGemsLevelWeapon4
+Weapons,Wands,All,Prefix,T2,+3 to Level of all Physical Spell Skills,36,GlobalIncreasePhysicalSpellSkillGemLevelWeapon,of Torment,4,GlobalPhysicalSpellGemsLevelWeapon3
+Weapons,Wands,All,Prefix,T1,+3 to Level of all Spell Skills,55,GlobalIncreaseSpellSkillGemLevelWeapon,of the Sorcerer,3,GlobalSpellGemsLevelWeapon3
+Weapons,Wands,All,Prefix,T2,+2 to Level of all Spell Skills,25,GlobalIncreaseSpellSkillGemLevelWeapon,of the Enchanter,3,GlobalSpellGemsLevelWeapon2
 Weapons,Wands,All,Suffix,T1,(91-100)% increased Flammability Magnitude,75,IgniteChanceIncrease,of Conflagration,5,IgniteChanceIncrease5
 Weapons,Wands,All,Suffix,T2,(81-90)% increased Flammability Magnitude,60,IgniteChanceIncrease,of Combustion,5,IgniteChanceIncrease4
-Weapons,Wands,All,Suffix,T1,(33-35)% increased Cast Speed,80,IncreasedCastSpeed,of Finesse,7,IncreasedCastSpeed7
-Weapons,Wands,All,Suffix,T2,(29-32)% increased Cast Speed,70,IncreasedCastSpeed,of Prestidigitation,7,IncreasedCastSpeed6
+Weapons,Wands,All,Suffix,T1,(28-30)% increased Cast Speed,80,IncreasedCastSpeed,of Finesse,7,IncreasedCastSpeed7
+Weapons,Wands,All,Suffix,T2,(25-27)% increased Cast Speed,70,IncreasedCastSpeed,of Prestidigitation,7,IncreasedCastSpeed6
 Weapons,Wands,All,Suffix,T1,+(31-33) to Intelligence,74,Intelligence,of the Virtuoso,8,Intelligence8
 Weapons,Wands,All,Suffix,T2,+(28-30) to Intelligence,66,Intelligence,of the Savant,8,Intelligence7
 Weapons,Wands,All,Suffix,T1,Gain (69-84) Life per enemy killed,77,LifeGainedFromEnemyDeath,of Legend,8,LifeGainedFromEnemyDeath8
@@ -873,10 +873,9 @@ Off-hand,Foci,All,Suffix,T1,(24-27)% increased Energy Shield Recharge Rate,81,En
 Off-hand,Foci,All,Suffix,T2,(20-23)% increased Energy Shield Recharge Rate,66,EnergyShieldRegeneration,of Ardour,3,EnergyShieldRechargeRate5______
 Off-hand,Foci,All,Suffix,T1,+(41-45)% to Fire Resistance,82,FireResistance,of Tzteosh,8,FireResist8
 Off-hand,Foci,All,Suffix,T2,+(36-40)% to Fire Resistance,71,FireResistance,of Magma,8,FireResist7
-Off-hand,Foci,All,Suffix,T1,+2 to Level of all Spell Skills,41,GlobalIncreaseSpellSkillGemLevel,of the Enchanter,2,GlobalSpellGemsLevel2
-Off-hand,Foci,All,Suffix,T2,+1 to Level of all Spell Skills,10,GlobalIncreaseSpellSkillGemLevel,of the Mage,2,GlobalSpellGemsLevel1
-Off-hand,Foci,All,Suffix,T1,(29-32)% increased Cast Speed,70,IncreasedCastSpeed,of Prestidigitation,6,IncreasedCastSpeed6
-Off-hand,Foci,All,Suffix,T2,(25-28)% increased Cast Speed,60,IncreasedCastSpeed,of Legerdemain,6,IncreasedCastSpeed5
+Off-hand,Foci,All,Prefix,T1,+1 to Level of all Spell Skills,10,GlobalIncreaseSpellSkillGemLevel,of the Mage,1,GlobalSpellGemsLevel1
+Off-hand,Foci,All,Suffix,T1,(28-30)% increased Cast Speed,70,IncreasedCastSpeed,of Prestidigitation,6,IncreasedCastSpeed6
+Off-hand,Foci,All,Suffix,T2,(24-26)% increased Cast Speed,60,IncreasedCastSpeed,of Legerdemain,6,IncreasedCastSpeed5
 Off-hand,Foci,All,Suffix,T1,+(31-33) to Intelligence,74,Intelligence,of the Virtuoso,8,Intelligence8
 Off-hand,Foci,All,Suffix,T2,+(28-30) to Intelligence,66,Intelligence,of the Savant,8,Intelligence7
 Off-hand,Foci,All,Suffix,T1,+(41-45)% to Lightning Resistance,82,LightningResistance,of Ephij,8,LightningResist8
@@ -889,20 +888,20 @@ Off-hand,Foci,All,Suffix,T1,(54-59)% increased Critical Hit Chance for Spells,59
 Off-hand,Foci,All,Suffix,T2,(47-53)% increased Critical Hit Chance for Spells,41,SpellCriticalStrikeChance,of Calamity,5,SpellCriticalStrikeChance4
 Off-hand,Foci,All,Suffix,T1,(30-34)% increased Critical Spell Damage Bonus,59,SpellCriticalStrikeMultiplier,of Ferocity,5,SpellCriticalStrikeMultiplier5
 Off-hand,Foci,All,Suffix,T2,(25-29)% increased Critical Spell Damage Bonus,44,SpellCriticalStrikeMultiplier,of Fury,5,SpellCriticalStrikeMultiplier4
-Off-hand,Quivers,All,Prefix,T1,Adds (21-24) to (32-37) Cold damage to Attacks,75,ColdDamage,Entombing,9,AddedColdDamage9
-Off-hand,Quivers,All,Prefix,T2,Adds (16-20) to (25-31) Cold damage to Attacks,65,ColdDamage,Polar,9,AddedColdDamage8
-Off-hand,Quivers,All,Prefix,T1,(51-59)% increased Damage with Bow Skills,81,DamageWithBowSkills,Impaling,6,DamageWithBows6
-Off-hand,Quivers,All,Prefix,T2,(43-50)% increased Damage with Bow Skills,60,DamageWithBowSkills,Lacerating,6,DamageWithBows5
-Off-hand,Quivers,All,Prefix,T1,Adds (25-29) to (37-45) Fire damage to Attacks,75,FireDamage,Cremating,9,AddedFireDamage9
-Off-hand,Quivers,All,Prefix,T2,Adds (20-24) to (33-36) Fire damage to Attacks,65,FireDamage,Blasting,9,AddedFireDamage8
+Off-hand,Quivers,All,Prefix,T1,Adds (16-20) to (25-31) Cold damage to Attacks,65,ColdDamage,Polar,8,AddedColdDamage8
+Off-hand,Quivers,All,Prefix,T2,Adds (14-15) to (22-24) Cold damage to Attacks,60,ColdDamage,Glaciated,8,AddedColdDamage7
+Off-hand,Quivers,All,Prefix,T1,(41-45)% increased Damage with Bow Skills,81,DamageWithBowSkills,Impaling,6,DamageWithBows6
+Off-hand,Quivers,All,Prefix,T2,(35-38)% increased Damage with Bow Skills,60,DamageWithBowSkills,Lacerating,6,DamageWithBows5
+Off-hand,Quivers,All,Prefix,T1,Adds (20-24) to (33-36) Fire damage to Attacks,65,FireDamage,Blasting,8,AddedFireDamage8
+Off-hand,Quivers,All,Prefix,T2,Adds (13-19) to (27-32) Fire damage to Attacks,60,FireDamage,Incinerating,8,AddedFireDamage7
 Off-hand,Quivers,All,Prefix,T1,+(451-550) to Accuracy Rating,76,IncreasedAccuracy,Amazon's,9,IncreasedAccuracy9
 Off-hand,Quivers,All,Prefix,T2,+(347-450) to Accuracy Rating,67,IncreasedAccuracy,Ranger's,9,IncreasedAccuracy8
-Off-hand,Quivers,All,Prefix,T1,Adds (1-4) to (60-71) Lightning damage to Attacks,75,LightningDamage,Electrocuting,9,AddedLightningDamage9
-Off-hand,Quivers,All,Prefix,T2,Adds (1-3) to (48-59) Lightning damage to Attacks,65,LightningDamage,Discharging,9,AddedLightningDamage8
+Off-hand,Quivers,All,Prefix,T1,Adds (1-3) to (48-59) Lightning damage to Attacks,65,LightningDamage,Discharging,8,AddedLightningDamage8
+Off-hand,Quivers,All,Prefix,T2,Adds (1-2) to (41-47) Lightning damage to Attacks,60,LightningDamage,Shocking,8,AddedLightningDamage7
 Off-hand,Quivers,All,Prefix,T1,Adds (12-19) to (22-32) Physical Damage to Attacks,75,PhysicalDamage,Flaring,9,AddedPhysicalDamage9
 Off-hand,Quivers,All,Prefix,T2,Adds (10-15) to (18-26) Physical Damage to Attacks,65,PhysicalDamage,Tempered,9,AddedPhysicalDamage8
-Off-hand,Quivers,All,Prefix,T1,(42-46)% increased Projectile Speed,82,ProjectileSpeed,Nimble,5,ProjectileSpeed5
-Off-hand,Quivers,All,Prefix,T2,(34-41)% increased Projectile Speed,55,ProjectileSpeed,Rapid,5,ProjectileSpeed4
+Off-hand,Quivers,All,Prefix,T1,(36-40)% increased Projectile Speed,82,ProjectileSpeed,Nimble,5,ProjectileSpeed5
+Off-hand,Quivers,All,Prefix,T2,(29-35)% increased Projectile Speed,55,ProjectileSpeed,Rapid,5,ProjectileSpeed4
 Off-hand,Quivers,All,Suffix,T1,+(41-60)% Surpassing chance to fire an additional Arrow,80,AdditionalArrowChanceCanExceed100%,of Splintering,2,AdditionalArrowChanceQuiver2
 Off-hand,Quivers,All,Suffix,T2,+(25-40)% Surpassing chance to fire an additional Arrow,46,AdditionalArrowChanceCanExceed100%,of Surplus,2,AdditionalArrowChanceQuiver1
 Off-hand,Quivers,All,Suffix,T1,(35-38)% increased Critical Hit Chance for Attacks,72,AttackCriticalStrikeChance,of Unmaking,6,AttackCriticalStrikeChance6
@@ -992,8 +991,8 @@ Off-hand,Shields,Armour/Evasion (Str/Dex),Suffix,T1,Hits against you have (48-54
 Off-hand,Shields,Armour/Evasion (Str/Dex),Suffix,T2,Hits against you have (42-47)% reduced Critical Damage Bonus,69,ReducedExtraDamageFromCrits,of Obstruction,5,ReducedExtraDamageFromCrits4__
 Armour,Body Armours,All,Prefix,T1,+(57-61) to Spirit,78,BaseSpirit,Queen's,8,IncreasedSpirit8
 Armour,Body Armours,All,Prefix,T2,+(54-56) to Spirit,65,BaseSpirit,Princess',8,IncreasedSpirit7
-Armour,Body Armours,All,Prefix,T1,+(200-214) to maximum Life,80,IncreasedLife,Prime,13,IncreasedLife13
-Armour,Body Armours,All,Prefix,T2,+(190-199) to maximum Life,75,IncreasedLife,Rapturous,13,IncreasedLife12
+Armour,Body Armours,All,Prefix,T1,+(225-250) to maximum Life,80,IncreasedLife,Prime,13,IncreasedLife13
+Armour,Body Armours,All,Prefix,T2,+(214-224) to maximum Life,75,IncreasedLife,Rapturous,13,IncreasedLife12
 Armour,Body Armours,All,Prefix,T1,(101-110)% increased Armour and Energy Shield,75,LocalArmourAndEnergyShield,Interpermeated,1,LocalIncreasedArmourAndEnergyShield8
 Armour,Body Armours,All,Prefix,T1,(101-110)% increased Armour and Evasion,75,LocalArmourAndEvasion,Victor's,1,LocalIncreasedArmourAndEvasion8
 Armour,Body Armours,All,Prefix,T1,(101-110)% increased Energy Shield,75,LocalEnergyShieldPercent,Unfaltering,1,LocalIncreasedEnergyShieldPercent8
@@ -1179,8 +1178,6 @@ Armour,Gloves,All,Suffix,T1,+(24-27)% to Chaos Resistance,81,ChaosResistance,of 
 Armour,Gloves,All,Suffix,T2,+(20-23)% to Chaos Resistance,68,ChaosResistance,of Exile,6,ChaosResist5
 Armour,Gloves,All,Suffix,T1,+(41-45)% to Cold Resistance,82,ColdResistance,of Haast,8,ColdResist8
 Armour,Gloves,All,Suffix,T2,+(36-40)% to Cold Resistance,71,ColdResistance,of the Ice,8,ColdResist7
-Armour,Gloves,All,Suffix,T1,(30-34)% increased Critical Damage Bonus,59,CriticalStrikeMultiplier,of Ferocity,5,CriticalMultiplier5
-Armour,Gloves,All,Suffix,T2,(25-29)% increased Critical Damage Bonus,45,CriticalStrikeMultiplier,of Fury,5,CriticalMultiplier4
 Armour,Gloves,All,Suffix,T1,+(34-36) to Dexterity,81,Dexterity,of the Wind,9,Dexterity9
 Armour,Gloves,All,Suffix,T2,+(31-33) to Dexterity,74,Dexterity,of the Phantom,9,Dexterity8
 Armour,Gloves,All,Suffix,T1,+(41-45)% to Fire Resistance,82,FireResistance,of Tzteosh,8,FireResist8
@@ -1363,8 +1360,8 @@ Jewellery,Amulets,All,Prefix,T1,(7-8)% increased maximum Life,75,MaximumLifeIncr
 Jewellery,Amulets,All,Prefix,T2,(5-6)% increased maximum Life,60,MaximumLifeIncreasePercent,Optimistic,3,MaximumLifeIncrease2
 Jewellery,Amulets,All,Prefix,T1,(7-8)% increased maximum Mana,75,MaximumManaIncreasePercent,Mnemonic,3,MaximumManaIncrease3
 Jewellery,Amulets,All,Prefix,T2,(5-6)% increased maximum Mana,60,MaximumManaIncreasePercent,Perceptive,3,MaximumManaIncrease2
-Jewellery,Amulets,All,Prefix,T1,(27-30)% increased Spell Damage,75,SpellDamage,Incanter's,6,SpellDamage6
-Jewellery,Amulets,All,Prefix,T2,(23-26)% increased Spell Damage,60,SpellDamage,Occultist's,6,SpellDamage5
+Jewellery,Amulets,All,Prefix,T1,(39-45)% increased Spell Damage,75,SpellDamage,Incanter's,6,SpellDamage6
+Jewellery,Amulets,All,Prefix,T2,(33-38)% increased Spell Damage,60,SpellDamage,Occultist's,6,SpellDamage5
 Jewellery,Amulets,All,Suffix,T1,+(23-24) to all Attributes,82,AllAttributes,of the Infinite,9,AllAttributes9_
 Jewellery,Amulets,All,Suffix,T2,+(21-22) to all Attributes,75,AllAttributes,of the Multiverse,9,AllAttributes8
 Jewellery,Amulets,All,Suffix,T1,+(17-18)% to all Elemental Resistances,80,AllResistances,of the Span,6,AllResistances6
@@ -1391,8 +1388,8 @@ Jewellery,Amulets,All,Suffix,T1,+3 to Level of all Projectile Skills,75,GlobalIn
 Jewellery,Amulets,All,Suffix,T2,+2 to Level of all Projectile Skills,41,GlobalIncreaseProjectileSkillGemLevel,of the Fletcher,3,GlobalProjectileSkillGemLevel2
 Jewellery,Amulets,All,Suffix,T1,+3 to Level of all Spell Skills,75,GlobalIncreaseSpellSkillGemLevel,of the Sorcerer,3,GlobalSpellGemsLevel3
 Jewellery,Amulets,All,Suffix,T2,+2 to Level of all Spell Skills,41,GlobalIncreaseSpellSkillGemLevel,of the Enchanter,3,GlobalSpellGemsLevel2
-Jewellery,Amulets,All,Suffix,T1,(25-28)% increased Cast Speed,66,IncreasedCastSpeed,of Prestidigitation,6,CastSpeedJewellery6
-Jewellery,Amulets,All,Suffix,T2,(22-24)% increased Cast Speed,60,IncreasedCastSpeed,of Legerdemain,6,CastSpeedJewellery5
+Jewellery,Amulets,All,Suffix,T1,(21-24)% increased Cast Speed,66,IncreasedCastSpeed,of Prestidigitation,6,CastSpeedJewellery6
+Jewellery,Amulets,All,Suffix,T2,(18-20)% increased Cast Speed,60,IncreasedCastSpeed,of Legerdemain,6,CastSpeedJewellery5
 Jewellery,Amulets,All,Suffix,T1,+(31-33) to Intelligence,74,Intelligence,of the Virtuoso,8,Intelligence8
 Jewellery,Amulets,All,Suffix,T2,+(28-30) to Intelligence,66,Intelligence,of the Savant,8,Intelligence7
 Jewellery,Amulets,All,Suffix,T1,(15-18)% increased Rarity of Items found,40,ItemFoundRarityIncrease,of Archaeology,3,ItemFoundRarityIncrease3
@@ -1445,18 +1442,18 @@ Jewellery,Belts,All,Suffix,T1,+(254-304) to Stun Threshold,72,StunThreshold,of O
 Jewellery,Belts,All,Suffix,T2,+(207-253) to Stun Threshold,63,StunThreshold,of Corundum Skin,10,StunThreshold9
 Jewellery,Rings,All,Prefix,T1,Adds (21-24) to (32-37) Cold damage to Attacks,75,ColdDamage,Entombing,9,AddedColdDamage9
 Jewellery,Rings,All,Prefix,T2,Adds (16-20) to (25-31) Cold damage to Attacks,65,ColdDamage,Polar,9,AddedColdDamage8
-Jewellery,Rings,All,Prefix,T1,(27-30)% increased Cold Damage,75,ColdDamagePercentage,Crystalline,6,ColdDamagePercent6
-Jewellery,Rings,All,Prefix,T2,(23-26)% increased Cold Damage,65,ColdDamagePercentage,Hailing,6,ColdDamagePercent5
+Jewellery,Rings,All,Prefix,T1,(35-40)% increased Cold Damage,75,ColdDamagePercentage,Crystalline,6,ColdDamagePercent6
+Jewellery,Rings,All,Prefix,T2,(30-34)% increased Cold Damage,65,ColdDamagePercentage,Hailing,6,ColdDamagePercent5
 Jewellery,Rings,All,Prefix,T1,+(203-233) to Evasion Rating,70,EvasionRating,Adroit,9,IncreasedEvasionRating9
 Jewellery,Rings,All,Prefix,T2,+(175-202) to Evasion Rating,65,EvasionRating,Elusory,9,IncreasedEvasionRating8
 Jewellery,Rings,All,Prefix,T1,Adds (25-29) to (37-45) Fire damage to Attacks,75,FireDamage,Cremating,9,AddedFireDamage9
 Jewellery,Rings,All,Prefix,T2,Adds (20-24) to (33-36) Fire damage to Attacks,65,FireDamage,Blasting,9,AddedFireDamage8
-Jewellery,Rings,All,Prefix,T1,(27-30)% increased Fire Damage,75,FireDamagePercentage,Magmatic,6,FireDamagePercent6
-Jewellery,Rings,All,Prefix,T2,(23-26)% increased Fire Damage,65,FireDamagePercentage,Volcanic,6,FireDamagePercent5
+Jewellery,Rings,All,Prefix,T1,(35-40)% increased Fire Damage,75,FireDamagePercentage,Magmatic,6,FireDamagePercent6
+Jewellery,Rings,All,Prefix,T2,(30-34)% increased Fire Damage,65,FireDamagePercentage,Volcanic,6,FireDamagePercent5
 Jewellery,Rings,All,Prefix,T1,+(347-450) to Accuracy Rating,67,IncreasedAccuracy,Ranger's,8,IncreasedAccuracy8
 Jewellery,Rings,All,Prefix,T2,+(237-346) to Accuracy Rating,58,IncreasedAccuracy,Hunter's,8,IncreasedAccuracy7
-Jewellery,Rings,All,Prefix,T1,(27-30)% increased Chaos Damage,75,IncreasedChaosDamage,Vile,6,ChaosDamagePercent6
-Jewellery,Rings,All,Prefix,T2,(23-26)% increased Chaos Damage,65,IncreasedChaosDamage,Malignant,6,ChaosDamagePercent5
+Jewellery,Rings,All,Prefix,T1,(35-40)% increased Chaos Damage,75,IncreasedChaosDamage,Vile,6,ChaosDamagePercent6
+Jewellery,Rings,All,Prefix,T2,(30-34)% increased Chaos Damage,65,IncreasedChaosDamage,Malignant,6,ChaosDamagePercent5
 Jewellery,Rings,All,Prefix,T1,+(100-119) to maximum Life,54,IncreasedLife,Virile,8,IncreasedLife8
 Jewellery,Rings,All,Prefix,T2,+(85-99) to maximum Life,46,IncreasedLife,Rotund,8,IncreasedLife7
 Jewellery,Rings,All,Prefix,T1,+(165-179) to maximum Mana,75,IncreasedMana,Zaffre,12,IncreasedMana12
@@ -1465,8 +1462,8 @@ Jewellery,Rings,All,Prefix,T1,(16-19)% increased Rarity of Items found,47,ItemFo
 Jewellery,Rings,All,Prefix,T2,(12-15)% increased Rarity of Items found,29,ItemFoundRarityIncreasePrefix,Collector's,3,ItemFoundRarityIncreasePrefix2
 Jewellery,Rings,All,Prefix,T1,Adds (1-4) to (60-71) Lightning damage to Attacks,75,LightningDamage,Electrocuting,9,AddedLightningDamage9
 Jewellery,Rings,All,Prefix,T2,Adds (1-3) to (48-59) Lightning damage to Attacks,65,LightningDamage,Discharging,9,AddedLightningDamage8
-Jewellery,Rings,All,Prefix,T1,(27-30)% increased Lightning Damage,75,LightningDamagePercentage,Smiting,6,LightningDamagePercent6
-Jewellery,Rings,All,Prefix,T2,(23-26)% increased Lightning Damage,65,LightningDamagePercentage,Striking,6,LightningDamagePercent5
+Jewellery,Rings,All,Prefix,T1,(35-40)% increased Lightning Damage,75,LightningDamagePercentage,Smiting,6,LightningDamagePercent6
+Jewellery,Rings,All,Prefix,T2,(30-34)% increased Lightning Damage,65,LightningDamagePercentage,Striking,6,LightningDamagePercent5
 Jewellery,Rings,All,Prefix,T1,Adds (12-19) to (22-32) Physical Damage to Attacks,75,PhysicalDamage,Flaring,9,AddedPhysicalDamage9
 Jewellery,Rings,All,Prefix,T2,Adds (10-15) to (18-26) Physical Damage to Attacks,65,PhysicalDamage,Tempered,9,AddedPhysicalDamage8
 Jewellery,Rings,All,Suffix,T1,+(11-13) to all Attributes,33,AllAttributes,of the Comet,4,AllAttributes4
@@ -1481,8 +1478,8 @@ Jewellery,Rings,All,Suffix,T1,+(31-33) to Dexterity,74,Dexterity,of the Phantom,
 Jewellery,Rings,All,Suffix,T2,+(28-30) to Dexterity,66,Dexterity,of the Jaguar,8,Dexterity7
 Jewellery,Rings,All,Suffix,T1,+(41-45)% to Fire Resistance,82,FireResistance,of Tzteosh,8,FireResist8
 Jewellery,Rings,All,Suffix,T2,+(36-40)% to Fire Resistance,71,FireResistance,of Magma,8,FireResist7
-Jewellery,Rings,All,Suffix,T1,(22-24)% increased Cast Speed,60,IncreasedCastSpeed,of Legerdemain,5,CastSpeedJewellery5
-Jewellery,Rings,All,Suffix,T2,(19-21)% increased Cast Speed,51,IncreasedCastSpeed,of Sortilege,5,CastSpeedJewellery4
+Jewellery,Rings,All,Suffix,T1,(21-24)% increased Cast Speed,60,IncreasedCastSpeed,of Legerdemain,5,CastSpeedJewellery5
+Jewellery,Rings,All,Suffix,T2,(18-20)% increased Cast Speed,51,IncreasedCastSpeed,of Sortilege,5,CastSpeedJewellery4
 Jewellery,Rings,All,Suffix,T1,+(31-33) to Intelligence,74,Intelligence,of the Virtuoso,8,Intelligence8
 Jewellery,Rings,All,Suffix,T2,+(28-30) to Intelligence,66,Intelligence,of the Savant,8,Intelligence7
 Jewellery,Rings,All,Suffix,T1,(15-18)% increased Rarity of Items found,40,ItemFoundRarityIncrease,of Archaeology,3,ItemFoundRarityIncrease3
@@ -1529,18 +1526,12 @@ Jewels,Jewels,"Diamond, Emerald",Prefix,T1,(10-20)% increased Projectile Damage 
 Jewels,Jewels,"Diamond, Emerald",Prefix,T1,(4-8)% increased Projectile Speed,1,ProjectileSpeed,Soaring,1,JewelProjectileSpeed
 Jewels,Jewels,"Diamond, Emerald",Prefix,T1,(4-6)% increased bonuses gained from Equipped Quiver,1,QuiverModifierEffect,Fletching,1,JewelQuiverEffect
 Jewels,Jewels,"Diamond, Emerald",Prefix,T1,(6-16)% increased Damage with Spears,1,SpearDamage,Spearheaded,1,JewelSpearDamage
-Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(6-16)% increased Critical Hit Chance for Attacks,1,AttackCriticalStrikeChance,of Deadliness,1,JewelAttackCriticalChance
-Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(10-20)% increased Critical Damage Bonus for Attack Damage,1,AttackCriticalStrikeMultiplier,of Demolishing,1,JewelAttackCriticalDamage
-Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(3-7)% chance to Blind Enemies on Hit with Attacks,1,AttacksBlindOnHitChance,of Blinding,1,JewelBlindonHit
 Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(5-10)% chance to Poison on Hit,1,BaseChanceToPoison,of Poisoning,1,JewelPoisonChance
-Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(2-4)% increased Attack Speed with Bows,1,BowAttackSpeedForJewel,of Nocking,1,JewelBowSpeed
 Jewels,Jewels,"Diamond, Emerald",Suffix,T1,Projectiles have (3-5)% chance to Chain an additional time from terrain,1,ChainFromTerrain,of Chaining,1,JewelChainFromTerrain
 Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(10-20)% chance to Pierce an Enemy,1,ChanceToPierce,of Piercing,1,JewelPiercingProjectiles
 Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(5-15)% increased Charm Charges gained,1,CharmChargesGained,of the Thicker,1,JewelCharmChargesGained
 Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(5-15)% increased Charm Effect Duration,1,CharmDuration,of the Woodland,1,JewelCharmDuration
 Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(10-15)% increased Crossbow Reload Speed,1,CrossbowReloadSpeed,of Reloading,1,JewelCrossbowReloadSpeed
-Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(2-4)% increased Attack Speed with Crossbows,1,CrossbowSpeed,of Rapidity,1,JewelCrossbowSpeed
-Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(5-10)% chance to Daze on Hit,1,DazeBuildup,of Dazing,1,JewelDazeBuildup
 Jewels,Jewels,"Diamond, Emerald",Suffix,T1,"(5-10)% increased Duration of Ignite, Shock and Chill on Enemies",1,ElementalAilmentDuration,of Suffering,1,JewelElementalAilmentDuration
 Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(5-10)% increased Flask Effect Duration,1,FlaskDuration,of Prolonging,1,JewelFlaskDuration
 Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(5-15)% increased Mana Recovery from Flasks,1,FlaskManaRecovery,of Quenching,1,JewelManaFlaskRecovery
@@ -1562,9 +1553,6 @@ Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(10-15)% increased Parried Debuff Dur
 Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(10-20)% increased Pin Buildup,1,PinBuildup,of Pinning,1,JewelPinBuildup
 Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(5-10)% increased Poison Duration,1,PoisonDuration,of Infection,1,JewelPoisonDuration
 Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(10-5)% reduced Slowing Potency of Debuffs on You,1,SlowPotency,of Hastening,1,JewelSlowEffectOnSelf
-Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(2-4)% increased Attack Speed with Spears,1,SpearAttackSpeed,of Spearing,1,JewelSpearAttackSpeed
-Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(10-20)% increased Critical Damage Bonus with Spears,1,SpearCriticalDamage,of Hunting,1,JewelSpearCriticalDamage
-Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(2-4)% increased Attack Speed with Quarterstaves,1,StaffAttackSpeedForJewel,of Sequencing,1,JewelQuarterstaffSpeed
 Jewels,Jewels,"Diamond, Emerald",Suffix,T1,(15-25)% increased Stun Threshold while Parrying,1,StunThresholdDuringParry,of Biding,1,JewelStunThresholdDuringParry
 Jewels,Jewels,"Diamond, Emerald, Ruby",Prefix,T1,(5-15)% increased Attack Damage,1,AttackDamage,Combat,1,JewelAttackDamage
 Jewels,Jewels,"Diamond, Emerald, Ruby, Sapphire",Prefix,T1,(5-15)% increased Elemental Damage,1,ElementalDamagePercent,Prismatic,1,JewelElementalDamage
@@ -1581,14 +1569,12 @@ Jewels,Jewels,"Diamond, Emerald, Sapphire",Suffix,T1,(10-20)% increased chance t
 Jewels,Jewels,"Diamond, Emerald, Sapphire",Suffix,T1,(15-25)% increased Shock Duration,1,ShockDuration,of Paralyzing,1,JewelShockDuration
 Jewels,Jewels,"Diamond, Ruby",Prefix,T1,Break (5-15)% increased Armour,1,ArmourBreak,Shattering,1,JewelArmourBreak
 Jewels,Jewels,"Diamond, Ruby",Prefix,T1,Banner Skills have (6-16)% increased Area of Effect,1,BannerArea,Rallying,1,JewelBannerArea
-Jewels,Jewels,"Diamond, Ruby",Prefix,T1,(3-7)% chance to inflict Bleeding on Hit,1,BaseChanceToBleed,Bleeding,1,JewelBleedingChance
 Jewels,Jewels,"Diamond, Ruby",Prefix,T1,(5-15)% increased Magnitude of Bleeding you inflict,1,BleedDotMultiplier,Haemorrhaging,1,JewelBleedingEffect
 Jewels,Jewels,"Diamond, Ruby",Prefix,T1,(15-25)% increased Damage against Enemies with Fully Broken Armour,1,DamagevsArmourBrokenEnemies,Exploiting,1,JewelDamagevsArmourBrokenEnemies
 Jewels,Jewels,"Diamond, Ruby",Prefix,T1,Empowered Attacks deal (10-20)% increased Damage,1,ExertedAttackDamage,Empowering,1,JewelEmpoweredAttackDamage
 Jewels,Jewels,"Diamond, Ruby",Prefix,T1,(5-15)% increased Fire Damage,1,FireDamagePercentage,Flaming,1,JewelFireDamage
 Jewels,Jewels,"Diamond, Ruby",Prefix,T1,Damage Penetrates (5-10)% Fire Resistance,1,FireResistancePenetration,Searing,1,JewelFirePenetration
 Jewels,Jewels,"Diamond, Ruby",Prefix,T1,(10-20)% increased Armour,1,GlobalPhysicalDamageReductionRatingPercent,Armoured,1,JewelArmour
-Jewels,Jewels,"Diamond, Ruby",Prefix,T1,(15-25)% chance for Attack Hits to apply Incision,1,IncisionChance,Incise,1,JewelIncisionChance
 Jewels,Jewels,"Diamond, Ruby",Prefix,T1,(3-7)% increased Block chance,1,IncreasedBlockChance,Protecting,1,JewelBlock
 Jewels,Jewels,"Diamond, Ruby",Prefix,T1,(6-16)% increased Damage with Maces,1,IncreasedMaceDamageForJewel,Beating,1,JewelMaceDamage
 Jewels,Jewels,"Diamond, Ruby",Prefix,T1,(10-20)% increased Totem Life,1,IncreasedTotemLife,Carved,1,JewelTotemLife
@@ -1642,7 +1628,6 @@ Jewels,Jewels,"Diamond, Sapphire",Prefix,T1,(5-15)% increased Spell Damage,1,Wea
 Jewels,Jewels,"Diamond, Sapphire",Prefix,T1,(5-10)% increased Withered Magnitude,1,WitheredEffect,Withering,1,JewelWitheredEffect
 Jewels,Jewels,"Diamond, Sapphire",Suffix,T1,Gain additional Ailment Threshold equal to (5-15)% of maximum Energy Shield,1,AilmentThresholdfromEnergyShield,of Inuring,1,JewelAilmentThresholdfromEnergyShield
 Jewels,Jewels,"Diamond, Sapphire",Suffix,T1,(15-25)% increased Curse Duration,1,BaseCurseDuration,of Continuation,1,JewelCurseDuration
-Jewels,Jewels,"Diamond, Sapphire",Suffix,T1,(5-15)% increased Critical Hit Chance,1,CriticalStrikeChance,of Annihilation,1,JewelCriticalChance
 Jewels,Jewels,"Diamond, Sapphire",Suffix,T1,(10-20)% increased Critical Damage Bonus,1,CriticalStrikeMultiplier,of Potency,1,JewelCriticalDamage
 Jewels,Jewels,"Diamond, Sapphire",Suffix,T1,(15-5)% faster Curse Activation,1,CurseDelay,of Chanting,1,JewelCurseDelay
 Jewels,Jewels,"Diamond, Sapphire",Suffix,T1,(2-4)% of Damage is taken from Mana before Life,1,DamageRemovedFromManaBeforeLife,of Mind,1,JewelDamagefromMana
@@ -1662,8 +1647,6 @@ Jewels,Jewels,"Diamond, Sapphire",Suffix,T1,Minions have (10-20)% increased Crit
 Jewels,Jewels,"Diamond, Sapphire",Suffix,T1,Minions have (15-25)% increased Critical Damage Bonus,1,MinionCriticalStrikeMultiplier,of Gripping,1,JewelMinionCriticalMultiplier
 Jewels,Jewels,"Diamond, Sapphire",Suffix,T1,Minions have +(5-10)% to all Elemental Resistances,1,MinionElementalResistance,of Acclimatisation,1,JewelMinionResistances
 Jewels,Jewels,"Diamond, Sapphire",Suffix,T1,Offering Skills have (15-25)% increased Duration,1,OfferingDuration,of Offering,1,JewelOfferingDuration
-Jewels,Jewels,"Diamond, Sapphire",Suffix,T1,(10-20)% increased Critical Spell Damage Bonus,1,SpellCritMultiplierForJewel,of Unmaking,1,JewelSpellCriticalDamage
-Jewels,Jewels,"Diamond, Sapphire",Suffix,T1,(5-15)% increased Critical Hit Chance for Spells,1,SpellCriticalStrikeChance,of Annihilating,1,JewelSpellCriticalChance
 Jewels,Jewels,"Diamond, Sapphire",Suffix,T1,Gain additional Stun Threshold equal to (5-15)% of maximum Energy Shield,1,StunThresholdfromEnergyShield,of Barriers,1,JewelStunThresholdfromEnergyShield
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Prefix,T1,(3-5)% increased Blind Effect,1,BlindEffect,Stifling,1,JewelRadiusBlindEffect
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Prefix,T1,(1-2)% increased Accuracy Rating with Bows,1,BowIncreasedAccuracyRating,Precise,1,JewelRadiusBowAccuracyRating
@@ -1689,18 +1672,12 @@ Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Prefix,T1,(2-3)% increased 
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Prefix,T1,(2-3)% increased Projectile Speed,1,ProjectileSpeed,Soaring,1,JewelRadiusProjectileSpeed
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Prefix,T1,(2-3)% increased bonuses gained from Equipped Quiver,1,QuiverModifierEffect,Fletching,1,JewelRadiusQuiverEffect
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Prefix,T1,(1-2)% increased Damage with Spears,1,SpearDamage,Spearheaded,1,JewelRadiusSpearDamage
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(3-7)% increased Critical Hit Chance for Attacks,1,AttackCriticalStrikeChance,of Deadliness,1,JewelRadiusAttackCriticalChance
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(5-10)% increased Critical Damage Bonus for Attack Damage,1,AttackCriticalStrikeMultiplier,of Demolishing,1,JewelRadiusAttackCriticalDamage
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,1% chance to Blind Enemies on Hit with Attacks,1,AttacksBlindOnHitChance,of Blinding,1,JewelRadiusBlindonHit
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,1% chance to Poison on Hit,1,BaseChanceToPoison,of Poisoning,1,JewelRadiusPoisonChance
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(1-2)% increased Attack Speed with Bows,1,BowAttackSpeedForJewel,of Nocking,1,JewelRadiusBowSpeed
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,Projectiles have (1-2)% chance to Chain an additional time from terrain,1,ChainFromTerrain,of Chaining,1,JewelRadiusChainFromTerrain
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(5-10)% chance to Pierce an Enemy,1,ChanceToPierce,of Piercing,1,JewelRadiusPiercingProjectiles
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(3-7)% increased Charm Charges gained,1,CharmChargesGained,of the Thicker,1,JewelRadiusCharmChargesGained
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(1-2)% increased Charm Effect Duration,1,CharmDuration,of the Woodland,1,JewelRadiusCharmDuration
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(5-7)% increased Crossbow Reload Speed,1,CrossbowReloadSpeed,of Reloading,1,JewelRadiusCrossbowReloadSpeed
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(1-2)% increased Attack Speed with Crossbows,1,CrossbowSpeed,of Rapidity,1,JewelRadiusCrossbowSpeed
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,1% chance to Daze on Hit,1,DazeBuildup,of Dazing,1,JewelRadiusDazeBuildup
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,"(3-5)% increased Duration of Ignite, Shock and Chill on Enemies",1,ElementalAilmentDuration,of Suffering,1,JewelRadiusElementalAilmentDuration
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(1-2)% increased Flask Effect Duration,1,FlaskDuration,of Prolonging,1,JewelRadiusFlaskDuration
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(1-2)% increased Mana Recovery from Flasks,1,FlaskManaRecovery,of Quenching,1,JewelRadiusManaFlaskRecovery
@@ -1721,9 +1698,6 @@ Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(5-10)% increased
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(5-10)% increased Pin Buildup,1,PinBuildup,of Pinning,1,JewelRadiusPinBuildup
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(3-7)% increased Poison Duration,1,PoisonDuration,of Infection,1,JewelRadiusPoisonDuration
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(5-2)% reduced Slowing Potency of Debuffs on You,1,SlowPotency,of Hastening,1,JewelRadiusSlowEffectOnSelf
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(1-2)% increased Attack Speed with Spears,1,SpearAttackSpeed,of Spearing,1,JewelRadiusSpearAttackSpeed
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(5-10)% increased Critical Damage Bonus with Spears,1,SpearCriticalDamage,of Hunting,1,JewelRadiusSpearCriticalDamage
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(1-2)% increased Attack Speed with Quarterstaves,1,StaffAttackSpeedForJewel,of Sequencing,1,JewelRadiusQuarterstaffSpeed
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(8-12)% increased Stun Threshold while Parrying,1,StunThresholdDuringParry,of Biding,1,JewelRadiusStunThresholdDuringParry
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald, Time-Lost Ruby",Prefix,T1,(1-2)% increased Attack Damage,1,AttackDamage,Combat,1,JewelRadiusAttackDamage
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald, Time-Lost Ruby, Time-Lost Sapphire",Prefix,T1,(1-2)% increased Elemental Damage,1,ElementalDamagePercent,Prismatic,1,JewelRadiusElementalDamage
@@ -1744,14 +1718,12 @@ Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald, Time-Lost Sapphire",Suffix,
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald, Time-Lost Sapphire",Suffix,T1,(2-3)% increased Shock Duration,1,ShockDuration,of Paralyzing,1,JewelRadiusShockDuration
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Ruby",Prefix,T1,Break (1-2)% increased Armour,1,ArmourBreak,Shattering,1,JewelRadiusArmourBreak
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Ruby",Prefix,T1,Banner Skills have (2-3)% increased Area of Effect,1,BannerArea,Rallying,1,JewelRadiusBannerArea
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Ruby",Prefix,T1,1% chance to inflict Bleeding on Hit,1,BaseChanceToBleed,Bleeding,1,JewelRadiusBleedingChance
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Ruby",Prefix,T1,(3-7)% increased Magnitude of Bleeding you inflict,1,BleedDotMultiplier,Haemorrhaging,1,JewelRadiusBleedingEffect
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Ruby",Prefix,T1,(2-4)% increased Damage against Enemies with Fully Broken Armour,1,DamagevsArmourBrokenEnemies,Exploiting,1,JewelRadiusDamagevsArmourBrokenEnemies
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Ruby",Prefix,T1,Empowered Attacks deal (2-3)% increased Damage,1,ExertedAttackDamage,Empowering,1,JewelRadiusEmpoweredAttackDamage
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Ruby",Prefix,T1,(1-2)% increased Fire Damage,1,FireDamagePercentage,Flaming,1,JewelRadiusFireDamage
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Ruby",Prefix,T1,Damage Penetrates (1-2)% Fire Resistance,1,FireResistancePenetration,Searing,1,JewelRadiusFirePenetration
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Ruby",Prefix,T1,(2-3)% increased Armour,1,GlobalPhysicalDamageReductionRatingPercent,Armoured,1,JewelRadiusArmour
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Ruby",Prefix,T1,(3-5)% chance for Attack Hits to apply Incision,1,IncisionChance,Incise,1,JewelRadiusIncisionChance
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Ruby",Prefix,T1,(1-3)% increased Block chance,1,IncreasedBlockChance,Protecting,1,JewelRadiusBlock
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Ruby",Prefix,T1,(1-2)% increased Damage with Maces,1,IncreasedMaceDamageForJewel,Beating,1,JewelRadiusMaceDamage
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Ruby",Prefix,T1,(2-3)% increased Totem Life,1,IncreasedTotemLife,Carved,1,JewelRadiusTotemLife
@@ -1804,7 +1776,6 @@ Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Prefix,T1,(1-2)% increased
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Prefix,T1,(3-5)% increased Withered Magnitude,1,WitheredEffect,Withering,1,JewelRadiusWitheredEffect
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Suffix,T1,Gain additional Ailment Threshold equal to (1-2)% of maximum Energy Shield,1,AilmentThresholdfromEnergyShield,of Inuring,1,JewelRadiusAilmentThresholdfromEnergyShield
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Suffix,T1,(2-4)% increased Curse Duration,1,BaseCurseDuration,of Continuation,1,JewelRadiusCurseDuration
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Suffix,T1,(3-7)% increased Critical Hit Chance,1,CriticalStrikeChance,of Annihilation,1,JewelRadiusCriticalChance
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Suffix,T1,(5-10)% increased Critical Damage Bonus,1,CriticalStrikeMultiplier,of Potency,1,JewelRadiusCriticalDamage
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Suffix,T1,1% of Damage is taken from Mana before Life,1,DamageRemovedFromManaBeforeLife,of Mind,1,JewelRadiusDamagefromMana
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Suffix,T1,Meta Skills gain (2-4)% increased Energy,1,EnergyGeneration,of Generation,1,JewelRadiusEnergy
@@ -1822,8 +1793,6 @@ Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Suffix,T1,Minions have (5-
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Suffix,T1,Minions have (6-12)% increased Critical Damage Bonus,1,MinionCriticalStrikeMultiplier,of Gripping,1,JewelRadiusMinionCriticalMultiplier
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Suffix,T1,Minions have +(1-2)% to all Elemental Resistances,1,MinionElementalResistance,of Acclimatisation,1,JewelRadiusMinionResistances
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Suffix,T1,Offering Skills have (6-12)% increased Duration,1,OfferingDuration,of Offering,1,JewelRadiusOfferingDuration
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Suffix,T1,(5-10)% increased Critical Spell Damage Bonus,1,SpellCritMultiplierForJewel,of Unmaking,1,JewelRadiusSpellCriticalDamage
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Suffix,T1,(3-7)% increased Critical Hit Chance for Spells,1,SpellCriticalStrikeChance,of Annihilating,1,JewelRadiusSpellCriticalChance
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Sapphire",Suffix,T1,Gain additional Stun Threshold equal to (1-2)% of maximum Energy Shield,1,StunThresholdfromEnergyShield,of Barriers,1,JewelRadiusStunThresholdfromEnergyShield
 Flasks & charms,Charms,All,Prefix,T1,Recover (285-350) Life when Used,76,CharmGainLifeOnUse,Evergreen,8,CharmGainLifeOnUse8
 Flasks & charms,Charms,All,Prefix,T2,Recover (235-280) Life when Used,67,CharmGainLifeOnUse,Natural,8,CharmGainLifeOnUse7
