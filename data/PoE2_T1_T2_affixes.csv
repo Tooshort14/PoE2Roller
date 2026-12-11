@@ -517,10 +517,10 @@ Weapons,Staves,All,Prefix,T1,(209-238)% increased Lightning Damage,81,LightningD
 Weapons,Staves,All,Prefix,T2,(189-208)% increased Lightning Damage,70,LightningDamageWeaponPrefix,Ionising,8,LightningDamagePrefixOnTwoHandWeapon7
 Weapons,Staves,All,Prefix,T1,(209-238)% increased Spell Physical Damage,81,PhysicalSpellDamageWeaponPrefix,Torturer's,8,PhysicalDamagePrefixOnTwoHandWeapon8
 Weapons,Staves,All,Prefix,T2,(189-208)% increased Spell Physical Damage,70,PhysicalSpellDamageWeaponPrefix,Oppressor's,8,PhysicalDamagePrefixOnTwoHandWeapon7
-Weapons,Staves,All,Prefix,T1,(209-238)% increased Spell Damage,80,WeaponSpellDamage,Runic,8,SpellDamageOnTwoHandWeapon8
-Weapons,Staves,All,Prefix,T2,(189-208)% increased Spell Damage,70,WeaponSpellDamage,Glyphic,8,SpellDamageOnTwoHandWeapon7
-Weapons,Staves,All,Prefix,T1,(89-98)% increased Spell Damage / +(83-90) to maximum Mana,79,WeaponSpellDamageAndMana,Lich's,7,SpellDamageAndManaOnTwoHandWeapon7
-Weapons,Staves,All,Prefix,T2,(79-88)% increased Spell Damage / +(75-82) to maximum Mana,63,WeaponSpellDamageAndMana,Archmage's,7,SpellDamageAndManaOnTwoHandWeapon6
+Weapons,Staves,All,Prefix,T1,(88-99)% more Spell Damage,80,WeaponSpellDamage,Runic,8,SpellDamageOnTwoHandWeapon8
+Weapons,Staves,All,Prefix,T2,(77-87)% more Spell Damage,70,WeaponSpellDamage,Glyphic,8,SpellDamageOnTwoHandWeapon7
+Weapons,Staves,All,Prefix,T1,(35-40)% more Spell Damage / +(83-90) to maximum Mana,79,WeaponSpellDamageAndMana,Lich's,7,SpellDamageAndManaOnTwoHandWeapon7
+Weapons,Staves,All,Prefix,T2,(31-34)% more Spell Damage / +(75-82) to maximum Mana,63,WeaponSpellDamageAndMana,Archmage's,7,SpellDamageAndManaOnTwoHandWeapon6
 Weapons,Staves,All,Suffix,T1,(71-80)% increased Freeze Buildup,75,FreezeDamageIncrease,of the Arctic,5,FreezeDamageIncrease5
 Weapons,Staves,All,Suffix,T2,(61-70)% increased Freeze Buildup,60,FreezeDamageIncrease,of the Hyperboreal,5,FreezeDamageIncrease4
 Weapons,Staves,All,Prefix,T1,+5 to Level of all Chaos Spell Skills,55,GlobalIncreaseChaosSpellSkillGemLevelWeapon,of Havoc,4,GlobalChaosSpellGemsLevelTwoHandWeapon4
@@ -755,10 +755,10 @@ Weapons,Wands,All,Prefix,T1,(105-119)% increased Lightning Damage,81,LightningDa
 Weapons,Wands,All,Prefix,T2,(90-104)% increased Lightning Damage,70,LightningDamageWeaponPrefix,Ionising,8,LightningDamagePrefixOnWeapon7
 Weapons,Wands,All,Prefix,T1,(105-119)% increased Spell Physical Damage,81,PhysicalSpellDamageWeaponPrefix,Torturer's,8,PhysicalDamagePrefixOnWeapon8
 Weapons,Wands,All,Prefix,T2,(90-104)% increased Spell Physical Damage,70,PhysicalSpellDamageWeaponPrefix,Oppressor's,8,PhysicalDamagePrefixOnWeapon7
-Weapons,Wands,All,Prefix,T1,(105-119)% increased Spell Damage,80,WeaponSpellDamage,Runic,8,SpellDamageOnWeapon8_
-Weapons,Wands,All,Prefix,T2,(90-104)% increased Spell Damage,70,WeaponSpellDamage,Glyphic,8,SpellDamageOnWeapon7
-Weapons,Wands,All,Prefix,T1,(45-49)% increased Spell Damage / +(42-45) to maximum Mana,80,WeaponSpellDamageAndMana,Lich's,7,SpellDamageAndManaOnWeapon7
-Weapons,Wands,All,Prefix,T2,(40-44)% increased Spell Damage / +(38-41) to maximum Mana,60,WeaponSpellDamageAndMana,Archmage's,7,SpellDamageAndManaOnWeapon6
+Weapons,Wands,All,Prefix,T1,(52-57)% more Spell Damage,80,WeaponSpellDamage,Runic,8,SpellDamageOnWeapon8_
+Weapons,Wands,All,Prefix,T2,(47-51)% more Spell Damage,70,WeaponSpellDamage,Glyphic,8,SpellDamageOnWeapon7
+Weapons,Wands,All,Prefix,T1,(25-28)% more Spell Damage / +(42-45) to maximum Mana,80,WeaponSpellDamageAndMana,Lich's,7,SpellDamageAndManaOnWeapon7
+Weapons,Wands,All,Prefix,T2,(22-24)% more Spell Damage / +(38-41) to maximum Mana,60,WeaponSpellDamageAndMana,Archmage's,7,SpellDamageAndManaOnWeapon6
 Weapons,Wands,All,Suffix,T1,(71-80)% increased Freeze Buildup,75,FreezeDamageIncrease,of the Arctic,5,FreezeDamageIncrease5
 Weapons,Wands,All,Suffix,T2,(61-70)% increased Freeze Buildup,60,FreezeDamageIncrease,of the Hyperboreal,5,FreezeDamageIncrease4
 Weapons,Wands,All,Prefix,T1,+4 to Level of all Chaos Spell Skills,55,GlobalIncreaseChaosSpellSkillGemLevelWeapon,of Havoc,4,GlobalChaosSpellGemsLevelWeapon4
@@ -863,8 +863,8 @@ Off-hand,Foci,All,Prefix,T1,(39-42)% increased Energy Shield / +(33-39) to maxim
 Off-hand,Foci,All,Prefix,T2,(33-38)% increased Energy Shield / +(27-32) to maximum Mana,60,LocalIncreasedEnergyShieldAndMana,Heavenly,6,LocalIncreasedEnergyShieldAndMana5
 Off-hand,Foci,All,Prefix,T1,(75-89)% increased Spell Physical Damage,60,PhysicalSpellDamageWeaponPrefix,Agonising,6,PhysicalDamagePrefixOnWeapon6
 Off-hand,Foci,All,Prefix,T2,(65-74)% increased Spell Physical Damage,46,PhysicalSpellDamageWeaponPrefix,Pitiless,6,PhysicalDamagePrefixOnWeapon5
-Off-hand,Foci,All,Prefix,T1,(75-89)% increased Spell Damage,60,WeaponSpellDamage,Incanter's,6,SpellDamageOnWeapon6
-Off-hand,Foci,All,Prefix,T2,(65-74)% increased Spell Damage,46,WeaponSpellDamage,Occultist's,6,SpellDamageOnWeapon5
+Off-hand,Foci,All,Prefix,T1,(20-21)% more Spell Damage,46,WeaponSpellDamage,Occultist's,5,SpellDamageOnWeapon5
+Off-hand,Foci,All,Prefix,T2,(18-19)% more Spell Damage,33,WeaponSpellDamage,Professor's,5,SpellDamageOnWeapon4
 Off-hand,Foci,All,Suffix,T1,+(24-27)% to Chaos Resistance,81,ChaosResistance,of Bameth,6,ChaosResist6
 Off-hand,Foci,All,Suffix,T2,+(20-23)% to Chaos Resistance,68,ChaosResistance,of Exile,6,ChaosResist5
 Off-hand,Foci,All,Suffix,T1,+(41-45)% to Cold Resistance,82,ColdResistance,of Haast,8,ColdResist8
