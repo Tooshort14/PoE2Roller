@@ -69,3 +69,12 @@ check(AX.pick_league("Runes of Aldur", ["Conquerors of Wraeclast", "Runes of Ald
 check(AX.pick_league("Runes of Aldur", ["Conquerors of Wraeclast", "Runes of Aldur"], True) == "Runes of Aldur",
       "picked league kept")
 print(f"{len(ok)} checks passed")
+
+# 11 December: caster "more" prefixes, new suffixes, Stout Crossbow
+check(d.family("Staves", "Prefix", "WeaponSpellDamage").tiers["T1"][0]["Mod"] == "(88-99)% more Spell Damage",
+      "staff Runic is more Spell Damage")
+tor = d.family("Wands", "Suffix", "CasterCurseMagnitude")
+blk2 = '{ Suffix Modifier "of Torment" (Tier: 1) — Caster, Curse }\n22(19-25)% increased Curse Magnitudes\n'
+check(tor is not None and AX.check_item([AX.Target(tor, ("T1",))], item("Wands", blk2), d)[1], "of Torment hit")
+check("Stout Crossbow" not in AX.ModPool().data.get("Crossbows", {}), "Stout Crossbow gone")
+print(f"{len(ok)} checks passed (with Dec 11)")

@@ -2127,3 +2127,31 @@ Sanctum relics,Relics,All,Suffix,T2,An additional Room is revealed on the Trial 
 Sanctum relics,Relics,All,Suffix,T2,(2-3) additional Rooms are revealed on the Trial Map,1,SanctumRevealExtraRoomEachFloor,of Illumination,2,SanctumRevealExtraRoomEachFloorLarge1
 Sanctum relics,Relics,All,Suffix,T1,(20-16)% reduced Slowing Potency of Debuffs on You,76,SanctumSlowResistance,of the Pathfinder,3,SanctumSlowResistance3
 Sanctum relics,Relics,All,Suffix,T2,(15-12)% reduced Slowing Potency of Debuffs on You,55,SanctumSlowResistance,of Unrelenting,3,SanctumSlowResistance2
+Weapons,Wands,All,Suffix,T1,(19-25)% increased Curse Magnitudes,1,CasterCurseMagnitude,of Torment,2,CasterCurseMagnitude1_0_2
+Weapons,Wands,All,Suffix,T2,(13-18)% increased Curse Magnitudes,1,CasterCurseMagnitude,of Affliction,2,CasterCurseMagnitude1_0_1
+Weapons,Wands,All,Suffix,T1,(41-57)% increased Decay inflicted,1,CasterDecayInflicted,of Putrification,2,CasterDecayInflicted1_0_2
+Weapons,Wands,All,Suffix,T2,(31-37)% increased Decay inflicted,1,CasterDecayInflicted,of Rot,2,CasterDecayInflicted1_0_1
+Weapons,Wands,All,Suffix,T1,(16-20)% chance for Spell Skills to fire 2 additional Projectiles,1,CasterSpellTwoProjectiles,of Abundance,2,CasterSpellTwoProjectiles1_0_2
+Weapons,Wands,All,Suffix,T2,(10-15)% chance for Spell Skills to fire 2 additional Projectiles,1,CasterSpellTwoProjectiles,of Splintering,2,CasterSpellTwoProjectiles1_0_1
+Weapons,Wands,All,Suffix,T1,+2 to maximum number of Elemental Infusions,1,CasterMaximumInfusions,of Hoarding,2,CasterMaximumInfusions1_0_2
+Weapons,Wands,All,Suffix,T2,+1 to maximum number of Elemental Infusions,1,CasterMaximumInfusions,of Collecting,2,CasterMaximumInfusions1_0_1
+Weapons,Wands,All,Suffix,T1,(41-55)% increased Exposure Effect,1,CasterExposureEffect,of the Storms,2,CasterExposureEffect1_0_2
+Weapons,Wands,All,Suffix,T2,(25-40)% increased Exposure Effect,1,CasterExposureEffect,of Decline,2,CasterExposureEffect1_0_1
+Weapons,Wands,All,Suffix,T1,(31-37)% increased Withered Magnitude,1,CasterWitheredMagnitude,of Entropy,2,CasterWitheredMagnitude1_0_2
+Weapons,Wands,All,Suffix,T2,(19-29)% increased Withered Magnitude,1,CasterWitheredMagnitude,of Turmoil,2,CasterWitheredMagnitude1_0_1
+Weapons,Wands,All,Suffix,T1,(30-50)% chance when you gain a Power Charge to gain an additional Power Charge,1,CasterAdditionalPowerCharge,of Power,1,CasterAdditionalPowerCharge1_0_1
+Weapons,Staves,All,Suffix,T1,(19-25)% increased Curse Magnitudes,1,CasterCurseMagnitude,of Torment,2,CasterCurseMagnitude1_0_2
+Weapons,Staves,All,Suffix,T2,(13-18)% increased Curse Magnitudes,1,CasterCurseMagnitude,of Affliction,2,CasterCurseMagnitude1_0_1
+Weapons,Staves,All,Suffix,T1,(41-57)% increased Decay inflicted,1,CasterDecayInflicted,of Putrification,2,CasterDecayInflicted1_0_2
+Weapons,Staves,All,Suffix,T2,(31-37)% increased Decay inflicted,1,CasterDecayInflicted,of Rot,2,CasterDecayInflicted1_0_1
+Weapons,Staves,All,Suffix,T1,(16-20)% chance for Spell Skills to fire 2 additional Projectiles,1,CasterSpellTwoProjectiles,of Abundance,2,CasterSpellTwoProjectiles1_0_2
+Weapons,Staves,All,Suffix,T2,(10-15)% chance for Spell Skills to fire 2 additional Projectiles,1,CasterSpellTwoProjectiles,of Splintering,2,CasterSpellTwoProjectiles1_0_1
+Weapons,Staves,All,Suffix,T1,+2 to maximum number of Elemental Infusions,1,CasterMaximumInfusions,of Hoarding,2,CasterMaximumInfusions1_0_2
+Weapons,Staves,All,Suffix,T2,+1 to maximum number of Elemental Infusions,1,CasterMaximumInfusions,of Collecting,2,CasterMaximumInfusions1_0_1
+Weapons,Staves,All,Suffix,T1,(41-55)% increased Exposure Effect,1,CasterExposureEffect,of the Storms,2,CasterExposureEffect1_0_2
+Weapons,Staves,All,Suffix,T2,(25-40)% increased Exposure Effect,1,CasterExposureEffect,of Decline,2,CasterExposureEffect1_0_1
+Weapons,Staves,All,Suffix,T1,(31-37)% increased Withered Magnitude,1,CasterWitheredMagnitude,of Entropy,2,CasterWitheredMagnitude1_0_2
+Weapons,Staves,All,Suffix,T2,(19-29)% increased Withered Magnitude,1,CasterWitheredMagnitude,of Turmoil,2,CasterWitheredMagnitude1_0_1
+Weapons,Staves,All,Suffix,T1,(30-50)% chance when you gain a Power Charge to gain an additional Power Charge,1,CasterAdditionalPowerCharge,of Power,1,CasterAdditionalPowerCharge1_0_1
+Weapons,Sceptres,All,Suffix,T1,(36-50)% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill,1,SceptrePuppetMasterStack,of the Master,2,SceptrePuppetMasterStack1_0_2
+Weapons,Sceptres,All,Suffix,T2,(20-35)% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill,1,SceptrePuppetMasterStack,of Manipulation,2,SceptrePuppetMasterStack1_0_1

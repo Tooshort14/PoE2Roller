@@ -87,9 +87,12 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   speed, quiver projectile speed and bow damage (T2 scaled from T1 = estimate); Sword Spear -> Bladed Spear.
   Second overlay `tools/patch_1_0_dec11.py` (notes update of 2026-12-11): wand/staff/focus Spell Damage and
   Spell Damage + Mana prefixes are "more Spell Damage" with the published tier values (focus loses Incanter's).
-  Not covered (needs the 1.0 game data): new mods (18 weapon suffixes, belt flask prefix, gloves crit chance,
-  the 13 caster + 2 sceptre suffixes, whose names differ between sources), "more" Fire/Cold/Lightning/Chaos/
-  Physical caster prefixes (no values published), the 120+ new bases, the Traps class, new tier names,
+  Third overlay `tools/patch_1_0_suffixes.py`: the 13 wand/staff suffixes and 2 sceptre suffixes (names per
+  GGG's page + poecaddy/mmoso: of Collecting, of Hoarding, of Putrification; wording from the game's existing
+  lines; item levels unknown so set to 1; weights = median) and the Stout Crossbow removed.
+  Checked 2026-12-11 10:00 PST: Craft of Exile (main and beta) still on data 0.5.5.5, poe2db not on 1.0 yet.
+  Not covered (needs the 1.0 game data): new mods (18 weapon suffixes, belt flask prefix, gloves crit chance),
+  "more" Fire/Cold/Lightning/Chaos/Physical caster prefixes (no values published), the 120+ new bases, the Traps class, new tier names,
   values the notes don't give. When a 1.0 export exists, rebuild the data and drop the overlay.
   Code: Tower Shields / Crest Shields / Targes read as Shields (`CLASS_ALIASES`); a tier name the data
   doesn't know counts by the game's `(Tier: N)` plus an exact match of the stat's lines (`target_hit`
