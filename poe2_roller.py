@@ -506,6 +506,9 @@ class App(tk.Tk):
                 data.update(saved)
         except Exception:
             pass
+        for k, v in list(data.items()):                    # item types a patch renamed or split (1.0: Shields)
+            if (k.endswith("class") or k.endswith("_cls")) and v in AX.CLASS_RENAMES:
+                data[k] = AX.CLASS_RENAMES[v][0]
         saved_targets = data.pop("targets", [])
         saved_ta = data.pop("ta_targets", [])
         self.ta_cells, self.wr_cells = {}, {}

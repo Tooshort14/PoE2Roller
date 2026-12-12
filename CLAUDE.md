@@ -62,7 +62,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   regex matching, hotkeys, updater).
 - Data folder `%APPDATA%\PoE2Roller` (exe) or next to the script; config `poe2_roller_config.json`;
   launcher data in `%LOCALAPPDATA%\PoE2Roller`; exe `PoE2Roller.exe`.
-- `data/PoE2_T1_T2_affixes.csv`: T1 and T2 of every rollable PoE2 mod, from the game data (0.5.5.10).
+- `data/PoE2_T1_T2_affixes.csv`: T1 and T2 of every rollable PoE2 mod, from the game data (1.0.0.2.4).
 - `data/PoE2_mod_pool.json`: per item type, every released base by name (1,774; [DNT] placeholders and
   unique-only bases left out) with a group (armour type, spell element, Runeforged, Golden, jewel type), drop
   level and its own mod pool (prefix/suffix with item level and mod groups). Built by `tools/build_mod_pool.py`
@@ -77,27 +77,23 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   file merged with COE_BETA_EXTRA=path). Tablets and waystones have no estimates: equal tiers + warnings.
   The weights file is git-ignored: it stays local and must NOT go into a release or GitHub until Craft of
   Exile's owner agrees (request pending). Releases without it fall back to equal tiers automatically.
-- **1.0 (patch notes of 2026-12-08, launch 2026-12-11)**: the 0.5.5 data has a 1.0 overlay from
-  `tools/patch_1_0.py` (run once, stamped in the pool JSON): gloves lost Critical Damage Bonus; quivers lost
-  the Cremating/Entombing/Electrocuting tiers; jewels lost crit chance, typed crit damage, bleed/blind/daze/
-  incision chance and weapon-type attack speed; desecrated Amanamu daze, Ulaman incision/bleed chance and the
-  jewel bleed hybrid are gone, the wand bleed-magnitude one is now Damage over Time; staff/wand/focus spell
-  gem levels are prefixes capped at +4/+5, +3/+4, +1 (tiers above the cap dropped); new T1 ranges for weapon
-  crit (now increased local crit), Body Armour life, amulet spell damage, ring element/chaos damage, cast
-  speed, quiver projectile speed and bow damage (T2 scaled from T1 = estimate); Sword Spear -> Bladed Spear.
-  Second overlay `tools/patch_1_0_dec11.py` (notes update of 2026-12-11): wand/staff/focus Spell Damage and
-  Spell Damage + Mana prefixes are "more Spell Damage" with the published tier values (focus loses Incanter's).
-  Third overlay `tools/patch_1_0_suffixes.py`: the 13 wand/staff suffixes and 2 sceptre suffixes (names per
-  GGG's page + poecaddy/mmoso: of Collecting, of Hoarding, of Putrification; wording from the game's existing
-  lines; item levels unknown so set to 1; weights = median) and the Stout Crossbow removed.
-  Checked 2026-12-11 10:00 PST: Craft of Exile (main and beta) still on data 0.5.5.5, poe2db not on 1.0 yet.
-  Not covered (needs the 1.0 game data): new mods (18 weapon suffixes, belt flask prefix, gloves crit chance),
-  "more" Fire/Cold/Lightning/Chaos/Physical caster prefixes (no values published), the 120+ new bases, the Traps class, new tier names,
-  values the notes don't give. When a 1.0 export exists, rebuild the data and drop the overlay.
-  Code: Tower Shields / Crest Shields / Targes read as Shields (`CLASS_ALIASES`); a tier name the data
-  doesn't know counts by the game's `(Tier: N)` plus an exact match of the stat's lines (`target_hit`
-  known/ambiguous); saved stats whose mod moved prefix<->suffix still load (`AffixData.family`); prices
-  follow poe.ninja's current league unless the user picked one (`pick_league`, `league_manual`).
+- **1.0 data (game 1.0.0.2.4, RePoE export of 2026-12-12 02:56 UTC)**: CSV, pools and extra data are rebuilt
+  from the 1.0 game files (`/home/claude/data/poe2_1.0/data`; the 0.5.5.10 files stay in `/home/claude/data/poe2`).
+  Rebuild: `python tools/build_tiers.py && python tools/build_mod_pool.py && python tools/build_mod_extra.py`,
+  then `COE_BETA_EXTRA=/home/claude/coe/beta_missing.json python tools/build_coe_weights.py
+  /home/claude/coe/poec_data.json /home/claude/data/poe2_1.0/data/mods.json` (POE2_DATA overrides the folder).
+  `build_tiers.py` (moved into the repo from work/tiers.py) adds the Category column and now keeps Traps; the
+  Coin class (league material, unnamed mods) is skipped. New item classes: Tower Shields, Crest Shields, Targes,
+  Traps. Craft of Exile is still on data 0.5.5.5 (checked 2026-12-11 evening): its weights are re-matched onto
+  1.0 mod ids; Tower/Crest/Targe use CoE's Str, Str/Int, Str/Dex shields; mods CoE doesn't know (new caster
+  suffixes, "more" spell damage, gain-as-extra element prefixes, gloves crit...) get their type's median;
+  Traps, Charms, Flasks, Relics, Waystones, Tablets have no estimates. The game files still list the Stout
+  Crossbow as released (patch-notes sites say it's no longer obtainable).
+  Code: saved settings/stats survive renames: `CLASS_RENAMES` (Shields -> Tower/Crest/Targes) and
+  `FAMILY_RENAMES` (weapon crit, caster spell damage, caster element prefixes) in `AffixData.family`, and
+  prefix<->suffix moves; config item-type keys are migrated on load. A tier name the data doesn't know counts by
+  the game's `(Tier: N)` plus an exact match of the stat's lines (`target_hit` known/ambiguous). Prices follow
+  poe.ninja's current league unless the user picked one (`pick_league`, `league_manual`).
   Test: `tests/smoke_patch10.py`.
 - Both stat pickers have a searchable Base dropdown (`BaseMenu`: search box, collapsible groups open by default)
   at the top; only stats whose mods are in that base's pool are listed, and chosen stats that can't roll there

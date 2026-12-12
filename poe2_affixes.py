@@ -126,7 +126,14 @@ class AffixData:
         return sorted(self.classes.get(cls, {}).values(), key=lambda f: (f.affix, f.label().lower()))
 
     def family(self, cls, affix, family):
+        if cls not in self.classes:                       # a saved stat of a class a patch renamed or split
+            for new in CLASS_RENAMES.get(cls, ()):
+                found = self.family(new, affix, family)
+                if found:
+                    return found
         fams = self.classes.get(cls, {})
+        if not any(k[1] == family for k in fams):
+            family = next((f for f in FAMILY_RENAMES.get(family, ()) if any(k[1] == f for k in fams)), family)
         # a saved stat whose mod moved between prefix and suffix in a patch (1.0: caster gem levels)
         return fams.get((affix, family)) or fams.get(({"Prefix": "Suffix", "Suffix": "Prefix"}.get(affix), family))
 
@@ -177,8 +184,16 @@ class Family:
 
 
 # ---- item text ----
-# 1.0 split Shields into three item classes; their mods still come from the Shields data
-CLASS_ALIASES = {"Tower Shields": "Shields", "Crest Shields": "Shields", "Targes": "Shields"}
+# item classes renamed or split by a patch: old name (in saved settings) -> new names, first match wins
+CLASS_RENAMES = {"Shields": ("Tower Shields", "Crest Shields", "Targes")}     # 1.0
+# mod families renamed by a patch (saved stats keep loading)
+FAMILY_RENAMES = {                                                 # 1.0
+    "LocalBaseCriticalStrikeChance": ("LocalCriticalStrikeChance",),             # now increased local crit
+    "WeaponSpellDamage": ("StaffMoreSpellDamage", "WandMoreSpellDamage", "FocusMoreSpellDamage"),
+    "WeaponSpellDamageAndMana": ("StaffMoreSpellDamageManaHybrid", "WandMoreSpellDamageManaHybrid"),
+    "FireDamageWeaponPrefix": ("DamageGainedAsFire",), "ColdDamageWeaponPrefix": ("DamageGainedAsCold",),
+    "LightningDamageWeaponPrefix": ("DamageGainedAsLightning",),
+}
 _HEADER_RE = re.compile(r'\{\s*((?:[A-Za-z]+\s+)*?)(Prefix|Suffix)\s+Modifier\s+"([^"]*)"(?:\s*\(Tier:\s*(\d+)\))?', re.I)
 
 
@@ -189,8 +204,7 @@ def parse_item(text):
     for i, l in enumerate(lines):
         if l.startswith("Item Class:"):
             raw = l.split(":", 1)[1].strip()
-            info["item_class_raw"] = raw
-            info["item_class"] = CLASS_ALIASES.get(raw, raw)
+            info["item_class"] = raw
         elif l.startswith("Rarity:"):
             info["rarity"] = l.split(":", 1)[1].strip()
             if i + 1 < len(lines):

@@ -33,6 +33,10 @@ def coe_types(cls, group):
         return [f"{word} (STR/DEX)", f"{word} (STR/INT)", f"{word} (DEX/INT)"]        # all three attributes
     if cls == "Shields":
         return [f"Shield ({ATTR.get(g, 'STR')})", "Shield (STR)"]
+    # 1.0 split Shields: Tower = Str, Crest = Str/Int, Targe = Str/Dex (Craft of Exile still has Shield types)
+    if cls in ("Tower Shields", "Crest Shields", "Targes"):
+        a = {"Tower Shields": "STR", "Crest Shields": "STR/INT", "Targes": "STR/DEX"}[cls]
+        return [f"Shield ({a})", "Shield (STR)"]
     if cls == "Bucklers":
         return ["Shield (DEX)", "Shield (STR/DEX)"]
     if cls in ("Wands", "Staves"):

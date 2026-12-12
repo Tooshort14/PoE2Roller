@@ -49,7 +49,7 @@ a=m.App()
 print("input error:", m.INPUT_ERROR, "| data error:", a.affixes.error, "| classes:", len(a.affixes.class_names()))
 f={(x.affix,x.family):x for x in a.affixes.families("Bows")}
 phys=m.AX.Target(f[("Prefix","LocalPhysicalDamagePercent")],("T1",))
-crit=m.AX.Target(f[("Suffix","LocalBaseCriticalStrikeChance")],("T1","T2"))
+crit=m.AX.Target(a.affixes.family("Bows","Suffix","LocalBaseCriticalStrikeChance"),("T1","T2"))
 def run(targets, need, **over):
     global GAME; GAME=Game(); actions.clear()
     cfg=dict(orb_x=10,orb_y=20,item_x=300,item_y=400,max_chaos=50,stall_limit=3,action_ms=1,copy_ms=1,need=need,dry_run=False); cfg.update(over)

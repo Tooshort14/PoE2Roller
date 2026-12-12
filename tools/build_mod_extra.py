@@ -1,6 +1,7 @@
 """Builds data/PoE2_mod_extra.json: names/texts of all pool mods, desecrated pools per base, waystone/tablet mod table."""
 import json, re
-D="/home/claude/data/poe2/data/"
+import os
+D=os.environ.get("POE2_DATA","/home/claude/data/poe2_1.0/data/")
 mods=json.load(open(D+"mods.json")); mbb=json.load(open(D+"mods_by_base.json")); bases=json.load(open(D+"base_items.json"))
 pool=json.load(open("/home/claude/PoE2Roller/data/PoE2_mod_pool.json"))
 def _ranges(t):

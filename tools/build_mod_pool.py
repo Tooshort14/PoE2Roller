@@ -1,6 +1,7 @@
 import json, csv, re
 from collections import defaultdict, OrderedDict
-D="/home/claude/data/poe2/data/"
+import os
+D=os.environ.get("POE2_DATA","/home/claude/data/poe2_1.0/data/")
 mods=json.load(open(D+"mods.json")); mbb=json.load(open(D+"mods_by_base.json")); bases=json.load(open(D+"base_items.json"))
 classes={r["Item class"] for r in csv.DictReader(open("/home/claude/PoE2Roller/data/PoE2_T1_T2_affixes.csv"))}
 ATTR={"str_armour":"Armour (Str)","dex_armour":"Evasion (Dex)","int_armour":"Energy Shield (Int)","str_dex_armour":"Armour/Evasion (Str/Dex)","str_int_armour":"Armour/ES (Str/Int)","dex_int_armour":"Evasion/ES (Dex/Int)","str_dex_int_armour":"Armour/Evasion/ES"}
