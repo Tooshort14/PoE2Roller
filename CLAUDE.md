@@ -154,8 +154,8 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   (checks `<zip>.sha256` if attached), backs up the files it replaces to `backup_v<old>/`, writes only app files
   (`poe2_*.py`, `data/*.json|csv`, launcher, readmes; never the config), and restarts through the launcher.
   Exe version: downloads `PoE2Roller.exe` and swaps it like PoE1. 404/no release = quiet.
-  Release steps: bump APP_VERSION, commit, `python tools/make_release_zip.py`, create release tag `v<ver>` on
-  GitHub and attach the zip and its .sha256 (only when the owner says to publish). The repo must be public.
+  Release steps: bump APP_VERSION, commit, push: the workflow builds and publishes v<ver> by itself (see
+  Standing rules). The repo must be public.
 
 ## Standing rules
 
@@ -163,9 +163,13 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   (`Desktop\poestuff\PoE2Roller`), and start it again with `Start_PoE2Roller.bat`. Don't wait to be asked.
 
 - GitHub: github.com/Tooshort14/PoE2Roller (public, created 2026-12-06; v0.7.0 released by the owner).
-  2026-12-06 to 2026-12-14 the owner kept everything local. On 2026-12-14 they said to push and publish
-  v0.9.0 (exe + script zip, with weights) once Run route and the Stash scanner were done and tested. Ask
-  again before any later push or release. The build workflow stays manual-only.
+  2026-12-06 to 2026-12-14 the owner kept everything local. Since 2026-12-14 10:58 the owner wants GitHub
+  kept up to date automatically: after every change (tests passing), commit and push to main, as well as
+  copying it to the PC. The build workflow runs on every push: always the smoke tests; when APP_VERSION has
+  no release tag yet it also builds the exe + script zip (with weights) and publishes release v<APP_VERSION>,
+  which the in-app updater offers to everyone. So a release = bump APP_VERSION (only for a finished, tested
+  set of changes; small fixes can ride along until then) and push. Push with
+  `git -c push.negotiate=true push origin main`; use `env -u GH_TOKEN gh api ...` (REST only) to check runs.
 - No input randomization or anything meant to evade detection. Keep the plain at-your-own-risk notice.
 - Any feature that clicks in the game needs an emergency stop hotkey (PoE1 used F9/F10).
 - New screens follow `claude/ui-style.md`: use `_tab`, `_card`, `tipped`, `InfoIcon`, the button styles.
