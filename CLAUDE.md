@@ -62,7 +62,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   regex matching, hotkeys, updater).
 - Data folder `%APPDATA%\PoE2Roller` (exe) or next to the script; config `poe2_roller_config.json`;
   launcher data in `%LOCALAPPDATA%\PoE2Roller`; exe `PoE2Roller.exe`.
-- `data/PoE2_T1_T2_affixes.csv`: T1 and T2 of every rollable PoE2 mod, from the game data (1.0.0.2.4).
+- `data/PoE2_T1_T2_affixes.csv`: T1 and T2 of every rollable PoE2 mod, from the game data (1.0.0.2.8).
 - `data/PoE2_mod_pool.json`: per item type, every released base by name (1,774; [DNT] placeholders and
   unique-only bases left out) with a group (armour type, spell element, Runeforged, Golden, jewel type), drop
   level and its own mod pool (prefix/suffix with item level and mod groups). Built by `tools/build_mod_pool.py`
@@ -77,14 +77,14 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   file merged with COE_BETA_EXTRA=path). Tablets and waystones have no estimates: equal tiers + warnings.
   The weights file is git-ignored: it stays local and must NOT go into a release or GitHub until Craft of
   Exile's owner agrees (request pending). Releases without it fall back to equal tiers automatically.
-- **1.0 data (game 1.0.0.2.4, RePoE export of 2026-12-12 02:56 UTC)**: CSV, pools and extra data are rebuilt
+- **1.0 data (game 1.0.0.2.8, RePoE export of 2026-12-12 20:05 UTC; 1.0.0.2.4 kept in /home/claude/data/poe2_1.0.0.2.4)**: CSV, pools and extra data are rebuilt
   from the 1.0 game files (`/home/claude/data/poe2_1.0/data`; the 0.5.5.10 files stay in `/home/claude/data/poe2`).
   Rebuild: `python tools/build_tiers.py && python tools/build_mod_pool.py && python tools/build_mod_extra.py`,
   then `COE_BETA_EXTRA=/home/claude/coe/beta_missing.json python tools/build_coe_weights.py
   /home/claude/coe/poec_data.json /home/claude/data/poe2_1.0/data/mods.json` (POE2_DATA overrides the folder).
   `build_tiers.py` (moved into the repo from work/tiers.py) adds the Category column and now keeps Traps; the
   Coin class (league material, unnamed mods) is skipped. New item classes: Tower Shields, Crest Shields, Targes,
-  Traps. Craft of Exile is still on data 0.5.5.5 (checked 2026-12-11 evening): its weights are re-matched onto
+  Traps. Craft of Exile's main site updated its PoE2 dataset to 1.0.0 on 2026-12-13 (changelog; no mention of new weights); the workspace can't reach craftofexile.com, so the owner has to download https://www.craftofexile.com/json/poe2/main/poec_data.json and it gets staged from the PC. Until then the weights come from their 0.5.5.5 file: its weights are re-matched onto
   1.0 mod ids; Tower/Crest/Targe use CoE's Str, Str/Int, Str/Dex shields; mods CoE doesn't know (new caster
   suffixes, "more" spell damage, gain-as-extra element prefixes, gloves crit...) get their type's median;
   Traps, Charms, Flasks, Relics, Waystones, Tablets have no estimates. The game files still list the Stout
