@@ -75,8 +75,8 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   them per base (mods they miss get their type's median). Claws, daggers, flails, one/two-hand axes and
   swords come from the Craft of Exile beta (beta.craftofexile.com, data 0.5.5.5, keyed by game mod id; packed
   file merged with COE_BETA_EXTRA=path). Tablets and waystones have no estimates: equal tiers + warnings.
-  The weights file is git-ignored: it stays local and must NOT go into a release or GitHub until Craft of
-  Exile's owner agrees (request pending). Releases without it fall back to equal tiers automatically.
+  Since 2026-12-14 the owner wants the weights in releases: the file is tracked in git, so the exe and the
+  script zip built by the workflow include it. Without it the app falls back to equal tiers automatically.
 - **1.0 data (game 1.0.0.2.8, RePoE export of 2026-12-12 20:05 UTC; 1.0.0.2.4 kept in /home/claude/data/poe2_1.0.0.2.4)**: CSV, pools and extra data are rebuilt
   from the 1.0 game files (`/home/claude/data/poe2_1.0/data`; the 0.5.5.10 files stay in `/home/claude/data/poe2`).
   Rebuild: `python tools/build_tiers.py && python tools/build_mod_pool.py && python tools/build_mod_extra.py`,
@@ -124,6 +124,24 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
     and it has no client strings, translated class/base/mod names. Needs another source or real copied items.
   - Exe: README/README_FIRST lead with PoE2Roller.exe; the manual workflow now runs the smoke tests and also
     attaches the script zip. `make_release_zip.py` includes poe2_trade.py and the .command.
+- **Run route (Craft planner, 2026-12-14, owner's idea 3)**: "RUN IN GAME" card. Positions per name from
+  `TL.run_slots(steps)` ("Item", each orb with its tier, "Essence (step N)", each omen), stored as JSON in
+  `pl_pos`. `_pl_run` walks the route on one item: before each use `TL.can_use(step, TL.item_state(text))`
+  (same rules as `Planner.apply`: rarity, open slots, omen side, fractured mods can't be removed, corrupted)
+  -> skip without a click; repeat Once / Until a stat lands / Until done (max N); `pl_max_total` cap. Omens:
+  the omen stack is copied first (stop if it isn't there: an empty stack would let the orb go through without
+  it), then right-clicked (switches it on). After each use `_read_result`; unchanged = out of currency or
+  wrong position -> stop (mentions a possibly still active omen). Desecrate/Reforge/Upgrade (`TL.RUN_BY_HAND`)
+  set the pause and ask the user to do the step, Resume (F10) re-reads the item. Dry run: one look per step,
+  no clicks. Assumes omens are toggled by right-click in the inventory (poe2wiki, 2026-12-14).
+- **Stash scanner tab (2026-12-14, owner's idea 5)**: inventory / stash / quad, shared corner positions, own
+  `CellGrid` (sc_cells). `_sc_run` hovers and copies each chosen cell (quick copy, never clicks), skips a cell
+  whose text equals the cell left or above (`TL.same_item`: big items read once), `AX.analyze_item` ->
+  `TL.scan_row` (T1/T2 counts, open slots, best mods; keeper = rare/magic, item type filter `sc_cls`, at least
+  `sc_min_t1` T1 mods). Results Treeview (sort by column, keepers only, Copy list tab-separated, Price check,
+  double-click = Item check).
+  Test for both: `tests/smoke_route.py` (fake game: routes, skips, omen order, empty omen stack, out of
+  currency, by-hand pause, dry run, cap, scanner dedupe/keepers/no clicks).
 - Both stat pickers have a searchable Base dropdown (`BaseMenu`: search box, collapsible groups open by default)
   at the top; only stats whose mods are in that base's pool are listed, and chosen stats that can't roll there
   are dropped.
@@ -145,9 +163,9 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   (`Desktop\poestuff\PoE2Roller`), and start it again with `Start_PoE2Roller.bat`. Don't wait to be asked.
 
 - GitHub: github.com/Tooshort14/PoE2Roller (public, created 2026-12-06; v0.7.0 released by the owner).
-  Since 2026-12-06 15:59 the owner wants everything kept local: no push, release or other GitHub change
-  until they say so again (commit locally only). The build workflow is
-  manual-only for that reason.
+  2026-12-06 to 2026-12-14 the owner kept everything local. On 2026-12-14 they said to push and publish
+  v0.9.0 (exe + script zip, with weights) once Run route and the Stash scanner were done and tested. Ask
+  again before any later push or release. The build workflow stays manual-only.
 - No input randomization or anything meant to evade detection. Keep the plain at-your-own-risk notice.
 - Any feature that clicks in the game needs an emergency stop hotkey (PoE1 used F9/F10).
 - New screens follow `claude/ui-style.md`: use `_tab`, `_card`, `tipped`, `InfoIcon`, the button styles.

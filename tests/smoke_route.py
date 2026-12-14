@@ -1,0 +1,195 @@
+# Craft planner "Run in game" and the Stash scanner, against a fake game (no real clicks).
+# Run: python tests/smoke_route.py
+import sys, types, os, queue, threading, time as _time
+from unittest import mock
+class W(mock.MagicMock):
+    def __init__(self,*a,**k): super().__init__()
+    def _get_child_mock(self, **kw): return mock.MagicMock(**kw)
+    def winfo_screenwidth(self): return 1920
+    def winfo_screenheight(self): return 1080
+class Var:
+    def __init__(self, value=None, **k): self.v=value
+    def get(self): return self.v
+    def set(self,x): self.v=x
+    def trace_add(self,*a): pass
+tk=types.ModuleType("tkinter"); ttk=types.ModuleType("tkinter.ttk")
+for n in ("Frame","Label","Canvas","Text","Toplevel","Listbox","Button"): setattr(tk,n,W)
+tk.Toplevel=type("Top",(W,),{})
+tk.Tk=W
+for n in ("BooleanVar","IntVar","DoubleVar","StringVar"): setattr(tk,n,Var)
+for n in ("Style","Frame","Label","Button","Entry","Spinbox","Combobox","Checkbutton","Radiobutton","Notebook","Scrollbar","Progressbar","Treeview"): setattr(ttk,n,W)
+tk.ttk=ttk; sys.modules["tkinter"]=tk; sys.modules["tkinter.ttk"]=ttk
+actions=[]
+pg=types.ModuleType("pyautogui"); pg.FAILSAFE=True; pg.PAUSE=0
+class FailSafeException(Exception): pass
+pg.FailSafeException=FailSafeException
+mouse={"at":(0,0)}
+pg.moveTo=lambda x,y,**k: (actions.append(("move",x,y)), mouse.__setitem__("at",(x,y)))
+pg.click=lambda button="left": (actions.append(("click",button,mouse["at"])), GAME.click(button, mouse["at"]))
+pg.hotkey=lambda *k: GAME.copy(mouse["at"])
+pg.position=lambda: (111,222)
+clip={"t":""}
+pc=types.ModuleType("pyperclip"); pc.copy=lambda t: clip.__setitem__("t",t); pc.paste=lambda: clip["t"]
+pn=types.ModuleType("pynput"); kb=types.ModuleType("pynput.keyboard"); kb.Listener=W; pn.keyboard=kb
+sys.modules.update({"pyautogui":pg,"pyperclip":pc,"pynput":pn,"pynput.keyboard":kb})
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+# mod blocks (Bows): P = prefix, S = suffix
+HIT=("Prefix",'{ Prefix Modifier "Merciless" (Tier: 1) — Damage }\n175(170-179)% increased Physical Damage')
+P1=("Prefix",'{ Prefix Modifier "Heavy" (Tier: 6) — Damage }\n80(75-89)% increased Physical Damage')
+P2=("Prefix",'{ Prefix Modifier "Glinting" (Tier: 4) — Damage }\nAdds 10(8-12) to 20(18-22) Physical Damage')
+P3=("Prefix",'{ Prefix Modifier "Frosted" (Tier: 4) — Damage }\nAdds 10(8-12) to 20(18-22) Cold Damage')
+S1=("Suffix",'{ Suffix Modifier "of Renown" (Tier: 2) — Speed }\n15(14-16)% increased Attack Speed')
+S2=("Suffix",'{ Suffix Modifier "of the Kiln" (Tier: 2) — Fire }\n+45(41-45)% to Fire Resistance')
+S3=("Suffix",'{ Suffix Modifier "of Skill" (Tier: 3) — Speed }\n+3 to Level of all Projectile Skills')
+POS={"Item":(500,500),"Orb of Transmutation":(10,10),"Orb of Augmentation":(20,10),"Regal Orb":(30,10),
+     "Exalted Orb":(40,10),"Chaos Orb":(50,10),"Orb of Annulment":(60,10),"Omen of Sinistral Exaltation":(70,10),
+     "Omen of Whittling":(80,10)}
+NAME={v:k for k,v in POS.items()}
+
+class Game:
+    """A rough PoE2: the item under POS['Item']; right-click a stack picks it up, left-click on the item uses it.
+    Omens are toggled by right-click and used up by the next Exalted. adds: the mods new rolls bring, in order.
+    broke: the game ignores every use (out of currency)."""
+    def __init__(s, rarity="Normal", mods=(), adds=(), broke=False, frac=()):
+        s.rarity=rarity; s.mods=list(mods); s.adds=list(adds); s.held=None; s.omen=None; s.uses=[]
+        s.broke=broke; s.frac=set(frac)
+    def text(s):
+        t="Item Class: Bows\nRarity: "+s.rarity+"\nDoom Song\nWarmonger Bow\n--------\nItem Level: 82\n--------\n"
+        for k,b in s.mods:
+            t+=(b.replace("{ ","{ Fractured ",1) if b in s.frac else b)+"\n"
+        return t
+    def roll(s, side=None):
+        for i,m in enumerate(s.adds):
+            if side is None or m[0]==side:
+                return s.adds.pop(i)
+    def click(s,b,at):
+        name=NAME.get(at)
+        if b=="right":
+            if name and name.startswith("Omen"):
+                if s.omens>0: s.omen=None if s.omen==name else name
+            else: s.held=name
+            return
+        if name!="Item" or not s.held: return
+        cur, s.held = s.held, None
+        if s.broke: return
+        s.uses.append(cur)
+        free=[m for m in s.mods if m[1] not in s.frac]
+        if cur=="Orb of Transmutation": s.rarity="Magic"; s.mods.append(s.roll())
+        elif cur=="Orb of Augmentation": s.mods.append(s.roll())
+        elif cur=="Regal Orb": s.rarity="Rare"; s.mods.append(s.roll())
+        elif cur=="Exalted Orb":
+            side="Prefix" if s.omen=="Omen of Sinistral Exaltation" else None
+            s.omen=None; s.mods.append(s.roll(side))
+        elif cur=="Chaos Orb":
+            s.mods.remove(free[-1]); s.mods.append(s.roll())
+        elif cur=="Orb of Annulment": s.mods.remove(free[-1])
+    omens=99
+    def copy(s, at):
+        n=NAME.get(at)
+        if n=="Item": clip["t"]=s.text()
+        elif n and n.startswith("Omen") and s.omens>0:
+            clip["t"]="Item Class: Omen\nRarity: Currency\n"+n+"\n--------\nStack Size: 3/10\n"
+GAME=Game()
+import poe2_roller as m
+TL=m.TL
+m.time.sleep=lambda s: None
+a=m.App(); a._sleep=lambda ms: None
+fam=a.affixes.family("Bows","Prefix","LocalPhysicalDamagePercent")
+T=[m.AX.Target(fam,("T1",))]
+ok=[]
+def check(c, what):
+    assert c, what; ok.append(what)
+def drain():
+    out=[]
+    while True:
+        try: out.append(a.q.get_nowait())
+        except queue.Empty: return out
+def run(game, steps, resume=False, **over):
+    global GAME; GAME=game; clip["t"]=""; actions.clear(); drain()
+    cfg=dict(action_ms=1,copy_ms=1,verify_ms=200,max_total=50,need=1,dry_run=False,pos=dict(POS)); cfg.update(over)
+    a.stop_event.clear(); a.pause_event.clear()
+    th=threading.Thread(target=a._pl_run,args=(cfg,steps,T)); th.start()
+    msgs=[]; t0=_time.time()
+    while th.is_alive() and _time.time()-t0<20:
+        for x in drain():
+            msgs.append(x)
+            if x[0]=="pl_hand" and resume:
+                _time.sleep(0.02); a.pause_event.clear()
+        _time.sleep(0.005)
+    th.join(5); msgs+=drain()
+    return [x for x in msgs if x[0]=="pl_done"][0], msgs
+S=lambda k,**kw: dict({"kind":k,"tier":"Orb","omen":"None","repeat":"Once","max":1},**kw)
+
+# rules (no game)
+st=TL.item_state(Game("Rare",[P1,P2,P3,S1]).text())
+check(st["prefix"]==3 and st["suffix"]==1 and st["rarity"]=="rare", "item_state counts prefixes/suffixes")
+check(not TL.can_use(S("Exalted",omen="Sinistral Exaltation (prefix)"),st)[0], "no prefix Exalt on 3 prefixes")
+check(TL.can_use(S("Exalted",omen="Dextral Exaltation (suffix)"),st)[0], "suffix Exalt fits")
+check(not TL.can_use(S("Transmutation"),st)[0], "no Transmutation on a rare")
+g=Game("Rare",[P1],frac=[P1[1]])
+check(not TL.can_use(S("Chaos"),TL.item_state(g.text()))[0], "Chaos can't touch a fractured-only item")
+check([n for n,_ in TL.run_slots([S("Chaos",tier="Perfect"),S("Exalted",omen="Sinistral Exaltation (prefix)"),S("Reforge")])]
+      ==["Item","Perfect Chaos Orb","Omen of Sinistral Exaltation","Exalted Orb"], "positions a route needs")
+
+# 1. a whole route from a normal base
+d,_=run(Game(adds=[S1,P1,S2,HIT]),[S("Transmutation"),S("Augmentation"),S("Regal"),S("Exalted",repeat="Until done",max=3)])
+check(d[1]=="MATCH FOUND" and GAME.uses==["Orb of Transmutation","Orb of Augmentation","Regal Orb","Exalted Orb"],
+      "normal base: trans, aug, regal, exalt, stops on the hit")
+# 2. steps that don't fit are skipped without a click
+d,msgs=run(Game("Rare",[P1,S1],adds=[P2,HIT]),[S("Transmutation"),S("Chaos",repeat="Until done",max=5)])
+check(d[1]=="MATCH FOUND" and "Orb of Transmutation" not in GAME.uses and GAME.uses==["Chaos Orb"]*2,
+      "rare item: Transmutation skipped, Chaos until the hit")
+check(any(x[0]=="log" and "skipped" in x[1] for x in msgs), "the skip is logged")
+# 3. omen is activated right before the orb
+d,_=run(Game("Rare",[P1,S1,S2],adds=[S3,HIT]),[S("Exalted",omen="Sinistral Exaltation (prefix)")])
+clicks=[(x[1],NAME.get(x[2])) for x in actions if x[0]=="click"]
+check(d[1]=="MATCH FOUND" and clicks==[("right","Omen of Sinistral Exaltation"),("right","Exalted Orb"),("left","Item")],
+      "omen right-click, then orb, then item")
+# 3b. out of omens: stops before the orb
+g=Game("Rare",[P1,S1,S2],adds=[S3,HIT]); g.omens=0
+d,_=run(g,[S("Exalted",omen="Sinistral Exaltation (prefix)")])
+check(d[1]=="STOPPED" and "no Omen of Sinistral Exaltation" in d[3] and not g.uses, "empty omen stack: no orb used")
+# 4. out of currency: one try, then stop with a clear message
+d,_=run(Game("Rare",[P1,S1],adds=[P2],broke=True),[S("Chaos",repeat="Until done",max=10)])
+check(d[1]=="STOPPED" and "did not change" in d[3] and sum(1 for x in actions if x[0]=="click" and x[1]=="left")==1,
+      "out of currency: stops after one unchanged use")
+# 5. a by-hand step pauses until Resume
+d,msgs=run(Game("Rare",[P1,S1],adds=[HIT]),[S("Reforge"),S("Chaos")],resume=True)
+check(any(x[0]=="pl_hand" for x in msgs) and d[1]=="MATCH FOUND", "Reforge pauses the run, Resume goes on")
+# 6. dry run: no clicks at all
+d,_=run(Game(adds=[S1]),[S("Transmutation"),S("Augmentation")],dry_run=True)
+check(d[1]=="DRY RUN DONE" and not any(x[0]=="click" for x in actions), "dry run never clicks")
+# 7. the use limit holds
+d,_=run(Game("Rare",[P1,S1],adds=[P2,P3,P2,P3,P2,P3]),[S("Chaos",repeat="Until done",max=50)],max_total=3)
+check(d[1]=="STOPPED" and len(GAME.uses)==3, "stops at the most uses allowed")
+# 8. route that ends without the goal
+d,_=run(Game("Rare",[P1,S1],adds=[P2]),[S("Chaos")])
+check(d[1]=="ROUTE DONE" and "0 of 1" in d[3], "route end without the goal is reported")
+
+# ---- stash scanner ----
+GRID={}
+def at_cell(r,c): return (1000+c*10, 1000+r*10)
+class Stash:
+    def click(s,*a): raise AssertionError("the scanner must never click")
+    def copy(s,at):
+        clip["t"]=GRID.get(at,"")
+def scan(cells, min_t1=1, cls=""):
+    global GAME; GAME=Stash(); actions.clear(); drain(); a.sc_rows=[]
+    a.stop_event.clear(); a.pause_event.clear()
+    a._sc_run(dict(copy_ms=1,dry_run=False,min_t1=min_t1,cls=cls),[(r,c)+at_cell(r,c) for r,c in cells])
+    return drain()
+good=Game("Rare",[HIT,P2,S1]).text(); meh=Game("Rare",[P1,S2]).text(); norm=Game("Normal").text()
+GRID.update({at_cell(0,0):good, at_cell(0,1):good, at_cell(1,0):good, at_cell(1,1):good,   # one 2x2 item
+             at_cell(0,2):meh, at_cell(0,3):norm})
+msgs=scan([(0,0),(0,1),(1,0),(1,1),(0,2),(0,3),(1,3)])
+rows=[x[1] for x in msgs if x[0]=="sc_row"]
+done=[x for x in msgs if x[0]=="sc_done"][0]
+check(len(rows)==3, "a 2x2 item is listed once (3 items in 7 cells)")
+check([r["keep"] for r in rows]==[True,False,False] and rows[0]["t1"]>=1, "keeper: rare with a T1 mod")
+check(sum(1 for x in msgs if x[0]=="wcell_sc" and x[3]=="skip")==1, "empty cell marked empty")
+check(not any(x[0]=="click" for x in actions), "scanner never clicks")
+check("3 item(s)" in done[3] and "1 keeper" in done[3], "scan summary")
+msgs=scan([(0,0)],cls="Rings")
+check(not [x[1] for x in msgs if x[0]=="sc_row"][0]["keep"], "item type filter")
+print(f"{len(ok)} checks passed")

@@ -331,6 +331,133 @@ OMEN_PRICE_NAME = {                   "Whittling (removes the lowest level mod)"
 REPEATS = ("Once", "Until a stat lands", "Until done")
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# running a route in the game (Craft planner "Run in game")
+# ---------------------------------------------------------------------------------------------------------------
+RUN_AUTO = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Annulment", "Essence")
+RUN_BY_HAND = ("Desecrate", "Reforge", "Upgrade (Forgemark)")   # need a bench or a choice: the run pauses
+
+
+def run_slot(st, i=0):
+    """The currency position a step uses, as a name (one Pick per name). Essences get one slot per step, since
+    each step's essence can differ. None for steps done by hand."""
+    k, tier = st.get("kind"), st.get("tier", "Orb")
+    if k not in RUN_AUTO:
+        return None
+    if k == "Essence":
+        return f"Essence (step {i + 1})"
+    name = {"Transmutation": "Orb of Transmutation", "Augmentation": "Orb of Augmentation", "Regal": "Regal Orb",
+            "Exalted": "Exalted Orb", "Chaos": "Chaos Orb", "Annulment": "Orb of Annulment"}[k]
+    return name if tier in ("Orb", "", None) else f"{tier} {name}"
+
+
+def run_omen_slot(st):
+    """Position name of the step's omen, or None."""
+    o = st.get("omen") or "None"
+    if o == "None" or st.get("kind") not in RUN_AUTO:
+        return None
+    return OMEN_PRICE_NAME.get(o, o).title().replace("Omen Of", "Omen of")
+
+
+def run_slots(steps):
+    """Every position a route needs, in order of first use: [(name, what it is)]. The item comes first."""
+    out, seen = [("Item", "the item being crafted")], {"Item"}
+    for i, st in enumerate(steps):
+        for name, what in ((run_omen_slot(st), "omen (in your inventory)"), (run_slot(st, i), "stack")):
+            if name and name not in seen:
+                seen.add(name)
+                out.append((name, what))
+    return out
+
+
+def item_state(text):
+    """What a step needs to know about the copied item: rarity, prefixes/suffixes, how many of each can be
+    removed (not fractured), corrupted."""
+    from poe2_affixes import parse_item
+    info = parse_item(text)
+    st = {"rarity": (info.get("rarity") or "").lower(), "prefix": 0, "suffix": 0,
+          "free_prefix": 0, "free_suffix": 0, "advanced": info.get("advanced", False),
+          "corrupted": any(l.strip() == "Corrupted" for l in (text or "").splitlines())}
+    for b in info.get("blocks", []):
+        k = b["affix"].lower()
+        if k not in ("prefix", "suffix"):
+            continue
+        st[k] += 1
+        if "fractured" not in (b.get("flags") or ""):
+            st["free_" + k] += 1
+    return st
+
+
+def can_use(st, item):
+    """(True, "") if the step can be used on the item now, else (False, why). Mirrors Planner.apply, so a run
+    never spends currency the game would refuse or that the plan didn't mean (it moves on to the next step)."""
+    k, tier, side = st.get("kind"), st.get("tier", "Orb"), side_of(st.get("omen"))
+    r, cap = item["rarity"], 3
+    n = item["prefix"] + item["suffix"]
+    free = item["free_prefix"] + item["free_suffix"]
+    if item.get("corrupted"):
+        return False, "the item is corrupted"
+    if k == "Transmutation":
+        return (r == "normal", "Transmutation needs a normal item")
+    if k == "Augmentation":
+        if r != "magic":
+            return False, "Augmentation needs a magic item"
+        return (n < 2, "the magic item already has 2 mods")
+    if k == "Regal":
+        return (r == "magic", "Regal needs a magic item")
+    if k == "Exalted":
+        if r != "rare":
+            return False, "Exalted needs a rare item"
+        if side:
+            return (item[side] < cap, f"no open {side} slot")
+        return (n < 6, "the item already has 6 mods")
+    if k in ("Chaos", "Annulment"):
+        if k == "Chaos" and r != "rare":
+            return False, "Chaos needs a rare item"
+        if k == "Annulment" and r not in ("magic", "rare"):
+            return False, "Annulment needs a magic or rare item"
+        if side:
+            return (item["free_" + side] > 0, f"no {side} that can be removed (fractured ones can't)")
+        return (free > 0, "no mod that can be removed (fractured ones can't)")
+    if k == "Essence":
+        if str(tier).startswith("Perfect"):
+            if r != "rare":
+                return False, "a Perfect essence needs a rare item"
+            if side:
+                return (item["free_" + side] > 0, f"no {side} that can be removed")
+            return (free > 0, "no mod that can be removed")
+        return (r == "magic", "this essence needs a magic item")
+    return False, f"{k} is done by hand"
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# stash scanner
+# ---------------------------------------------------------------------------------------------------------------
+def scan_row(res, min_t1=1, cls_filter=""):
+    """One scanned item as a result row, from poe2_affixes.analyze_item. keep: rare or magic, of the wanted item
+    type (if any), with at least min_t1 tier-1 mods. top: its T1/T2 mods as short text, best first."""
+    mods = res.get("mods", [])
+    t1 = sum(1 for m in mods if m.get("tier") == 1)
+    t2 = sum(1 for m in mods if m.get("tier") == 2)
+    rarity = (res.get("rarity") or "").lower()
+    op = res.get("open") or {}
+    good = sorted([m for m in mods if m.get("tier") in (1, 2)], key=lambda m: m["tier"])
+    top = "; ".join(f"T{m['tier']} " + " / ".join(m.get("lines") or [m.get("name") or "?"]) for m in good)
+    keep = (rarity in ("rare", "magic") and t1 >= max(0, int(min_t1))
+            and (not cls_filter or res.get("item_class") == cls_filter) and bool(mods))
+    return {"cls": res.get("item_class") or "?", "base": res.get("base") or "", "rarity": res.get("rarity") or "",
+            "ilvl": res.get("ilvl"), "t1": t1, "t2": t2, "mods": len(mods), "keep": keep,
+            "open": f"{op.get('prefix', 0)}p {op.get('suffix', 0)}s" if op.get("cap") else "", "top": top,
+            "advanced": res.get("advanced", False)}
+
+
+def same_item(cell, text, seen):
+    """True if the item at cell (row, col) is the one already read in the cell to its left or above: an item
+    bigger than one cell is read once. seen: {(row, col): text}."""
+    r, c = cell
+    return bool(text) and (seen.get((r, c - 1)) == text or seen.get((r - 1, c)) == text)
+
+
 def side_of(omen):
     o = (omen or "").lower()
     return "prefix" if o.startswith("sinistral") else "suffix" if o.startswith("dextral") else None

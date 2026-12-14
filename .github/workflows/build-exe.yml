@@ -3,8 +3,8 @@ name: Build exe
 # Run this from the Actions tab (Run workflow). It builds the exe and publishes a release
 # tagged with the APP_VERSION from poe2_roller.py. The in-app updater reads that release.
 # Manual only: nothing is built or released until the owner runs it. The tests must pass first. The release
-# gets the exe (main download) and the script zip. Note: data/PoE2_mod_weights.json is git-ignored, so a
-# release built here has equal-tier odds; attach the owner's zip with weights by hand if wanted.
+# gets the exe (main download) and the script zip, both with data/PoE2_mod_weights.json (owner's decision,
+# 2026-12-14).
 on:
   workflow_dispatch:
 

@@ -52,7 +52,11 @@ Transmute & Augment
 
 Craft planner
   Build a route (Transmute, Augment, Regal, Exalt, Chaos, Annul, Essence, Desecrate, with omens)
-  and see the chance and cost of each step. Can start from a fractured item. Clicks nothing.
+  and see the chance and cost of each step. Can start from a fractured item. Simulating clicks
+  nothing. "Run route" clicks through the route on one item: give it a position for the item and
+  for every orb, essence and omen it uses (Pick). Each step is used only when it fits the item,
+  and the run stops as soon as your stats land. Omens must be in your inventory and switched off
+  before you start. Desecrate and Forgemark steps pause the run: do them, then press Resume (F10).
 
 Search regex
   Builds stash search text for waystones, tablets or gear stats. Click a mod to want it, again
@@ -62,6 +66,11 @@ Search regex
 Waystone roller
   Rolls waystones or tablets with Chaos Orbs until they have the mods you picked on the Search
   regex tab and none you avoid.
+
+Stash scanner
+  Pick the top-left and bottom-right cells of your inventory or stash tab, choose the cells, press
+  Scan: it hovers each cell (no clicks) and lists every item with its T1/T2 count. Keepers (rare or
+  magic with enough T1 mods) show in green. Double-click one to see it on Item check.
 
 Item check
   Hover an item in the game and press F6: shows the tier of every mod (T1 = best), and the open

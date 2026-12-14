@@ -23,15 +23,18 @@ The app tells you when a new version is out and updates itself with one click. Y
 - **Transmute & Augment**: crafts magic bases in your inventory, a stash tab or a quad tab.
 - **Craft planner**: plan a route with orbs, essences, omens and the league's Forgemark reforging, including
   fractured items, see the chance and cost of each step, and whether crafting beats buying. Ready-made
-  routes to start from.
+  routes to start from. **Run route** then clicks through it on your item: each step only when it fits the
+  item, stopping the moment your stats land. Desecrate and Forgemark steps pause for you to do by hand.
 - **Search regex**: stash search text for waystones, tablets and gear stats, with saved searches.
 - **Waystone roller**: rolls waystones or tablets until they have the mods you want.
+- **Stash scanner**: hovers every cell of your inventory or a stash tab and lists each item's tiers, marking
+  keepers, with price check and copy-to-spreadsheet. It only moves the mouse: nothing is clicked.
 - **Item check**: press F6 on an item to see every mod's tier, and **Price check** it on the trade site.
 - **Share codes**: copy a craft route or a search as one line to paste on Discord or Reddit.
 
 Hotkeys: F9 start, F10 pause, F8 stop, F6 item check. Moving the mouse into a screen corner stops a run.
 Try **Dry run** on the Settings tab first: the mouse moves but nothing is clicked.
-The planner, search regex, item check and price check never click in the game.
+The planner's simulation, search regex, stash scanner, item check and price check never click in the game.
 
 ## Please note
 

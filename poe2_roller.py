@@ -138,7 +138,14 @@ DEFAULTS = {
     "pl_frac_mod": "",               # "prefix|family"
     "pl_frac_tier": "T1",
     "pl_start": "Rare: fractured + 5 random (full)",
+    "pl_pos": "{}",                  # Run in game: screen position per currency/omen name, and "Item" (JSON)
+    "pl_max_total": 200,             # Run in game: most currency uses in one run
+    # Stash scanner
+    "sc_mode": "stash",              # inventory, stash, quad
+    "sc_cls": "",                    # only item type to report ("" = every type)
+    "sc_min_t1": 1,                  # keeper: at least this many T1 mods
 }
+
 for _k in ("alch", "chaos", "exalt"):
     for _i in range(1, 5):
         _n = "" if _i == 1 else str(_i)
@@ -399,6 +406,9 @@ class App(tk.Tk):
         self.worker = None
         self.run_started = None
         self.used = 0
+        self.pl_stats = {"total": 0, "step": 0, "used": {}}     # Craft planner: Run in game
+        self.sc_stats = {"cells": 0, "items": 0, "keep": 0}     # Stash scanner
+        self.sc_rows = []
         self._countdown_job = None
         self._build_style()
         self._load_config()
@@ -519,8 +529,8 @@ class App(tk.Tk):
                 data[k] = AX.CLASS_RENAMES[v][0]
         saved_targets = data.pop("targets", [])
         saved_ta = data.pop("ta_targets", [])
-        self.ta_cells, self.wr_cells = {}, {}
-        for prefix, store in (("ta", self.ta_cells), ("wr", self.wr_cells)):
+        self.ta_cells, self.wr_cells, self.sc_cells = {}, {}, {}
+        for prefix, store in (("ta", self.ta_cells), ("wr", self.wr_cells), ("sc", self.sc_cells)):
             for area in TA_GRIDS:
                 raw = data.pop(f"{prefix}_cells_{area}", None)
                 try:
@@ -586,7 +596,7 @@ class App(tk.Tk):
                     data[k] = DEFAULTS.get(k)
             data["targets"] = [t.to_json() for t in self.targets]
             data["ta_targets"] = [t.to_json() for t in self.ta_targets]
-            for prefix in ("ta", "wr"):
+            for prefix in ("ta", "wr", "sc"):
                 for area, cells in getattr(self, f"{prefix}_cells", {}).items():
                     if cells is not None:
                         data[f"{prefix}_cells_{area}"] = sorted([list(x) for x in cells])
@@ -656,6 +666,7 @@ class App(tk.Tk):
         self._build_pl_tab()
         self._build_rx_tab()
         self._build_wr_tab()
+        self._build_sc_tab()
         self.check_tab_index = self.tabs.index("end")
         self._build_check_tab()
         self._build_settings()
@@ -798,12 +809,275 @@ class App(tk.Tk):
             name = self.tabs.tab(tab, "text").strip()
         except Exception:
             name = ""
-        return {"Chaos spam": "chaos", "Transmute & Augment": "ta", "Waystone roller": "wr"}.get(
+        return {"Chaos spam": "chaos", "Transmute & Augment": "ta", "Waystone roller": "wr", "Craft planner": "pl",
+                "Stash scanner": "sc"}.get(
             name, self.run_kind or self.work_kind)
 
     def _view(self, kind=None):
         kind = kind or (self.run_kind if self._running() or self._countdown_job else None) or self._visible_kind()
         return self.views.get(kind) or self.views.get("chaos")
+
+    # =====================================================================
+    # Stash scanner tab
+    # =====================================================================
+    SC_MODES = (("inventory", "Inventory"), ("stash", "Stash tab"), ("quad", "Quad stash tab"))
+    SC_COLS = (("cell", "Cell", 60), ("cls", "Item type", 130), ("base", "Base", 160), ("rarity", "Rarity", 60),
+               ("ilvl", "iLvl", 40), ("t1", "T1", 34), ("t2", "T2", 34), ("open", "Open", 56), ("top", "Best mods", 420))
+
+    def _build_sc_tab(self):
+        root = self._tab("Stash scanner")
+        root.columnconfigure(0, weight=0)
+        root.columnconfigure(1, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
+        ttk.Label(head, text="Stash scanner", style="Head.TLabel").pack(anchor="w")
+        ttk.Label(head, text="Hovers every chosen cell, reads the item and lists its tiers, so you can see what's worth "
+                             "keeping. Only the mouse moves: nothing is clicked.", style="Sub.TLabel").pack(anchor="w")
+        left = tk.Frame(root, bg=BG)
+        left.grid(row=1, column=0, sticky="ns", padx=(0, 14))
+
+        c0, f0 = self._card(left, "WHERE")
+        c0.pack(fill="x", pady=(0, 12))
+        for i, (key, text) in enumerate(self.SC_MODES):
+            ttk.Radiobutton(f0, text=text, value=key, variable=self.vars["sc_mode"],
+                            command=self._sc_mode_changed).grid(row=1, column=i, sticky="w", padx=(0, 12))
+        self.sc_pos_frame = ttk.Frame(f0, style="Card.TFrame")
+        self.sc_pos_frame.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+
+        c1, f1 = self._card(left, "KEEPERS")
+        c1.pack(fill="x", pady=(0, 12))
+        ttk.Label(f1, text="Item type").grid(row=1, column=0, sticky="w", pady=3)
+        classes = ["Any"] + sorted(self.affixes.classes)
+        if not self.vars["sc_cls"].get():
+            self.vars["sc_cls"].set("Any")
+        cb = ttk.Combobox(f1, textvariable=self.vars["sc_cls"], values=classes, state="readonly", width=18)
+        cb.grid(row=1, column=2, columnspan=5, sticky="e", padx=(20, 0))
+        Tooltip(cb, "Only items of this type can be keepers. Every item is still listed.")
+        self._spin_row(f1, 2, "At least T1 mods", "sc_min_t1", 0, 6, 1,
+                       "A rare or magic item with this many tier 1 mods (or more) is marked as a keeper.")
+
+        ctl = tk.Frame(left, bg=BG)
+        ctl.pack(fill="x")
+        v = {}
+        v["start_btn"] = ttk.Button(ctl, text=f"▶ Scan ({hk_show(HOTKEYS['start'])})", style="Start.TButton",
+                                    command=lambda: self.start(kind="sc"))
+        v["start_btn"].pack(side="left", fill="x", expand=True, padx=(0, 5))
+        Tooltip(v["start_btn"], "Starts after the countdown: open the stash tab in the game meanwhile.")
+        v["pause_btn"] = ttk.Button(ctl, text=f"Pause ({hk_show(HOTKEYS['pause'])})", style="Pause.TButton",
+                                    command=self.toggle_pause, state="disabled")
+        v["pause_btn"].pack(side="left", fill="x", expand=True, padx=(0, 5))
+        v["stop_btn"] = ttk.Button(ctl, text=f"■ Stop ({hk_show(HOTKEYS['stop'])})", style="Stop.TButton",
+                                   command=self.stop, state="disabled")
+        v["stop_btn"].pack(side="left", fill="x", expand=True)
+
+        right = tk.Frame(root, bg=BG)
+        right.grid(row=1, column=1, sticky="nsew")
+        right.columnconfigure(0, weight=1)
+        self.sc_grid_card, gf = self._card(right, "CELLS")
+        self.sc_grid_card.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        self.sc_grid = CellGrid(self, gf, self.sc_cells, lambda: self.vars["sc_mode"].get(),
+                                legend=(("Chosen", "sel"), ("Reading", "work"), ("Keeper", "hit"), ("Item", "miss"),
+                                        ("Empty", "skip"), ("Not used", "off")))
+        c3, f3 = self._card(right, "RESULTS")
+        c3.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        f3.columnconfigure(0, weight=1)
+        bar = ttk.Frame(f3, style="Card.TFrame")
+        bar.grid(row=1, column=0, sticky="ew", pady=(0, 8))
+        self.sc_only_keep = tk.BooleanVar(value=False)
+        ttk.Checkbutton(bar, text="Keepers only", variable=self.sc_only_keep,
+                        command=self._sc_refill).pack(side="left")
+        for text, tip, cmd in (("Copy list", "Copies the list as text (tab-separated: pastes into a spreadsheet).",
+                                self._sc_copy),
+                               ("Price check", "Opens a trade search for the chosen item.", self._sc_price),
+                               ("Open in Item check", "Shows the chosen item's mods on the Item check tab.",
+                                self._sc_open)):
+            b = ttk.Button(bar, text=text, command=cmd)
+            b.pack(side="right", padx=(8, 0))
+            Tooltip(b, tip)
+        tv = ttk.Treeview(f3, columns=[c[0] for c in self.SC_COLS], show="headings", height=12, selectmode="browse")
+        for key, title, width in self.SC_COLS:
+            tv.heading(key, text=title, command=lambda k=key: self._sc_sort(k))
+            tv.column(key, width=width, stretch=key == "top", anchor="w")
+        tv.tag_configure("keep", foreground=GREEN)
+        tv.grid(row=2, column=0, sticky="ew")
+        sb = ttk.Scrollbar(f3, orient="vertical", command=tv.yview)
+        sb.grid(row=2, column=1, sticky="ns")
+        tv.configure(yscrollcommand=sb.set)
+        tv.bind("<Double-1>", lambda e: self._sc_open())
+        self.sc_tree = tv
+        self.sc_sort_key = ("t1", True)
+        v.update(self._status_card(right, 2, ("Cells", "Items", "Keepers", "Elapsed")))
+        v.update(self._log_card(right, 3))
+        self.views["sc"] = v
+        self._sc_mode_changed(first=True)
+
+    def _sc_mode_changed(self, first=False):
+        mode = self.vars["sc_mode"].get()
+        if mode not in TA_GRIDS:
+            mode = "stash"
+            self.vars["sc_mode"].set(mode)
+        f = self.sc_pos_frame
+        for w in f.winfo_children():
+            w.destroy()
+        name = dict(TA_MODES)[mode].lower()
+        self._pos_row(f, 0, "Top-left cell", f"{mode}_x1", f"{mode}_y1",
+                      f"The centre of the top-left cell of your {name} (shared with the other tabs).")
+        self._pos_row(f, 1, "Bottom-right", f"{mode}_x2", f"{mode}_y2",
+                      f"The centre of the bottom-right cell of your {name}.")
+        self.sc_grid.draw()
+        if not first:
+            self._save_config(quiet=True)
+
+    def _sc_cells_xy(self):
+        mode = self.vars["sc_mode"].get()
+        cols, rows = TA_GRIDS[mode]
+        x1, y1, x2, y2 = (self._num(f"{mode}_{k}") for k in ("x1", "y1", "x2", "y2"))
+        px = (x2 - x1) / (cols - 1) if cols > 1 else 0
+        py = (y2 - y1) / (rows - 1) if rows > 1 else 0
+        return [(r, c, int(round(x1 + c * px)), int(round(y1 + r * py)))
+                for r in range(rows) for c in range(cols) if (r, c) in self.sc_grid.selected(mode)]
+
+    def _sc_ready_check(self):
+        if INPUT_ERROR:
+            self._log(INPUT_ERROR, RED, kind="sc")
+            return False
+        mode = self.vars["sc_mode"].get()
+        if any(self._num(f"{mode}_{k}") <= 0 for k in ("x1", "y1", "x2", "y2")):
+            self._set_status("NO POSITIONS", RED, "Pick the top-left and bottom-right cells first.", kind="sc")
+            return False
+        if not self.sc_grid.selected(mode):
+            self._set_status("NO CELLS", RED, "Choose the cells to scan on the grid.", kind="sc")
+            return False
+        return True
+
+    def _sc_launch(self):
+        cfg = {k: self._num(k) for k in ("copy_ms",)}
+        cfg["dry_run"] = False
+        cfg["min_t1"] = self._num("sc_min_t1", 0, 6)
+        cls = self.vars["sc_cls"].get()
+        cfg["cls"] = "" if cls == "Any" else cls
+        cells = self._sc_cells_xy()
+        self.stop_event.clear()
+        self.pause_event.clear()
+        self.sc_stats = {"cells": 0, "items": 0, "keep": 0, "total": len(cells)}
+        self.sc_rows = []
+        self.sc_tree.delete(*self.sc_tree.get_children())
+        self.sc_grid.state = {}
+        self.sc_grid.draw()
+        self.run_started = time.time()
+        self._view("sc")["progress"].config(value=0)
+        self._run_buttons(True)
+        self._log(f"Scan started: {len(cells)} cell(s).", ACCENT, kind="sc")
+        self.worker = threading.Thread(target=self._sc_run, args=(cfg, cells), daemon=True)
+        self.worker.start()
+
+    def _sc_run(self, cfg, cells):
+        """Hover each cell and copy (no clicks). An item bigger than one cell is read once."""
+        q = self.q
+        seen, kept = {}, {}                  # cell -> text; text -> keeper?
+        n = items = keep = 0
+        result = ("STOPPED", ACCENT, "Stopped.")
+        try:
+            for r, c, x, y in cells:
+                self._wait_if_paused()
+                q.put(("wcell_sc", r, c, "work"))
+                text = self._copy_at(x, y, cfg, quick=True)
+                n += 1
+                if not text:
+                    q.put(("wcell_sc", r, c, "skip"))
+                elif TL.same_item((r, c), text, seen):
+                    seen[(r, c)] = text
+                    q.put(("wcell_sc", r, c, "hit" if kept.get(text) else "miss"))
+                else:
+                    seen[(r, c)] = text
+                    res = AX.analyze_item(text, self.affixes, self.pool, self.extra)
+                    row = TL.scan_row(res, cfg["min_t1"], cfg["cls"])
+                    row.update(cell=f"{c + 1},{r + 1}", r=r, c=c, text=text)
+                    items += 1
+                    keep += row["keep"]
+                    kept[text] = row["keep"]
+                    q.put(("sc_row", row))
+                    q.put(("wcell_sc", r, c, "hit" if row["keep"] else "miss"))
+                q.put(("sc_stats", {"cells": n, "items": items, "keep": keep}))
+            result = ("SCAN DONE", ACCENT, f"{items} item(s) in {n} cell(s), {keep} keeper(s).")
+        except _Stopped:
+            result = ("STOPPED", ACCENT, f"Stopped by you after {n} cell(s).")
+        except Exception as e:
+            if pyautogui and isinstance(e, pyautogui.FailSafeException):
+                result = ("ABORTED", RED, "Mouse moved into a screen corner: scan aborted.")
+            else:
+                result = ("ERROR", RED, f"{type(e).__name__}: {e}")
+        finally:
+            q.put(("sc_done",) + result)
+
+    def _sc_update_stats(self):
+        v = self._view("sc")
+        st = self.sc_stats
+        cells, items, keep, tm = v["stats"]
+        cells.config(text=str(st.get("cells", 0)))
+        items.config(text=str(st.get("items", 0)))
+        keep.config(text=str(st.get("keep", 0)))
+        if self.run_started:
+            secs = max(1, int(time.time() - self.run_started))
+            tm.config(text=f"{secs // 60}:{secs % 60:02d}")
+        v["progress"].config(value=min(100, st.get("cells", 0) * 100 / max(1, st.get("total", 1))))
+
+    def _sc_add_row(self, row):
+        self.sc_rows.append(row)
+        if self.sc_only_keep.get() and not row["keep"]:
+            return
+        self._sc_insert(row)
+
+    def _sc_insert(self, row):
+        vals = [row.get(k) if row.get(k) is not None else "" for k, _t, _w in self.SC_COLS]
+        self.sc_tree.insert("", "end", iid=str(id(row)), values=vals, tags=("keep",) if row["keep"] else ())
+
+    def _sc_refill(self):
+        self.sc_tree.delete(*self.sc_tree.get_children())
+        key, rev = self.sc_sort_key
+
+        def k(r):
+            v = r.get(key)
+            return (0, v, "") if isinstance(v, (int, float)) and not isinstance(v, bool) else (1, 0, str(v or ""))
+        for row in sorted(self.sc_rows, key=k, reverse=rev):
+            if self.sc_only_keep.get() and not row["keep"]:
+                continue
+            self._sc_insert(row)
+
+    def _sc_sort(self, key):
+        k, rev = self.sc_sort_key
+        self.sc_sort_key = (key, not rev if k == key else key in ("t1", "t2", "ilvl"))
+        self._sc_refill()
+
+    def _sc_selected(self):
+        sel = self.sc_tree.selection()
+        if not sel:
+            self._set_status("CHOOSE AN ITEM", ACCENT, "Click an item in the list first.", kind="sc")
+            return None
+        return next((r for r in self.sc_rows if str(id(r)) == sel[0]), None)
+
+    def _sc_open(self):
+        row = self._sc_selected()
+        if row:
+            self.tabs.select(self.check_tab_index)
+            self.check_text(row["text"])
+
+    def _sc_price(self):
+        row = self._sc_selected()
+        if row:
+            self.tabs.select(self.check_tab_index)
+            self.check_text(row["text"])
+            self.price_check()
+
+    def _sc_copy(self):
+        lines = ["\t".join(t for _k, t, _w in self.SC_COLS) + "\tKeeper"]
+        for r in self.sc_rows:
+            if self.sc_only_keep.get() and not r["keep"]:
+                continue
+            lines.append("\t".join(str(r.get(k) if r.get(k) is not None else "") for k, _t, _w in self.SC_COLS)
+                         + ("\tyes" if r["keep"] else "\t"))
+        self._clip_put("\n".join(lines))
+        self._set_status("COPIED", GREEN, f"{len(lines) - 1} item(s) copied.", kind="sc")
 
     # =====================================================================
     # Item check tab
@@ -2146,6 +2420,48 @@ class App(tk.Tk):
                                          "every tier counts as equally likely (a best case).",
                                 bg=CARD, fg="#e0a050", font=("Segoe UI", 9), anchor="w", justify="left", wraplength=780)
         self.pl_note.grid(row=4, column=0, sticky="w", pady=(8, 0))
+
+        c4, f4 = self._card(root, "RUN IN GAME")
+        c4.grid(row=4, column=0, sticky="ew", pady=(0, 12))
+        f4.columnconfigure(0, weight=1)
+        ttk.Label(f4, text="Clicks through this route on one item: each step only when it fits the item (a "
+                           "Transmutation only on a normal item, an Exalted only with a free slot...), stopping as "
+                           "soon as your goal is on the item. Desecrate and Forgemark steps pause the run so you can "
+                           "do them by hand; press Resume when done. Omens must be in your inventory.",
+                  style="Muted.TLabel", wraplength=780, justify="left").grid(row=1, column=0, columnspan=2, sticky="w")
+        self.pl_pos_box = ttk.Frame(f4, style="Card.TFrame")
+        self.pl_pos_box.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(10, 6))
+        opt = ttk.Frame(f4, style="Card.TFrame")
+        opt.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(4, 8))
+        ttk.Label(opt, text="Most uses in one run", style="Muted.TLabel").pack(side="left", padx=(0, 6))
+        sp = ttk.Spinbox(opt, textvariable=self.vars["pl_max_total"], from_=1, to=5000, increment=10, width=7)
+        sp.pack(side="left")
+        Tooltip(sp, "The run stops after this many orbs, essences and omens in total.")
+        b = ttk.Button(opt, text="Test positions", command=self.pl_test_positions)
+        b.pack(side="right")
+        Tooltip(b, "Moves the mouse over every position of this route. No clicks.")
+        ctl = tk.Frame(f4, bg=CARD)
+        ctl.grid(row=4, column=0, columnspan=2, sticky="ew")
+        v = {}
+        v["start_btn"] = ttk.Button(ctl, text=f"▶ Run route ({hk_show(HOTKEYS['start'])})", style="Start.TButton",
+                                    command=lambda: self.start(from_hotkey=False, kind="pl"))
+        v["start_btn"].pack(side="left", fill="x", expand=True, padx=(0, 5))
+        Tooltip(v["start_btn"], "Starts after the countdown: click into the game window meanwhile. "
+                                "Turn on Dry run in Settings first to watch it without any clicks.")
+        v["pause_btn"] = ttk.Button(ctl, text=f"Pause ({hk_show(HOTKEYS['pause'])})", style="Pause.TButton",
+                                    command=self.toggle_pause, state="disabled")
+        v["pause_btn"].pack(side="left", fill="x", expand=True, padx=(0, 5))
+        v["stop_btn"] = ttk.Button(ctl, text=f"■ Stop ({hk_show(HOTKEYS['stop'])})", style="Stop.TButton",
+                                   command=self.stop, state="disabled")
+        v["stop_btn"].pack(side="left", fill="x", expand=True)
+        Tooltip(v["stop_btn"], f"Stops the run. {hk_show(HOTKEYS['stop'])} works from the game too, "
+                               "and so does moving the mouse into a screen corner.")
+        st = tk.Frame(root, bg=BG)
+        st.grid(row=5, column=0, sticky="ew")
+        st.columnconfigure(0, weight=1)
+        v.update(self._status_card(st, 0, ("Uses", "Step", "Elapsed")))
+        v.update(self._log_card(st, 1))
+        self.views["pl"] = v
         self._pl_draw()
         self._pl_show_target()
         self._pl_frac_refresh()
@@ -2283,10 +2599,61 @@ class App(tk.Tk):
             self._pl_draw()
             return
         self._pl_save()
+        if key in ("tier", "omen"):
+            self._pl_draw_pos()
+
+    def _pl_positions(self):
+        try:
+            d = json.loads(self.vars["pl_pos"].get() or "{}")
+            return {k: (int(v[0]), int(v[1])) for k, v in d.items()} if isinstance(d, dict) else {}
+        except Exception:
+            return {}
+
+    def _pl_draw_pos(self):
+        if not hasattr(self, "pl_pos_box"):
+            return
+        for w in self.pl_pos_box.winfo_children():
+            w.destroy()
+        pos = self._pl_positions()
+        slots = TL.run_slots(self.pl_steps)
+        hand = sorted({st.get("kind") for st in self.pl_steps if st.get("kind") in TL.RUN_BY_HAND})
+        for r, (name, what) in enumerate(slots):
+            x, y = pos.get(name, (0, 0))
+            ttk.Label(self.pl_pos_box, text=name, width=34).grid(row=r, column=0, sticky="w", pady=2)
+            ttk.Label(self.pl_pos_box, text=what, style="Muted.TLabel", width=26).grid(row=r, column=1, sticky="w")
+            tk.Label(self.pl_pos_box, text=f"{x}, {y}" if x > 0 else "not set", bg=CARD,
+                     fg=TEXT if x > 0 else RED, font=("Segoe UI", 9), width=12, anchor="w").grid(row=r, column=2,
+                                                                                               sticky="w")
+            b = ttk.Button(self.pl_pos_box, text="Pick", width=6, command=lambda n=name: self._pl_pick(n))
+            b.grid(row=r, column=3, padx=(8, 0))
+            Tooltip(b, "Click Pick, then hover it in the game. The position is taken after 3 seconds.")
+        if hand:
+            ttk.Label(self.pl_pos_box, text="By hand (the run pauses): " + ", ".join(hand), style="Muted.TLabel"
+                      ).grid(row=len(slots), column=0, columnspan=4, sticky="w", pady=(4, 0))
+
+    def _pl_pick(self, name):
+        if INPUT_ERROR:
+            self._log(INPUT_ERROR, RED, kind="pl")
+            return
+        if self._running() or self._countdown_job:
+            return
+
+        def grab():
+            x, y = pyautogui.position()
+            pos = self._pl_positions()
+            pos[name] = (int(x), int(y))
+            self.vars["pl_pos"].set(json.dumps({k: list(v) for k, v in pos.items()}))
+            self._set_status("IDLE", MUTED, f"{name} position set to {x}, {y}.", kind="pl")
+            self._save_config(quiet=True)
+            self._pl_draw_pos()
+        self.run_kind = "pl"
+        self._countdown(3, lambda: (grab(), setattr(self, "run_kind", None)),
+                        f"Hover the {name} in the game. Taking the position in {{}}...")
 
     def _pl_draw(self):
         if not hasattr(self, "pl_box"):
             return
+        self._pl_draw_pos()
         for w in self.pl_box.winfo_children():
             w.destroy()
         tnames = [f"{i + 1}: {t.family.label()[:28]}" for i, t in enumerate(self.targets)] or ["(no stats)"]
@@ -3531,7 +3898,7 @@ class App(tk.Tk):
 
     def _tab_changed(self):
         k = self._visible_kind()
-        if k in ("chaos", "ta", "wr") and not (self._running() or self._countdown_job):
+        if k in ("chaos", "ta", "wr", "pl", "sc") and not (self._running() or self._countdown_job):
             self.work_kind = k
 
     def _run_buttons(self, running):
@@ -3555,6 +3922,14 @@ class App(tk.Tk):
             if not self._wr_ready_check():
                 return
             launch = self._wr_launch
+        elif kind == "pl":
+            if not self._pl_ready_check():
+                return
+            launch = self._pl_launch
+        elif kind == "sc":
+            if not self._sc_ready_check():
+                return
+            launch = self._sc_launch
         else:
             kind = "chaos"
             if not self._ready_check():
@@ -3828,6 +4203,222 @@ class App(tk.Tk):
         finally:
             q.put(("done", used) + result)
 
+    # ---------- Craft planner: run the route in the game ----------
+    def _pl_ready_check(self):
+        if INPUT_ERROR:
+            self._log(INPUT_ERROR, RED, kind="pl")
+            return False
+        if not self.targets:
+            self._set_status("NO STATS", RED, "Choose your stats first (Choose stats...).", kind="pl")
+            return False
+        if not self.pl_steps:
+            self._set_status("NO ROUTE", RED, "Add some steps first.", kind="pl")
+            return False
+        pos = self._pl_positions()
+        missing = [n for n, _w in TL.run_slots(self.pl_steps) if pos.get(n, (0, 0))[0] <= 0]
+        if missing:
+            self._set_status("NO POSITIONS", RED, "Pick these positions first: " + ", ".join(missing) + ".", kind="pl")
+            return False
+        return True
+
+    def _pl_launch(self):
+        cfg = {k: self._num(k) for k in ("action_ms", "copy_ms", "verify_ms")}
+        cfg["max_total"] = self._num("pl_max_total", 1, 5000)
+        cfg["need"] = self._num("need", 1, len(self.targets))
+        cfg["dry_run"] = bool(self.vars["dry_run"].get())
+        cfg["pos"] = self._pl_positions()
+        self.stop_event.clear()
+        self.pause_event.clear()
+        self.pl_stats = {"total": 0, "step": 0, "used": {}}
+        self.run_started = time.time()
+        self._view("pl")["progress"].config(value=0)
+        self._run_buttons(True)
+        steps = [dict(st) for st in self.pl_steps]
+        self._log(f"Route started: {len(steps)} step(s), up to {cfg['max_total']} uses, stop when {cfg['need']} of "
+                  f"{len(self.targets)} stat(s) are on the item." + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""),
+                  ACCENT, kind="pl")
+        if any(TL.run_omen_slot(st) for st in steps):
+            self._log("Omens: keep them in your inventory and make sure none is already switched on (red border): "
+                      "a right-click on an active omen switches it off.", BLUE, kind="pl")
+        self.worker = threading.Thread(target=self._pl_run, args=(cfg, steps, list(self.targets)), daemon=True)
+        self.worker.start()
+
+    def _pl_update_stats(self):
+        v = self._view("pl")
+        st = getattr(self, "pl_stats", {"total": 0, "step": 0})
+        uses, step, tm = v["stats"]
+        uses.config(text=str(st.get("total", 0)))
+        step.config(text=f"{st.get('step', 0)} / {len(self.pl_steps)}")
+        if self.run_started:
+            secs = max(1, int(time.time() - self.run_started))
+            tm.config(text=f"{secs // 60}:{secs % 60:02d}")
+        mx = max(1, self._num("pl_max_total", 1))
+        v["progress"].config(value=min(100, st.get("total", 0) * 100 / mx))
+
+    def _click_at(self, x, y, button, cfg):
+        pyautogui.moveTo(x, y)
+        self._sleep(30)
+        if not cfg["dry_run"]:
+            pyautogui.click(button=button)
+        self._sleep(cfg["action_ms"])
+
+    def _pl_run(self, cfg, steps, targets):
+        """Walk the route on one item. Every use is checked first (TL.can_use: a step that doesn't fit the item is
+        skipped, never clicked) and read back after (_read_result: no change = out of currency or a wrong position,
+        so the run stops instead of clicking blind)."""
+        q = self.q
+        pos = cfg["pos"]
+        ix, iy = pos["Item"]
+        used, total = {}, 0
+        need = cfg["need"]
+        result = ("STOPPED", ACCENT, "Stopped.")
+
+        def push(step):
+            q.put(("pl_stats", {"total": total, "step": step, "used": dict(used)}))
+
+        def look(text):
+            info, hits = AX.check_item(targets, text, self.affixes)
+            q.put(("item", text, hits, info))
+            return info, hits
+
+        def hit_text(hits):
+            return "; ".join(h.describe() for h in hits)
+
+        try:
+            text = self._copy_at(ix, iy, cfg)
+            if not text:
+                result = ("ERROR", RED, "Could not read the item. Check the Item position and that the game window "
+                                        "is in front.")
+                return
+            info, hits = look(text)
+            cls = info["item_class"]
+            if not info["advanced"]:
+                q.put(("log", "No tier names in the copied text: turn on Advanced Mod Descriptions in the game "
+                              "(Options > UI). Checking the numbers instead.", ACCENT))
+            want_cls = targets[0].family.cls
+            if cls and want_cls and cls != want_cls:
+                result = ("WRONG ITEM", RED, f"The item is {cls}, but your stats are for {want_cls}.")
+                return
+            if len(hits) >= need:
+                result = ("MATCH FOUND", ACCENT, "The item already has your stats. Nothing was used.")
+                return
+            for i, st in enumerate(steps):
+                k = st.get("kind")
+                label = f"Step {i + 1} ({k})"
+                push(i + 1)
+                if k in TL.RUN_BY_HAND:
+                    if cfg["dry_run"]:
+                        q.put(("log", f"{label}: done by hand, skipped in a dry run.", MUTED))
+                        continue
+                    self.pause_event.set()
+                    q.put(("pl_hand", f"{label}: do this by hand now, then press Resume "
+                                      f"({hk_show(HOTKEYS['pause'])}) to go on."))
+                    self._wait_if_paused()
+                    text = self._copy_at(ix, iy, cfg)
+                    if not text:
+                        result = ("ERROR", RED, f"After {label} there is no item under the Item position.")
+                        return
+                    info, hits = look(text)
+                    if len(hits) >= need:
+                        result = ("MATCH FOUND", ACCENT, f"Hit after {label}: {hit_text(hits)}")
+                        return
+                    continue
+                rep = st.get("repeat", "Once")
+                try:
+                    mx = 1 if rep == "Once" else max(1, int(float(st.get("max", 1) or 1)))
+                except (TypeError, ValueError):
+                    mx = 1
+                before = len(hits)
+                slot, omen = TL.run_slot(st, i), TL.run_omen_slot(st)
+                n = 0
+                while n < mx:
+                    if total >= cfg["max_total"]:
+                        result = ("STOPPED", ACCENT, f"Used the most allowed ({total}) without your goal.")
+                        return
+                    if self._wait_if_paused():
+                        text = self._copy_at(ix, iy, cfg) or text      # paused: look again before clicking
+                        info, hits = look(text)
+                        if len(hits) >= need:
+                            result = ("MATCH FOUND", ACCENT, f"Hit: {hit_text(hits)}")
+                            return
+                    ok, why = TL.can_use(st, TL.item_state(text))
+                    if not ok:
+                        q.put(("log", f"{label}: {'skipped' if n == 0 else 'done'}, {why}.", MUTED))
+                        break
+                    if omen:
+                        # an empty omen stack would let the orb go through without it: read the stack first
+                        held = self._copy_at(*pos[omen], cfg, quick=True)
+                        if not cfg["dry_run"] and omen.lower() not in held.lower():
+                            result = ("STOPPED", ACCENT, f"{label}: no {omen} at its position (out of them, or the "
+                                      "position is wrong). Nothing was used for this step.")
+                            return
+                        self._click_at(*pos[omen], "right", cfg)      # switches the omen on for the next use
+                        used[omen] = used.get(omen, 0) + 1
+                    self._apply_orb(*pos[slot], ix, iy, cfg)
+                    used[slot] = used.get(slot, 0) + 1
+                    total += 1
+                    n += 1
+                    push(i + 1)
+                    new, changed = self._read_result(ix, iy, text, cfg)
+                    if not new:
+                        result = ("ERROR", RED, "No item under the Item position any more. Check the game.")
+                        return
+                    info, hits = look(new)
+                    if info["item_class"] and cls and info["item_class"] != cls:
+                        result = ("ERROR", RED, f"A different item ({info['item_class']}) is under the Item position "
+                                                "now. Stopped.")
+                        return
+                    if len(hits) >= need:
+                        result = ("MATCH FOUND", ACCENT, f"Hit after {total} use(s): {hit_text(hits)}")
+                        return
+                    if cfg["dry_run"]:
+                        break                                        # one look per step: nothing changes anyway
+                    if not changed:
+                        result = ("STOPPED", ACCENT, f"{label}: the item did not change. Out of {slot}, or its "
+                                  "position is wrong." + (f" The {omen} may still be active: check it before "
+                                                          "going on." if omen else ""))
+                        return
+                    text = new
+                    if rep == "Until a stat lands" and len(hits) > before:
+                        break
+            if cfg["dry_run"]:
+                result = ("DRY RUN DONE", ACCENT, "Went through every step without clicking. Positions and reading "
+                                                  "work.")
+            else:
+                result = ("ROUTE DONE", ACCENT, f"The route ended with {len(hits)} of {need} stat(s). Put a new base "
+                                                "under the Item position to try again.")
+        except _Stopped:
+            result = ("STOPPED", ACCENT, f"Stopped by you after {total} use(s).")
+        except Exception as e:
+            if pyautogui and isinstance(e, pyautogui.FailSafeException):
+                result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
+            else:
+                result = ("ERROR", RED, f"{type(e).__name__}: {e}")
+        finally:
+            q.put(("pl_stats", {"total": total, "used": dict(used)}))
+            q.put(("pl_done",) + result)
+
+    def pl_test_positions(self):
+        if INPUT_ERROR or self._running() or self._countdown_job:
+            return
+        pos = self._pl_positions()
+        slots = [(n, pos[n]) for n, _w in TL.run_slots(self.pl_steps) if pos.get(n, (0, 0))[0] > 0]
+
+        def go():
+            def work():
+                try:
+                    for name, (x, y) in slots:
+                        self.q.put(("log", f"Mouse on {name} ({x}, {y})", BLUE))
+                        pyautogui.moveTo(x, y, duration=0.25)
+                        time.sleep(1.0)
+                    self.q.put(("status", "IDLE", MUTED, "Positions shown. Nothing was clicked."))
+                except Exception as e:
+                    self.q.put(("status", "ERROR", RED, str(e)))
+            threading.Thread(target=work, daemon=True).start()
+        self.run_kind = "pl"
+        self._countdown(self._num("start_delay", 0, 10), lambda: (setattr(self, "run_kind", None), go()),
+                        "Showing positions in {}... (no clicks)")
+
     # ---------- tests ----------
     def open_wizard(self, tool="chaos"):
         if INPUT_ERROR:
@@ -3949,6 +4540,8 @@ class App(tk.Tk):
                     self._run_finished()
                 elif kind == "cell":
                     self._ta_set_cell(msg[1], msg[2], msg[3])
+                elif kind == "wcell_sc":
+                    self.sc_grid.set_cell(msg[1], msg[2], msg[3])
                 elif kind == "wcell":
                     self.wr_grid.set_cell(msg[1], msg[2], msg[3])
                 elif kind == "wr_stats":
@@ -3963,6 +4556,34 @@ class App(tk.Tk):
                     self._log(f"{label}: {detail}  ({st['items']} item(s), {st['good']} done, {st['chaos']} Chaos, "
                               f"{st['alch']} Alchemy, {st['exalt']} Exalted, {secs // 60}m {secs % 60}s)",
                               GREEN if st["good"] else color)
+                    self._run_finished()
+                elif kind == "pl_stats":
+                    self.pl_stats.update(msg[1])
+                    self._pl_update_stats()
+                elif kind == "pl_hand":
+                    v = self._view("pl")
+                    v["pause_btn"].config(text=f"Resume ({hk_show(HOTKEYS['pause'])})")
+                    self._set_status("YOUR TURN", PURPLE, msg[1], kind="pl")
+                    self._log(msg[1], BLUE, kind="pl")
+                elif kind == "pl_done":
+                    _, label, color, detail = msg
+                    self._pl_update_stats()
+                    self._set_status(label, color, detail, kind="pl")
+                    secs = int(time.time() - (self.run_started or time.time()))
+                    used = ", ".join(f"{n} {k}" for k, n in self.pl_stats.get("used", {}).items()) or "nothing"
+                    self._log(f"{label}: {detail}  (used {used}; {secs // 60}m {secs % 60}s)",
+                              GREEN if label == "MATCH FOUND" else color, kind="pl")
+                    self._run_finished()
+                elif kind == "sc_row":
+                    self._sc_add_row(msg[1])
+                elif kind == "sc_stats":
+                    self.sc_stats.update(msg[1])
+                    self._sc_update_stats()
+                elif kind == "sc_done":
+                    _, label, color, detail = msg
+                    self._sc_update_stats()
+                    self._set_status(label, color, detail, kind="sc")
+                    self._log(f"{label}: {detail}", GREEN if self.sc_stats.get("keep") else color, kind="sc")
                     self._run_finished()
                 elif kind == "ta_stats":
                     self.ta_stats.update(msg[1])
@@ -4002,6 +4623,12 @@ class App(tk.Tk):
             return
         if self.run_kind == "wr":
             self._wr_update_stats()
+            return
+        if self.run_kind == "pl":
+            self._pl_update_stats()
+            return
+        if self.run_kind == "sc":
+            self._sc_update_stats()
             return
         v = self._view("chaos")
         used, rate, tm = v["stats"]
@@ -4054,14 +4681,15 @@ class CellGrid:
     LEGEND = (("Selected", "sel"), ("Working", "work"), ("Done", "hit"), ("Gave up", "miss"), ("Skipped", "skip"),
               ("Not used", "off"))
 
-    def __init__(self, app, parent, cells, area_fn):
+    def __init__(self, app, parent, cells, area_fn, legend=None):
         self.app, self.cells, self.area_fn = app, cells, area_fn
         self.state, self.rects, self.geom, self.add = {}, {}, (10, 2, 1, 1), True
+        self.legend_items = legend or self.LEGEND
         self.canvas = tk.Canvas(parent, bg=FIELD, highlightthickness=0, width=10, height=10)
         self.canvas.grid(row=1, column=0, rowspan=3, sticky="w")
         legend = ttk.Frame(parent, style="Card.TFrame")
         legend.grid(row=1, column=1, sticky="nw", padx=(16, 0))
-        for name, key in self.LEGEND:
+        for name, key in self.legend_items:
             row = ttk.Frame(legend, style="Card.TFrame")
             row.pack(anchor="w", pady=1)
             tk.Label(row, bg=app.CELL[key], width=2).pack(side="left", padx=(0, 6))
