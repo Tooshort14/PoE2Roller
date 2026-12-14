@@ -84,10 +84,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   /home/claude/coe/poec_data.json /home/claude/data/poe2_1.0/data/mods.json` (POE2_DATA overrides the folder).
   `build_tiers.py` (moved into the repo from work/tiers.py) adds the Category column and now keeps Traps; the
   Coin class (league material, unnamed mods) is skipped. New item classes: Tower Shields, Crest Shields, Targes,
-  Traps. Craft of Exile's main site updated its PoE2 dataset to 1.0.0 on 2026-12-13 (changelog; no mention of new weights); the workspace can't reach craftofexile.com, so the owner has to download https://www.craftofexile.com/json/poe2/main/poec_data.json and it gets staged from the PC. Until then the weights come from their 0.5.5.5 file: its weights are re-matched onto
-  1.0 mod ids; Tower/Crest/Targe use CoE's Str, Str/Int, Str/Dex shields; mods CoE doesn't know (new caster
-  suffixes, "more" spell damage, gain-as-extra element prefixes, gloves crit...) get their type's median;
-  Traps, Charms, Flasks, Relics, Waystones, Tablets have no estimates. The game files still list the Stout
+  Traps. Weights now come from Craft of Exile's 1.0.0 file (main site, updated 2026-12-13), fetched 2026-12-14 through the browser pane on the owner's PC (the workspace can't reach craftofexile.com): only the parts the builder reads (bases, prefix/suffix modifiers, tiers) were packed, checksummed and saved as /home/claude/coe/coe10_compact.json and rebuilt into /home/claude/coe/poec_data_1.0.json (the 0.5.5.5 file stays as /home/claude/coe/poec_data.json). Rebuild with poec_data_1.0.json in the command above. Result: weights for shared mods are unchanged, 147 mods new in 1.0 now have estimates (was 9), rollable-mod coverage 95.3% (was 92.1%), fewer loose matches (ambiguous 1,775 vs 2,390). Still median: the new bleed/poison duration body armour suffixes, three-attribute (Armour/Evasion/ES) bases, cannon grenade mods. Tower/Crest/Targe use CoE's Str, Str/Int, Str/Dex shields; Traps, Charms, Flasks, Relics, Waystones, Tablets have no estimates. The game files still list the Stout
   Crossbow as released (patch-notes sites say it's no longer obtainable).
   Code: saved settings/stats survive renames: `CLASS_RENAMES` (Shields -> Tower/Crest/Targes) and
   `FAMILY_RENAMES` (weapon crit, caster spell damage, caster element prefixes) in `AffixData.family`, and
@@ -104,7 +101,12 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   - Price check (Item check tab): `poe2_trade.py` downloads the trade site's stat list (api/trade2/data/stats,
     cached a week as `trade_stats.json` in the data folder), matches each mod line (local stats for weapons/
     armour), and opens trade2/search/poe2/<league>?q=<query> (base type for rares, each stat >= `trade_pct`%).
-    Not checked live yet: that trade2 accepts ?q=. Test: `tests/smoke_trade.py` (offline sample list).
+    Checked live 2026-12-14 against the real list (api/trade2/data/stats, leagues "Conquerors of Wraeclast",
+    "HC ...", Standard, Hardcore): texts have no "+" sign (matching ignores a leading sign); only some local stats
+    say "(Local)"; some texts appear twice with no mark (local/global "#% increased Critical Hit Chance" =
+    2375316951/587431675, "# to Spirit"...), so `find_all` returns every id and `build_query` puts them in a
+    trade "count" group (min 1). The query was POSTed to api/trade2/search and accepted (200). Not checkable: the
+    ?q= page itself (Cloudflare blocks the browser pane on trade pages). Test: `tests/smoke_trade.py` (real entries).
   - Craft planner: "Sells for" price -> worth it / not worth it per finished item; Reforge (Forgemark / Greater
     35+ / Perfect 50+: every non-target mod becomes a random fractured mod of the same kind; one material per
     mark) and Upgrade (Forgemark) (one target stat up a tier, fractured); both refuse items with a fractured

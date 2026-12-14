@@ -24,8 +24,10 @@ TYPE_FOR_FLAG = {"fractured": "fractured", "desecrated": "desecrated", "crafted"
 
 
 def _norm(text):
+    """Mod text without numbers, sign or "(Local)": the trade list writes "# to maximum Life" for "+12 to ..."."""
     t = AX.template(text)
-    return re.sub(r"\s*\(local\)$", "", t)
+    t = re.sub(r"\s*\(local\)$", "", t)
+    return re.sub(r"^[+-](?=#)", "", t)
 
 
 def load_stats(cache_path, fetch=True, now=None):
@@ -73,16 +75,23 @@ class StatIndex:
         for e in data.get("entries", []):
             self.by.setdefault((e["type"], _norm(e["text"])), []).append(e)
 
-    def find(self, line, kind="explicit", local=False):
-        """The filter id for one mod line, or None. local: prefer the "(Local)" stat (weapon/armour own stats)."""
+    def find_all(self, line, kind="explicit", local=False):
+        """Every filter id that can stand for one mod line ([] if none). local: prefer a "(Local)" stat (weapon/
+        armour own stats). The live list has some texts twice with no "(Local)" mark (e.g. local and global
+        "#% increased Critical Hit Chance"); then all of them come back and the search takes any one."""
         cands = self.by.get((kind, _norm(line))) or (self.by.get(("explicit", _norm(line))) if kind != "explicit"
                                                       else None)
         if not cands:
-            return None
+            return []
         loc = [c for c in cands if c["text"].lower().endswith("(local)")]
         glob = [c for c in cands if c not in loc]
         pick = (loc or glob) if local else (glob or loc)
-        return pick[0]["id"]
+        return [c["id"] for c in pick]
+
+    def find(self, line, kind="explicit", local=False):
+        """The first filter id for one mod line, or None."""
+        ids = self.find_all(line, kind, local)
+        return ids[0] if ids else None
 
 
 def line_value(line):
@@ -100,7 +109,7 @@ def build_query(text, index, pct=90, category_weapon=False):
     filter with min = pct% of the rolled value (rounded down; for negative values no minimum)."""
     info = AX.parse_item(text)
     local = category_weapon or info.get("item_class") in LOCAL_CLASSES
-    filters, used, skipped = [], [], []
+    filters, either, used, skipped = [], [], [], []
     lines = []
     if info.get("advanced") and info.get("blocks"):
         for b in info["blocks"]:
@@ -112,17 +121,26 @@ def build_query(text, index, pct=90, category_weapon=False):
     for line, kind in lines:
         if "(fractured)" in line.lower():
             kind = "fractured"
-        sid = index.find(line, kind, local)
-        if not sid:
+        ids = index.find_all(line, kind, local)
+        if not ids:
             skipped.append(line)
             continue
         v = line_value(line)
-        f = {"id": sid, "disabled": False}
+        value = None
         if v is not None and v > 0:
-            f["value"] = {"min": int(v * pct / 100) if v >= 1 else round(v * pct / 100, 2)}
-        filters.append(f)
+            value = {"min": int(v * pct / 100) if v >= 1 else round(v * pct / 100, 2)}
+        group = []
+        for sid in ids:
+            f = {"id": sid, "disabled": False}
+            if value:
+                f["value"] = dict(value)
+            group.append(f)
+        if len(group) == 1:
+            filters.append(group[0])
+        else:                                     # same text, several ids: any one of them (trade "count" group)
+            either.append({"type": "count", "value": {"min": 1}, "filters": group})
         used.append(line)
-    q = {"query": {"status": {"option": "online"}, "stats": [{"type": "and", "filters": filters}]},
+    q = {"query": {"status": {"option": "online"}, "stats": [{"type": "and", "filters": filters}] + either},
          "sort": {"price": "asc"}}
     base = _base_type(info, text)
     if base:
