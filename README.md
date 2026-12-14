@@ -4,28 +4,34 @@ A Windows crafting helper for Path of Exile 2 (beta).
 
 ## Download
 
-**[Download the latest version](https://github.com/Tooshort14/PoE2Roller/releases/latest)**: take
-**PoE2Roller-x.y.z.zip** from the release (not the other files).
+**[Download the latest version](https://github.com/Tooshort14/PoE2Roller/releases/latest)**
 
-1. Unzip it anywhere (not inside the zip).
-2. Double-click `Start_PoE2Roller.bat`. The first launch sets up Python and its libraries by itself.
-3. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
+- **Windows, easiest:** take **PoE2Roller.exe** and double-click it. Nothing to install, no Python needed.
+  If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
+- **Windows, from the script:** take **PoE2Roller-x.y.z.zip**, unzip it anywhere and double-click
+  `Start_PoE2Roller.bat` (it sets up Python by itself). Use this if your antivirus blocks the exe.
+- **Mac (new, untested):** take the zip, install Python from python.org, then double-click
+  `Start_PoE2Roller.command`. See README_FIRST.txt for the permissions macOS asks for.
 
+New here? Click **Setup wizard** on the Chaos spam tab: it walks you through every screen position.
 The app tells you when a new version is out and updates itself with one click. Your settings are kept.
 
 ## What it does
 
 - **Chaos spam**: rolls Chaos Orbs until your chosen T1/T2 stats land, with cost estimates from live
-  poe.ninja prices.
+  poe.ninja prices. It reads the item after every orb and never uses another before the last roll shows.
 - **Transmute & Augment**: crafts magic bases in your inventory, a stash tab or a quad tab.
-- **Craft planner**: plan a route with orbs, essences and omens, including fractured items, and see the
-  chance and cost of each step.
+- **Craft planner**: plan a route with orbs, essences, omens and the league's Forgemark reforging, including
+  fractured items, see the chance and cost of each step, and whether crafting beats buying. Ready-made
+  routes to start from.
 - **Search regex**: stash search text for waystones, tablets and gear stats, with saved searches.
 - **Waystone roller**: rolls waystones or tablets until they have the mods you want.
-- **Item check**: press F6 on an item to see every mod's tier.
+- **Item check**: press F6 on an item to see every mod's tier, and **Price check** it on the trade site.
+- **Share codes**: copy a craft route or a search as one line to paste on Discord or Reddit.
 
 Hotkeys: F9 start, F10 pause, F8 stop, F6 item check. Moving the mouse into a screen corner stops a run.
 Try **Dry run** on the Settings tab first: the mouse moves but nothing is clicked.
+The planner, search regex, item check and price check never click in the game.
 
 ## Please note
 

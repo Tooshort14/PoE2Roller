@@ -2,7 +2,9 @@ name: Build exe
 
 # Run this from the Actions tab (Run workflow). It builds the exe and publishes a release
 # tagged with the APP_VERSION from poe2_roller.py. The in-app updater reads that release.
-# Manual only: nothing is built or released until the owner runs it.
+# Manual only: nothing is built or released until the owner runs it. The tests must pass first. The release
+# gets the exe (main download) and the script zip. Note: data/PoE2_mod_weights.json is git-ignored, so a
+# release built here has equal-tier odds; attach the owner's zip with weights by hand if wanted.
 on:
   workflow_dispatch:
 
@@ -25,6 +27,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
+      - name: Smoke tests (stubbed game, nothing is clicked)
+        shell: bash
+        run: for f in tests/smoke_*.py; do python "$f" > /dev/null || { echo "FAILED: $f"; exit 1; }; done
+      - name: Script zip (for Mac and for people whose antivirus blocks the exe)
+        run: python tools/make_release_zip.py
       - name: Build
         run: >
           pyinstaller --noconfirm --clean --onefile --windowed --noupx
@@ -53,3 +60,5 @@ jobs:
           files: |
             dist/PoE2Roller.exe
             dist/PoE2Roller.exe.sha256
+            dist/PoE2Roller-${{ steps.ver.outputs.v }}.zip
+            dist/PoE2Roller-${{ steps.ver.outputs.v }}.zip.sha256

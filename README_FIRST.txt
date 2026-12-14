@@ -1,11 +1,14 @@
 PoE2 Roller (beta)
 ==================
 
-A crafting helper for Path of Exile 2 (Windows).
+A crafting helper for Path of Exile 2 (Windows; Mac support is new and untested, see ON A MAC).
 
 
 GETTING STARTED
 ---------------
+Easiest on Windows: download PoE2Roller.exe from the release page instead and double-click it
+(no Python needed). This folder is the script version, for when an antivirus blocks the exe:
+
 1. Unzip this folder anywhere (do not run it from inside the zip).
 2. Double-click  Start_PoE2Roller.bat
 
@@ -19,6 +22,21 @@ minutes, then run it again. It carries on where it stopped.
 If Windows says "Windows protected your PC", click "More info" and then "Run anyway".
 
 In the game: use Windowed Fullscreen.
+
+New here? On the Chaos spam tab, click "Setup wizard": it walks you through every screen position.
+
+
+ON A MAC
+--------
+1. Install Python 3.9 or newer from python.org (the macOS installer; Homebrew's Python usually
+   lacks tkinter, which the window needs).
+2. Double-click  Start_PoE2Roller.command  (if macOS blocks it: right-click > Open > Open).
+3. macOS asks for permissions the first time something is clicked or a hotkey is pressed: allow
+   Terminal (or Python) in System Settings > Privacy & Security > Accessibility AND Input Monitoring,
+   then start the program again.
+4. The F-keys (F6, F8, F9, F10) may need the Fn key unless "Use F1, F2, etc. keys as standard
+   function keys" is on (System Settings > Keyboard).
+The item copy is Cmd+Option+C on a Mac.
 
 
 THE TABS

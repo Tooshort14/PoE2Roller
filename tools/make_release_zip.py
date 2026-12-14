@@ -6,11 +6,13 @@ import os
 import re
 import subprocess
 import sys
+import time
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES = ["poe2_roller.py", "poe2_affixes.py", "poe2_tools.py", "poe2_update.py", "Start_PoE2Roller.bat",
-         "Start-PoE2Roller.ps1", "README_FIRST.txt", "README.md", "LICENSE", "requirements.txt"]
+FILES = ["poe2_roller.py", "poe2_affixes.py", "poe2_tools.py", "poe2_update.py", "poe2_trade.py",
+         "Start_PoE2Roller.bat", "Start-PoE2Roller.ps1", "Start_PoE2Roller.command", "README_FIRST.txt", "README.md",
+         "LICENSE", "requirements.txt"]
 
 
 def main(out_dir=None):
@@ -27,7 +29,10 @@ def main(out_dir=None):
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
             blob = subprocess.run(["git", "-C", ROOT, "show", f"HEAD:{f}"], capture_output=True).stdout
-            z.writestr(f"PoE2Roller/{f}", blob)
+            info = zipfile.ZipInfo(f"PoE2Roller/{f}", date_time=time.localtime()[:6])
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = (0o755 if f.endswith(".command") else 0o644) << 16   # Mac launcher runnable
+            z.writestr(info, blob)
     sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
     with open(path + ".sha256", "w") as f:
         f.write(f"{sha}  {os.path.basename(path)}\n")

@@ -27,6 +27,7 @@ EXE_ASSET = "PoE2Roller.exe"
 ZIP_RE = re.compile(r"^PoE2Roller-[\d.]+\.zip$", re.I)
 # files and folders an update may write in the program folder; anything else in the zip is ignored
 UPDATABLE = re.compile(r"^(poe2_[a-z_]+\.py|data/[A-Za-z0-9_.-]+\.(json|csv)|Start_PoE2Roller\.bat|Start-PoE2Roller\.ps1|"
+                       r"Start_PoE2Roller\.command|"
                        r"README_FIRST\.txt|README\.md|LICENSE|requirements\.txt)$")
 NEVER = {"poe2_roller_config.json"}
 
@@ -154,6 +155,14 @@ def restart_script(script):
     if os.name == "nt" and os.path.exists(launcher):
         subprocess.Popen(["cmd", "/c", launcher], cwd=os.path.dirname(script),
                          creationflags=0x08000000 | 0x00000008, close_fds=True)   # no window, detached
+        return
+    mac = os.path.join(os.path.dirname(script), "Start_PoE2Roller.command")
+    if sys.platform == "darwin" and os.path.exists(mac):
+        try:
+            os.chmod(mac, 0o755)                           # a zip update can drop the run permission
+        except Exception:
+            pass
+        subprocess.Popen(["/bin/bash", mac], cwd=os.path.dirname(script), close_fds=True, start_new_session=True)
         return
     exe = sys.executable
     if os.name == "nt" and exe.lower().endswith("python.exe"):

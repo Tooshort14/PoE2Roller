@@ -17,6 +17,7 @@ from tkinter import ttk
 import poe2_affixes as AX
 import poe2_tools as TL
 import poe2_update as UP
+import poe2_trade as TR
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -41,7 +42,10 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.8.1"
+APP_VERSION = "0.9.0"
+IS_MAC = sys.platform == "darwin"
+COPY_KEYS = ("command", "alt", "c") if IS_MAC else ("ctrl", "alt", "c")   # PoE2's advanced item copy
+COPY_NAME = "Cmd+Option+C" if IS_MAC else "Ctrl+Alt+C"
 
 
 # ---- where settings and logs live ----
@@ -49,7 +53,8 @@ def _data_dir():
     """Packaged as an .exe the program runs from a temporary folder, so files go in %APPDATA%.
     As a plain script they stay next to the script."""
     if getattr(sys, "frozen", False):
-        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+        base = (os.path.expanduser("~/Library/Application Support") if sys.platform == "darwin"
+                else os.environ.get("APPDATA") or os.path.expanduser("~"))
         folder = os.path.join(base, "PoE2Roller")
         try:
             os.makedirs(folder, exist_ok=True)
@@ -72,6 +77,8 @@ DEFAULTS = {
     "stall_limit": 3,                # stop after this many uses in a row change nothing
     "action_ms": 120,                # wait after each click
     "copy_ms": 150,                  # wait for the game to copy the item text
+    "trade_pct": 90,                 # price check: each stat at least this % of the item's roll
+    "verify_ms": 1500,               # after an orb, how long to wait for the item to show the new roll
     "need": 1,                       # stop when this many of the chosen stats are on the item
     "item_class": "",
     "start_delay": 3,                # seconds to click into the game after pressing Start
@@ -126,6 +133,7 @@ DEFAULTS = {
     "pl_steps": "[]",
     "pl_trials": 3000,
     "pl_base_price": "0",
+    "pl_sell_price": "",             # what the finished item sells for (Chaos): profit check
     "pl_frac": False,                # the item has a fractured mod
     "pl_frac_mod": "",               # "prefix|family"
     "pl_frac_tier": "T1",
@@ -675,6 +683,10 @@ class App(tk.Tk):
                       "Where your Chaos Orbs are: the stack in your stash or inventory.")
         self._pos_row(f1, 2, "Item", "item_x", "item_y",
                       "The rare item you are crafting, in your inventory or stash.")
+        b = ttk.Button(f1, text="Setup wizard", command=lambda: self.open_wizard("chaos"))
+        b.grid(row=3, column=0, columnspan=7, sticky="w", pady=(8, 0))
+        Tooltip(b, "Walks you through every position one at a time (Chaos spam, Transmute & Augment or the "
+                   "Waystone roller). Nothing is clicked.")
 
         c2, f2 = self._card(left, "LIMITS")
         c2.pack(fill="x", pady=(0, 12))
@@ -803,7 +815,7 @@ class App(tk.Tk):
         head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
         ttk.Label(head, text="Item check", style="Head.TLabel").pack(anchor="w")
         ttk.Label(head, text=f"Hover an item in the game and press {hk_show(HOTKEYS['check'])}, or copy it with "
-                             "Ctrl+Alt+C and click Read clipboard.", style="Sub.TLabel").pack(anchor="w")
+                             f"{COPY_NAME} and click Read clipboard.", style="Sub.TLabel").pack(anchor="w")
 
         bar = tk.Frame(root, bg=BG)
         bar.grid(row=1, column=0, sticky="ew", pady=(0, 12))
@@ -813,6 +825,17 @@ class App(tk.Tk):
         Tooltip(ck, f"When you press {hk_show(HOTKEYS['check'])} in the game, a small window with the tiers appears "
                     "next to the mouse for a few seconds.")
         ttk.Button(bar, text="Copy summary", command=self.copy_check).pack(side="right")
+        pb = ttk.Button(bar, text="Price check", command=self.price_check)
+        pb.pack(side="right", padx=(0, 8))
+        Tooltip(pb, "Opens a search for items like this one on the official trade site in your browser: same base, "
+                    "each stat at least the % below of this item's roll, cheapest first. Nothing is bought or "
+                    "listed. Uses the league from the Craft planner prices (poe.ninja's current league).")
+        sp = ttk.Spinbox(bar, textvariable=self.vars["trade_pct"], from_=50, to=100, increment=5, width=4)
+        sp.pack(side="right", padx=(0, 4))
+        ttk.Label(bar, text="Stats at least %", style="Muted.TLabel").pack(side="right", padx=(14, 6))
+        self.chk_trade_note = tk.Label(head, text="", bg=BG, fg=MUTED, font=("Segoe UI", 9), anchor="w",
+                                       justify="left", wraplength=780)
+        self.chk_trade_note.pack(anchor="w", pady=(4, 0))
 
         c1, f1 = self._card(root, "ITEM")
         c1.grid(row=2, column=0, sticky="ew", pady=(0, 12))
@@ -846,12 +869,58 @@ class App(tk.Tk):
             return BORDER, TEXT
         return "#24272e", MUTED
 
+    def price_check(self):
+        """Search the trade site for the last checked item (or the clipboard)."""
+        text = getattr(self, "chk_text", "") or self._clip_get()
+        if "Rarity:" not in text:
+            self._trade_note("Check an item first (F6 in the game, or Read clipboard).", RED)
+            return
+        league = (self.vars["league"].get() or "").strip()
+        pct = self._num("trade_pct", 50, 100)
+        cache = os.path.join(DATA_DIR, "trade_stats.json")
+        self._trade_note("Preparing the trade search...", MUTED)
+
+        def work():
+            try:
+                index = TR.StatIndex(TR.load_stats(cache))
+                lg = league
+                if not self.vars["league_manual"].get():
+                    try:
+                        lg = AX.pick_league(league, AX.fetch_leagues())
+                    except Exception:
+                        pass
+                q, used, skipped = TR.build_query(text, index, pct, self._is_weapon(AX.parse_item(text)))
+                url = TR.search_url(q, lg or "Standard")
+
+                def done():
+                    import webbrowser
+                    webbrowser.open(url)
+                    msg = f"Opened a trade search ({lg or 'Standard'}) with {len(used)} stat(s) at {pct}%+."
+                    if skipped:
+                        msg += " Not searchable: " + "; ".join(skipped[:4]) + ("..." if len(skipped) > 4 else "")
+                    self._trade_note(msg, GREEN if used else "#e0a050")
+                self.after(0, done)
+            except Exception as e:
+                self.after(0, lambda: self._trade_note(f"Price check failed: {e}. The trade site's stat list "
+                                                       "couldn't be loaded (internet?).", RED))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _is_weapon(self, info):
+        cls = info.get("item_class")
+        return any(r["Category"] == "Weapons" for f in self.affixes.classes.get(cls, {}).values()
+                   for r in f.tiers.get("T1", [])[:1])
+
+    def _trade_note(self, text, color):
+        if hasattr(self, "chk_trade_note"):
+            self.chk_trade_note.config(text=text, fg=color)
+
     def check_text(self, text, popup=False):
         res = AX.analyze_item(text, self.affixes, self.pool, self.extra)
         self.chk_last = res
+        self.chk_text = text
         if not res["item_class"]:
             self.chk_title.config(text="That isn't item text")
-            self.chk_sub.config(text="Hover an item in the game and press Ctrl+Alt+C first.")
+            self.chk_sub.config(text=f"Hover an item in the game and press {COPY_NAME} first.")
             self.chk_sum.config(text="")
             return res
         title = res["base"] or res["item_class"]
@@ -929,7 +998,7 @@ class App(tk.Tk):
                     pyperclip.copy("")
                 except Exception:
                     pass
-                pyautogui.hotkey("ctrl", "alt", "c")
+                pyautogui.hotkey(*COPY_KEYS)
                 text = ""
                 for _ in range(30):
                     time.sleep(0.03)
@@ -1124,8 +1193,17 @@ class App(tk.Tk):
         self.rx_saved_box.bind("<<ComboboxSelected>>", lambda e: self._rx_load_saved())
         Tooltip(self.rx_saved_box, "Pick a saved search to load its choices back.")
         ttk.Button(f4, text="Delete", command=self._rx_delete_saved).grid(row=2, column=1, padx=(8, 0), pady=(8, 0))
-        self.rx_saved_note = tk.Label(f4, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w")
-        self.rx_saved_note.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        share = ttk.Frame(f4, style="Card.TFrame")
+        share.grid(row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        b = ttk.Button(share, text="Copy share code", command=self._rx_copy_code)
+        b.pack(side="left")
+        Tooltip(b, "Copies this search as one line of text to paste on Discord, Reddit or anywhere.")
+        b = ttk.Button(share, text="Paste code", command=self._rx_paste_code)
+        b.pack(side="left", padx=(8, 0))
+        Tooltip(b, "Loads a search from a share code you copied.")
+        self.rx_saved_note = tk.Label(f4, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w",
+                                      justify="left", wraplength=300)
+        self.rx_saved_note.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
         self._rx_saved_refresh()
         if not self.vars["rx_gear_class"].get():
             self.vars["rx_gear_class"].set("Body Armours" if "Body Armours" in self.affixes.classes else
@@ -1388,16 +1466,7 @@ class App(tk.Tk):
         if not name:
             self.rx_saved_note.config(text="Type a name first.", fg=RED)
             return
-        m = self.vars["rx_mode"].get()
-        text, _notes = self.rx_text()
-        entry = {"mode": m, "text": text, "any": self.vars["rx_any"].get()}
-        if m in ("Waystones", "Tablet"):
-            entry["sel"] = dict(self.rx_sel[m])
-            entry["mins"] = self.rx_minimums()
-        else:
-            cls = self.vars["rx_gear_class"].get()
-            entry["cls"] = cls
-            entry["sel"] = dict(self.rx_gear.get(cls, {}))
+        entry = self._rx_entry()
         if not entry["sel"] and not any((entry.get("mins") or {}).values()):
             self.rx_saved_note.config(text="Choose some mods first.", fg=RED)
             return
@@ -1409,11 +1478,55 @@ class App(tk.Tk):
         self._rx_saved_refresh(select=name)
         self.rx_saved_note.config(text=("Updated" if existed else "Saved") + f" \"{name}\".", fg=GREEN)
 
+    def _rx_entry(self):
+        """The current search as a saved-search entry."""
+        m = self.vars["rx_mode"].get()
+        text, _notes = self.rx_text()
+        entry = {"mode": m, "text": text, "any": self.vars["rx_any"].get()}
+        if m in ("Waystones", "Tablet"):
+            entry["sel"] = dict(self.rx_sel[m])
+            entry["mins"] = self.rx_minimums()
+        else:
+            cls = self.vars["rx_gear_class"].get()
+            entry["cls"] = cls
+            entry["sel"] = dict(self.rx_gear.get(cls, {}))
+        return entry
+
+    def _rx_copy_code(self):
+        e = self._rx_entry()
+        if not e["sel"] and not any((e.get("mins") or {}).values()):
+            self.rx_saved_note.config(text="Choose some mods first.", fg=RED)
+            return
+        e.pop("text", None)
+        e["name"] = self.rx_save_name.get().strip()
+        self._clip_put(TL.make_code("search", e))
+        self.rx_saved_note.config(text="Share code copied: paste it anywhere. Others use Paste code.", fg=GREEN)
+
+    def _rx_paste_code(self):
+        try:
+            kind, e = TL.read_code(self._clip_get())
+            if kind != "search":
+                raise ValueError("That's a craft planner code: paste it on the Craft planner tab.")
+            if e.get("mode") not in ("Waystones", "Tablet", "Gear"):
+                raise ValueError("The code has no search in it.")
+            if e.get("mode") == "Gear" and e.get("cls") not in self.affixes.classes:
+                e["cls"] = AX.CLASS_RENAMES.get(e.get("cls"), (None,))[0] or self.vars["rx_gear_class"].get()
+        except ValueError as err:
+            self.rx_saved_note.config(text=str(err), fg=RED)
+            return
+        self._rx_apply_entry(e, e.get("name") or "")
+        self.rx_saved_note.config(text="Search loaded from the code" + (f" (\"{e['name']}\")" if e.get("name") else "")
+                                  + ". Save it to keep it.", fg=GREEN)
+
     def _rx_load_saved(self):
         name = self.rx_saved_labels.get(self.rx_saved_var.get())
         e = self._rx_saved_all().get(name)
         if not e:
             return
+        self._rx_apply_entry(e, name)
+        self.rx_saved_note.config(text=f"Loaded \"{name}\".", fg=GREEN)
+
+    def _rx_apply_entry(self, e, name):
         m = e.get("mode", "Waystones")
         self.vars["rx_mode"].set(m)
         self.vars["rx_any"].set(e.get("any", "Any"))
@@ -1432,7 +1545,6 @@ class App(tk.Tk):
         self._rx_mode_changed()
         if hasattr(self, "wr_goal_lbl"):
             self._wr_show_goal()
-        self.rx_saved_note.config(text=f"Loaded \"{name}\".", fg=GREEN)
 
     def _rx_delete_saved(self):
         name = self.rx_saved_labels.get(self.rx_saved_var.get())
@@ -1663,7 +1775,7 @@ class App(tk.Tk):
     def _wr_launch(self):
         table = self.vars["wr_table"].get()
         want, avoid, want_all, mins = self.rx_goal(table)
-        cfg = {k: self._num(k) for k in ("wr_max_chaos", "wr_max_total", "action_ms", "copy_ms")}
+        cfg = {k: self._num(k) for k in ("wr_max_chaos", "wr_max_total", "action_ms", "copy_ms", "verify_ms")}
         cfg.update(mode=self.vars["wr_mode"].get(), cells=self._wr_cells_xy(), table=table,
                    stacks={k: self._wr_stacks(k) for k in self._wr_used_orbs()},
                    use_alch=bool(self.vars["wr_use_alch"].get()), use_exalt=bool(self.vars["wr_use_exalt"].get()),
@@ -1707,8 +1819,9 @@ class App(tk.Tk):
         warned = set()
         limit_items = 3 if cfg["dry_run"] else 10 ** 6
 
-        def read(x, y, quick=False):
-            text = self._copy_at(x, y, cfg, quick)
+        def read(x, y, quick=False, before=None):
+            text = (self._read_result(x, y, before, cfg)[0] if before is not None
+                    else self._copy_at(x, y, cfg, quick))
             if not text:
                 return "", None, None
             info = AX.parse_item(text)
@@ -1720,7 +1833,7 @@ class App(tk.Tk):
             while idx[kind] < len(stacks[kind]):
                 ox, oy = stacks[kind][idx[kind]]
                 self._apply_orb(ox, oy, x, y, cfg)
-                text, info, rd = read(x, y)
+                text, info, rd = read(x, y, before=before)
                 if not text:
                     raise _Gone()
                 if cfg["dry_run"] or text != before:
@@ -1921,6 +2034,23 @@ class App(tk.Tk):
         "Fill with Exalts, finish with Desecrate": [
             {"kind": "Transmutation"}, {"kind": "Augmentation"}, {"kind": "Regal"},
             {"kind": "Exalted", "repeat": "Until done", "max": 2}, {"kind": "Desecrate"}],
+        "Greater orbs for a high-tier start": [
+            {"kind": "Transmutation", "tier": "Greater"}, {"kind": "Augmentation", "tier": "Greater"},
+            {"kind": "Regal", "tier": "Greater"}, {"kind": "Exalted", "tier": "Greater", "repeat": "Until done",
+                                                    "max": 3}],
+        "Chaos spam a rare (up to 100)": [
+            {"kind": "Transmutation"}, {"kind": "Augmentation"}, {"kind": "Regal"},
+            {"kind": "Exalted", "repeat": "Until done", "max": 3}, {"kind": "Chaos", "repeat": "Until done",
+                                                                     "max": 100}],
+        "League: fill, then Perfect Reforge the rest": [
+            {"kind": "Transmutation"}, {"kind": "Augmentation"}, {"kind": "Regal"},
+            {"kind": "Exalted", "repeat": "Until done", "max": 3}, {"kind": "Reforge", "tier": "Perfect"}],
+        "League: Essence, fill, Greater Reforge": [
+            {"kind": "Transmutation"}, {"kind": "Essence", "tier": "Magic → rare", "essence": 0},
+            {"kind": "Exalted", "repeat": "Until done", "max": 4}, {"kind": "Reforge", "tier": "Greater"}],
+        "League: get a T2, Upgrading Forgemark to T1": [
+            {"kind": "Transmutation"}, {"kind": "Augmentation"}, {"kind": "Regal"},
+            {"kind": "Exalted", "repeat": "Until done", "max": 3}, {"kind": "Upgrade (Forgemark)"}],
     }
 
     def _build_pl_tab(self):
@@ -1981,6 +2111,12 @@ class App(tk.Tk):
         cb.pack(side="left")
         cb.bind("<<ComboboxSelected>>", lambda e: self._pl_use_preset())
         ttk.Button(top, text="+ Add step", command=self._pl_add).pack(side="right")
+        b = ttk.Button(top, text="Paste code", command=self._pl_paste_code)
+        b.pack(side="right", padx=(0, 8))
+        Tooltip(b, "Loads a route someone shared: their stats, base, item level and steps.")
+        b = ttk.Button(top, text="Copy share code", command=self._pl_copy_code)
+        b.pack(side="right", padx=(0, 8))
+        Tooltip(b, "Copies this route (stats, base, item level, fractured start and steps) as one line of text.")
         self.pl_box = ttk.Frame(f2, style="Card.TFrame")
         self.pl_box.grid(row=3, column=0, sticky="ew")
 
@@ -1995,6 +2131,11 @@ class App(tk.Tk):
             side="left")
         ttk.Label(bar, text="Base price (Chaos)", style="Muted.TLabel").pack(side="left", padx=(14, 6))
         ttk.Entry(bar, textvariable=self.vars["pl_base_price"], width=7).pack(side="left")
+        ttk.Label(bar, text="Sells for (Chaos)", style="Muted.TLabel").pack(side="left", padx=(14, 6))
+        se = ttk.Entry(bar, textvariable=self.vars["pl_sell_price"], width=8)
+        se.pack(side="left")
+        Tooltip(se, "What the finished item sells for. The result then says whether crafting it pays, compared "
+                    "with the average cost of one finished item (bases and materials of the failed tries included).")
         ttk.Button(bar, text="Get live prices", command=self._pl_fetch_prices).pack(side="right")
         self.pl_sum = tk.Label(f3, text="Press Simulate.", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 11),
                                anchor="w", justify="left", wraplength=780)
@@ -2175,7 +2316,7 @@ class App(tk.Tk):
                         "appears, 'Until done' when your goal is met.")
             extra = ttk.Frame(self.pl_box, style="Card.TFrame")
             extra.grid(row=r, column=6, sticky="w", padx=(0, 6))
-            if k in ("Essence", "Desecrate"):
+            if k in TL.TYPED_PRICE_STEPS:
                 if k == "Essence":
                     ev = tk.StringVar(value=tnames[min(int(st.get("essence", 0) or 0), len(tnames) - 1)])
                     cb = ttk.Combobox(extra, textvariable=ev, values=tnames, state="readonly", width=16)
@@ -2187,12 +2328,91 @@ class App(tk.Tk):
                 pe = ttk.Entry(extra, textvariable=pv, width=6)
                 pe.pack(side="left", padx=(6, 0))
                 pv.trace_add("write", lambda *a, i=i, pv=pv: self._pl_set(i, "price", pv.get()))
-                Tooltip(pe, f"Price of one {'essence' if k == 'Essence' else 'bone'} in Chaos Orbs.")
+                Tooltip(pe, f"Price of one {self._pl_material(k, st.get('tier'))} in Chaos Orbs."
+                        + (" Reforge uses one per marked mod (every mod that isn't one of your stats)."
+                           if k == "Reforge" else ""))
             btns = ttk.Frame(self.pl_box, style="Card.TFrame")
             btns.grid(row=r, column=7, sticky="e")
             for t, cmd in (("↑", lambda i=i: self._pl_move(i, -1)), ("↓", lambda i=i: self._pl_move(i, 1)),
                            ("✕", lambda i=i: self._pl_del(i))):
                 ttk.Button(btns, text=t, width=3, command=cmd).pack(side="left", padx=(0, 3))
+
+    def _clip_put(self, text):
+        self.clipboard_clear()
+        self.clipboard_append(text)
+
+    def _clip_get(self):
+        try:
+            return self.clipboard_get()
+        except Exception:
+            return ""
+
+    def _pl_copy_code(self):
+        if not self.pl_steps:
+            self.pl_note.config(text="Add some steps first.", fg=RED)
+            return
+        payload = {"cls": self.vars["item_class"].get(), "targets": [t.to_json() for t in self.targets],
+                   "need": self._num("need", 1, 3), "base": self.vars["est_variant"].get(),
+                   "ilvl": self._num("est_ilvl", 1, 100), "steps": [dict(s) for s in self.pl_steps]}
+        if self.vars["pl_frac"].get():
+            payload["frac"] = {k: self.vars[k].get() for k in ("pl_frac_mod", "pl_frac_tier", "pl_start")}
+        for st in payload["steps"]:
+            st.pop("price", None)                     # prices are the reader's own
+        self._clip_put(TL.make_code("plan", payload))
+        self.pl_note.config(text="Share code copied: paste it anywhere. Others use Paste code.", fg=GREEN)
+
+    def _pl_paste_code(self):
+        try:
+            kind, pl = TL.read_code(self._clip_get())
+            if kind != "plan":
+                raise ValueError("That's a search code: paste it on the Search regex tab.")
+            steps = [s for s in pl.get("steps", []) if isinstance(s, dict) and s.get("kind") in TL.STEP_KINDS]
+            if not steps:
+                raise ValueError("The code has no steps this version knows.")
+        except ValueError as err:
+            self.pl_note.config(text=str(err), fg=RED)
+            return
+        targets = self._load_targets(pl.get("targets", []))
+        cls = targets[0].family.cls if targets else pl.get("cls", "")
+        if targets:
+            self.set_targets(cls, targets, variant=pl.get("base"))
+        try:
+            self.vars["need"].set(max(1, min(int(pl.get("need", 1)), 3)))
+            self.vars["est_ilvl"].set(int(pl.get("ilvl", 82)))
+        except Exception:
+            pass
+        fr = pl.get("frac")
+        self.vars["pl_frac"].set(bool(fr))
+        if fr:
+            for k in ("pl_frac_mod", "pl_frac_tier", "pl_start"):
+                if fr.get(k):
+                    self.vars[k].set(fr[k])
+        self.pl_steps = steps
+        self._pl_frac_changed() if hasattr(self, "pl_frac_box") else None
+        self._pl_draw()
+        self._save_config(quiet=True)
+        lost = len(pl.get("targets", [])) - len(targets)
+        self.pl_note.config(text=f"Route loaded ({len(steps)} steps)."
+                            + (f" {lost} stat(s) in the code don't exist in this game version." if lost else "")
+                            + " Type your own prices, then Simulate.", fg=GREEN if not lost else "#e0a050")
+
+    def _pl_material(self, k, tier):
+        """Name of what a typed-price step uses, for the current item type."""
+        if k == "Essence":
+            return "essence"
+        if k == "Desecrate":
+            return "bone"
+        cls = self.vars["item_class"].get()
+        cat = next((r["Category"] for f in self.affixes.classes.get(cls, {}).values() for r in f.tiers.get("T1", [])),
+                   "")
+        # quivers count as weapons, belts and other off-hands (shields, foci) as armour
+        cat = ("Weapons" if cls == "Quivers" else "Armour" if cls == "Belts" or cat in ("Off-hand", "Armour")
+               else "Jewellery" if cls in ("Amulets", "Rings") else cat)
+        mats = TL.FORGE_MATERIALS.get(cat)
+        if not mats:
+            return "Forgemark material"
+        i = 3 if k.startswith("Upgrade") else {"Forgemark": 0, "Greater": 1, "Perfect": 2}.get(tier, 0)
+        return mats[i] or mats[0]
 
     def _pl_price_div(self, st):
         """Price of one use of a step in Divine Orbs (orb + omen), and what is missing."""
@@ -2207,13 +2427,14 @@ class App(tk.Tk):
         k, tier = st.get("kind"), st.get("tier", "Orb")
         missing = []
         total = 0.0
-        if k in ("Essence", "Desecrate"):
+        if k in TL.TYPED_PRICE_STEPS:
+            what = self._pl_material(k, tier)
             try:
                 total += float(st.get("price") or 0) / cpd if cpd else 0.0
                 if not st.get("price"):
-                    missing.append("essence" if k == "Essence" else "bone")
+                    missing.append(what)
             except Exception:
-                missing.append("essence" if k == "Essence" else "bone")
+                missing.append(what)
         else:
             name = TL.orb_price_name(k, tier)
             p = prices.get(name)
@@ -2311,6 +2532,16 @@ class App(tk.Tk):
                 ch = lambda v: f"{v:,.1f}" if v < 10 else f"{v:,.0f}"
                 parts.append(f"Cost per try ≈ {per_try:,.3f} Divine ({ch(per_try * cpd)} Chaos).  "
                              f"For one finished item ≈ {per_try / p:,.2f} Divine ({ch(per_try * cpd / p)} Chaos).")
+                try:
+                    sell = float(str(self.vars["pl_sell_price"].get()).replace(",", "") or 0)
+                except Exception:
+                    sell = 0.0
+                if sell and cpd:
+                    profit = sell - per_try * cpd / p
+                    parts.append(("Worth it: " if profit > 0 else "Not worth it: ")
+                                 + f"sells for {ch(sell)} Chaos, so about {ch(abs(profit))} Chaos "
+                                 + ("profit" if profit > 0 else "loss") + " per finished item on average"
+                                 + (" (buying one may be cheaper)." if profit <= 0 else "."))
             self.pl_sum.config(text="\n".join(parts), fg=ACCENT)
         note = WEIGHTED_NOTE if getattr(self, "_pl_weighted", False) else "⚠ " + WEIGHT_WARN
         if missing:
@@ -2494,7 +2725,11 @@ class App(tk.Tk):
         self._spin_row(f1, 1, "Wait after each click (ms)", "action_ms", 30, 2000, 10,
                        "How long to wait after each click. Raise it if the game misses clicks.")
         self._spin_row(f1, 2, "Wait for item text (ms)", "copy_ms", 50, 2000, 10,
-                       "How long to wait for the game to copy the item text after Ctrl+Alt+C.")
+                       f"How long to wait for the game to copy the item text after {COPY_NAME}.")
+        self._spin_row(f1, 7, "Wait for a roll to show (ms)", "verify_ms", 300, 5000, 100,
+                       "After each orb the item is copied until it shows the new roll and two copies agree. "
+                       "If it hasn't changed after this long, the orb counts as not applied. Another orb is "
+                       "never used before the last roll was seen.")
         self._spin_row(f1, 3, "Start countdown (s)", "start_delay", 0, 10, 1,
                        "Seconds you get after pressing Start to click into the game window. "
                        f"Starting with {hk_show(HOTKEYS['start'])} in the game needs no countdown.")
@@ -3051,7 +3286,7 @@ class App(tk.Tk):
 
     def _ta_launch(self):
         cfg = {k: self._num(k) for k in ("ta_trans_x", "ta_trans_y", "ta_aug_x", "ta_aug_y", "ta_max_bases",
-                                          "action_ms", "copy_ms")}
+                                          "action_ms", "copy_ms", "verify_ms")}
         cfg["mode"] = self.vars["ta_mode"].get()
         cfg["cells"] = self._ta_cells_xy()
         cfg["trans_stacks"] = self._ta_stacks("trans")
@@ -3107,7 +3342,7 @@ class App(tk.Tk):
             while idx[kind] < len(stacks[kind]):
                 ox, oy = stacks[kind][idx[kind]]
                 self._apply_orb(ox, oy, x, y, cfg)
-                text, info, hits = read(x, y)
+                text, info, hits = read(x, y, before=before)
                 if not text:
                     raise _Gone()
                 if cfg["dry_run"] or check(text, info):
@@ -3120,8 +3355,9 @@ class App(tk.Tk):
         def push():
             q.put(("ta_stats", dict(st)))
 
-        def read(x, y, quick=False):
-            text = self._copy_at(x, y, cfg, quick)
+        def read(x, y, quick=False, before=None):
+            text = (self._read_result(x, y, before, cfg)[0] if before is not None
+                    else self._copy_at(x, y, cfg, quick))
             if not text:
                 return text, None, []
             info, hits = AX.check_item(targets, text, self.affixes)
@@ -3346,7 +3582,7 @@ class App(tk.Tk):
 
     def _launch(self):
         cfg = {k: self._num(k) for k in ("orb_x", "orb_y", "item_x", "item_y", "max_chaos", "stall_limit",
-                                          "action_ms", "copy_ms")}
+                                          "action_ms", "copy_ms", "verify_ms")}
         cfg["need"] = self._num("need", 1, len(self.targets))
         cfg["dry_run"] = bool(self.vars["dry_run"].get())
         self.stop_event.clear()
@@ -3414,12 +3650,46 @@ class App(tk.Tk):
             time.sleep(0.01)
 
     def _wait_if_paused(self):
+        """Blocks while paused. Returns True if it paused (the item may have been changed by hand meanwhile)."""
+        paused = False
         while self.pause_event.is_set():
+            paused = True
             if self.stop_event.is_set():
                 raise _Stopped()
             time.sleep(0.05)
         if self.stop_event.is_set():
             raise _Stopped()
+        return paused
+
+    def _read_result(self, x, y, before, cfg):
+        """Read the item after an orb. Waits until the copied text differs from `before` and two copies in a row
+        agree (the game can show the old item for a moment), for up to verify_ms. Returns (text, changed);
+        text is '' when no item is there. Unchanged after the wait = the orb did nothing (or a click missed),
+        so the caller never clicks again on an item it has not seen settle."""
+        text = self._copy_at(x, y, cfg)
+        if cfg.get("dry_run") or not text:
+            return text, text != before
+        waited, step = 0, 60
+        limit = cfg.get("verify_ms", 1500)
+        while True:
+            if text != before:
+                self._sleep(step)
+                again = self._copy_at(x, y, cfg)
+                if again == text:
+                    return text, True
+                if not again:
+                    return "", True
+                text = again                       # still settling: compare the next pair
+            elif waited >= limit:
+                return text, False
+            else:
+                self._sleep(step)
+                text = self._copy_at(x, y, cfg)
+                if not text:
+                    return "", True
+            waited += step + cfg["copy_ms"]
+            if waited >= limit * 2:                # never loop forever on a flickering item
+                return text, text != before
 
     def _copy_item(self, cfg):
         return self._copy_at(cfg["item_x"], cfg["item_y"], cfg)
@@ -3443,11 +3713,12 @@ class App(tk.Tk):
         pyautogui.moveTo(x, y)
         self._sleep(40)
         for attempt in range(1 if quick else 3):
+            marker = f"poe2roller-wait-{time.time_ns()}"
             try:
-                pyperclip.copy("")
+                pyperclip.copy(marker)
             except Exception:
-                pass
-            pyautogui.hotkey("ctrl", "alt", "c")
+                return ""                          # can't clear the clipboard: never risk reading an old item
+            pyautogui.hotkey(*COPY_KEYS)
             waited = 0
             while waited < cfg["copy_ms"] + (150 if quick else 400):
                 self._sleep(25)
@@ -3456,7 +3727,7 @@ class App(tk.Tk):
                     text = pyperclip.paste() or ""
                 except Exception:
                     text = ""
-                if "Rarity:" in text:
+                if text != marker and "Rarity:" in text:
                     if waited < cfg["copy_ms"]:
                         continue
                     return text
@@ -3505,11 +3776,20 @@ class App(tk.Tk):
             stalls = 0
             limit = 5 if cfg["dry_run"] else cfg["max_chaos"]
             while used < limit:
-                self._wait_if_paused()
+                if self._wait_if_paused():
+                    text = self._copy_item(cfg)           # paused: look again before clicking
+                    if text and text != prev:
+                        info, hits = AX.check_item(targets, text, self.affixes)
+                        q.put(("item", text, hits, info))
+                        if len(hits) >= cfg["need"]:
+                            result = ("MATCH FOUND", ACCENT, f"Hit after {used} Chaos Orb(s): "
+                                      + "; ".join(h.describe() for h in hits))
+                            return
+                        prev = text
                 self._use_chaos(cfg)
                 used += 1
                 q.put(("used", used))
-                text = self._copy_item(cfg)
+                text, changed = self._read_result(cfg["item_x"], cfg["item_y"], prev, cfg)
                 if not text:
                     result = ("ERROR", RED, "No item under the Item position any more. It may have been "
                                             "picked up or moved: check the game before going on.")
@@ -3524,7 +3804,7 @@ class App(tk.Tk):
                     result = ("MATCH FOUND", ACCENT, f"Hit after {used} Chaos Orb(s): "
                               + "; ".join(h.describe() for h in hits))
                     return
-                if text == prev and not cfg["dry_run"]:
+                if not changed and not cfg["dry_run"]:
                     stalls += 1
                     if stalls >= cfg["stall_limit"]:
                         result = ("STOPPED", ACCENT, f"The item did not change {stalls} times in a row: out of "
@@ -3549,6 +3829,14 @@ class App(tk.Tk):
             q.put(("done", used) + result)
 
     # ---------- tests ----------
+    def open_wizard(self, tool="chaos"):
+        if INPUT_ERROR:
+            self._log(INPUT_ERROR, RED)
+            return
+        if self._running():
+            return
+        SetupWizard(self, tool)
+
     def pick_position(self, label, xk, yk):
         if INPUT_ERROR:
             self._log(INPUT_ERROR, RED)
@@ -3976,6 +4264,173 @@ class BaseMenu(tk.Toplevel):
     def _pick(self, b):
         self.destroy()
         self.on_pick(b)
+
+
+class SetupWizard(tk.Toplevel):
+    """Sets the screen positions one at a time: hover what it asks for, and the position is taken after a short
+    countdown. Nothing is clicked."""
+
+    WAIT = 3
+
+    def __init__(self, app, tool="chaos"):
+        super().__init__(app)
+        self.app = app
+        self.title("Setup wizard - screen positions")
+        self.configure(bg=BG)
+        fit_window(self, 620, 430, 560, 380)
+        try:
+            self.attributes("-topmost", True)
+        except Exception:
+            pass
+        self.tool = tk.StringVar(value=tool)
+        self.where = tk.StringVar(value="single")
+        self.steps, self.i, self.job = [], 0, None
+        self.body = tk.Frame(self, bg=BG)
+        self.body.pack(fill="both", expand=True, padx=18, pady=16)
+        self._choose()
+
+    # ---- page 1: what to set up ----
+    def _clear(self):
+        if self.job:
+            self.after_cancel(self.job)
+            self.job = None
+        for w in self.body.winfo_children():
+            w.destroy()
+
+    def _choose(self):
+        self._clear()
+        tk.Label(self.body, text="What do you want to set up?", bg=BG, fg=TEXT, font=("Segoe UI Semibold", 14),
+                 anchor="w").pack(anchor="w")
+        tk.Label(self.body, text="Open the game with your inventory (and stash, if you use it) showing, the way you "
+                                 "will craft. Keep the game window in the same place afterwards.", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 9), wraplength=560, justify="left", anchor="w").pack(anchor="w", pady=(2, 12))
+        for v, t in (("chaos", "Chaos spam: a Chaos Orb stack and one rare item"),
+                     ("ta", "Transmute & Augment: orb stacks and your normal bases"),
+                     ("wr", "Waystone roller: orb stacks and your waystones or tablets")):
+            ttk.Radiobutton(self.body, text=t, value=v, variable=self.tool, command=self._where_box).pack(anchor="w")
+        self.where_fr = tk.Frame(self.body, bg=BG)
+        self.where_fr.pack(anchor="w", pady=(12, 0))
+        self._where_box()
+        bar = tk.Frame(self.body, bg=BG)
+        bar.pack(side="bottom", fill="x")
+        ttk.Button(bar, text="Start", style="Accent.TButton", command=self._start).pack(side="right")
+        ttk.Button(bar, text="Cancel", command=self.destroy).pack(side="right", padx=(0, 8))
+
+    def _where_box(self):
+        for w in self.where_fr.winfo_children():
+            w.destroy()
+        if self.tool.get() == "chaos":
+            return
+        key = "ta_mode" if self.tool.get() == "ta" else "wr_mode"
+        self.where.set(self.app.vars[key].get() or "single")
+        tk.Label(self.where_fr, text="Where are the items?", bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
+        for v, t in TA_MODES:
+            ttk.Radiobutton(self.where_fr, text=t, value=v, variable=self.where).pack(side="left", padx=(0, 10))
+
+    def plan(self):
+        """[(label, what to hover, x key, y key)] for the chosen tool and place."""
+        tool, where, a = self.tool.get(), self.where.get(), self.app
+        if tool == "chaos":
+            return [("Chaos Orb", "your Chaos Orb stack", "orb_x", "orb_y"),
+                    ("Item", "the rare item you will roll", "item_x", "item_y")]
+        out = []
+        if tool == "ta":
+            for kind, name in (("trans", "Orb of Transmutation"), ("aug", "Orb of Augmentation")):
+                xk, yk = stack_keys(kind, 1)
+                out.append((name, f"your {name} stack" + (" (stack 1)" if where in ("stash", "quad") else ""), xk, yk))
+            if where == "single":
+                return out + [("Base", "the normal base you will craft", "ta_item_x", "ta_item_y")]
+        else:
+            names = dict(a.WR_ORBS)
+            for kind in a._wr_used_orbs():
+                xk, yk = a._wr_keys(kind, 1)
+                out.append((f"{names[kind]} Orb", f"your {names[kind]} Orb stack", xk, yk))
+            if where == "single":
+                return out + [("Item", "the waystone or tablet you will roll", "wr_item_x", "wr_item_y")]
+        name = dict(TA_MODES)[where].lower()
+        return out + [("Top-left cell", f"the centre of the top-left cell of your {name}", f"{where}_x1", f"{where}_y1"),
+                      ("Bottom-right cell", f"the centre of the bottom-right cell of your {name}",
+                       f"{where}_x2", f"{where}_y2")]
+
+    def _start(self):
+        if self.tool.get() != "chaos":
+            self.app.vars["ta_mode" if self.tool.get() == "ta" else "wr_mode"].set(self.where.get())
+        self.steps, self.i = self.plan(), 0
+        self._step()
+
+    # ---- one position per page ----
+    def _step(self):
+        self._clear()
+        if self.i >= len(self.steps):
+            return self._done()
+        label, what, xk, yk = self.steps[self.i]
+        tk.Label(self.body, text=f"Step {self.i + 1} of {len(self.steps)}: {label}", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 10)).pack(anchor="w")
+        tk.Label(self.body, text=f"Hover {what} in the game.", bg=BG, fg=TEXT, font=("Segoe UI Semibold", 15),
+                 wraplength=560, justify="left", anchor="w").pack(anchor="w", pady=(4, 6))
+        cur = (self.app.vars[xk].get(), self.app.vars[yk].get())
+        tk.Label(self.body, text="Now set to " + (f"{cur[0]}, {cur[1]}" if any(cur) else "nothing yet") + ".",
+                 bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
+        self.count = tk.Label(self.body, text="", bg=BG, fg=ACCENT, font=("Segoe UI Semibold", 26))
+        self.count.pack(anchor="w", pady=(18, 0))
+        bar = tk.Frame(self.body, bg=BG)
+        bar.pack(side="bottom", fill="x")
+        ttk.Button(bar, text="Capture in 3 s", style="Accent.TButton", command=self._arm).pack(side="right")
+        ttk.Button(bar, text="Skip", command=self._next).pack(side="right", padx=(0, 8))
+        if self.i:
+            ttk.Button(bar, text="Back", command=self._back).pack(side="left")
+        ttk.Button(bar, text="Cancel", command=self.destroy).pack(side="left", padx=(8, 0))
+        self.count.config(text="Press Capture, then move the mouse there.")
+        self.count.config(font=("Segoe UI", 11))
+
+    def _arm(self, n=None):
+        n = self.WAIT if n is None else n
+        if n <= 0:
+            return self._grab()
+        self.count.config(text=str(n), font=("Segoe UI Semibold", 26))
+        self.job = self.after(1000, lambda: self._arm(n - 1))
+
+    def _grab(self):
+        self.job = None
+        label, _what, xk, yk = self.steps[self.i]
+        x, y = pyautogui.position() if pyautogui else (0, 0)
+        self.app.vars[xk].set(int(x))
+        self.app.vars[yk].set(int(y))
+        self.app._log(f"{label} position: {x}, {y}", GREEN)
+        self.count.config(text=f"✓ {x}, {y}", fg=GREEN)
+        self.job = self.after(900, self._next)
+
+    def _next(self):
+        self.i += 1
+        self._step()
+
+    def _back(self):
+        self.i = max(0, self.i - 1)
+        self._step()
+
+    def _done(self):
+        self.app._save_config(quiet=True)
+        for m in ("_ta_mode_changed", "_wr_mode_changed"):
+            try:
+                getattr(self.app, m)()
+            except Exception:
+                pass
+        tk.Label(self.body, text="All set", bg=BG, fg=GREEN, font=("Segoe UI Semibold", 15)).pack(anchor="w")
+        lines = [f"{lbl}: {self.app.vars[xk].get()}, {self.app.vars[yk].get()}" for lbl, _w, xk, yk in self.steps]
+        tk.Label(self.body, text="\n".join(lines), bg=BG, fg=TEXT, font=("Consolas", 10), justify="left",
+                 anchor="w").pack(anchor="w", pady=(8, 8))
+        tip = ("Next: choose your stats, then try a Dry run (Settings) to watch the mouse without any clicks."
+               if self.tool.get() == "chaos" else
+               "Next: pick the cells on the grid in the tab, choose your goal, then try a Dry run first.")
+        tk.Label(self.body, text=tip, bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=560, justify="left",
+                 anchor="w").pack(anchor="w")
+        bar = tk.Frame(self.body, bg=BG)
+        bar.pack(side="bottom", fill="x")
+        ttk.Button(bar, text="Close", style="Accent.TButton", command=self.destroy).pack(side="right")
+        if self.tool.get() == "chaos":
+            ttk.Button(bar, text="Show positions (no clicks)",
+                       command=lambda: (self.destroy(), self.app.test_positions())).pack(side="right", padx=(0, 8))
+        ttk.Button(bar, text="Start over", command=self._choose).pack(side="left")
 
 
 class StatPicker(tk.Toplevel):

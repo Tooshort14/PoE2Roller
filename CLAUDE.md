@@ -9,7 +9,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 
 ## Where this project stands
 
-- `poe2_roller.py` (v0.8.0) has these tabs (Chaos spam, Transmute & Augment, Craft planner, Search regex,
+- `poe2_roller.py` (v0.9.0, local only) has these tabs (Chaos spam, Transmute & Augment, Craft planner, Search regex,
   Waystone roller, Item check, Settings):
   - **Chaos spam**: right-clicks the Chaos Orb stack, left-clicks the item, copies it with Ctrl+Alt+C and repeats
     until 1-3 chosen stats (T1, or T1 or T2) are on the item, or a limit is hit. F9 start, F10 pause, F8 stop,
@@ -95,6 +95,33 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   the game's `(Tier: N)` plus an exact match of the stat's lines (`target_hit` known/ambiguous). Prices follow
   poe.ninja's current league unless the user picked one (`pick_league`, `league_manual`).
   Test: `tests/smoke_patch10.py`.
+- **v0.9.0 (2026-12-14, owner asked for ideas 1-10)**:
+  - Roll verification: `_read_result` copies after every orb until the text differs from before and two copies
+    agree (up to Settings "Wait for a roll to show", `verify_ms` 1500); unchanged = not applied. Used by Chaos
+    spam, Transmute & Augment and the Waystone roller; after F10 pause the item is re-read before the next click.
+    `_copy_at` writes a unique marker and stops if the clipboard can't be written. Test: `tests/smoke_verify.py`
+    (late copies, identical roll, hit on the last orb, stuck clipboard; fails on the 0.8.1 code).
+  - Price check (Item check tab): `poe2_trade.py` downloads the trade site's stat list (api/trade2/data/stats,
+    cached a week as `trade_stats.json` in the data folder), matches each mod line (local stats for weapons/
+    armour), and opens trade2/search/poe2/<league>?q=<query> (base type for rares, each stat >= `trade_pct`%).
+    Not checked live yet: that trade2 accepts ?q=. Test: `tests/smoke_trade.py` (offline sample list).
+  - Craft planner: "Sells for" price -> worth it / not worth it per finished item; Reforge (Forgemark / Greater
+    35+ / Perfect 50+: every non-target mod becomes a random fractured mod of the same kind; one material per
+    mark) and Upgrade (Forgemark) (one target stat up a tier, fractured); both refuse items with a fractured
+    mod; fractured mods are safe from Chaos/Annul/Whittling (`Planner.locked`). Materials per item type in
+    `TL.FORGE_MATERIALS` (typed prices). New presets incl. three league routes. Assumption: a mark is replaced
+    by the same affix kind.
+  - Share codes: `TL.make_code`/`read_code` ("P2R1-P-..." plan, "P2R1-S-..." search, zlib+base64, ends in ~).
+    Buttons on the Craft planner and Search regex tabs. Test: `tests/smoke_share.py`.
+  - Setup wizard (`SetupWizard`, button on the Chaos spam positions card): Chaos / Trans&Aug / Waystone, one
+    position per page with a 3 s capture. Test: `tests/smoke_wizard.py`.
+  - Mac (untested on a Mac): `COPY_KEYS` Cmd+Option+C, Application Support data folder for a frozen app,
+    `Start_PoE2Roller.command` (python.org Python, venv in ~/Library/Application Support/PoE2Roller), updater
+    restarts through it; zip keeps its run bit. README_FIRST has the macOS permission steps.
+  - Languages: not done. The RePoE export's stat_translations have empty text for every language (English too),
+    and it has no client strings, translated class/base/mod names. Needs another source or real copied items.
+  - Exe: README/README_FIRST lead with PoE2Roller.exe; the manual workflow now runs the smoke tests and also
+    attaches the script zip. `make_release_zip.py` includes poe2_trade.py and the .command.
 - Both stat pickers have a searchable Base dropdown (`BaseMenu`: search box, collapsible groups open by default)
   at the top; only stats whose mods are in that base's pool are listed, and chosen stats that can't roll there
   are dropped.

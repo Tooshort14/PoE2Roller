@@ -6,8 +6,11 @@ Facts used here (checked against the game data export and poe2db):
 - Waystone mods carry bonus stats (waystones found, item rarity, pack size, magic and rare monsters, monster
   effectiveness); the waystone header shows the totals.
 """
+import base64
+import json
 import random
 import re
+import zlib
 
 from poe2_affixes import template, eligible, target_ids, CHAOS_TIERS, ORB_TIERS
 
@@ -251,17 +254,59 @@ def stat_regex(fam, tiers, families):
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# share codes: a craft route or a search as one line of text to paste on Discord/Reddit
+# ---------------------------------------------------------------------------------------------------------------
+SHARE_PREFIX = "P2R1"
+SHARE_KINDS = {"plan": "P", "search": "S"}
+
+
+def make_code(kind, payload):
+    """'P2R1-P-<base64>' for a planner route, 'P2R1-S-...' for a search. Short (compressed JSON)."""
+    raw = zlib.compress(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8"), 9)
+    return (f"{SHARE_PREFIX}-{SHARE_KINDS[kind]}-" + base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+            + "~")                           # end mark: text pasted after the code is ignored
+
+
+def read_code(text):
+    """(kind, payload) from a share code (spaces, line breaks and surrounding text are ignored).
+    Raises ValueError with a plain message when it isn't one."""
+    m = re.search(SHARE_PREFIX + r"-([A-Z])-([A-Za-z0-9_\-\s]+?)(?:~|$)", text or "")
+    if not m:
+        raise ValueError("That isn't a PoE2 Roller code (they start with " + SHARE_PREFIX + "-).")
+    kind = {v: k for k, v in SHARE_KINDS.items()}.get(m.group(1))
+    body = re.sub(r"\s+", "", m.group(2))
+    try:
+        payload = json.loads(zlib.decompress(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))))
+    except Exception:
+        raise ValueError("The code is cut off or damaged: copy all of it.")
+    if kind is None or not isinstance(payload, dict):
+        raise ValueError("Unknown kind of code: update PoE2 Roller.")
+    return kind, payload
+
+
+# ---------------------------------------------------------------------------------------------------------------
 # craft planner
 # ---------------------------------------------------------------------------------------------------------------
-STEP_KINDS = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Annulment", "Essence", "Desecrate")
+STEP_KINDS = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Annulment", "Essence", "Desecrate",
+              "Reforge", "Upgrade (Forgemark)")
+# 1.0 league (Conquerors of Wraeclast): Forgemark materials. Reforge marks every mod that isn't one of your stats;
+# the Reforging Bench turns each mark into a random fractured mod (same prefix/suffix kind, from the item's normal
+# pool; Greater = mod level 35+, Perfect = 50+). An Upgrading Forgemark raises one of your stats a tier and
+# fractures it. Neither works on an item that already has a fractured mod. One material per mark.
+FORGE_MATERIALS = {"Weapons": ("Crimson Iron", "Sanguine Iron", "Sovereign Iron", "Crimson Copper"),
+                   "Armour": ("Scarlet Hide", "Incurable Hide", "Undying Hide", "Crimson Leather"),
+                   "Jewellery": ("Vermilion Gold", "Auric Gold", "Eternal Gold", "Crimson Silver"),
+                   "Jewels": ("Raw Bloodstone", None, None, None)}
 STEP_TIERS = {"Transmutation": ("Orb", "Greater", "Perfect"), "Augmentation": ("Orb", "Greater", "Perfect"),
               "Regal": ("Orb", "Greater", "Perfect"), "Exalted": ("Orb", "Greater", "Perfect"),
               "Chaos": ("Orb", "Greater", "Perfect"), "Annulment": ("Orb",),
               "Essence": ("Magic → rare", "Perfect (on a rare)"),
-              "Desecrate": ("Bone (any)",)}
+              "Desecrate": ("Bone (any)",),
+              "Reforge": ("Forgemark", "Greater", "Perfect"), "Upgrade (Forgemark)": ("Upgrading",)}
 # minimum modifier level by orb tier; Regal and Exalted use the same steps as Transmutation (55/70)
 TIER_MIN = {"Chaos": CHAOS_TIERS, "Transmutation": ORB_TIERS, "Augmentation": ORB_TIERS, "Regal": ORB_TIERS,
-            "Exalted": ORB_TIERS}
+            "Exalted": ORB_TIERS, "Reforge": {"Forgemark": 0, "Greater": 35, "Perfect": 50}}
+TYPED_PRICE_STEPS = ("Essence", "Desecrate", "Reforge", "Upgrade (Forgemark)")   # prices typed by the user
 # only omens that can still be obtained in the current league (Coronation, Alchemy and Greater Annulment omens
 # stopped dropping in 0.3.0; Homogenising omens are Standard-only since 0.5.0)
 STEP_OMENS = {"Exalted": ("None", "Sinistral Exaltation (prefix)", "Dextral Exaltation (suffix)",
@@ -358,16 +403,23 @@ class Planner:
         item["mods"].append(tuple(m) + (k,))
         return True
 
+    @staticmethod
+    def locked(item):
+        """Mod ids that can't be removed: the starting fractured mod and reforged (fractured) ones."""
+        return {item.get("frac")} | set(item.get("locked", ()))
+
     def _remove(self, item, side=None):
-        frac = item.get("frac")
-        free = [i for i, m in enumerate(item["mods"]) if not (side and m[5] != side) and m[1] != frac]
+        lock = self.locked(item)
+        free = [i for i, m in enumerate(item["mods"]) if not (side and m[5] != side) and m[1] not in lock]
         if not free:
             return False
         item["mods"].pop(self.rng.choice(free))
         return True
 
     def apply(self, item, st):
-        """One use of a step. Returns False if it can't be used on this item (nothing happens)."""
+        """One use of a step. Returns False if it can't be used on this item (nothing happens). Sets self._units
+        to the number of materials the use took (Reforge: one per mark)."""
+        self._units = 1
         k, tier, side = st["kind"], st.get("tier", "Orb"), side_of(st.get("omen"))
         r = item["rarity"]
         n = len(item["mods"])
@@ -396,11 +448,12 @@ class Planner:
             if r != "rare" or not n:
                 return False
             if (st.get("omen") or "").startswith("Whittling"):
-                cands = [m for m in item["mods"] if m[1] != item.get("frac")]
+                lock = self.locked(item)
+                cands = [m for m in item["mods"] if m[1] not in lock]
                 if not cands:
                     return False
                 low = min(m[2] for m in cands)
-                lows = [i for i, m in enumerate(item["mods"]) if m[2] == low and m[1] != item.get("frac")]
+                lows = [i for i, m in enumerate(item["mods"]) if m[2] == low and m[1] not in lock]
                 item["mods"].pop(self.rng.choice(lows))
             elif not self._remove(item, side):
                 return False
@@ -433,6 +486,33 @@ class Planner:
                 return True                 # can't add (the game would refuse; counted as a wasted try)
             item["mods"].append(tuple(m) + (kind,))
             return True
+        if k in ("Reforge", "Upgrade (Forgemark)"):
+            if r != "rare" or not n or any(self.locked(item) - {None}):
+                return False                # the game refuses Forgemarks on an item with a fractured mod
+            want_all = set().union(*self.want) if self.want else set()
+            if k == "Reforge":
+                marked = [m for m in item["mods"] if m[1] not in want_all]
+                if not marked:
+                    return False
+                item["mods"] = [m for m in item["mods"] if m[1] in want_all]
+                item["locked"] = set()
+                for m in marked:
+                    before = len(item["mods"])
+                    self._add(item, k, tier, side=m[5])
+                    if len(item["mods"]) > before:
+                        item["locked"].add(item["mods"][-1][1])
+                self._units = len(marked)
+                return True
+            # Upgrading Forgemark: one of your stats one tier up (pool tiers this item level allows), fractured
+            for i, m in enumerate(item["mods"]):
+                lad = sorted([x for x in self.pool[m[5]] if x[0] == m[0]], key=lambda x: -x[2])
+                pos = next((j for j, x in enumerate(lad) if x[1] == m[1]), None)
+                if pos and any(m[1] in w or lad[pos - 1][1] in w for w in self.want):
+                    up = lad[pos - 1]
+                    item["mods"][i] = tuple(up) + (m[5],)
+                    item["locked"] = {up[1]}
+                    return True
+            return False
         if k == "Desecrate":
             if r != "rare" or n >= 6:
                 return False
@@ -483,7 +563,7 @@ class Planner:
                 for _n in range(min(mx, safety)):
                     if not self.apply(item, st):
                         break
-                    uses[i] += 1
+                    uses[i] += self._units
                     h = self.hits(item)
                     if h >= self.need:
                         done = True
