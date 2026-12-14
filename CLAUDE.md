@@ -163,13 +163,13 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   (`Desktop\poestuff\PoE2Roller`), and start it again with `Start_PoE2Roller.bat`. Don't wait to be asked.
 
 - GitHub: github.com/Tooshort14/PoE2Roller (public, created 2026-12-06; v0.7.0 released by the owner).
-  2026-12-06 to 2026-12-14 the owner kept everything local. Since 2026-12-14 10:58 the owner wants GitHub
-  kept up to date automatically: after every change (tests passing), commit and push to main, as well as
-  copying it to the PC. The build workflow runs on every push: always the smoke tests; when APP_VERSION has
-  no release tag yet it also builds the exe + script zip (with weights) and publishes release v<APP_VERSION>,
-  which the in-app updater offers to everyone. So a release = bump APP_VERSION (only for a finished, tested
-  set of changes; small fixes can ride along until then) and push. Push with
-  `git -c push.negotiate=true push origin main`; use `env -u GH_TOKEN gh api ...` (REST only) to check runs.
+  The owner decides every push: on 2026-12-14 they had v0.9.0 published and then one more push (10:58,
+  "only push and update this single time"). Commit locally only; push or release ONLY when the owner says so
+  for that change. The build workflow runs on each push to main: always the smoke tests; when APP_VERSION
+  has no release tag yet it also builds the exe + script zip (with weights) and publishes v<APP_VERSION>,
+  which the in-app updater offers to everyone. So an approved release = bump APP_VERSION, commit, push.
+  Push with `git -c push.negotiate=true push origin main`; check runs with `env -u GH_TOKEN gh api ...`
+  (REST only).
 - No input randomization or anything meant to evade detection. Keep the plain at-your-own-risk notice.
 - Any feature that clicks in the game needs an emergency stop hotkey (PoE1 used F9/F10).
 - New screens follow `claude/ui-style.md`: use `_tab`, `_card`, `tipped`, `InfoIcon`, the button styles.
