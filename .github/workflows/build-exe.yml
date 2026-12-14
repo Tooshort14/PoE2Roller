@@ -29,7 +29,13 @@ jobs:
           pip install -r requirements.txt pyinstaller
       - name: Smoke tests (stubbed game, nothing is clicked)
         shell: bash
-        run: for f in tests/smoke_*.py; do python "$f" > /dev/null || { echo "FAILED: $f"; exit 1; }; done
+        env:
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: utf-8
+        run: |
+          for f in tests/smoke_*.py; do
+            python "$f" > /dev/null || { echo "FAILED $f"; exit 1; }
+          done
       - name: Script zip (for Mac and for people whose antivirus blocks the exe)
         run: python tools/make_release_zip.py
       - name: Build
