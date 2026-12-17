@@ -757,3 +757,26 @@ class Planner:
                 ok += 1
         return {"p": ok / trials, "uses": [u / trials for u in uses], "hits_after": [r / trials for r in reached],
                 "trials": trials}
+
+
+# ---- best route finder ----
+TIERED_STEPS = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos")
+
+
+def route_variants(presets):
+    """Every preset as it is and with all its orbs Greater or Perfect: [(label, steps)]. Presets without orbs
+    that have tiers appear once."""
+    out = []
+    for name, steps in presets.items():
+        tiered = any(s.get("kind") in TIERED_STEPS for s in steps)
+        for tier, tag in (("Orb", ""), ("Greater", " · Greater orbs"), ("Perfect", " · Perfect orbs")):
+            if tier != "Orb" and not tiered:
+                continue
+            new = []
+            for s in steps:
+                s = dict(s)
+                if s.get("kind") in TIERED_STEPS and tier != "Orb":
+                    s["tier"] = tier
+                new.append(s)
+            out.append((name + tag, new))
+    return out

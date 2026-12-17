@@ -846,6 +846,7 @@ class App(tk.Tk):
         self.check_tab_index = self.tabs.index("end")
         self._build_check_tab()
         self._build_prices_tab()
+        self._build_profit_tab()
         self._build_networth_tab()
         self._build_sales_tab()
         self._build_maps_tab()
@@ -1685,6 +1686,178 @@ class App(tk.Tk):
             except Exception as e:
                 self.after(0, lambda: self.mk_age.config(text=f"Couldn't reach poe.ninja: {e}"))
         threading.Thread(target=work, daemon=True).start()
+
+    # ---------- Market: profit finder ----------
+    def _build_profit_tab(self):
+        root = self._tab("Profit finder")
+        root.columnconfigure(0, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        self._head(head, "Profit finder", "Which stat is worth crafting on your base right now: cost vs what it sells for.")
+        c1, f1 = self._card(root, "WHAT TO CHECK")
+        c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        f1.columnconfigure(1, weight=1)
+        ttk.Label(f1, text="Base", style="Muted.TLabel").grid(row=1, column=0, sticky="w")
+        self.pf_base = ttk.Label(f1, text="")
+        self.pf_base.grid(row=1, column=1, sticky="w", padx=(12, 0))
+        ttk.Label(f1, text="Route", style="Muted.TLabel").grid(row=2, column=0, sticky="w", pady=(4, 0))
+        self.pf_route = ttk.Label(f1, text="")
+        self.pf_route.grid(row=2, column=1, sticky="w", padx=(12, 0), pady=(4, 0))
+        InfoIcon(f1, "Base, item level and route come from the Craft planner: change them there. Each stat is "
+                     "simulated with the route (one stat needed), then the trade site is asked what such items sell "
+                     "for (the 5 cheapest). The trade site allows about 30 searches in 5 minutes, so a full check "
+                     "takes a few minutes; results appear as they come.").grid(row=1, column=2, rowspan=2, sticky="ne")
+        self.pf_t2 = tk.BooleanVar(value=False)
+        ttk.Checkbutton(f1, text="T1 or T2 counts (not only T1)", variable=self.pf_t2).grid(
+            row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        bt = ttk.Frame(f1, style="Card.TFrame")
+        bt.grid(row=4, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        self.pf_go = ttk.Button(bt, text="Find profitable stats", style="Accent.TButton", command=self._pf_start)
+        self.pf_go.pack(side="left")
+        ttk.Button(bt, text="Stop", command=lambda: setattr(self, "_pf_stop", True)).pack(side="left", padx=(8, 0))
+        self.pf_note = ttk.Label(bt, text="", style="Muted.TLabel")
+        self.pf_note.pack(side="left", padx=(12, 0))
+
+        c2, f2 = self._card(root, "RESULTS")
+        c2.grid(row=2, column=0, sticky="ew")
+        f2.columnconfigure(0, weight=1)
+        cols = (("stat", "Stat", 330), ("kind", "", 60), ("chance", "Chance per try", 100),
+                ("cost", "Cost per item", 100), ("sell", "Sells for", 100), ("profit", "Profit", 100),
+                ("listed", "Listed", 60))
+        tv = ttk.Treeview(f2, columns=[c[0] for c in cols], show="headings", height=14, selectmode="browse")
+        for key, title, width in cols:
+            tv.heading(key, text=title)
+            tv.column(key, width=width, stretch=key == "stat", anchor="w" if key in ("stat", "kind") else "e")
+        tv.tag_configure("good", foreground=GREEN)
+        tv.tag_configure("bad", foreground=MUTED)
+        tv.grid(row=1, column=0, sticky="ew")
+        sb = ttk.Scrollbar(f2, orient="vertical", command=tv.yview)
+        sb.grid(row=1, column=1, sticky="ns")
+        tv.configure(yscrollcommand=sb.set)
+        self.pf_tree, self.pf_rows = tv, []
+        low = ttk.Frame(f2, style="Card.TFrame")
+        low.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        tipped(low, ttk.Button, "Makes the chosen stat the Chaos spam / Craft planner target and opens the planner.",
+               text="Craft this", command=self._pf_use).pack(side="left")
+        self.after(800, self._pf_labels)
+
+    def _pf_labels(self):
+        cls, base, _p = self._pl_base_pool()
+        self.pf_base.config(text=f"{base or '(choose one in the Craft planner)'}  ·  {cls}  ·  item level "
+                                 f"{self._num('est_ilvl', 1, 100)}")
+        names = [s.get("kind", "?") for s in getattr(self, "pl_steps", [])]
+        self.pf_route.config(text=" → ".join(names) if names else "(no route)")
+
+    def _pf_candidates(self, cls, pool, t2):
+        ids = {m[1] for k in ("prefix", "suffix") for m in pool.get(k, [])}
+        out = []
+        for fam in self.affixes.families(cls):
+            t = AX.Target(fam, ("T1", "T2") if t2 else ("T1",))
+            if AX.target_ids(t) & ids:
+                out.append(t)
+        return out
+
+    def _pf_start(self):
+        self._pf_labels()
+        cls, base, pool = self._pl_base_pool()
+        if not pool:
+            self.pf_note.config(text="Choose a base in the Craft planner first.", foreground=RED)
+            return
+        if getattr(self, "_pf_busy", False):
+            return
+        steps = [dict(s) for s in getattr(self, "pl_steps", [])]
+        if not steps:
+            self.pf_note.config(text="Make a route in the Craft planner first.", foreground=RED)
+            return
+        cands = self._pf_candidates(cls, pool, self.pf_t2.get())
+        ilvl, des = self._num("est_ilvl", 1, 100), self.extra.desecrated_pool(cls, base)
+        local = cls in TR.LOCAL_CLASSES or self._is_weapon({"item_class": cls})
+        self._pf_busy, self._pf_stop = True, False
+        self.pf_rows = []
+        self.pf_tree.delete(*self.pf_tree.get_children())
+        self.pf_note.config(text=f"Checking {len(cands)} stats...", foreground=MUTED)
+
+        def work():
+            done, note, col = 0, "", GREEN
+            try:
+                lg = self._league_now()
+                try:
+                    self.book.refresh(lg)
+                except Exception:
+                    pass
+                index, client = self._market()
+                conv, cpd = self._conv(), self._rates()[0]
+
+                def ask(q):
+                    for _ in range(3):
+                        try:
+                            return client.prices(q, lg)
+                        except TR.RateLimited:
+                            wait = max(5, min(150, client.wait_until - time.time()))
+                            self.after(0, lambda w=wait: self.pf_note.config(
+                                text=f"Trade site limit: waiting {int(w)} s...", foreground=MUTED))
+                            time.sleep(wait)
+                    raise TR.RateLimited("still limited")
+                bt, bp = ask(TR.base_query(base, ilvl))
+                bs = TR.price_summary([conv(p) for p in bp])
+                base_div = PR.chaos_to_div(bs["low"], cpd) if (bs and cpd) else 0.0
+                for t in cands:
+                    if self._pf_stop:
+                        note, col = f"Stopped after {done} of {len(cands)}.", MUTED
+                        break
+                    sim = self._pl_eval(pool, [t], 1, ilvl, des, steps, 700, None, base_div)
+                    rows = t.family.tiers.get(t.tiers[-1]) or t.family.tiers.get("T1") or []
+                    sell = None
+                    total = 0
+                    if rows and sim["p"]:
+                        fq, used, _sk = TR.finished_query(cls, base, ilvl, [TR.tier_line(rows[0]["Mod"])], 1,
+                                                          index, local)
+                        if used:
+                            total, ps = ask(fq)
+                            sm = TR.price_summary([conv(p) for p in ps])
+                            sell = PR.chaos_to_div(sm["low"], cpd) if (sm and cpd) else None
+                    row = {"t": t, "p": sim["p"], "cost": sim["finished_div"], "sell": sell, "total": total}
+                    row["profit"] = (sell - row["cost"]) if (sell is not None and row["cost"]) else None
+                    done += 1
+                    self.after(0, lambda r=row, d=done: self._pf_add(r, d, len(cands)))
+                else:
+                    note = f"Checked {done} stats on {base}."
+            except TR.RateLimited as e:
+                note, col = f"The trade site keeps asking to wait ({e}). Try again in a few minutes.", "#e0a050"
+            except Exception as e:
+                note, col = f"Stopped: {type(e).__name__}: {e}", RED
+            self._pf_busy = False
+            self.after(0, lambda: self.pf_note.config(text=note, foreground=col))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _pf_add(self, row, done, total):
+        self.pf_rows.append(row)
+        self.pf_rows.sort(key=lambda r: -(r["profit"] if r["profit"] is not None else -1e9))
+        cpd, epc = self._rates()
+        f = lambda d: PR.fmt_div(d, cpd, epc) if d is not None else "—"
+        tv = self.pf_tree
+        tv.delete(*tv.get_children())
+        for r in self.pf_rows:
+            fam = r["t"].family
+            tag = "good" if (r["profit"] or 0) > 0 else "bad"
+            tv.insert("", "end", iid=str(id(r)), tags=(tag,), values=(
+                fam.label(), fam.affix.lower(), f"{r['p'] * 100:.1f}%" if r["p"] else "can't",
+                f(r["cost"]), f(r["sell"]), ("+" if (r["profit"] or 0) > 0 else "") + f(r["profit"])
+                if r["profit"] is not None else "—", str(r["total"] or "")))
+        self.pf_note.config(text=f"Checked {done} of {total}...", foreground=MUTED)
+
+    def _pf_use(self):
+        sel = self.pf_tree.selection()
+        row = next((r for r in self.pf_rows if sel and str(id(r)) == sel[0]), None)
+        if not row:
+            return
+        cls, base, _p = self._pl_base_pool()
+        self.set_targets(cls, [row["t"]], base, None)
+        self._save_config(quiet=True)
+        for i in range(self.tabs.index("end")):
+            if self.tabs.tab(i, "text") == "Craft planner":
+                self.tabs.select(i)
+        self.pl_simulate()
 
     # ---------- Market: net worth ----------
     def _build_networth_tab(self):
@@ -3544,7 +3717,7 @@ class App(tk.Tk):
         self.pl_note.grid(row=4, column=0, sticky="w", pady=(8, 0))
 
         c4, f4 = self._card(root, "RUN IN GAME")
-        c4.grid(row=4, column=0, sticky="ew", pady=(0, 12))
+        c4.grid(row=5, column=0, sticky="ew", pady=(0, 12))
         f4.columnconfigure(0, weight=1)
         rl = ttk.Frame(f4, style="Card.TFrame")
         rl.grid(row=1, column=0, columnspan=2, sticky="w")
@@ -3598,11 +3771,12 @@ class App(tk.Tk):
         Tooltip(v["stop_btn"], f"Stops the run. {hk_show(HOTKEYS['stop'])} works from the game too, "
                                "and so does moving the mouse into a screen corner.")
         st = tk.Frame(root, bg=BG)
-        st.grid(row=5, column=0, sticky="ew")
+        st.grid(row=6, column=0, sticky="ew")
         st.columnconfigure(0, weight=1)
         v.update(self._status_card(st, 0, ("Uses", "Step", "Elapsed")))
         v.update(self._log_card(st, 1))
         self.views["pl"] = v
+        self._build_pl_best(root)
         self._pl_where_changed(first=True)
         self._pl_draw()
         self._pl_show_target()
@@ -4100,6 +4274,114 @@ class App(tk.Tk):
         if missing:
             note += "  No price for: " + ", ".join(sorted(missing)) + " (Get live prices, or type a price)."
         self.pl_note.config(text=note, fg=MUTED if getattr(self, "_pl_weighted", False) else "#e0a050")
+
+    # ---------- best route ----------
+    def _build_pl_best(self, root):
+        c, f = self._card(root, "BEST ROUTE")
+        c.grid(row=4, column=0, sticky="ew", pady=(0, 12))
+        f.columnconfigure(0, weight=1)
+        top = ttk.Frame(f, style="Card.TFrame")
+        top.grid(row=1, column=0, columnspan=2, sticky="ew")
+        ttk.Label(top, text="Tries every preset with normal, Greater and Perfect orbs and ranks them by cost "
+                            "per finished item.", style="Muted.TLabel").pack(side="left")
+        tipped(top, ttk.Button, "Uses your stats, base, item level and the prices above (Get live prices first). "
+                                "Takes a few seconds.", text="Find the best route", style="Accent.TButton",
+               command=self._pl_best).pack(side="right")
+        cols = (("route", "Route", 380), ("chance", "Chance per try", 110), ("finished", "Per finished item", 140),
+                ("missing", "Prices missing", 160))
+        tv = ttk.Treeview(f, columns=[c_[0] for c_ in cols], show="headings", height=6, selectmode="browse")
+        for key, title, width in cols:
+            tv.heading(key, text=title)
+            tv.column(key, width=width, stretch=key == "route", anchor="w")
+        tv.grid(row=2, column=0, sticky="ew", pady=(10, 0))
+        sb = ttk.Scrollbar(f, orient="vertical", command=tv.yview)
+        sb.grid(row=2, column=1, sticky="ns", pady=(10, 0))
+        tv.configure(yscrollcommand=sb.set)
+        tv.bind("<Double-1>", lambda e: self._pl_best_use())
+        self.pl_best_tree, self.pl_best_rows = tv, {}
+        low = ttk.Frame(f, style="Card.TFrame")
+        low.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        tipped(low, ttk.Button, "Puts the chosen route into ROUTE above (double-click a row does the same).",
+               text="Use this route", command=self._pl_best_use).pack(side="left")
+        self.pl_best_lbl = ttk.Label(low, text="", style="Muted.TLabel")
+        self.pl_best_lbl.pack(side="left", padx=(12, 0))
+
+    def _pl_eval(self, pool, targets, need, ilvl, des, steps, trials=1500, start=None, base_div=None):
+        """Simulate a route: {"p", "try_div", "finished_div", "missing"} (costs in Divine Orbs, base included)."""
+        res = TL.Planner(pool, targets, need, ilvl, des).run(steps, trials, start=start)
+        per_try, missing = 0.0, set()
+        for st, uses in zip(steps, res["uses"]):
+            price, miss = self._pl_price_div(st)
+            missing |= set(miss)
+            per_try += uses * price
+        if base_div is not None:
+            per_try += base_div
+        else:
+            try:
+                cpd = float(str(self.vars["chaos_per_div"].get()).replace(",", ""))
+                per_try += float(str(self.vars["pl_base_price"].get() or 0)) / cpd if cpd else 0.0
+            except Exception:
+                pass
+        p = res["p"]
+        return {"p": p, "try_div": per_try, "finished_div": per_try / p if p else None, "missing": missing}
+
+    def _pl_best(self):
+        if not self.targets:
+            self.pl_best_lbl.config(text="Choose your stats first.", foreground=RED)
+            return
+        cls, base, pool = self._pl_base_pool()
+        if not pool:
+            self.pl_best_lbl.config(text="Choose a base first.", foreground=RED)
+            return
+        targets, need = list(self.targets), self._num("need", 1, len(self.targets))
+        ilvl, des, start = self._num("est_ilvl", 1, 100), self.extra.desecrated_pool(cls, base), self._pl_start()
+        variants = TL.route_variants(self.PL_PRESETS)
+        self.pl_best_lbl.config(text=f"Simulating {len(variants)} routes...", foreground=MUTED)
+
+        def work():
+            rows = []
+            for i, (label, steps) in enumerate(variants):
+                try:
+                    r = self._pl_eval(pool, targets, need, ilvl, des, steps, 1200, start)
+                except Exception:
+                    continue
+                rows.append((label, steps, r))
+                if i % 4 == 3:
+                    self.after(0, lambda i=i: self.pl_best_lbl.config(text=f"Simulated {i + 1} of {len(variants)}..."))
+            self.after(0, lambda: self._pl_best_show(rows))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _pl_best_show(self, rows):
+        tv = self.pl_best_tree
+        tv.delete(*tv.get_children())
+        self.pl_best_rows = {}
+        key = lambda r: (r[2]["finished_div"] is None, r[2]["finished_div"] or 0, -r[2]["p"])
+        cpd, epc = self._rates()
+        for label, steps, r in sorted(rows, key=key):
+            iid = tv.insert("", "end", values=(
+                label, f"{r['p'] * 100:.2f}%" if r["p"] else "can't",
+                PR.fmt_div(r["finished_div"], cpd, epc) if r["finished_div"] else "—",
+                ", ".join(sorted(r["missing"]))[:40]))
+            self.pl_best_rows[iid] = steps
+        kids = tv.get_children()
+        if kids:
+            tv.selection_set(kids[0])
+            best = rows and sorted(rows, key=key)[0]
+            self.pl_best_lbl.config(text=f"Cheapest: {best[0]}" if best and best[2]["finished_div"] else
+                                    "No route reaches your goal at these settings.",
+                                    foreground=GREEN if best and best[2]["finished_div"] else "#e0a050")
+
+    def _pl_best_use(self):
+        sel = self.pl_best_tree.selection()
+        steps = self.pl_best_rows.get(sel[0]) if sel else None
+        if not steps:
+            return
+        self.pl_steps = [dict(s) for s in steps]
+        self._pl_draw()
+        self._pl_save()
+        self._save_config(quiet=True)
+        self.pl_best_lbl.config(text="Route loaded above.", foreground=GREEN)
+        self.pl_simulate()
 
     def _pl_market(self):
         """Craft for profit: live trade prices of the plain base and of the finished item."""

@@ -1,0 +1,77 @@
+# v0.11 pages with stubbed tkinter: sidebar, prices, sales, chat keys, map tracker, best route, profit finder.
+import os
+__file__ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smoke_chaos.py")
+exec(open(__file__).read().split("a=m.App()")[0])
+import poe2_affixes as AX, poe2_clientlog as LG
+a = m.App()
+a.clog.enabled = False
+ok = 0
+def check(c, msg):
+    global ok
+    if not c:
+        print("FAIL", msg); raise SystemExit(1)
+    ok += 1
+# sidebar: every page is listed in a known section, in build order
+names = [a.tabs.tab(i, "text") for i in range(a.tabs.index("end"))]
+check(names[:6] == ["Chaos spam", "Transmute & Augment", "Craft planner", "Search regex", "Waystone roller",
+                    "Stash scanner"], names)
+for n in names:
+    check(n in m.NAV_PAGES, f"{n} has a section")
+check(names[a.check_tab_index] == "Item check", "check tab index")
+for want in ("Prices", "Profit finder", "Net worth", "Sales", "Map tracker", "Hotkeys", "Settings"):
+    check(want in names, want)
+# price lines
+a.book.cpd, a.book.epc = 25.0, 6.0
+t, h, c, l = a._mk_lines({"kind": "exchange", "name": "Chaos Orb", "each_div": 0.04, "stack": 20, "total_div": 0.8})
+check(h == "120 Ex" and "Stack of 20" in l[0], (h, l))
+t, h, c, l = a._mk_lines({"kind": "unique", "name": "Bushwhack", "floor": {"min": 10, "low": 12, "median": 15, "n": 9},
+                           "floor_total": 72, "like": {"min": 50, "low": 75, "median": 80, "n": 5}, "like_total": 6,
+                           "used": ["x"], "roll": 0.71})
+check(h == "≈ 3.0 Div" and "72 listed" in l[0] and "71%" in l[2], (h, l))
+t, h, c, l = a._mk_lines({"kind": "rare", "need": 2, "of": 3, "total": 40, "confidence": "fair",
+                           "summary": {"min": 25, "low": 30, "median": 60, "n": 9}})
+check(h == "1.2 Div – 2.4 Div" and "2 of its 3" in l[0] and c == m.ACCENT, (h, l))
+check(a._mk_lines({"kind": "none"})[1] == "No market price", "none")
+# sales + chat lines
+a.vars["sale_alert"].set(False)
+I = "2026/12/17 06:40:43 3360671 2caa05ff [INFO Client 2448] "
+ev = LG.parse_line(I + '@From Buyer_One: Hi, I would like to buy your Golem Nail, Emerald Ring listed for 1 divine in Conquerors of Wraeclast (stash tab "~price"; position: left 3, top 5)')
+a._log_event(ev)
+check(a.sales and a.sales[0]["who"] == "Buyer_One" and a.sales[0]["price"] == "1 divine", "sale added")
+a.sl_tree.selection.return_value = ()
+check(a._chat_lines("invite") == ["/invite Buyer_One"], a._chat_lines("invite"))
+check(a._chat_lines("thanks") == ["@Buyer_One Thanks!", "/kick Buyer_One"], "thanks and kick")
+check(a._chat_lines("hideout") == ["/hideout"] and a._chat_lines("exit") == ["/exit"], "plain commands")
+a.vars["hk_custom_text"].set("/itemfilter"); check(a._chat_lines("custom") == ["/itemfilter"], "custom line")
+# hotkeys: clashes and program keys refused
+a.vars["hk_hideout"].set("f2"); a.vars["hk_exit"].set("f2"); a.vars["hk_trade"].set("f9")
+a._hk_apply()
+check(a.chat_keys == {"f2": "hideout"}, a.chat_keys)
+a.q.queue.clear() if hasattr(a.q, "queue") else None
+class K: name = "f2"
+a._on_key(K())
+check(a.q.get_nowait() == ("chat_key", "hideout"), "chat key queued")
+# map tracker through the app's log events
+area = lambda name, seed: LG.parse_line(f'2026/12/17 06:40:43 1 x [DEBUG Client 1] Generating level 79 area "{name}" with seed {seed}')
+a._log_event(area("MapEpitaph", "11"))
+check(a.maps.cur and a.maps.cur["name"] == "Epitaph", "map started")
+a._log_event(LG.parse_line(I + ": Me has been slain."))
+check(a.maps.cur["deaths"] == 1, "death counted")
+# best route on real data
+cls = "Boots"
+fams = a.affixes.families(cls)
+t1 = [AX.Target(f, ("T1",)) for f in fams if "Movement Speed" in f.label()][:1]
+a.set_targets(cls, t1, a.pool.best_variant(cls, t1), None)
+cls_, base, pool = a._pl_base_pool()
+r = a._pl_eval(pool, t1, 1, 82, None, [{"kind": "Transmutation"}, {"kind": "Augmentation"}], 300, None, 0.0)
+check(0 < r["p"] < 1 and r["finished_div"] is None or r["finished_div"] >= 0, r)
+cands = a._pf_candidates(cls, pool, False)
+check(len(cands) > 10 and any("Movement Speed" in t.family.label() for t in cands), len(cands))
+rows = [("A", [{"kind": "Transmutation"}], {"p": 0.5, "finished_div": 2.0, "missing": set()}),
+        ("B", [{"kind": "Regal"}], {"p": 0.2, "finished_div": 1.0, "missing": {"x"}}),
+        ("C", [{"kind": "Chaos"}], {"p": 0.0, "finished_div": None, "missing": set()})]
+a.pl_best_tree.get_children.return_value = ("i1",)
+a._pl_best_show(rows)
+order = [c.kwargs["values"][0] if c.kwargs else c.args[2]["values"][0] for c in a.pl_best_tree.insert.call_args_list[-3:]]
+check(order == ["B", "A", "C"], order)
+print(f"{ok} checks passed")
