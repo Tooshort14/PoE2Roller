@@ -79,7 +79,8 @@ Stash scanner
 
 Item check
   Hover an item in the game and press F6: shows the tier of every mod (T1 = best), and the open
-  prefix and suffix slots. F7 does the same and opens a trade search for it.
+  prefix and suffix slots. On a unique it shows how well each mod rolled (100% = top of its range).
+  F7 does the same and opens a trade search for it (uniques are searched by name).
 
 Settings
   Craft log: every orb a run uses goes into craft_rolls.csv / craft_runs.csv in the program's data

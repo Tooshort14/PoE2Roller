@@ -32,7 +32,7 @@ The app tells you when a new version is out and updates itself with one click. Y
 - **Stash scanner**: hovers every cell of your inventory or a stash tab and lists each item's tiers, marking
   keepers, with price check (one item or all keepers), a stash search text that lights the keepers up in the
   game, and copy-to-spreadsheet. It only moves the mouse: nothing is clicked.
-- **Item check**: press F6 on an item to see every mod's tier, or F7 to also open its trade search (**Price check**).
+- **Item check**: press F6 on an item to see every mod's tier (on uniques: how well each mod rolled), or F7 to also open its trade search (**Price check**).
 - **Share codes**: copy a craft route or a search as one line to paste on Discord or Reddit.
 - **Craft log**: every orb a run uses is logged (CSV), and the Settings tab compares what your crafts really
   cost with the estimate.
