@@ -74,4 +74,13 @@ a.pl_best_tree.get_children.return_value = ("i1",)
 a._pl_best_show(rows)
 order = [c.kwargs["values"][0] if c.kwargs else c.args[2]["values"][0] for c in a.pl_best_tree.insert.call_args_list[-3:]]
 check(order == ["B", "A", "C"], order)
+# auto-calibration on the owner's screen size: measured values come back exactly
+a.cal_screen = (3440, 1440)
+a.vars["calib_ui"].set(100); a.vars["est_chaos_tier"].set("Orb"); a.vars["ta_trans_tier"].set("Greater")
+a.calibrate_all()
+check((a._num("inventory_x1"), a._num("inventory_y1"), a._num("quad_x2"), a._num("quad_y2")) == (2613, 819, 845, 992), "grids")
+check((a._num("orb_x"), a._num("orb_y")) == (87, 598) and (a._num("ta_trans_x"), a._num("ta_trans_y")) == (167, 243), "orbs")
+a.cal_screen = (1920, 1080)
+a.calibrate_all()
+check((a._num("inventory_x1"), a._num("inventory_y1")) == (1300, 614), "1080p inventory")
 print(f"{ok} checks passed")

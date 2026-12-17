@@ -24,6 +24,7 @@ import poe2_alerts as AL
 import poe2_craftlog as CL
 import poe2_market as MK
 import poe2_clientlog as LG
+import poe2_calib as CB
 import poe2_prices as PR
 
 # Game input. Missing libraries leave the window usable and say what to do.
@@ -93,6 +94,7 @@ DEFAULTS = {
     "dry_run": False,                # move the mouse but never click
     "check_popup": True,             # Item check: popup near the mouse after F6
     "price_open_trade": False,       # F7: also open the trade site (the price shows at the mouse either way)
+    "calib_ui": 100,                 # the game's UI scale in %, for auto-calibration
     "log_watch": True,               # follow the game's Client.txt (sales, map tracker)
     "client_log": "",                # its path when it isn't found by itself
     "sale_alert": True,              # alert (sound / notification / Discord) when someone wants to buy
@@ -2024,6 +2026,105 @@ class App(tk.Tk):
         ch = vals[-1] - vals[0]
         self.nw_hist_lbl.config(text=f"{len(hist)} snapshots in Divine Orbs  ·  "
                                      f"{'+' if ch >= 0 else ''}{ch:,.1f} Div since the first")
+
+    # ---------- auto-calibration ----------
+    def _cal_args(self):
+        sw, sh = getattr(self, "cal_screen", (self.winfo_screenwidth(), self.winfo_screenheight()))
+        return sw, sh, self._num("calib_ui", 50, 150) / 100
+
+    def calibrate_all(self):
+        """Fill every grid corner and orb position from the screen size (see poe2_calib)."""
+        sw, sh, ui = self._cal_args()
+        done, unknown = [], []
+        for area in ("inventory", "stash", "quad"):
+            (x1, y1), (x2, y2) = CB.grid(area, sw, sh, ui)
+            for k, v in (("x1", x1), ("y1", y1), ("x2", x2), ("y2", y2)):
+                self.vars[f"{area}_{k}"].set(v)
+        done.append("grids")
+
+        def put(xk, yk, name):
+            p = CB.currency_slot(name, sw, sh, ui)
+            if p:
+                self.vars[xk].set(p[0])
+                self.vars[yk].set(p[1])
+                return True
+            unknown.append(name)
+            return False
+        if put("orb_x", "orb_y", CB.orb_name("Chaos", self.vars["est_chaos_tier"].get())):
+            done.append("Chaos spam orb")
+        put("ta_trans_x", "ta_trans_y", CB.orb_name("Transmutation", self.vars["ta_trans_tier"].get()))
+        put("ta_aug_x", "ta_aug_y", CB.orb_name("Augmentation", self.vars["ta_aug_tier"].get()))
+        done.append("Transmute & Augment orbs")
+        put("wr_chaos_x", "wr_chaos_y", "chaos orb")
+        put("wr_exalt_x", "wr_exalt_y", "exalted orb")
+        pos = self._pl_positions()
+        n = 0
+        for name, what in TL.run_slots(getattr(self, "pl_steps", [])):
+            p = CB.currency_slot(name, sw, sh, ui)
+            if p:
+                pos[name] = p
+                n += 1
+        self.vars["pl_pos"].set(json.dumps({k: list(v) for k, v in pos.items()}))
+        if n:
+            done.append(f"{n} route stack(s)")
+        self._pl_draw_pos()
+        for g in ("ta_grid", "wr_grid", "sc_grid", "pl_grid"):
+            try:
+                getattr(self, g).redraw()
+            except Exception:
+                pass
+        self._save_config(quiet=True)
+        unknown = sorted(set(unknown))
+        inferred = [n for n in unknown if n in CB.INFERRED]
+        msg = "Filled: " + ", ".join(done) + "."
+        if unknown:
+            msg += " Not known yet (Pick these): " + ", ".join(u.title() for u in unknown) + "."
+        used_inferred = [n for n in (CB.orb_name("Chaos", self.vars["est_chaos_tier"].get()),
+                                     CB.orb_name("Transmutation", self.vars["ta_trans_tier"].get()),
+                                     CB.orb_name("Augmentation", self.vars["ta_aug_tier"].get())) if n in CB.INFERRED]
+        if used_inferred:
+            msg += " Check with Show positions: the Perfect orb column is worked out, not measured."
+        self.cal_note.config(text=msg, foreground=GREEN if not unknown else "#e0a050")
+        self._log("Positions filled from the screen size.", MUTED)
+
+    def show_positions(self):
+        """Dots over the screen where the positions are, for 5 seconds."""
+        pts = []
+        for area in ("inventory", "stash"):
+            x1, y1, x2, y2 = (self._num(f"{area}_{k}") for k in ("x1", "y1", "x2", "y2"))
+            if x1 or x2:
+                cols, rows = TA_GRIDS[area]
+                for r in range(rows):
+                    for c in range(cols):
+                        pts.append((x1 + (x2 - x1) * c / (cols - 1), y1 + (y2 - y1) * r / (rows - 1), "", BLUE))
+        for xk, yk, label in (("orb_x", "orb_y", "Chaos"), ("ta_trans_x", "ta_trans_y", "Transmute"),
+                              ("ta_aug_x", "ta_aug_y", "Augment"), ("wr_exalt_x", "wr_exalt_y", "Exalt")):
+            x, y = self._num(xk), self._num(yk)
+            if x or y:
+                pts.append((x, y, label, ACCENT))
+        for name, (x, y) in self._pl_positions().items():
+            pts.append((x, y, name.replace("Orb of ", "").replace(" Orb", ""), GREEN))
+        if not pts:
+            self.cal_note.config(text="No positions yet: Fill all positions first.", foreground="#e0a050")
+            return
+        top = tk.Toplevel(self)
+        top.overrideredirect(True)
+        key = "#010203"
+        try:
+            top.attributes("-topmost", True)
+            top.attributes("-transparentcolor", key)
+        except Exception:
+            top.attributes("-alpha", 0.6)
+        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        top.geometry(f"{sw}x{sh}+0+0")
+        cv = tk.Canvas(top, bg=key, highlightthickness=0, width=sw, height=sh)
+        cv.pack(fill="both", expand=True)
+        for x, y, label, col in pts:
+            r = 5 if not label else 8
+            cv.create_oval(x - r, y - r, x + r, y + r, outline=col, width=2)
+            if label:
+                cv.create_text(x + 12, y, text=label, fill=col, anchor="w", font=("Segoe UI Semibold", 10))
+        top.after(5000, top.destroy)
 
     # ---------- Trade & maps: the game's log ----------
     def _log_start(self):
@@ -4667,6 +4768,30 @@ class App(tk.Tk):
                       "checks the numbers instead, which works for most stats.").pack(side="left", padx=(6, 0))
         tipped(f1, ttk.Button, "Saves your options now. They are also saved when you close the program.",
                text="Save settings", command=self._save_config).grid(row=7, column=0, sticky="w", pady=(10, 0))
+
+        cc, fc = self._card(sr, "SCREEN CALIBRATION")
+        cc.pack(fill="x", pady=(0, 12))
+        try:
+            sw, sh = (pyautogui.size() if pyautogui else (self.winfo_screenwidth(), self.winfo_screenheight()))
+        except Exception:
+            sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        self.cal_screen = (int(sw), int(sh))
+        ttk.Label(fc, text=f"Screen {int(sw)} × {int(sh)}", style="TLabel").grid(row=1, column=0, sticky="w")
+        ttk.Label(fc, text="Game UI scale %", style="Muted.TLabel").grid(row=1, column=1, sticky="e", padx=(16, 6))
+        ttk.Spinbox(fc, textvariable=self.vars["calib_ui"], from_=50, to=150, increment=5, width=5).grid(
+            row=1, column=2, sticky="w")
+        cb_ = ttk.Frame(fc, style="Card.TFrame")
+        cb_.grid(row=2, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        tipped(cb_, ttk.Button, "Sets every grid corner (inventory, stash, quad tab) and every orb position (Chaos spam, "
+                                "Transmute & Augment, Waystone roller, Run route) from your screen size. Orb positions "
+                                "are the Currency tab's slots, so open that tab before a run. Your own picks are "
+                                "replaced; you can still Pick any of them again.", text="Fill all positions",
+               style="Accent.TButton", command=self.calibrate_all).pack(side="left")
+        tipped(cb_, ttk.Button, "Shows dots where the positions are, over the game, for 5 seconds (open your "
+                                "inventory and the Currency tab first).", text="Show positions",
+               command=self.show_positions).pack(side="left", padx=(8, 0))
+        self.cal_note = ttk.Label(fc, text="", style="Muted.TLabel", wraplength=420, justify="left")
+        self.cal_note.grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         cu, fu = self._card(sr, "UPDATES")
         cu.pack(fill="x", pady=(0, 12))
