@@ -221,3 +221,7 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   Owner's real install (poestuff\PoE2Roller) untouched until the end. Dry run on for any in-game test.
 - New features go in new modules (poe2_prices, poe2_clientlog, poe2_market, poe2_calib, poe2_automation...) and
   new sidebar pages; keep text short, details in InfoIcon/Tooltip.
+- Progress 2026-12-17 15:48 (owner paused the list): done 1,2,3,4,5,7,8,9,12,16,17,18,19,20,21,22,23 (+ virus scan,
+  layout). Code-only so far for 19-23 (Craft queue, Stash tools): not yet tried in the game. Left: 24 (more route
+  steps), 26 (quick sell), 10, 11, 13, 14, live tests. NEW owner request (later): the app "looks like a basic
+  Python app" -> a real visual overhaul. Owner is playing League: don't take over the PC until they say so.

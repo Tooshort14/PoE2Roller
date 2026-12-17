@@ -13,12 +13,12 @@ def check(c, msg):
     ok += 1
 # sidebar: every page is listed in a known section, in build order
 names = [a.tabs.tab(i, "text") for i in range(a.tabs.index("end"))]
-check(names[:6] == ["Chaos spam", "Transmute & Augment", "Craft planner", "Search regex", "Waystone roller",
-                    "Stash scanner"], names)
+check(names[:7] == ["Chaos spam", "Transmute & Augment", "Craft planner", "Craft queue", "Search regex",
+                    "Waystone roller", "Stash scanner"], names)
 for n in names:
     check(n in m.NAV_PAGES, f"{n} has a section")
 check(names[a.check_tab_index] == "Item check", "check tab index")
-for want in ("Prices", "Profit finder", "Net worth", "Sales", "Map tracker", "Hotkeys", "Settings"):
+for want in ("Prices", "Profit finder", "Net worth", "Sales", "Map tracker", "Hotkeys", "Stash tools", "Settings"):
     check(want in names, want)
 # price lines
 a.book.cpd, a.book.epc = 25.0, 6.0
@@ -83,4 +83,26 @@ check((a._num("orb_x"), a._num("orb_y")) == (87, 598) and (a._num("ta_trans_x"),
 a.cal_screen = (1920, 1080)
 a.calibrate_all()
 check((a._num("inventory_x1"), a._num("inventory_y1")) == (1300, 614), "1080p inventory")
+# automation rules
+import poe2_automation as AU
+an = lambda t: AX.analyze_item(t, a.affixes, a.pool, a.extra)
+JUNK = "Item Class: Rings\r\nRarity: Rare\r\nDoom Loop\r\nSapphire Ring\r\n--------\r\nItem Level: 80\r\n--------\r\n+5 to Strength\r\n"
+UNI2 = "Item Class: Boots\r\nRarity: Unique\r\nBushwhack\r\nLizardscale Boots\r\n"
+FRAC = JUNK + "--------\r\nFractured Item\r\n"
+UNID = "Item Class: Rings\r\nRarity: Rare\r\nSapphire Ring\r\n--------\r\nUnidentified\r\n"
+check(AU.junk(JUNK, an, 1) and not AU.junk(UNI2, an, 1) and not AU.junk(FRAC, an, 1), "junk rules")
+check(AU.unidentified(UNID) and not AU.unidentified(JUNK), "unidentified")
+check(AU.matches(JUNK, {"rarities": ["Rare"], "cls": "ring"}) and not AU.matches(JUNK, {"rarities": ["Magic"]}), "rarity/class rule")
+check(AU.matches(JUNK, {"text": "strength"}) and not AU.matches(JUNK, {"text": "dexterity"}), "text rule")
+check(not AU.matches(JUNK, {"keepers": True, "min_t1": 1}, an), "keepers need T1")
+# queue: add the planner's setup, grid positions, round trip through settings
+a.qu_jobs = []
+a.vars["inventory_x1"].set(2613); a.vars["inventory_y1"].set(819); a.vars["inventory_x2"].set(3383); a.vars["inventory_y2"].set(1100)
+a.pl_steps = [{"kind": "Transmutation"}, {"kind": "Augmentation"}]
+a.pl_grid.selected = lambda area=None: {(0, 0), (0, 1)}
+a._qu_add()
+check(len(a.qu_jobs) == 1 and a.qu_jobs[0]["cells"] == [[0, 0], [0, 1]] and a.qu_jobs[0]["targets"], a.qu_jobs)
+check(AU.load_jobs(a.vars["queue_jobs"].get()) == a.qu_jobs, "jobs saved")
+xy = a._grid_xy("inventory", {(0, 0), (4, 11)})
+check(xy == [(0, 0, 2613, 819), (4, 11, 3383, 1100)], xy)
 print(f"{ok} checks passed")
