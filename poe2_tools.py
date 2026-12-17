@@ -452,7 +452,7 @@ def problem_report(info, settings, log_lines, item_text="", max_log=150):
             v = v[:300] + f"... ({len(settings[k])} characters)"
         out.append(f"  {k} = {v}")
     if item_text:
-        out += ["", "Last item:", item_text.strip()]
+        out += ["", "Last item:", item_text.replace("\r\n", "\n").replace("\r", "\n").strip()]
     out += ["", f"Log (last {min(max_log, len(log_lines))} lines):"] + list(log_lines)[-max_log:]
     return "\n".join(out)
 

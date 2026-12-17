@@ -106,6 +106,9 @@ check(uf == {"explicit.stat_2250533757": 22, "explicit.stat_3261801346": 18}
       "unique stats at 90% of the roll; the rune line left out")
 
 # ---- problem report ----
+rp = TL.problem_report({"Version": "x"}, {}, [], "Rarity: Rare\r\nName\r\n--------\r\n")
+check("\r" not in rp.split("Last item:")[1] and "Rarity: Rare\nName" in rp, "report item text has plain line breaks")
+
 rep = TL.problem_report({"Version": "0.10.0"}, {"alert_discord": "https://discord.com/api/webhooks/SECRET",
                                                 "orb_x": 5, "pl_pos": "x" * 400}, [f"l{i}" for i in range(300)],
                         "Rarity: Rare")

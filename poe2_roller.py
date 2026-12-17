@@ -1278,7 +1278,8 @@ class App(tk.Tk):
         rolls = [o["roll"] for o in other if o["roll"] is not None]
         if rolls:
             top = sum(1 for r in rolls if r >= 0.999)
-            lines.append(f"Rolls: {round(100 * sum(rolls) / len(rolls))}% of their ranges on average"
+            lines.append(f"Rolls (where each number sits in its range): {round(100 * sum(rolls) / len(rolls))}% "
+                         "on average"
                          + (f", {top} of {len(rolls)} at the top." if top else "."))
         if not res.get("described", res["advanced"]):
             lines.append("No tier names in the text: turn on Advanced Mod Descriptions (Options > UI) for tiers.")
@@ -1324,8 +1325,7 @@ class App(tk.Tk):
             text_line = "  /  ".join(o["lines"])
             tk.Label(body, text=text_line, bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left",
                      wraplength=620).pack(anchor="w")
-            note = o["label"] + ("   roll: how high the number sits in its range" if o["roll"] is not None else "")
-            tk.Label(body, text=note.strip(), bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w").pack(anchor="w")
+            tk.Label(body, text=o["label"], bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w").pack(anchor="w")
             self.chk_lines.append(f"[{chip}] {o['kind']}: {text_line}")
         if not mods and not other:
             tk.Label(self.chk_box, text="No mods to show.", bg=CARD, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w")
@@ -3389,8 +3389,8 @@ class App(tk.Tk):
                            "means it cost more than estimated.", style="Muted.TLabel", wraplength=640,
                   justify="left").grid(row=2, column=0, sticky="w", pady=(6, 6))
         cols = (("tool", "Tool", 120), ("item_class", "Item type", 110), ("goal", "Goal", 230), ("runs", "Runs", 44),
-                ("hits", "Hits", 40), ("uses", "Uses", 54), ("per_hit", "Real per hit", 80),
-                ("estimate", "Estimate", 66), ("ratio", "Real / est.", 70))
+                ("hits", "Hits", 40), ("uses", "Uses", 54), ("per_hit", "Per hit", 70),
+                ("estimate", "Estimate", 70), ("ratio", "Ratio", 56))
         tv = ttk.Treeview(fl, columns=[c[0] for c in cols], show="headings", height=5)
         for key, title, width in cols:
             tv.heading(key, text=title)
@@ -4476,7 +4476,7 @@ class App(tk.Tk):
             info, hits = AX.check_item(targets, text, self.affixes)
             q.put(("item", text, hits, info))
             cls = info["item_class"]
-            if not info["advanced"]:
+            if not info.get("described", info["advanced"]):
                 q.put(("log", "No tier names in the copied text: turn on Advanced Mod Descriptions in the game "
                               "(Options > UI). Checking the numbers instead.", ACCENT))
             want_cls = targets[0].family.cls
@@ -4652,7 +4652,7 @@ class App(tk.Tk):
                                            "window is in front.")
         info, hits = look(text)
         cls = info["item_class"]
-        if not info["advanced"] and not cnt.get("warned"):
+        if not info.get("described", info["advanced"]) and not cnt.get("warned"):
             cnt["warned"] = True
             q.put(("log", "No tier names in the copied text: turn on Advanced Mod Descriptions in the game "
                           "(Options > UI). Checking the numbers instead.", ACCENT))
@@ -4881,7 +4881,7 @@ class App(tk.Tk):
                     have = f"{len(hits)} of {len(targets)}" if targets else "no stats chosen"
                     self.q.put(("status", "IDLE", MUTED, f"Read {info['item_class'] or 'item'} "
                                 f"({info['rarity'] or '?'}): {have} of your stats are on it."))
-                    if not info["advanced"]:
+                    if not info.get("described", info["advanced"]):
                         self.q.put(("log", "No tier names in the copied text: turn on Advanced Mod Descriptions "
                                            "(Options > UI).", ACCENT))
                     if info["item_class"] and info["item_class"] not in self.affixes.classes:
@@ -5013,7 +5013,7 @@ class App(tk.Tk):
         except Exception:
             sw = sh = "?"
         try:
-            tab = self.tabs.tab(self.tabs.select(), "text")
+            tab = self.tabs.tab(self.tabs.select(), "text").strip()
         except Exception:
             tab = "?"
         info = {"Version": APP_VERSION + (" (exe)" if getattr(sys, "frozen", False) else " (script)"),

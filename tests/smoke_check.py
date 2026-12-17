@@ -43,7 +43,7 @@ su = a.chk_sum.config.call_args_list[-1][1]["text"]
 print("unique:", t, "|", su)
 print("  lines:", a.chk_lines)
 assert "Bushwhack" in t and "Unique" in t, t
-assert "Advanced Mod Descriptions" not in su and "57%" in su and "1 of 2 at the top" in su, su
+assert "Advanced Mod Descriptions" not in su and "57% on average" in su and "1 of 2 at the top" in su, su
 assert a.chk_lines[1:] == ["[100%] Unique: 25(15-25)% increased Movement Speed",
                            "[13%] Unique: 54(50-80)% increased Evasion Rating",
                            "[—] Unique: Physical Damage is Pinning — Unscalable Value"], a.chk_lines
