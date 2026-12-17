@@ -1672,7 +1672,8 @@ class App(tk.Tk):
             if find and find not in name:
                 continue
             ex = div * cpd * epc if (cpd and epc) else None
-            tv.insert("", "end", values=(name.title(), f"{div:,.3f}" if div < 1 else f"{div:,.2f}",
+            nice = " ".join(w[:1].upper() + w[1:] if w not in ("of", "the") else w for w in name.split())
+            tv.insert("", "end", values=(nice, f"{div:,.3f}" if div < 1 else f"{div:,.2f}",
                                          f"{ex:,.1f}" if ex is not None else ""))
 
     def _mk_refresh(self):
@@ -1721,8 +1722,8 @@ class App(tk.Tk):
         c2, f2 = self._card(root, "RESULTS")
         c2.grid(row=2, column=0, sticky="ew")
         f2.columnconfigure(0, weight=1)
-        cols = (("stat", "Stat", 330), ("kind", "", 60), ("chance", "Chance per try", 100),
-                ("cost", "Cost per item", 100), ("sell", "Sells for", 100), ("profit", "Profit", 100),
+        cols = (("stat", "Stat", 330), ("kind", "", 60), ("chance", "Chance", 80),
+                ("cost", "Cost per item", 110), ("sell", "Sells for", 100), ("profit", "Profit", 100),
                 ("listed", "Listed", 60))
         tv = ttk.Treeview(f2, columns=[c[0] for c in cols], show="headings", height=14, selectmode="browse")
         for key, title, width in cols:
