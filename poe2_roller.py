@@ -23,6 +23,7 @@ import poe2_trade as TR
 import poe2_alerts as AL
 import poe2_craftlog as CL
 import poe2_market as MK
+import poe2_clientlog as LG
 import poe2_prices as PR
 
 # Game input. Missing libraries leave the window usable and say what to do.
@@ -50,6 +51,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
 APP_NAME = "PoE2 Roller"
 APP_VERSION = "0.10.0"
 IS_MAC = sys.platform == "darwin"
+IS_WIN = sys.platform.startswith("win")
 COPY_KEYS = ("command", "alt", "c") if IS_MAC else ("ctrl", "alt", "c")   # PoE2's advanced item copy
 COPY_NAME = "Cmd+Option+C" if IS_MAC else "Ctrl+Alt+C"
 
@@ -91,6 +93,11 @@ DEFAULTS = {
     "dry_run": False,                # move the mouse but never click
     "check_popup": True,             # Item check: popup near the mouse after F6
     "price_open_trade": False,       # F7: also open the trade site (the price shows at the mouse either way)
+    "log_watch": True,               # follow the game's Client.txt (sales, map tracker)
+    "client_log": "",                # its path when it isn't found by itself
+    "sale_alert": True,              # alert (sound / notification / Discord) when someone wants to buy
+    "hk_hideout": "", "hk_kingsmarch": "", "hk_exit": "", "hk_invite": "", "hk_trade": "", "hk_thanks": "",
+    "hk_search": "", "hk_search_name": "", "hk_custom": "", "hk_custom_text": "",
     "check_updates": True,           # ask GitHub for a newer release when the program starts
     # roll cost estimate
     "est_ilvl": 82,
@@ -840,6 +847,9 @@ class App(tk.Tk):
         self._build_check_tab()
         self._build_prices_tab()
         self._build_networth_tab()
+        self._build_sales_tab()
+        self._build_maps_tab()
+        self._build_hotkeys_tab()
         self._build_settings()
         self.tabs.finish()
 
@@ -1840,6 +1850,398 @@ class App(tk.Tk):
         ch = vals[-1] - vals[0]
         self.nw_hist_lbl.config(text=f"{len(hist)} snapshots in Divine Orbs  ·  "
                                      f"{'+' if ch >= 0 else ''}{ch:,.1f} Div since the first")
+
+    # ---------- Trade & maps: the game's log ----------
+    def _log_start(self):
+        """Follow Client.txt in the background; events go to the queue."""
+        if getattr(self, "_log_thread", None) or not self.vars["log_watch"].get():
+            return
+        path = LG.find_log((self.vars["client_log"].get() or "").strip())
+        self.log_path = path
+        self._log_status()
+        if not path:
+            return
+        self._log_stop = False
+
+        def work():
+            tail = LG.LogTail(path)
+            while not getattr(self, "_log_stop", False):
+                for line in tail.poll():
+                    ev = LG.parse_line(line)
+                    if ev:
+                        self.q.put(("log_event", ev))
+                time.sleep(0.8)
+        self._log_thread = threading.Thread(target=work, daemon=True)
+        self._log_thread.start()
+
+    def _log_status(self):
+        lbl = getattr(self, "sl_path", None)
+        if lbl is None:
+            return
+        p = getattr(self, "log_path", "")
+        if not self.vars["log_watch"].get():
+            lbl.config(text="Off (Settings below).", foreground=MUTED)
+        elif p:
+            lbl.config(text=p, foreground=GREEN)
+        else:
+            lbl.config(text="Client.txt not found: choose it with Browse.", foreground="#e0a050")
+
+    def _log_browse(self):
+        from tkinter import filedialog
+        p = filedialog.askopenfilename(title="Path of Exile 2 Client.txt (in the game's logs folder)",
+                                       filetypes=(("Client.txt", "Client.txt"), ("Text", "*.txt")))
+        if p:
+            self.vars["client_log"].set(p)
+            self._save_config(quiet=True)
+            self._log_stop = True
+            self._log_thread = None
+            self.after(1200, self._log_start)
+
+    def _log_event(self, ev):
+        t = ev["type"]
+        res = self.maps.feed(ev) if hasattr(self, "maps") else None
+        if res:
+            self._mp_refresh()
+        if t == "level":
+            self.my_char = ev["who"]
+        if t == "whisper_in" and ev.get("buy"):
+            self._sale_add(ev)
+        elif t == "trade_accepted" and getattr(self, "sales", None):
+            self.sl_note.config(text="Trade accepted.", foreground=GREEN)
+
+    # ---------- Sales ----------
+    def _build_sales_tab(self):
+        root = self._tab("Sales")
+        root.columnconfigure(0, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        self._head(head, "Sales", "Everyone who whispers to buy from you, with one-click replies.")
+        self.sales = []
+        c1, f1 = self._card(root, "BUYERS")
+        c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        f1.columnconfigure(0, weight=1)
+        cols = (("time", "Time", 70), ("who", "Buyer", 150), ("item", "Item", 300), ("price", "Price", 110),
+                ("where", "Tab · position", 170))
+        tv = ttk.Treeview(f1, columns=[c[0] for c in cols], show="headings", height=9, selectmode="browse")
+        for key, title, width in cols:
+            tv.heading(key, text=title)
+            tv.column(key, width=width, stretch=key == "item", anchor="w")
+        tv.grid(row=1, column=0, sticky="ew")
+        sb = ttk.Scrollbar(f1, orient="vertical", command=tv.yview)
+        sb.grid(row=1, column=1, sticky="ns")
+        tv.configure(yscrollcommand=sb.set)
+        self.sl_tree = tv
+        acts = ttk.Frame(f1, style="Card.TFrame")
+        acts.grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        ttk.Label(acts, text="Chosen buyer", style="Muted.TLabel").pack(side="left", padx=(0, 10))
+        for text, action, tip in (("Invite", "invite", "/invite <buyer> in the game chat."),
+                                  ("Trade", "trade", "/tradewith <buyer>."),
+                                  ("Thanks & kick", "thanks", "Whispers 'Thanks!' and kicks them from the party."),
+                                  ("Kick", "kick", "/kick <buyer>.")):
+            b = ttk.Button(acts, text=text, command=lambda a=action: self._chat_action(a))
+            b.pack(side="left", padx=(0, 8))
+            Tooltip(b, tip + " One chat command per click; the game window comes to the front.")
+        self.sl_note = ttk.Label(f1, text="Waiting for whispers...", style="Muted.TLabel")
+        self.sl_note.grid(row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
+        c2, f2 = self._card(root, "SETTINGS")
+        c2.grid(row=2, column=0, sticky="ew")
+        f2.columnconfigure(1, weight=1)
+        tipped(f2, ttk.Checkbutton, "Uses the alert options in Settings (sound, Windows notification, Discord), so "
+                                    "a buyer can reach you on your phone.", text="Alert me when someone wants to buy",
+               variable=self.vars["sale_alert"], command=lambda: self._save_config(quiet=True)
+               ).grid(row=1, column=0, columnspan=3, sticky="w")
+        tipped(f2, ttk.Checkbutton, "Reads the game's log file (logs/Client.txt) for whispers and areas. Only "
+                                    "reads; nothing is sent anywhere.", text="Follow the game's log",
+               variable=self.vars["log_watch"],
+               command=lambda: (self._save_config(quiet=True), self._log_start(), self._log_status())
+               ).grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        ttk.Label(f2, text="Log file", style="TLabel").grid(row=3, column=0, sticky="w", pady=(8, 0))
+        self.sl_path = ttk.Label(f2, text="", style="Muted.TLabel")
+        self.sl_path.grid(row=3, column=1, sticky="w", padx=(12, 0), pady=(8, 0))
+        ttk.Button(f2, text="Browse...", command=self._log_browse).grid(row=3, column=2, sticky="e", pady=(8, 0))
+        self.after(1500, self._log_start)
+
+    def _sale_add(self, ev):
+        b = ev["buy"]
+        price = f"{b['amount']} {b['currency']}".strip() or "?"
+        where = (f"{b['tab']} · {b['left']}, {b['top']}" if b.get("left") is not None else b.get("tab") or "")
+        row = {"who": ev["who"], "item": b["item"], "price": price, "where": where, "time": ev["time"][-8:-3]}
+        self.sales.insert(0, row)
+        self.sl_tree.insert("", 0, iid=str(id(row)), values=(row["time"], row["who"], row["item"], price, where))
+        kids = self.sl_tree.get_children()
+        self.sl_tree.selection_set(kids[0])
+        self.sl_note.config(text=f"{ev['who']} wants {b['item']} for {price}.", foreground=GREEN)
+        self.tabs.badge("Sales", "●")
+        if self.vars["sale_alert"].get():
+            try:
+                hook = (self.vars["alert_discord"].get() or "").strip()
+                AL.send("hit", f"Buyer: {b['item']}", f"{ev['who']} offers {price}" + (f" ({where})" if where else ""),
+                        sound=bool(self.vars["alert_sound"].get()), toast=bool(self.vars["alert_toast"].get()),
+                        webhook=hook if AL.valid_webhook(hook) else "")
+            except Exception as e:
+                self._log(f"Sale alert failed: {e}", RED)
+
+    def _sale_pick(self):
+        sel = self.sl_tree.selection() if hasattr(self, "sl_tree") else ()
+        for r in getattr(self, "sales", []):
+            if sel and str(id(r)) == sel[0]:
+                return r
+        return self.sales[0] if getattr(self, "sales", None) else None
+
+    # ---------- chat commands ----------
+    CHAT = {"hideout": "/hideout", "kingsmarch": "/kingsmarch", "exit": "/exit", "invite": "/invite {who}",
+            "trade": "/tradewith {who}", "kick": "/kick {who}", "thanks": "@{who} Thanks!"}
+
+    def _chat_lines(self, action):
+        """The chat line(s) an action sends, or [] when it needs a buyer and there is none."""
+        if action == "custom":
+            t = (self.vars["hk_custom_text"].get() or "").strip()
+            return [t] if t else []
+        if action == "search":
+            return []
+        cmd = self.CHAT.get(action)
+        if not cmd:
+            return []
+        if "{who}" in cmd:
+            r = self._sale_pick()
+            if not r:
+                return []
+            out = [cmd.format(who=r["who"])]
+            if action == "thanks":
+                out.append(f"/kick {r['who']}")
+            return out
+        return [cmd]
+
+    def _game_focus(self):
+        """Bring the game window to the front (Windows). True if it is (or seems to be) in front."""
+        if not IS_WIN:
+            return True
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            found = []
+
+            @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+            def cb(hwnd, _):
+                n = user32.GetWindowTextLengthW(hwnd)
+                if n and user32.IsWindowVisible(hwnd):
+                    buf = ctypes.create_unicode_buffer(n + 1)
+                    user32.GetWindowTextW(hwnd, buf, n + 1)
+                    if buf.value.strip() == "Path of Exile 2":
+                        found.append(hwnd)
+                return True
+            user32.EnumWindows(cb, 0)
+            if not found:
+                return False
+            user32.ShowWindow(found[0], 9)
+            user32.SetForegroundWindow(found[0])
+            time.sleep(0.25)
+            return True
+        except Exception:
+            return False
+
+    def _chat_action(self, action, from_game=False):
+        """Send one chat command (or paste a stash search) to the game. One key or click = one command."""
+        if INPUT_ERROR or self._running():
+            return
+        if action == "search":
+            saved = {}
+            try:
+                saved = json.loads(self.vars["rx_saved"].get() or "{}")
+            except Exception:
+                pass
+            nm = self.vars["hk_search_name"].get()
+            text = (saved.get(nm) or {}).get("text", "") if nm else ""
+            if not text:
+                self._log("Stash search key: choose a saved search on the Hotkeys page.", "#e0a050")
+                return
+            lines = None
+        else:
+            lines = self._chat_lines(action)
+            if not lines:
+                msg = "No buyer yet." if action in ("invite", "trade", "kick", "thanks") else "Nothing to send."
+                if hasattr(self, "sl_note"):
+                    self.sl_note.config(text=msg, foreground="#e0a050")
+                return
+
+        def work():
+            try:
+                if not from_game and not self._game_focus():
+                    self.q.put(("log", "Couldn't find the game window to send the chat command.", RED))
+                    return
+                try:
+                    old = pyperclip.paste()
+                except Exception:
+                    old = None
+                if lines is None:                      # stash search: Ctrl+F, replace, paste
+                    pyperclip.copy(text)
+                    pyautogui.hotkey("ctrl", "f")
+                    time.sleep(0.08)
+                    pyautogui.hotkey("ctrl", "a")
+                    pyautogui.hotkey("ctrl", "v")
+                    pyautogui.press("enter")
+                else:
+                    for line in lines:
+                        pyperclip.copy(line)
+                        pyautogui.press("enter")
+                        time.sleep(0.06)
+                        pyautogui.hotkey("ctrl", "a")
+                        pyautogui.hotkey("ctrl", "v")
+                        pyautogui.press("enter")
+                        time.sleep(0.12)
+                time.sleep(0.2)
+                if old is not None:
+                    try:
+                        pyperclip.copy(old)
+                    except Exception:
+                        pass
+            except Exception as e:
+                self.q.put(("log", f"Chat command failed: {e}", RED))
+        threading.Thread(target=work, daemon=True).start()
+
+    # ---------- Map tracker ----------
+    def _build_maps_tab(self):
+        root = self._tab("Map tracker")
+        root.columnconfigure(0, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        self._head(head, "Map tracker", "Times every map from the game's log: how long, how many deaths, maps per hour.")
+        self.maps = LG.MapTracker(DATA_DIR)
+        c1, f1 = self._card(root, "NOW")
+        c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        self.mp_now = tk.Label(f1, text="Not in a map", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 15), anchor="w")
+        self.mp_now.grid(row=1, column=0, columnspan=4, sticky="w")
+        self.mp_now_sub = tk.Label(f1, text="Open a map and it starts by itself.", bg=CARD, fg=MUTED,
+                                   font=("Segoe UI", 9), anchor="w")
+        self.mp_now_sub.grid(row=2, column=0, columnspan=4, sticky="w", pady=(0, 12))
+        self.mp_tiles = {}
+        for i, (key, label) in enumerate((("maps", "Maps this session"), ("avg", "Average time"),
+                                          ("per_hour", "Maps per hour"), ("deaths", "Deaths"))):
+            self.mp_tiles[key] = self._stat(f1, 3, i, label)
+            f1.columnconfigure(i, weight=1)
+        c2, f2 = self._card(root, "HISTORY")
+        c2.grid(row=2, column=0, sticky="ew")
+        f2.columnconfigure(0, weight=1)
+        cols = (("start", "Started", 150), ("name", "Map", 220), ("level", "Level", 60), ("minutes", "Time", 80),
+                ("deaths", "Deaths", 70), ("entries", "Portals", 70))
+        tv = ttk.Treeview(f2, columns=[c[0] for c in cols], show="headings", height=12, selectmode="browse")
+        for key, title, width in cols:
+            tv.heading(key, text=title)
+            tv.column(key, width=width, stretch=key == "name", anchor="w")
+        tv.grid(row=1, column=0, sticky="ew")
+        sb = ttk.Scrollbar(f2, orient="vertical", command=tv.yview)
+        sb.grid(row=1, column=1, sticky="ns")
+        tv.configure(yscrollcommand=sb.set)
+        self.mp_tree = tv
+        self._mp_fill_history()
+        self.after(1000, self._mp_tick)
+
+    def _mp_fill_history(self):
+        self.mp_tree.delete(*self.mp_tree.get_children())
+        for r in reversed(LG.history(DATA_DIR, 200)):
+            try:
+                mins = float(r.get("minutes") or 0)
+            except ValueError:
+                mins = 0
+            self.mp_tree.insert("", "end", values=(r.get("start", ""), LG.nice_area(r.get("area", "")),
+                                                   r.get("level", ""), f"{int(mins)}:{int(mins % 1 * 60):02d}",
+                                                   r.get("deaths", ""), r.get("entries", "")))
+
+    def _mp_refresh(self):
+        self._mp_fill_history()
+        self._mp_tick(once=True)
+
+    def _mp_tick(self, once=False):
+        try:
+            m = self.maps
+            cur = m.cur
+            if cur:
+                secs = int(m.current_secs())
+                self.mp_now.config(text=f"{cur['name']}  ·  level {cur['level']}", fg=TEXT)
+                self.mp_now_sub.config(text=f"{secs // 60}:{secs % 60:02d} inside  ·  {cur['deaths']} death(s)  ·  "
+                                            + ("in the map" if m.inside else "out of the map (portal back in to continue)"))
+            st = m.stats()
+            self.mp_tiles["maps"].config(text=str(st["maps"]))
+            self.mp_tiles["avg"].config(text=f"{int(st['avg_min'])}:{int(st['avg_min'] % 1 * 60):02d}")
+            self.mp_tiles["per_hour"].config(text=f"{st['per_hour']:.1f}")
+            self.mp_tiles["deaths"].config(text=str(st["deaths"]))
+        except Exception:
+            pass
+        if not once:
+            self.after(1000, self._mp_tick)
+
+    # ---------- Hotkeys ----------
+    HK_ACTIONS = (("hideout", "Go to your hideout", "/hideout"), ("kingsmarch", "Go to Kingsmarch", "/kingsmarch"),
+                  ("exit", "Exit to character select", "/exit"), ("invite", "Invite the last buyer", "/invite"),
+                  ("trade", "Trade with the last buyer", "/tradewith"), ("thanks", "Thank and kick the last buyer",
+                                                                         "@buyer Thanks!, /kick"),
+                  ("search", "Paste a saved stash search", "Ctrl+F + paste"), ("custom", "Your own chat line", ""))
+    HK_KEYS = ("Off", "f1", "f2", "f3", "f4", "f5", "f11", "f12", "home", "end", "insert", "page_up", "page_down")
+
+    def _build_hotkeys_tab(self):
+        root = self._tab("Hotkeys")
+        root.columnconfigure(0, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        self._head(head, "Hotkeys", "One key in the game = one chat command. Pick a key for what you use.")
+        c1, f1 = self._card(root, "CHAT KEYS")
+        c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        f1.columnconfigure(2, weight=1)
+        for r, (act, label, what) in enumerate(self.HK_ACTIONS, start=1):
+            ttk.Label(f1, text=label).grid(row=r, column=0, sticky="w", pady=4)
+            var = self.vars[f"hk_{act}"]
+            if not var.get():
+                var.set("Off")
+            cb = ttk.Combobox(f1, textvariable=var, values=self.HK_KEYS, state="readonly", width=10)
+            cb.grid(row=r, column=1, sticky="w", padx=(16, 16))
+            cb.bind("<<ComboboxSelected>>", lambda e: self._hk_apply())
+            if act == "search":
+                saved = []
+                try:
+                    saved = sorted(json.loads(self.vars["rx_saved"].get() or "{}"))
+                except Exception:
+                    pass
+                sb = ttk.Combobox(f1, textvariable=self.vars["hk_search_name"], values=saved, state="readonly",
+                                  width=22)
+                sb.grid(row=r, column=2, sticky="w")
+                sb.bind("<<ComboboxSelected>>", lambda e: self._save_config(quiet=True))
+                sb.bind("<Button-1>", lambda e, sb=sb: sb.config(values=sorted(
+                    json.loads(self.vars["rx_saved"].get() or "{}"))))
+                Tooltip(sb, "Which of the Search regex tab's saved searches the key pastes.")
+            elif act == "custom":
+                en = ttk.Entry(f1, textvariable=self.vars["hk_custom_text"], width=30)
+                en.grid(row=r, column=2, sticky="w")
+                Tooltip(en, "Any chat line, e.g. /itemfilter or a message to your guild.")
+            else:
+                ttk.Label(f1, text=what, style="Muted.TLabel").grid(row=r, column=2, sticky="w")
+        self.hk_note = ttk.Label(f1, text="", style="Muted.TLabel")
+        self.hk_note.grid(row=len(self.HK_ACTIONS) + 1, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        c2, f2 = self._card(root, "PROGRAM KEYS")
+        c2.grid(row=2, column=0, sticky="ew")
+        for r, (label, key) in enumerate((("Start", "start"), ("Pause / resume", "pause"), ("Stop", "stop"),
+                                          ("Item check", "check"), ("Price check", "price")), start=1):
+            ttk.Label(f2, text=label).grid(row=r, column=0, sticky="w", pady=2)
+            ttk.Label(f2, text=hk_show(HOTKEYS[key]), style="Muted.TLabel").grid(row=r, column=1, sticky="w",
+                                                                                  padx=(16, 0))
+        self._hk_apply()
+
+    def _hk_apply(self):
+        keys, clash = {}, []
+        for act, label, _w in self.HK_ACTIONS:
+            k = (self.vars[f"hk_{act}"].get() or "Off").lower()
+            if k in ("off", ""):
+                continue
+            if k in keys.values() or k in HOTKEYS.values():
+                clash.append(label)
+                continue
+            keys[act] = k
+        self.chat_keys = {k: a for a, k in keys.items()}
+        if hasattr(self, "hk_note"):
+            self.hk_note.config(text=("Same key twice: " + ", ".join(clash)) if clash else
+                                (f"{len(keys)} key(s) on." if keys else "No keys on."),
+                                foreground="#e0a050" if clash else MUTED)
+        self._save_config(quiet=True)
 
     def _is_weapon(self, info):
         cls = info.get("item_class")
@@ -4972,6 +5374,8 @@ class App(tk.Tk):
             self.q.put(("hotkey", "check"))
         elif name == HOTKEYS["price"]:
             self.q.put(("hotkey", "price"))
+        elif name in getattr(self, "chat_keys", {}):
+            self.q.put(("chat_key", self.chat_keys[name]))
 
     # ---------- game input (worker thread) ----------
     def _sleep(self, ms):
@@ -5795,6 +6199,10 @@ class App(tk.Tk):
                             self.price_check()
                 elif kind == "price_result":
                     self._mk_show(msg[1], msg[2])
+                elif kind == "log_event":
+                    self._log_event(msg[1])
+                elif kind == "chat_key":
+                    self._chat_action(msg[1], from_game=True)
         except queue.Empty:
             pass
         if self.run_started:
@@ -5863,6 +6271,7 @@ class App(tk.Tk):
             box.config(state="disabled")
 
     def _close(self):
+        self._log_stop = True
         self.stop_event.set()
         self._save_config(quiet=True)
         self.destroy()
