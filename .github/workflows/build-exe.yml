@@ -71,6 +71,12 @@ jobs:
         with:
           name: PoE2Roller-exe
           path: dist/PoE2Roller.exe
+      - name: Virus scan (Windows Defender; VirusTotal too when the VT_API_KEY secret is set)
+        if: steps.ver.outputs.new == 'true'
+        shell: pwsh
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: ./tools/virus_scan.ps1 -Files dist/PoE2Roller.exe, dist/PoE2Roller-${{ steps.ver.outputs.v }}.zip
       - name: Publish release
         if: steps.ver.outputs.new == 'true'
         uses: softprops/action-gh-release@v2
@@ -78,6 +84,7 @@ jobs:
           tag_name: v${{ steps.ver.outputs.v }}
           name: PoE2 Roller v${{ steps.ver.outputs.v }}
           target_commitish: ${{ github.sha }}
+          body_path: dist/scan.md
           generate_release_notes: true
           make_latest: true
           files: |
