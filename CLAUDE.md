@@ -209,3 +209,15 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 - Smoke-test with stubbed tkinter before any live testing.
 
 - Owner keeps Chrome open on the other monitor. Before any screenshot of the PC, check Chrome is in the granted apps (view-only) so it is not hidden; never click, type in or close it.
+
+## Overnight build, 2026-12-17 (v0.11 work, NOT pushed; owner approves each push)
+Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,21,22,23,24,26 + virus scan + a tidy UI
+("organized, color coded, space, not a vomit of text"); check every new window for cut-off/ill-fitting text.
+- Done: sidebar `SideNav` (stands in for ttk.Notebook; sections in NAV_SECTIONS/NAV_PAGES), `_head()` page headers,
+  section-coloured card titles (`Title.<sec>.TLabel`), two-column Settings, `--shots DIR` layout check mode
+  (run_shots), release virus scan (tools/virus_scan.ps1; VirusTotal needs repo secret VT_API_KEY).
+- PC test rig: C:\Users\Bmo\Desktop\poestuff\claude_test\ — dev\ (dev copy + owner's config copy), watch.bat
+  (minimized watcher; drop go_shots.txt -> screenshots in shots\, go_app.txt -> start dev app, stop.txt -> quit).
+  Owner's real install (poestuff\PoE2Roller) untouched until the end. Dry run on for any in-game test.
+- New features go in new modules (poe2_prices, poe2_clientlog, poe2_market, poe2_calib, poe2_automation...) and
+  new sidebar pages; keep text short, details in InfoIcon/Tooltip.
