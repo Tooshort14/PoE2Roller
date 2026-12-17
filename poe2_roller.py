@@ -22,6 +22,8 @@ import poe2_update as UP
 import poe2_trade as TR
 import poe2_alerts as AL
 import poe2_craftlog as CL
+import poe2_market as MK
+import poe2_prices as PR
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -88,6 +90,7 @@ DEFAULTS = {
     "start_delay": 3,                # seconds to click into the game after pressing Start
     "dry_run": False,                # move the mouse but never click
     "check_popup": True,             # Item check: popup near the mouse after F6
+    "price_open_trade": False,       # F7: also open the trade site (the price shows at the mouse either way)
     "check_updates": True,           # ask GitHub for a newer release when the program starts
     # roll cost estimate
     "est_ilvl": 82,
@@ -563,6 +566,7 @@ class App(tk.Tk):
         self._build_style()
         self._load_config()
         self.clog = CL.CraftLog(DATA_DIR, enabled=bool(self.vars["craft_log"].get()))
+        self.book = PR.PriceBook(os.path.join(DATA_DIR, "prices_cache.json"))
         self._build_ui()
         self.attributes("-topmost", self.vars["on_top"].get())
         self.protocol("WM_DELETE_WINDOW", self._close)
@@ -834,6 +838,8 @@ class App(tk.Tk):
         self._build_sc_tab()
         self.check_tab_index = self.tabs.index("end")
         self._build_check_tab()
+        self._build_prices_tab()
+        self._build_networth_tab()
         self._build_settings()
         self.tabs.finish()
 
@@ -1386,6 +1392,454 @@ class App(tk.Tk):
                 self.after(0, lambda: self._trade_note(f"Price check failed: {e}. The trade site's stat list "
                                                        "couldn't be loaded (internet?).", RED))
         threading.Thread(target=work, daemon=True).start()
+
+    # ---------- Market: prices ----------
+    def _market(self):
+        """Shared by every market feature: one trade client (so the site's rate limits are shared) and the
+        trade site's stat list."""
+        if getattr(self, "trade_client", None) is None:
+            self.trade_client = TR.TradeClient(APP_VERSION)
+        if getattr(self, "_trade_index", None) is None:
+            self._trade_index = TR.StatIndex(TR.load_stats(os.path.join(DATA_DIR, "trade_stats.json")))
+        return self._trade_index, self.trade_client
+
+    def _league_now(self):
+        league = (self.vars["league"].get() or "").strip()
+        if not self.vars["league_manual"].get():
+            try:
+                league = AX.pick_league(league, AX.fetch_leagues())
+            except Exception:
+                pass
+        return league or "Standard"
+
+    def _rates(self):
+        """(Chaos per Divine, Exalted per Chaos): the price book's, else the typed ones."""
+        def num(k):
+            try:
+                return float(self.vars[k].get())
+            except Exception:
+                return None
+        return (self.book.cpd or num("chaos_per_div")), (self.book.epc or num("ex_per_chaos"))
+
+    def _conv(self):
+        cpd, epc = self._rates()
+        try:
+            orbs = dict(json.loads(self.vars["orb_prices"].get() or "{}"))
+        except Exception:
+            orbs = {}
+        orbs.update(self.book.prices or {})
+        return lambda p: TR.to_chaos(p, cpd, epc, orbs)
+
+    def _fmt_chaos(self, chaos):
+        cpd, epc = self._rates()
+        return PR.fmt_div(PR.chaos_to_div(chaos, cpd), cpd, epc) if chaos is not None else "?"
+
+    def price_item(self, text, popup=False):
+        """Price the copied item in the background: exchange items from poe.ninja, uniques and rares from the
+        trade site. The answer shows on the Prices page and, with popup, at the mouse."""
+        if "Rarity:" not in (text or ""):
+            return
+        if getattr(self, "_mk_busy", False):
+            return
+        self._mk_busy = True
+        self.mk_text = text
+        info = AX.parse_item(text)
+        self._mk_show({"kind": "busy", "name": info.get("name") or "", "base": PR._base_line(text)}, popup)
+
+        def work():
+            try:
+                lg = self._league_now()
+                try:
+                    self.book.refresh(lg)
+                except Exception:
+                    pass
+                index, client = self._market()
+                res = MK.price_any(text, index, client, lg, self._conv(), self.book)
+                res["league"] = lg
+            except TR.RateLimited as e:
+                res = {"kind": "error", "error": f"The trade site asks to slow down: {e}."}
+            except Exception as e:
+                res = {"kind": "error", "error": f"{type(e).__name__}: {e}"}
+            res.setdefault("name", info.get("name") or "")
+            res["base"] = PR._base_line(text)
+            self.q.put(("price_result", res, popup))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _mk_lines(self, res):
+        """(title, headline, colour, detail lines) for a price result."""
+        k = res.get("kind")
+        title = res.get("name") or res.get("base") or "Item"
+        fc = self._fmt_chaos
+        if k == "busy":
+            return title, "Pricing...", MUTED, []
+        if k == "error":
+            return title, "No price", RED, [res.get("error", "")]
+        if k == "exchange":
+            cpd, epc = self._rates()
+            f = lambda d: PR.fmt_div(d, cpd, epc)
+            lines = [f"{f(res['each_div'])} each (poe.ninja)"]
+            if res["stack"] > 1:
+                return title, f(res["total_div"]), GREEN, [f"Stack of {res['stack']:,}"] + lines
+            return title, f(res["each_div"]), GREEN, lines
+        if k == "unique":
+            fl, lk = res.get("floor"), res.get("like")
+            main = lk or fl
+            if not main:
+                return title, "Not listed", "#e0a050", ["Nobody is selling one right now."]
+            lines = []
+            if fl:
+                lines.append(f"Any copy: from {fc(fl['min'])}  ({res['floor_total']} listed)")
+            if lk:
+                lines.append(f"Rolled like yours: {fc(lk['low'])}  ({res['like_total']} listed)")
+            elif res.get("used"):
+                lines.append("None listed with rolls as good as yours.")
+            if res.get("roll") is not None:
+                lines.append(f"Your rolls: {round(100 * res['roll'])}% of their ranges")
+            return title, f"≈ {fc(main['low'])}", GREEN, lines
+        if k == "rare":
+            if res.get("error"):
+                return title, "No estimate", "#e0a050", [res["error"]]
+            sm = res.get("summary")
+            if not sm:
+                return title, "No similar items listed", "#e0a050", [
+                    f"Searched with {res['need']} of its {res['of']} stats."]
+            conf = {"good": (GREEN, "close matches"), "fair": (ACCENT, "one stat may differ"),
+                    "rough": (ORANGE, "rough: several stats differ")}[res["confidence"]]
+            head = fc(sm["low"]) if abs(sm["median"] - sm["low"]) < 0.05 * max(sm["low"], 1) else \
+                f"{fc(sm['low'])} – {fc(sm['median'])}"
+            return title, head, conf[0], [
+                f"From {sm['n']} listings with {res['need']} of its {res['of']} stats ({conf[1]})",
+                f"Cheapest {fc(sm['min'])}  ·  {res['total']} listed in all"]
+        return title, "No market price", MUTED, ["Only currency, uniques, rares and magic items are priced."]
+
+    def _mk_show(self, res, popup=False):
+        if res.get("kind") != "busy":
+            self._mk_busy = False
+            self.mk_last = res
+        title, head, color, lines = self._mk_lines(res)
+        if hasattr(self, "mk_name"):
+            self.mk_name.config(text=title)
+            self.mk_price.config(text=head, fg=color)
+            self.mk_detail.config(text="\n".join(lines))
+            self._mk_bars(res.get("values") or [])
+            if res.get("kind") not in ("busy", "error"):
+                self._log(f"Price: {title}: {head}", MUTED)
+        if popup:
+            self._price_popup(title, head, color, lines)
+
+    def _mk_bars(self, values):
+        c = getattr(self, "mk_bars", None)
+        if c is None:
+            return
+        c.delete("all")
+        vals = [v for v in values if v is not None][:10]
+        if not vals:
+            return
+        w, h = int(c.cget("width")), int(c.cget("height"))
+        cap = max(vals[min(len(vals) - 1, len(vals) // 2)] * 3, vals[0] * 1.5, 0.01)
+        bw = min(30, (w - 8) / len(vals) - 6)
+        for i, v in enumerate(vals):
+            bh = max(3, (h - 18) * min(v, cap) / cap)
+            x = 4 + i * (bw + 6)
+            c.create_rectangle(x, h - 14 - bh, x + bw, h - 14, fill=GREEN if i < 5 else BORDER, width=0)
+        c.create_text(4, h - 2, anchor="sw", text="cheapest listings, left to right", fill=MUTED,
+                      font=("Segoe UI", 8))
+
+    def _price_popup(self, title, head, color, lines):
+        old = getattr(self, "mk_pop", None)
+        if old is not None:
+            try:
+                old.destroy()
+            except Exception:
+                pass
+        try:
+            x, y = (pyautogui.position() if pyautogui else (self.winfo_pointerx(), self.winfo_pointery()))
+        except Exception:
+            x, y = 200, 200
+        pop = tk.Toplevel(self)
+        pop.wm_overrideredirect(True)
+        try:
+            pop.attributes("-topmost", True)
+        except Exception:
+            pass
+        outer = tk.Frame(pop, bg=GREEN if color == GREEN else BORDER)
+        outer.pack()
+        inner = tk.Frame(outer, bg=CARD, padx=12, pady=9)
+        inner.pack(padx=1, pady=1)
+        tk.Label(inner, text=title, bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
+        tk.Label(inner, text=head, bg=CARD, fg=color, font=("Segoe UI Semibold", 16)).pack(anchor="w")
+        for l in lines[:4]:
+            tk.Label(inner, text=l, bg=CARD, fg=TEXT, font=("Segoe UI", 9)).pack(anchor="w")
+        pop.update_idletasks()
+        sw = pop.winfo_screenwidth()
+        px = int(x) + 24 if int(x) + 24 + pop.winfo_reqwidth() < sw else int(x) - 24 - pop.winfo_reqwidth()
+        pop.geometry(f"+{px}+{int(y) + 16}")
+        for w in (pop, outer, inner) + tuple(inner.winfo_children()):
+            w.bind("<Button-1>", lambda e: pop.destroy())
+        self.mk_pop = pop
+        if head != "Pricing...":
+            pop.after(9000, lambda: pop.winfo_exists() and pop.destroy())
+
+    def _build_prices_tab(self):
+        root = self._tab("Prices")
+        root.columnconfigure(1, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
+        self._head(head, "Prices", f"Hover an item in the game and press {hk_show(HOTKEYS['price'])}: "
+                                   "its price shows at the mouse.")
+        left = tk.Frame(root, bg=BG, width=430)
+        left.grid(row=1, column=0, sticky="nw", padx=(0, 14))
+        c1, f1 = self._card(left, "LAST PRICE CHECK")
+        c1.pack(fill="x", pady=(0, 12))
+        self.mk_name = tk.Label(f1, text="Nothing priced yet", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11),
+                                anchor="w", justify="left", wraplength=380)
+        self.mk_name.grid(row=1, column=0, columnspan=2, sticky="w")
+        self.mk_price = tk.Label(f1, text="—", bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 22), anchor="w")
+        self.mk_price.grid(row=2, column=0, columnspan=2, sticky="w", pady=(2, 2))
+        self.mk_detail = tk.Label(f1, text="Uniques and rares are priced from the trade site, everything sold "
+                                           "on the Currency Exchange from poe.ninja.", bg=CARD, fg=MUTED,
+                                  font=("Segoe UI", 9), anchor="w", justify="left", wraplength=380)
+        self.mk_detail.grid(row=3, column=0, columnspan=2, sticky="w")
+        self.mk_bars = tk.Canvas(f1, width=380, height=74, bg=CARD, highlightthickness=0)
+        self.mk_bars.grid(row=4, column=0, columnspan=2, sticky="w", pady=(10, 4))
+        bt = ttk.Frame(f1, style="Card.TFrame")
+        bt.grid(row=5, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        tipped(bt, ttk.Button, f"Prices an item you copied with {COPY_NAME}.", text="Price clipboard",
+               style="Accent.TButton", command=lambda: self.price_item(self._clip_get())).pack(side="left")
+        tipped(bt, ttk.Button, "Opens the trade site with the same search.", text="Open on trade site",
+               command=lambda: self.price_check([getattr(self, "mk_text", "")] if getattr(self, "mk_text", "")
+                                                else None)).pack(side="left", padx=(8, 0))
+
+        c2, f2 = self._card(left, "RATES")
+        c2.pack(fill="x", pady=(0, 12))
+        self.mk_rates = ttk.Label(f2, text="", style="TLabel")
+        self.mk_rates.grid(row=1, column=0, sticky="w")
+        self.mk_age = ttk.Label(f2, text="", style="Muted.TLabel")
+        self.mk_age.grid(row=2, column=0, sticky="w", pady=(2, 0))
+        tipped(f2, ttk.Button, "Fetches fresh prices from poe.ninja (they also refresh by themselves every "
+                               "30 minutes when you price something).", text="Refresh prices",
+               command=self._mk_refresh).grid(row=3, column=0, sticky="w", pady=(10, 0))
+        tipped(f2, ttk.Checkbutton, f"{hk_show(HOTKEYS['price'])} also opens the trade site in your browser.",
+               text=f"{hk_show(HOTKEYS['price'])} also opens the trade site", variable=self.vars["price_open_trade"],
+               command=lambda: self._save_config(quiet=True)).grid(row=4, column=0, sticky="w", pady=(8, 0))
+
+        right = tk.Frame(root, bg=BG)
+        right.grid(row=1, column=1, sticky="nsew")
+        right.columnconfigure(0, weight=1)
+        c3, f3 = self._card(right, "EXCHANGE PRICES")
+        c3.grid(row=0, column=0, sticky="nsew")
+        f3.columnconfigure(0, weight=1)
+        sr = ttk.Frame(f3, style="Card.TFrame")
+        sr.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+        ttk.Label(sr, text="Find", style="Muted.TLabel").pack(side="left", padx=(0, 8))
+        self.mk_find = tk.StringVar()
+        ttk.Entry(sr, textvariable=self.mk_find, width=28).pack(side="left")
+        self.mk_find.trace_add("write", lambda *a: self._mk_fill())
+        cols = (("name", "Item", 240), ("div", "Divine", 80), ("ex", "Exalted", 80))
+        tv = ttk.Treeview(f3, columns=[c[0] for c in cols], show="headings", height=20, selectmode="browse")
+        for key, title, width in cols:
+            tv.heading(key, text=title)
+            tv.column(key, width=width, stretch=key == "name", anchor="w" if key == "name" else "e")
+        tv.grid(row=2, column=0, sticky="nsew")
+        sb = ttk.Scrollbar(f3, orient="vertical", command=tv.yview)
+        sb.grid(row=2, column=1, sticky="ns")
+        tv.configure(yscrollcommand=sb.set)
+        self.mk_tree = tv
+        self._mk_fill()
+
+    def _mk_fill(self):
+        tv = getattr(self, "mk_tree", None)
+        if tv is None:
+            return
+        cpd, epc = self._rates()
+        self.mk_rates.config(text=(f"1 Divine = {cpd:,.1f} Chaos  ·  1 Chaos = {epc:,.1f} Exalted"
+                                   if cpd and epc else "No rates yet"))
+        self.mk_age.config(text=f"poe.ninja, {self.book.league or 'no league'}, updated {self.book.age_text()}")
+        tv.delete(*tv.get_children())
+        find = (self.mk_find.get() or "").strip().lower()
+        for name, div in sorted((self.book.prices or {}).items(), key=lambda kv: -float(kv[1] or 0)):
+            if find and find not in name:
+                continue
+            ex = div * cpd * epc if (cpd and epc) else None
+            tv.insert("", "end", values=(name.title(), f"{div:,.3f}" if div < 1 else f"{div:,.2f}",
+                                         f"{ex:,.1f}" if ex is not None else ""))
+
+    def _mk_refresh(self):
+        self.mk_age.config(text="Fetching from poe.ninja...")
+
+        def work():
+            try:
+                lg = self._league_now()
+                self.book.refresh(lg, force=True)
+                self.after(0, self._mk_fill)
+            except Exception as e:
+                self.after(0, lambda: self.mk_age.config(text=f"Couldn't reach poe.ninja: {e}"))
+        threading.Thread(target=work, daemon=True).start()
+
+    # ---------- Market: net worth ----------
+    def _build_networth_tab(self):
+        root = self._tab("Net worth")
+        root.columnconfigure(1, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
+        self._head(head, "Net worth", "Scan your tabs with the Stash scanner, add them here, and track your wealth.")
+        self.nw_items, self.nw_uniques, self.nw_snap = [], {}, None
+        left = tk.Frame(root, bg=BG)
+        left.grid(row=1, column=0, sticky="nw", padx=(0, 14))
+        c1, f1 = self._card(left, "TOTAL")
+        c1.pack(fill="x", pady=(0, 12))
+        self.nw_total = tk.Label(f1, text="—", bg=CARD, fg=GREEN, font=("Segoe UI Semibold", 24), anchor="w")
+        self.nw_total.grid(row=1, column=0, columnspan=2, sticky="w")
+        self.nw_parts = tk.Label(f1, text="No items added yet.", bg=CARD, fg=MUTED, font=("Segoe UI", 9),
+                                 anchor="w", justify="left")
+        self.nw_parts.grid(row=2, column=0, columnspan=2, sticky="w", pady=(2, 10))
+        for i, (text, tip, cmd, style) in enumerate((
+                ("Add last scan", "Adds the items of the Stash scanner's last scan (scan another tab and add "
+                 "it too).", self._nw_add_scan, "Accent.TButton"),
+                ("Price uniques", "Looks up each unique on the trade site (a couple of seconds each).",
+                 self._nw_price_uniques, "TButton"),
+                ("Save snapshot", "Adds today's total to the chart.", self._nw_save, "TButton"),
+                ("Start over", "Forgets the added items (saved snapshots stay).", self._nw_clear, "TButton"))):
+            b = ttk.Button(f1, text=text, command=cmd, style=style)
+            b.grid(row=3 + i // 2, column=i % 2, sticky="ew", padx=(0, 6) if i % 2 == 0 else 0, pady=(0, 6))
+            Tooltip(b, tip)
+        f1.columnconfigure(0, weight=1)
+        f1.columnconfigure(1, weight=1)
+        self.nw_note = ttk.Label(f1, text="", style="Muted.TLabel", wraplength=330, justify="left")
+        self.nw_note.grid(row=5, column=0, columnspan=2, sticky="w")
+
+        c2, f2 = self._card(left, "MOST VALUABLE")
+        c2.pack(fill="x")
+        cols = (("item", "Item", 190), ("n", "Qty", 50), ("value", "Value", 90))
+        tv = ttk.Treeview(f2, columns=[c[0] for c in cols], show="headings", height=10, selectmode="browse")
+        for key, title, width in cols:
+            tv.heading(key, text=title)
+            tv.column(key, width=width, stretch=key == "item", anchor="w" if key == "item" else "e")
+        tv.grid(row=1, column=0, sticky="ew")
+        self.nw_tree = tv
+
+        right = tk.Frame(root, bg=BG)
+        right.grid(row=1, column=1, sticky="nsew")
+        right.columnconfigure(0, weight=1)
+        c3, f3 = self._card(right, "OVER THE LEAGUE")
+        c3.grid(row=0, column=0, sticky="ew")
+        f3.columnconfigure(0, weight=1)
+        self.nw_chart = tk.Canvas(f3, height=300, bg=CARD, highlightthickness=0)
+        self.nw_chart.grid(row=1, column=0, sticky="ew")
+        self.nw_chart.bind("<Configure>", lambda e: self._nw_chart())
+        self.nw_hist_lbl = ttk.Label(f3, text="", style="Muted.TLabel")
+        self.nw_hist_lbl.grid(row=2, column=0, sticky="w", pady=(6, 0))
+
+    def _nw_add_scan(self):
+        rows = [r for r in getattr(self, "sc_rows", []) if r.get("text")]
+        if not rows:
+            self.nw_note.config(text="Scan a tab on the Stash scanner first.", foreground="#e0a050")
+            return
+        known = {id(x) for x in self.nw_items}
+        new = [r for r in rows if id(r) not in known]
+        self.nw_items.extend(new)
+        self.nw_note.config(text=f"Added {len(new)} item(s).", foreground=GREEN)
+        self._nw_refresh()
+
+    def _nw_clear(self):
+        self.nw_items, self.nw_uniques = [], {}
+        self.nw_note.config(text="", foreground=MUTED)
+        self._nw_refresh()
+
+    def _nw_refresh(self):
+        snap = PR.nw_total(self.nw_items, self.book, self.nw_uniques)
+        self.nw_snap = snap
+        cpd, epc = self._rates()
+        f = lambda d: PR.fmt_div(d, cpd, epc)
+        self.nw_total.config(text=f(snap["divine"]) if snap["items"] else "—")
+        if snap["items"]:
+            uniq = sum(1 for it in self.nw_items if "Rarity: Unique" in (it.get("text") or ""))
+            self.nw_parts.config(text=f"Exchange items {f(snap['currency_div'])}  ·  uniques "
+                                      f"{f(snap['unique_div'])}\n{snap['items']} items, {snap['priced']} priced"
+                                      + (f"  ·  {uniq - len(self.nw_uniques)} uniques not priced yet"
+                                         if uniq > len(self.nw_uniques) else ""))
+        else:
+            self.nw_parts.config(text="No items added yet.")
+        self.nw_tree.delete(*self.nw_tree.get_children())
+        for nm, n, tot, kind in snap["lines"][:60]:
+            self.nw_tree.insert("", "end", values=(nm, f"{n:,}", f(tot)))
+        self._nw_chart()
+
+    def _nw_price_uniques(self):
+        names = {}
+        for it in self.nw_items:
+            info = AX.parse_item(it.get("text") or "")
+            if (info.get("rarity") or "").lower() == "unique" and info.get("name") not in self.nw_uniques:
+                names.setdefault(info.get("name"), it["text"])
+        if not names:
+            self.nw_note.config(text="No unpriced uniques.", foreground=MUTED)
+            return
+        self.nw_note.config(text=f"Pricing {len(names)} unique(s)...", foreground=MUTED)
+
+        def work():
+            done = 0
+            try:
+                lg = self._league_now()
+                try:
+                    self.book.refresh(lg)
+                except Exception:
+                    pass
+                index, client = self._market()
+                conv, cpd = self._conv(), self._rates()[0]
+                for nm, text in names.items():
+                    u = MK.unique_value(text, index, client, lg, conv)
+                    fl = u.get("floor")
+                    self.nw_uniques[nm] = PR.chaos_to_div(fl["low"], cpd) if (fl and cpd) else 0.0
+                    done += 1
+                    self.after(0, lambda d=done: self.nw_note.config(text=f"Priced {d} of {len(names)}..."))
+                msg, col = f"Priced {done} unique(s) (average of the 5 cheapest copies).", GREEN
+            except TR.RateLimited as e:
+                msg, col = f"Trade site busy after {done}: {e}. Press again later.", "#e0a050"
+            except Exception as e:
+                msg, col = f"Stopped after {done}: {e}", RED
+            self.after(0, lambda: (self.nw_note.config(text=msg, foreground=col), self._nw_refresh()))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _nw_save(self):
+        if not self.nw_snap or not self.nw_snap["items"]:
+            self.nw_note.config(text="Add a scan first.", foreground="#e0a050")
+            return
+        snap = dict(self.nw_snap, time=time.strftime("%Y-%m-%d %H:%M"), league=self.book.league or self._league_now())
+        PR.nw_save(DATA_DIR, snap)
+        self.nw_note.config(text="Snapshot saved.", foreground=GREEN)
+        self._nw_chart()
+
+    def _nw_chart(self):
+        c = getattr(self, "nw_chart", None)
+        if c is None:
+            return
+        c.delete("all")
+        hist = PR.nw_history(DATA_DIR, self.book.league or None)
+        w, h = max(c.winfo_width(), 300), int(c.cget("height"))
+        if len(hist) < 2:
+            c.create_text(w // 2, h // 2, text="Save a snapshot now and then: your wealth shows here as a line.",
+                          fill=MUTED, font=("Segoe UI", 10))
+            self.nw_hist_lbl.config(text=f"{len(hist)} snapshot(s)")
+            return
+        vals = [r["divine"] for r in hist]
+        lo, hi = min(vals), max(vals)
+        span = (hi - lo) or max(hi, 1)
+        L, R, T, B = 56, 16, 14, 30
+        pts = [(L + (w - L - R) * i / (len(vals) - 1), T + (h - T - B) * (1 - (v - lo) / span)) for i, v in
+               enumerate(vals)]
+        for frac in (0, 0.5, 1):
+            y = T + (h - T - B) * frac
+            c.create_line(L, y, w - R, y, fill=BORDER)
+            c.create_text(L - 8, y, anchor="e", fill=MUTED, font=("Segoe UI", 8),
+                          text=f"{hi - span * frac:,.1f}")
+        c.create_line(*[x for p in pts for x in p], fill=GREEN, width=2, smooth=True)
+        for x, y in pts:
+            c.create_oval(x - 3, y - 3, x + 3, y + 3, fill=GREEN, outline="")
+        c.create_text(L, h - 8, anchor="w", fill=MUTED, font=("Segoe UI", 8), text=hist[0].get("time", ""))
+        c.create_text(w - R, h - 8, anchor="e", fill=MUTED, font=("Segoe UI", 8), text=hist[-1].get("time", ""))
+        ch = vals[-1] - vals[0]
+        self.nw_hist_lbl.config(text=f"{len(hist)} snapshots in Divine Orbs  ·  "
+                                     f"{'+' if ch >= 0 else ''}{ch:,.1f} Div since the first")
 
     def _is_weapon(self, info):
         cls = info.get("item_class")
@@ -4388,6 +4842,13 @@ class App(tk.Tk):
         return True
 
     def _tab_changed(self):
+        try:
+            page = self.tabs.tab(self.tabs.select(), "text")
+        except Exception:
+            page = ""
+        if page == "Prices" and not self.book.prices and not getattr(self, "_mk_fetching", False):
+            self._mk_fetching = True
+            self._mk_refresh()
         k = self._visible_kind()
         if k in ("chaos", "ta", "wr", "pl", "sc") and not (self._running() or self._countdown_job):
             self.work_kind = k
@@ -5327,10 +5788,13 @@ class App(tk.Tk):
                     self.tabs.select(self.check_tab_index)
                     self.check_text(msg[1], popup=True)
                 elif kind == "check_price":
-                    self.tabs.select(self.check_tab_index)
                     self.check_text(msg[1])
                     if "Rarity:" in (msg[1] or ""):
-                        self.price_check()
+                        self.price_item(msg[1], popup=True)
+                        if self.vars["price_open_trade"].get():
+                            self.price_check()
+                elif kind == "price_result":
+                    self._mk_show(msg[1], msg[2])
         except queue.Empty:
             pass
         if self.run_started:

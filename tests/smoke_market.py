@@ -1,0 +1,66 @@
+# Prices and market brain without the network. Run: python tests/smoke_market.py
+import os, sys, tempfile
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import poe2_prices as PR, poe2_market as MK, poe2_trade as TR
+ok = 0
+def check(c, msg):
+    global ok
+    if not c:
+        print("FAIL", msg); sys.exit(1)
+    ok += 1
+
+# --- price book ---
+tmp = tempfile.mkdtemp()
+calls = []
+def fp(lg):
+    calls.append(lg); return {"chaos orb": 0.04, "exalted orb": 0.0065, "omen of sinistral exaltation": 0.5,
+                              "essence of the body": 0.003, "artificer's orb": 0.0077}
+book = PR.PriceBook(os.path.join(tmp, "p.json"), fetch_prices=fp, fetch_rates=lambda lg: (25.0, 6.0), clock=lambda: 1000)
+check(book.refresh("L") and not book.refresh("L") and calls == ["L"], "refresh once, then cached")
+book2 = PR.PriceBook(os.path.join(tmp, "p.json"), fetch_prices=fp, fetch_rates=lambda lg: (25.0, 6.0), clock=lambda: 1100)
+check(book2.fresh("L") and book2.lookup("Chaos Orb") == 0.04, "cache file survives a restart")
+check(book.lookup("Artificers Orb") == 0.0077, "apostrophes ignored")
+CUR = "Item Class: Stackable Currency\r\nRarity: Currency\r\nChaos Orb\r\n--------\r\nStack Size: 1,234/40\r\n--------\r\nRemoves a random modifier"
+r = book.price_text(CUR)
+check(r and r[0] == "Chaos Orb" and r[2] == 1234 and abs(r[3] - 49.36) < 1e-6, "stack priced")
+check(PR.stack_size("x") == 1 and PR.stack_size("Stack Size: 7/10") == 7, "stack size")
+check(PR.fmt_div(2.345, 25, 6) == "2.3 Div" and PR.fmt_div(0.04, 25, 6) == "6.0 Ex" and PR.fmt_div(0.5, 25, 6) == "75 Ex", "formats")
+check(PR.fmt_div(0.04, 25, None) == "1.0 Chaos" and PR.fmt_div(None) == "?", "format fallbacks")
+RARE = "Item Class: Rings\r\nRarity: Rare\r\nDoom Loop\r\nSapphire Ring\r\n--------\r\n+20% to Cold Resistance\r\n"
+check(book.price_text(RARE) is None, "rares are not exchange items")
+snap = PR.nw_total([{"text": CUR}, {"text": RARE}, {"text": ""}], book)
+check(snap["items"] == 2 and snap["priced"] == 1 and abs(snap["divine"] - 49.36) < 1e-3, "net worth sums exchange items")
+PR.nw_save(tmp, dict(snap, time="t1", league="L")); PR.nw_save(tmp, dict(snap, time="t2", league="X"))
+check([h["time"] for h in PR.nw_history(tmp, "L")] == ["t1"], "history per league")
+
+# --- trade: fake client ---
+IDX = TR.StatIndex(TR.parse_stats({"result": [{"id": "explicit", "entries": [
+    {"id": "explicit.stat_cold", "text": "+#% to Cold Resistance", "type": "explicit"},
+    {"id": "explicit.stat_life", "text": "+# to maximum Life", "type": "explicit"},
+    {"id": "explicit.stat_ms", "text": "#% increased Movement Speed", "type": "explicit"},
+    {"id": "explicit.stat_dex", "text": "+# to Dexterity", "type": "explicit"}]}]}))
+class Fake:
+    def __init__(self, answers): self.answers, self.queries = list(answers), []
+    def prices(self, q, league, n=10):
+        self.queries.append(q); a = self.answers.pop(0); return a, [{"amount": x, "currency": "chaos"} for x in range(1, min(a, 10) + 1)]
+conv = lambda p: float(p["amount"])
+RARE2 = RARE + "+60 to maximum Life\r\n"
+f = Fake([1, 9])
+e = MK.estimate_rare(RARE2, IDX, f, "L", conv)
+check(e["of"] == 2 and e["need"] == 1 and e["summary"]["n"] == 9 and e["confidence"] == "fair", "relaxes one stat when too few")
+check(f.queries[1]["query"]["stats"][0]["type"] == "count" and f.queries[1]["query"]["stats"][0]["value"]["min"] == 1, "count group")
+f = Fake([20])
+e = MK.estimate_rare(RARE2, IDX, f, "L", conv)
+check(e["need"] == 2 and e["confidence"] == "good" and len(f.queries) == 1, "exact match is enough")
+check(MK.estimate_rare("Rarity: Rare\r\nX\r\nY\r\n", IDX, Fake([]), "L", conv).get("error"), "no stats -> error")
+UNI = ("Item Class: Boots\r\nRarity: Unique\r\nBushwhack\r\nLizardscale Boots\r\n--------\r\n{ Unique Modifier — Speed }\n"
+       "25(15-25)% increased Movement Speed\r\n{ Unique Modifier — Attribute }\n+20(10-20) to Dexterity\r\n")
+f = Fake([72, 6])
+u = MK.price_any(UNI, IDX, f, "L", conv, book)
+check(u["kind"] == "unique" and u["floor_total"] == 72 and u["like_total"] == 6 and u["roll"] == 1.0, "unique floor + like yours")
+check(f.queries[0]["query"]["stats"][0]["filters"] == [] and f.queries[0]["query"]["name"] == "Bushwhack", "floor search has no stats")
+check(MK.price_any(CUR, IDX, Fake([]), "L", conv, book)["kind"] == "exchange", "currency priced from the book, no trade call")
+rows = MK.profit_rows([{"label": "a"}, {"label": "b"}, {"label": "c"}],
+                      lambda c: {"cost": 10}, lambda c: 2, lambda c: {"a": 15, "b": 40, "c": None}[c["label"]])
+check([r["label"] for r in rows] == ["b", "a"] and rows[0]["profit"] == 28, "profit ranking")
+print(f"{ok} checks passed")

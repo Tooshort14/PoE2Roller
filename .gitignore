@@ -25,3 +25,5 @@ craft_runs.csv
 craft_mod_counts.csv
 problem_report.txt
 trade_stats.json
+prices_cache.json
+networth.csv
