@@ -53,8 +53,25 @@ check(AL.valid_webhook("https://discord.com/api/webhooks/1/abc") and not AL.vali
       "only Discord webhooks")
 ps = AL.toast_script("It's done", "a 'b' c")
 check("'It''s done'" in ps and "'a ''b'' c'" in ps, "notification text quoted safely")
+ps2 = AL.toast_script("t", "x", AL.APP_ID)
+check("CreateToastNotifier('PoE2Roller.Alerts')" in ps2 and "'SETTING=' + $notifier.Setting" in ps2,
+      "notification sent under the program's own name, and Windows' setting printed")
+check(AL.toast_problem("SETTING=Enabled\n") == "" and AL.toast_problem("") == "", "no problem when Windows takes it")
+check("switched off for PoE2 Roller" in AL.toast_problem("SETTING=DisabledForApplication"),
+      "says when Windows has the program's notifications off")
+check("switched off" in AL.toast_problem("SETTING=DisabledForUser") and
+      "Odd" in AL.toast_problem("SETTING=Odd"), "other Windows settings named")
+heard = []
+AL._safe(lambda: "Windows has notifications switched off", report=heard.append)
+def boom():
+    raise OSError("no powershell")
+boom.label = "Windows notification"
+AL._safe(boom, report=heard.append)
+AL._safe(lambda: "", report=heard.append)
+check(heard == ["Windows has notifications switched off", "Windows notification alert failed: no powershell"],
+      "alert problems reported, never raised")
 sent = []
-AL._bg = lambda fn, *a: sent.append(fn.__name__)
+AL._bg = lambda fn, *a, report=None: sent.append(fn.__name__)
 AL.send("hit", "t", "x", sound=True, toast=False, webhook="")
 check(sent == ["_sound"], "only the chosen alerts fire")
 

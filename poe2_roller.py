@@ -3370,7 +3370,9 @@ class App(tk.Tk):
                     "by itself (out of currency, an error, the limit). Never when you stop it.")
         tipped(fa, ttk.Checkbutton, "A short Windows sound.", text="Sound",
                variable=self.vars["alert_sound"]).grid(row=2, column=0, sticky="w", pady=(6, 0))
-        tipped(fa, ttk.Checkbutton, "A Windows notification in the corner of the screen.",
+        tipped(fa, ttk.Checkbutton, "A Windows notification in the corner of the screen. While a full-screen "
+                                    "game runs, Windows' Do not disturb may keep it out of sight: it still waits "
+                                    "in the notification centre (Windows key + N).",
                text="Windows notification", variable=self.vars["alert_toast"]).grid(row=2, column=1, sticky="w",
                                                                                    padx=(12, 0), pady=(6, 0))
         ttk.Label(fa, text="Discord webhook", style="TLabel").grid(row=3, column=0, sticky="w", pady=(8, 0))
@@ -3380,6 +3382,8 @@ class App(tk.Tk):
                     "URL, and paste it here. Messages go to that channel, e.g. to your phone. Kept only on this PC.")
         tipped(fa, ttk.Button, "Sends a test alert with the options above.", text="Test alert",
                command=self.test_alert).grid(row=4, column=0, sticky="w", pady=(10, 0))
+        self.alert_msg_lbl = ttk.Label(fa, text="", style="Muted.TLabel", wraplength=560, justify="left")
+        self.alert_msg_lbl.grid(row=4, column=1, columnspan=2, sticky="w", padx=(12, 0), pady=(10, 0))
 
         cp, fp = self._card(page, "SOMETHING WRONG?")
         cp.pack(fill="x", pady=(0, 12))
@@ -4917,11 +4921,32 @@ class App(tk.Tk):
                 self._log("Discord alert skipped: the webhook should start with https://discord.com/api/webhooks/",
                           ACCENT)
                 hook = ""
+            sound, toast = bool(self.vars["alert_sound"].get()), bool(self.vars["alert_toast"].get())
             AL.send(event, f"PoE2 Roller: {label}" if not test else "PoE2 Roller: test alert", detail,
-                    sound=bool(self.vars["alert_sound"].get()), toast=bool(self.vars["alert_toast"].get()),
-                    webhook=hook)
+                    sound=sound, toast=toast, webhook=hook, report=lambda m: self._alert_problem(m, test))
+            if test:
+                ways = [w for w, on in (("sound", sound), ("Windows notification", toast), ("Discord", hook)) if on]
+                msg = "Test alert sent: " + (", ".join(ways) if ways else "nothing is switched on") + "."
+                self._log(msg, GREEN if ways else ACCENT)
+                self._alert_note(msg, GREEN if ways else ACCENT)
         except Exception as e:
             self._log(f"Alert failed: {e}", RED)
+
+    def _alert_problem(self, msg, test=False):
+        """From an alert thread: say once per session (every time for a test) why an alert did not show."""
+        seen = self.__dict__.setdefault("_alert_seen", set())
+        if test or msg not in seen:
+            seen.add(msg)
+            self.q.put(("alert_note", msg, ACCENT))
+
+    def _alert_note(self, msg, color):
+        """Show an alert result under the Test alert button (and in the log)."""
+        lbl = getattr(self, "alert_msg_lbl", None)
+        if lbl is not None:
+            try:
+                lbl.configure(text=msg, foreground=color)
+            except Exception:
+                pass
 
     def test_alert(self):
         self._alert("test", "TEST", "This is how an alert looks. Hits only / Hits and stops sets when they come.",
@@ -4987,6 +5012,9 @@ class App(tk.Tk):
                         self._log("On the item: " + "; ".join(h.describe() for h in hits), GREEN)
                 elif kind == "log":
                     self._log(msg[1], msg[2])
+                elif kind == "alert_note":
+                    self._log(msg[1], msg[2])
+                    self._alert_note(msg[1], msg[2])
                 elif kind == "status":
                     self._set_status(msg[1], msg[2], msg[3])
                 elif kind == "done":
