@@ -112,11 +112,16 @@ def build_query(text, index, pct=90, category_weapon=False):
     local = category_weapon or info.get("item_class") in LOCAL_CLASSES
     filters, either, used, skipped = [], [], [], []
     lines = []
+    unique = (info.get("rarity") or "").lower() == "unique"
     if info.get("advanced") and info.get("blocks"):
         for b in info["blocks"]:
             flag = next((TYPE_FOR_FLAG[f] for f in str(b.get("flags", "")).lower().split() if f in TYPE_FOR_FLAG),
                         "explicit")
             lines += [(l, flag) for l in b["lines"]]
+    elif info.get("other"):                       # uniques (and implicits) with Advanced Mod Descriptions on
+        for b in info["other"]:
+            kind = "implicit" if b["affix"].lower() == "implicit" else "explicit"
+            lines += [(re.sub(r"\s*[—–-]\s*Unscalable Value$", "", l), kind) for l in b["lines"]]
     else:
         lines = [(l, "explicit") for l in _mod_lines(info)]
     for line, kind in lines:
@@ -146,12 +151,14 @@ def build_query(text, index, pct=90, category_weapon=False):
     base = _base_type(info, text)
     if base:
         q["query"]["type"] = base
+    if unique and info.get("name"):
+        q["query"]["name"] = info["name"]           # the unique itself, by name
     return q, used, skipped
 
 
 def _base_type(info, text):
     lines = [l.strip() for l in text.splitlines() if l.strip()]
-    if (info.get("rarity") or "").lower() == "rare" and len(lines) >= 4 and not lines[3].startswith("--"):
+    if (info.get("rarity") or "").lower() in ("rare", "unique") and len(lines) >= 4 and not lines[3].startswith("--"):
         return lines[3]
     if (info.get("rarity") or "").lower() == "normal" and len(lines) >= 3:
         return lines[2]

@@ -75,6 +75,36 @@ AL._bg = lambda fn, *a, report=None: sent.append(fn.__name__)
 AL.send("hit", "t", "x", sound=True, toast=False, webhook="")
 check(sent == ["_sound"], "only the chosen alerts fire")
 
+
+# ---- uniques in the item check and price check (live text from the game, 1.0) ----
+import poe2_affixes as AX
+UNI = ("Item Class: Boots\r\nRarity: Unique\r\nBushwhack\r\nLizardscale Boots\r\n--------\r\nEvasion Rating: 182 "
+       "(augmented)\r\n--------\r\nRequires: Level 33, 45 Dex\r\n--------\r\nSockets: S \r\n--------\r\nItem Level: 74"
+       "\r\n--------\r\n+13% to Chaos Resistance (rune)\r\n--------\r\n{ Unique Modifier — Speed }\n25(15-25)% increased "
+       "Movement Speed\r\n{ Unique Modifier — Evasion }\n54(50-80)% increased Evasion Rating\r\n{ Unique Modifier — "
+       "Attribute }\n+20(10-20) to Dexterity\r\n{ Unique Modifier — Physical }\nPhysical Damage is Pinning — Unscalable "
+       "Value\r\n--------\r\nBanished for his tragic failure,\r\nErian learned to hunt to survive.\r\n--------\r\n"
+       "Corrupted\r\n")
+ui = AX.parse_item(UNI)
+check(ui["described"] and not ui["advanced"] and not ui["blocks"], "unique headers: descriptions on, no tiers")
+check([b["label"] for b in ui["other"]] == ["Speed", "Evasion", "Attribute", "Physical"]
+      and ui["other"][0]["lines"] == ["25(15-25)% increased Movement Speed"], "unique mods read with their labels")
+check(AX.roll_quality(["25(15-25)% x"]) == 1.0 and abs(AX.roll_quality(["54(50-80)% x"]) - 4 / 30) < 1e-9
+      and AX.roll_quality(["Physical Damage is Pinning"]) is None
+      and AX.roll_quality(["Adds 10(8-12) to 20(18-22) x"]) == 0.5, "roll quality")
+check(AX.plain_line("+20(10-20) to Dexterity") == "+20 to Dexterity", "plain line")
+check(not any("Unique Modifier" in l for l in ui["lines"]), "headers never read as mod lines")
+UIDX = TR.StatIndex(TR.parse_stats({"result": [{"id": "explicit", "entries": [
+    {"id": "explicit.stat_2250533757", "text": "#% increased Movement Speed", "type": "explicit"},
+    {"id": "explicit.stat_3261801346", "text": "+# to Dexterity", "type": "explicit"}]}]}))
+uq, uused, uskip = TR.build_query(UNI, UIDX, 90)
+check(uq["query"].get("name") == "Bushwhack" and uq["query"].get("type") == "Lizardscale Boots",
+      "a unique is searched by its name and base")
+uf = {f["id"]: f.get("value", {}).get("min") for f in uq["query"]["stats"][0]["filters"]}
+check(uf == {"explicit.stat_2250533757": 22, "explicit.stat_3261801346": 18}
+      and "Physical Damage is Pinning" in uskip and not any("rune" in l for l in uused + uskip),
+      "unique stats at 90% of the roll; the rune line left out")
+
 # ---- problem report ----
 rep = TL.problem_report({"Version": "0.10.0"}, {"alert_discord": "https://discord.com/api/webhooks/SECRET",
                                                 "orb_x": 5, "pl_pos": "x" * 400}, [f"l{i}" for i in range(300)],

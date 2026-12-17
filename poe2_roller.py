@@ -212,7 +212,8 @@ def range_text(mod_text):
 
 def affix_tag(parent, affix, bg=CARD):
     """A small coloured PREFIX / SUFFIX label."""
-    c = PREFIX_C if affix.lower().startswith("pre") else SUFFIX_C
+    a = affix.lower()
+    c = PREFIX_C if a.startswith("pre") else SUFFIX_C if a.startswith("suf") else ACCENT
     return tk.Label(parent, text=affix.upper(), bg=bg, fg=c, font=("Segoe UI Semibold", 8), width=7, anchor="w")
 
 RISK_NOTE = ("Automating the game goes against Grinding Gear Games' rules and can get an account banned. "
@@ -1254,6 +1255,8 @@ class App(tk.Tk):
             self.chk_sum.config(text="")
             return res
         title = res["base"] or res["item_class"]
+        if (res["rarity"] or "").lower() == "unique" and res.get("name") and res["name"] != title:
+            title = f"{res['name']}   ·   {title}"
         self.chk_title.config(text=f"{title}   ·   {res['rarity'] or '?'}")
         sub = [res["item_class"]]
         if res["ilvl"]:
@@ -1271,9 +1274,15 @@ class App(tk.Tk):
         op = res.get("open", {})
         if op.get("cap") and res["advanced"]:
             lines.append(f"Open: {op['prefix']} prefix, {op['suffix']} suffix.")
-        if not res["advanced"]:
+        other = res.get("other", [])
+        rolls = [o["roll"] for o in other if o["roll"] is not None]
+        if rolls:
+            top = sum(1 for r in rolls if r >= 0.999)
+            lines.append(f"Rolls: {round(100 * sum(rolls) / len(rolls))}% of their ranges on average"
+                         + (f", {top} of {len(rolls)} at the top." if top else "."))
+        if not res.get("described", res["advanced"]):
             lines.append("No tier names in the text: turn on Advanced Mod Descriptions (Options > UI) for tiers.")
-        if not res["known_class"]:
+        if not res["known_class"] and not other:
             lines.append(f"No tier data for {res['item_class']}.")
         self.chk_sum.config(text="   ".join(lines))
         for w in self.chk_box.winfo_children():
@@ -1297,12 +1306,45 @@ class App(tk.Tk):
             extra = [f'"{m["name"]}"'] if m["name"] else []
             if m["flags"]:
                 extra.append(m["flags"].upper())
+            if m.get("roll") is not None:
+                extra.append(f"roll {round(100 * m['roll'])}%")
             tk.Label(body, text="   ".join(extra), bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w").pack(anchor="w")
             self.chk_lines.append(f"[{chip}{'/' + str(m['tiers']) if m['tiers'] else ''}] {m['kind']}: {text_line}"
                                   + (f" ({m['flags']})" if m["flags"] else ""))
+        for o in other:
+            row = tk.Frame(self.chk_box, bg=CARD)
+            row.pack(fill="x", pady=3)
+            chip = f"{round(100 * o['roll'])}%" if o["roll"] is not None else "—"
+            bg, fg = self.roll_colors(o["roll"])
+            tk.Label(row, text=chip, bg=bg, fg=fg, font=("Segoe UI Semibold", 10), width=5).pack(side="left",
+                                                                                               padx=(0, 8))
+            affix_tag(row, o["kind"]).pack(side="left", padx=(28, 0))
+            body = tk.Frame(row, bg=CARD)
+            body.pack(side="left", fill="x", expand=True)
+            text_line = "  /  ".join(o["lines"])
+            tk.Label(body, text=text_line, bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left",
+                     wraplength=620).pack(anchor="w")
+            note = o["label"] + ("   roll: how high the number sits in its range" if o["roll"] is not None else "")
+            tk.Label(body, text=note.strip(), bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w").pack(anchor="w")
+            self.chk_lines.append(f"[{chip}] {o['kind']}: {text_line}")
+        if not mods and not other:
+            tk.Label(self.chk_box, text="No mods to show.", bg=CARD, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w")
         if popup and self.vars["check_popup"].get():
             self._check_popup(res)
         return res
+
+    @staticmethod
+    def roll_colors(roll):
+        """Chip colours for a roll (0..1): the top of the range gold, high green, the rest grey."""
+        if roll is None:
+            return "#24272e", MUTED
+        if roll >= 0.999:
+            return ACCENT, "#14161a"
+        if roll >= 0.8:
+            return GREEN, "#0c1a10"
+        if roll >= 0.5:
+            return BORDER, TEXT
+        return "#24272e", MUTED
 
     def check_clipboard(self):
         try:
@@ -1362,8 +1404,10 @@ class App(tk.Tk):
         outer.pack()
         inner = tk.Frame(outer, bg=CARD, padx=10, pady=8)
         inner.pack(padx=1, pady=1)
-        tk.Label(inner, text=res["base"] or res["item_class"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10)
-                 ).pack(anchor="w")
+        head = res["base"] or res["item_class"]
+        if (res["rarity"] or "").lower() == "unique" and res.get("name"):
+            head = f"{res['name']}  ·  {head}"
+        tk.Label(inner, text=head, bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10)).pack(anchor="w")
         for m in res["mods"]:
             row = tk.Frame(inner, bg=CARD)
             row.pack(anchor="w", pady=1)
@@ -1372,6 +1416,14 @@ class App(tk.Tk):
                      width=4).pack(side="left", padx=(0, 6))
             tk.Label(row, text=(m["lines"][0] if m["lines"] else m["name"])[:60], bg=CARD,
                      fg=PREFIX_C if m["kind"] == "Prefix" else SUFFIX_C, font=("Segoe UI", 9)).pack(side="left")
+        for o in res.get("other", []):
+            row = tk.Frame(inner, bg=CARD)
+            row.pack(anchor="w", pady=1)
+            bg, fg = self.roll_colors(o["roll"])
+            tk.Label(row, text=f"{round(100 * o['roll'])}%" if o["roll"] is not None else "—", bg=bg, fg=fg,
+                     font=("Segoe UI Semibold", 9), width=5).pack(side="left", padx=(0, 6))
+            tk.Label(row, text=AX.plain_line(o["lines"][0])[:60], bg=CARD, fg=TEXT,
+                     font=("Segoe UI", 9)).pack(side="left")
         op = res.get("open", {})
         if op.get("cap") and res["advanced"]:
             tk.Label(inner, text=f"Open: {op['prefix']} prefix, {op['suffix']} suffix", bg=CARD, fg=MUTED,

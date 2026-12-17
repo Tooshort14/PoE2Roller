@@ -195,12 +195,34 @@ FAMILY_RENAMES = {                                                 # 1.0
     "LightningDamageWeaponPrefix": ("DamageGainedAsLightning",),
 }
 _HEADER_RE = re.compile(r'\{\s*((?:[A-Za-z]+\s+)*?)(Prefix|Suffix)\s+Modifier\s+"([^"]*)"(?:\s*\(Tier:\s*(\d+)\))?', re.I)
+# Any "{ ... Modifier ... }" header: the game's Advanced Mod Descriptions are on, even with no tiers
+# (uniques: "{ Unique Modifier — Speed }", "{ Implicit Modifier }").
+_ANY_HEADER_RE = re.compile(r'^\{\s*([A-Za-z ]*?)\s*Modifier\b\s*(?:[—–-]\s*([^}]*?))?\s*\}', re.I)
+# A rolled number with its range, as Advanced Mod Descriptions show it: 25(15-25)
+_ROLL_RE = re.compile(r'([+-]?\d+(?:\.\d+)?)\(([+-]?\d+(?:\.\d+)?)\s*[-–]\s*([+-]?\d+(?:\.\d+)?)\)')
+
+
+def roll_quality(lines):
+    """How high the rolled numbers sit in their ranges, 0.0 (lowest) to 1.0 (highest), averaged over every
+    number shown with a range. None if the lines show no ranges (fixed values, or no Advanced Mod Descriptions)."""
+    fr = []
+    for l in lines or ():
+        for v, lo, hi in _ROLL_RE.findall(l):
+            v, lo, hi = float(v), float(lo), float(hi)
+            fr.append(1.0 if hi == lo else max(0.0, min(1.0, (v - lo) / (hi - lo))))
+    return sum(fr) / len(fr) if fr else None
+
+
+def plain_line(line):
+    """A mod line without the ranges: '25(15-25)% increased Movement Speed' -> '25% increased Movement Speed'."""
+    return _ROLL_RE.sub(lambda m: m.group(1), line)
 
 
 def parse_item(text):
     """Pull what the matcher needs from copied item text."""
     lines = [l.rstrip() for l in (text or "").replace("\r", "").split("\n")]
-    info = {"item_class": "", "rarity": "", "name": "", "blocks": [], "lines": [], "advanced": False}
+    info = {"item_class": "", "rarity": "", "name": "", "blocks": [], "lines": [], "advanced": False,
+            "described": False, "other": []}
     for i, l in enumerate(lines):
         if l.startswith("Item Class:"):
             raw = l.split(":", 1)[1].strip()
@@ -216,7 +238,15 @@ def parse_item(text):
             cur = {"affix": m.group(2).title(), "name": m.group(3), "lines": [],
                    "flags": m.group(1).strip().lower(), "game_tier": m.group(4)}
             info["blocks"].append(cur)
-            info["advanced"] = True
+            info["advanced"] = info["described"] = True
+            continue
+        a = _ANY_HEADER_RE.match(l.strip())
+        if a:
+            # a mod with no tier (unique, implicit...): kept apart, never a prefix or suffix
+            info["described"] = True
+            cur = {"affix": (a.group(1) or "").strip().title() or "Other", "name": "", "lines": [],
+                   "flags": "", "game_tier": None, "label": (a.group(2) or "").strip()}
+            info["other"].append(cur)
             continue
         if l.startswith("--------") or l.startswith("{"):
             cur = None
@@ -785,7 +815,9 @@ def analyze_item(text, data, pool, extra):
     info = parse_item(text)
     cls = info["item_class"]
     out = {"item_class": cls, "rarity": info["rarity"], "name": info.get("name", ""), "base": "", "ilvl": None,
-           "mods": [], "advanced": info["advanced"],
+           "mods": [], "advanced": info["advanced"], "described": info["described"],
+           "other": [{"kind": b["affix"], "label": b.get("label", ""), "lines": b["lines"],
+                      "roll": roll_quality(b["lines"])} for b in info["other"] if b["lines"]],
            "known_class": cls in pool.data}
     m = re.search(r"Item Level:\s*(\d+)", text or "")
     out["ilvl"] = int(m.group(1)) if m else None
@@ -809,7 +841,8 @@ def analyze_item(text, data, pool, extra):
             narrowed = [c for c in cands if template(((extra.names.get(c[1]) or ["", ""])[1]).split(" / ")[0]) in temps]
             cands = narrowed or cands
         row = {"kind": b["affix"], "name": b["name"], "lines": b["lines"], "flags": b.get("flags", ""),
-               "tier": None, "tiers": None, "family": None, "game_tier": b.get("game_tier")}
+               "tier": None, "tiers": None, "family": None, "game_tier": b.get("game_tier"),
+               "roll": roll_quality(b["lines"])}
         if cands:
             fam, mid, mids = cands[0]
             row.update(tier=mids.index(mid) + 1, tiers=len(mids), family=fam)
