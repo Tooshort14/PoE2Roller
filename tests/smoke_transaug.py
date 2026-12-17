@@ -86,6 +86,7 @@ class Inv:
         clip["t"]="Item Class: %s\nRarity: %s\nBase\n--------\nItem Level: 82\n--------\n" % (it["cls"],it["rar"]) + "".join(mod_text(mid,k) for k,mid in it["mods"])
 pg.moveTo=lambda x,y,**k: setattr(GAME,"mouse",(x,y))
 a=m.App()
+a.clog.enabled = False   # tests never write a craft log
 sd=AXm.Target(d.family("Wands","Prefix",[f.family for f in d.families("Wands") if "SpellDamage" in f.family and f.affix=="Prefix"][0]),("T1","T2"))
 cs=AXm.Target(d.family("Wands","Suffix",[f.family for f in d.families("Wands") if "CastSpeed" in f.family][0]),("T1","T2"))
 def run(targets, need, n_items=60, cells=None, stacks=None, **over):

@@ -46,6 +46,7 @@ class Game:
 GAME=Game()
 import poe2_roller as m
 a=m.App()
+a.clog.enabled = False   # tests never write a craft log
 print("input error:", m.INPUT_ERROR, "| data error:", a.affixes.error, "| classes:", len(a.affixes.class_names()))
 f={(x.affix,x.family):x for x in a.affixes.families("Bows")}
 phys=m.AX.Target(f[("Prefix","LocalPhysicalDamagePercent")],("T1",))
@@ -76,6 +77,7 @@ print("magic item:", run([phys],1))
 a.set_targets("Bows",[phys,crit]); a._save_config(quiet=True)
 import json; print("saved targets:", json.load(open(m.CONFIG_FILE))["targets"])
 b=m.App(); print("reloaded:", [t.describe() for t in b.targets], b.vars["item_class"].get())
+b.clog.enabled = False   # tests never write a craft log
 p=m.StatPicker(b); print("picker rows for Bows:", len(p.rows), "| chosen:", len(p.chosen))
 p.search_var.set("attack speed"); p._fill(); print("search ok")
 # new picker: side menu, odds, cost

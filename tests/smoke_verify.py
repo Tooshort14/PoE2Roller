@@ -56,6 +56,7 @@ GAME=Game([])
 import poe2_roller as m
 m.time.sleep=lambda s: None
 a=m.App(); a._sleep=lambda ms: None
+a.clog.enabled = False   # tests never write a craft log
 fam=a.affixes.family("Bows","Prefix","LocalPhysicalDamagePercent")
 T=[m.AX.Target(fam,("T1",))]
 def run(game, **over):

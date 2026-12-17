@@ -18,3 +18,10 @@ PoE2Roller-offline.zip
 
 # old files kept by the updater
 backup_v*/
+
+# craft log, problem report and trade cache the program writes in its data folder
+craft_rolls.csv
+craft_runs.csv
+craft_mod_counts.csv
+problem_report.txt
+trade_stats.json

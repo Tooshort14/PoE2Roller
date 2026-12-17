@@ -10,7 +10,8 @@ import time
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES = ["poe2_roller.py", "poe2_affixes.py", "poe2_tools.py", "poe2_update.py", "poe2_trade.py",
+FILES = ["poe2_roller.py", "poe2_affixes.py", "poe2_tools.py", "poe2_update.py", "poe2_trade.py", "poe2_alerts.py",
+         "poe2_craftlog.py",
          "Start_PoE2Roller.bat", "Start-PoE2Roller.ps1", "Start_PoE2Roller.command", "README_FIRST.txt", "README.md",
          "LICENSE", "requirements.txt"]
 

@@ -55,7 +55,9 @@ class Game:
         s.rarity=rarity; s.mods=list(mods); s.adds=list(adds); s.held=None; s.omen=None; s.uses=[]
         s.broke=broke; s.frac=set(frac)
     def text(s):
-        t="Item Class: Bows\nRarity: "+s.rarity+"\nDoom Song\nWarmonger Bow\n--------\nItem Level: 82\n--------\n"
+        # like the game: a rare has its own name over the base, a magic item one line, a normal one the base
+        head={"Rare":"Doom Song\nWarmonger Bow","Magic":"Heavy Warmonger Bow of Renown"}.get(s.rarity,"Warmonger Bow")
+        t="Item Class: Bows\nRarity: "+s.rarity+"\n"+head+"\n--------\nItem Level: 82\n--------\n"
         for k,b in s.mods:
             t+=(b.replace("{ ","{ Fractured ",1) if b in s.frac else b)+"\n"
         return t
@@ -95,6 +97,9 @@ import poe2_roller as m
 TL=m.TL
 m.time.sleep=lambda s: None
 a=m.App(); a._sleep=lambda ms: None
+import tempfile, poe2_craftlog as CL
+LOGDIR=tempfile.mkdtemp(prefix="p2r-log-")
+a.clog=CL.CraftLog(LOGDIR)
 fam=a.affixes.family("Bows","Prefix","LocalPhysicalDamagePercent")
 T=[m.AX.Target(fam,("T1",))]
 ok=[]
@@ -166,6 +171,53 @@ check(d[1]=="STOPPED" and len(GAME.uses)==3, "stops at the most uses allowed")
 # 8. route that ends without the goal
 d,_=run(Game("Rare",[P1,S1],adds=[P2]),[S("Chaos")])
 check(d[1]=="ROUTE DONE" and "0 of 1" in d[3], "route end without the goal is reported")
+
+# 9. a stash tab of bases: each cell gets the route; empty / other items skipped; stop at the first hit
+class Multi:
+    """Several fake items, one per cell position; the held currency applies to whichever cell is clicked."""
+    def __init__(s, items): s.items=items; s.held=None; s.omen=None
+    def click(s,b,at):
+        name=NAME.get(at)
+        if b=="right": s.held=name; return
+        g=s.items.get(at)
+        if g is None or not s.held: s.held=None; return
+        g.held=s.held; s.held=None; g.click("left", POS["Item"])
+    def copy(s,at):
+        g=s.items.get(at)
+        if g is not None: clip["t"]=g.text()
+        else: clip["t"]=""
+CELL=lambda r,c: (900+c*10, 900+r*10)
+def run_cells(game, steps, cells, stop_hit=True):
+    global GAME; GAME=game; clip["t"]=""; actions.clear(); drain()
+    cfg=dict(action_ms=1,copy_ms=1,verify_ms=200,max_total=50,need=1,dry_run=False,pos=dict(POS),stop_hit=stop_hit)
+    a.stop_event.clear(); a.pause_event.clear()
+    a._pl_run(cfg, steps, T, [(r,c)+CELL(r,c) for r,c in cells])
+    msgs=drain()
+    return [x for x in msgs if x[0]=="pl_done"][0], msgs
+class Ring(Game):
+    def text(s): return super().text().replace("Item Class: Bows","Item Class: Rings")
+g1=Game(adds=[S1,P1,S2,P2]); g2=Game(adds=[S1,P1,S2,HIT]); ring=Ring()
+m=Multi({CELL(0,0):g1, CELL(0,2):ring, CELL(0,3):g2})
+route=[S("Transmutation"),S("Augmentation"),S("Regal"),S("Exalted")]
+d,msgs=run_cells(m, route, [(0,0),(0,1),(0,2),(0,3)])
+cells={(x[1],x[2]):x[3] for x in msgs if x[0]=="wcell_pl" and x[3]!="work"}
+check(d[1]=="MATCH FOUND" and "Cell 4,1" in d[3], "stash tab: the hit is found in the 4th cell")
+check(cells=={(0,0):"miss",(0,1):"skip",(0,2):"skip",(0,3):"hit"}, "cells: miss / empty / other item / hit")
+check(len(g1.uses)==4 and len(g2.uses)==4 and not ring.uses, "each base got the whole route, the ring nothing")
+g3=Game(adds=[S1,P1,S2,HIT]); g4=Game(adds=[S1,P1,S2,HIT])
+d,msgs=run_cells(Multi({CELL(1,0):g3, CELL(1,1):g4}), route, [(1,0),(1,1)], stop_hit=False)
+check(d[1]=="DONE" and "2 hit(s)" in d[3] and len(g4.uses)==4, "keep going: both bases crafted, 2 hits")
+g5=Game(adds=[S1]); g5.broke=True
+d,_=run_cells(Multi({CELL(0,0):g5, CELL(0,1):Game(adds=[S1])}), route, [(0,0),(0,1)])
+check(d[1]=="STOPPED" and "Cell 1,1" in d[3], "out of currency stops the whole tab run")
+
+# craft log: every use above was written, with the mods it added
+rolls=a.clog.rolls()
+check(len(rolls)>10 and all(r["tool"]=="Run route" for r in rolls), "craft log: route uses written")
+check(any("Merciless" in r["added"] for r in rolls) and any(r["currency"]=="Exalted Orb + Omen of Sinistral Exaltation"
+      for r in rolls), "craft log: added mods and omen recorded")
+check(all(r["item_class"]=="Bows" and "Warmonger Bow" in r["base"] and r["ilvl"]=="82" for r in rolls),
+      "craft log: item type, base and item level per roll")
 
 # ---- stash scanner ----
 GRID={}

@@ -293,9 +293,10 @@ STEP_KINDS = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Ann
 # the Reforging Bench turns each mark into a random fractured mod (same prefix/suffix kind, from the item's normal
 # pool; Greater = mod level 35+, Perfect = 50+). An Upgrading Forgemark raises one of your stats a tier and
 # fractures it. Neither works on an item that already has a fractured mod. One material per mark.
-FORGE_MATERIALS = {"Weapons": ("Crimson Iron", "Sanguine Iron", "Sovereign Iron", "Crimson Copper"),
-                   "Armour": ("Scarlet Hide", "Incurable Hide", "Undying Hide", "Crimson Leather"),
-                   "Jewellery": ("Vermilion Gold", "Auric Gold", "Eternal Gold", "Crimson Silver"),
+# The Upgrading Forgemark materials (4th) were renamed in 1.0.0.5 (Crimson Copper/Leather/Silver -> Sanguar ...)
+FORGE_MATERIALS = {"Weapons": ("Crimson Iron", "Sanguine Iron", "Sovereign Iron", "Sanguar Resin"),
+                   "Armour": ("Scarlet Hide", "Incurable Hide", "Undying Hide", "Sanguar Thread"),
+                   "Jewellery": ("Vermilion Gold", "Auric Gold", "Eternal Gold", "Sanguar Oil"),
                    "Jewels": ("Raw Bloodstone", None, None, None)}
 STEP_TIERS = {"Transmutation": ("Orb", "Greater", "Perfect"), "Augmentation": ("Orb", "Greater", "Perfect"),
               "Regal": ("Orb", "Greater", "Perfect"), "Exalted": ("Orb", "Greater", "Perfect"),
@@ -431,6 +432,38 @@ def can_use(st, item):
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# problem reports
+# ---------------------------------------------------------------------------------------------------------------
+REPORT_SECRET_KEYS = ("alert_discord",)          # never in a report
+
+
+def problem_report(info, settings, log_lines, item_text="", max_log=150):
+    """Plain-text report for a GitHub issue. info: {name: value} about the program and PC; settings: the saved
+    config (secret keys left out); log_lines: newest last (the last max_log are kept)."""
+    out = ["PoE2 Roller problem report", ""]
+    out += [f"{k}: {v}" for k, v in info.items()]
+    out += ["", "Settings:"]
+    for k in sorted(settings):
+        if k in REPORT_SECRET_KEYS or "webhook" in k.lower():
+            continue
+        v = settings[k]
+        v = v if isinstance(v, (int, float, bool)) else str(v)
+        if isinstance(v, str) and len(v) > 300:
+            v = v[:300] + f"... ({len(settings[k])} characters)"
+        out.append(f"  {k} = {v}")
+    if item_text:
+        out += ["", "Last item:", item_text.strip()]
+    out += ["", f"Log (last {min(max_log, len(log_lines))} lines):"] + list(log_lines)[-max_log:]
+    return "\n".join(out)
+
+
+def issue_url(title, body, repo="Tooshort14/PoE2Roller"):
+    """A GitHub 'new issue' link with the title and a short body filled in."""
+    from urllib.parse import urlencode
+    return f"https://github.com/{repo}/issues/new?" + urlencode({"title": title, "body": body})
+
+
+# ---------------------------------------------------------------------------------------------------------------
 # stash scanner
 # ---------------------------------------------------------------------------------------------------------------
 def scan_row(res, min_t1=1, cls_filter=""):
@@ -446,9 +479,28 @@ def scan_row(res, min_t1=1, cls_filter=""):
     keep = (rarity in ("rare", "magic") and t1 >= max(0, int(min_t1))
             and (not cls_filter or res.get("item_class") == cls_filter) and bool(mods))
     return {"cls": res.get("item_class") or "?", "base": res.get("base") or "", "rarity": res.get("rarity") or "",
+            "name": res.get("name") or "",
             "ilvl": res.get("ilvl"), "t1": t1, "t2": t2, "mods": len(mods), "keep": keep,
             "open": f"{op.get('prefix', 0)}p {op.get('suffix', 0)}s" if op.get("cap") else "", "top": top,
             "advanced": res.get("advanced", False)}
+
+
+def keeper_search(rows, limit=250):
+    """Stash search text that highlights the keepers by their item names (a rare's name is its own; a magic
+    item's name carries its mods). Best keepers first (most T1, then T2) until the character limit.
+    Returns (text, how many keepers it covers, how many keepers there are)."""
+    keep = sorted((r for r in rows if r.get("keep") and r.get("name")),
+                  key=lambda r: (-r.get("t1", 0), -r.get("t2", 0)))
+    names = []
+    for r in keep:
+        n = re.sub(r"([.*+?()\[\]{}|^$\\])", r"\\\1", r["name"].lower())
+        if n in names:
+            continue
+        if len('"' + "|".join(names + [n]) + '"') > limit:
+            break
+        names.append(n)
+    covered = sum(1 for r in keep if re.sub(r"([.*+?()\[\]{}|^$\\])", r"\\\1", r["name"].lower()) in names)
+    return ('"' + "|".join(names) + '"') if names else "", covered, len(keep)
 
 
 def same_item(cell, text, seen):

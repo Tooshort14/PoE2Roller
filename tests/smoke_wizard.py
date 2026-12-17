@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 GAME=None
 import poe2_roller as m
 a=m.App()
+a.clog.enabled = False   # tests never write a craft log
 ok=[]
 def check(c, what):
     assert c, what; ok.append(what)

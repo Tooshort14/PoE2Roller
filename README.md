@@ -24,15 +24,22 @@ The app tells you when a new version is out and updates itself with one click. Y
 - **Craft planner**: plan a route with orbs, essences, omens and the league's Forgemark reforging, including
   fractured items, see the chance and cost of each step, and whether crafting beats buying. Ready-made
   routes to start from. **Run route** then clicks through it on your item: each step only when it fits the
-  item, stopping the moment your stats land. Desecrate and Forgemark steps pause for you to do by hand.
+  item, stopping the moment your stats land, on one item or every base in your inventory or a stash tab.
+  Desecrate and Forgemark steps pause for you to do by hand. **Check market** asks the trade site what the
+  plain base and the finished item cost now, so you see whether crafting pays.
 - **Search regex**: stash search text for waystones, tablets and gear stats, with saved searches.
 - **Waystone roller**: rolls waystones or tablets until they have the mods you want.
 - **Stash scanner**: hovers every cell of your inventory or a stash tab and lists each item's tiers, marking
-  keepers, with price check and copy-to-spreadsheet. It only moves the mouse: nothing is clicked.
-- **Item check**: press F6 on an item to see every mod's tier, and **Price check** it on the trade site.
+  keepers, with price check (one item or all keepers), a stash search text that lights the keepers up in the
+  game, and copy-to-spreadsheet. It only moves the mouse: nothing is clicked.
+- **Item check**: press F6 on an item to see every mod's tier, or F7 to also open its trade search (**Price check**).
 - **Share codes**: copy a craft route or a search as one line to paste on Discord or Reddit.
+- **Craft log**: every orb a run uses is logged (CSV), and the Settings tab compares what your crafts really
+  cost with the estimate.
+- **Alerts**: a sound, a Windows notification or a Discord message when a roll hits (or a run stops).
+- **Report a problem** (Settings): copies a report with the version, settings and log and opens a GitHub issue.
 
-Hotkeys: F9 start, F10 pause, F8 stop, F6 item check. Moving the mouse into a screen corner stops a run.
+Hotkeys: F9 start, F10 pause, F8 stop, F6 item check, F7 price check. Moving the mouse into a screen corner stops a run.
 Try **Dry run** on the Settings tab first: the mouse moves but nothing is clicked.
 The planner's simulation, search regex, stash scanner, item check and price check never click in the game.
 

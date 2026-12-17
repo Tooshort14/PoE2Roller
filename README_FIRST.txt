@@ -34,7 +34,7 @@ ON A MAC
 3. macOS asks for permissions the first time something is clicked or a hotkey is pressed: allow
    Terminal (or Python) in System Settings > Privacy & Security > Accessibility AND Input Monitoring,
    then start the program again.
-4. The F-keys (F6, F8, F9, F10) may need the Fn key unless "Use F1, F2, etc. keys as standard
+4. The F-keys (F6, F7, F8, F9, F10) may need the Fn key unless "Use F1, F2, etc. keys as standard
    function keys" is on (System Settings > Keyboard).
 The item copy is Cmd+Option+C on a Mac.
 
@@ -57,6 +57,9 @@ Craft planner
   for every orb, essence and omen it uses (Pick). Each step is used only when it fits the item,
   and the run stops as soon as your stats land. Omens must be in your inventory and switched off
   before you start. Desecrate and Forgemark steps pause the run: do them, then press Resume (F10).
+  Choose Inventory or a stash tab instead of One item to run the route on every base in the cells
+  you pick (keep the orbs outside those cells). "Check market" asks the trade site what the plain
+  base and the finished item cost now and fills in the prices.
 
 Search regex
   Builds stash search text for waystones, tablets or gear stats. Click a mod to want it, again
@@ -70,23 +73,33 @@ Waystone roller
 Stash scanner
   Pick the top-left and bottom-right cells of your inventory or stash tab, choose the cells, press
   Scan: it hovers each cell (no clicks) and lists every item with its T1/T2 count. Keepers (rare or
-  magic with enough T1 mods) show in green. Double-click one to see it on Item check.
+  magic with enough T1 mods) show in green. Double-click one to see it on Item check. "Search text"
+  copies a stash search that lights the keepers up in the game; "Price check keepers" opens a trade
+  search for each (up to 10).
 
 Item check
   Hover an item in the game and press F6: shows the tier of every mod (T1 = best), and the open
-  prefix and suffix slots.
+  prefix and suffix slots. F7 does the same and opens a trade search for it.
+
+Settings
+  Craft log: every orb a run uses goes into craft_rolls.csv / craft_runs.csv in the program's data
+  folder; the table shows what your crafts really cost per finished item next to the estimate.
+  Alerts: a sound, a Windows notification and/or a Discord message (paste a webhook URL) when a roll
+  hits, or also when a run stops by itself. "Test alert" shows one.
+  Report a problem: copies a report (version, settings, log; never your webhook) and opens a new
+  GitHub issue: describe what happened and paste the report.
 
 UPDATES
   When a new version is out, a bar appears at the top of the window: press Update and the program
   updates itself and restarts. Your settings are kept. (Turn the check off on the Settings tab.)
 
-Hotkeys (work from the game): F9 start, F10 pause, F8 stop, F6 item check.
+Hotkeys (work from the game): F9 start, F10 pause, F8 stop, F6 item check, F7 price check (opens the trade site).
 Moving the mouse into a screen corner stops a run at once.
 
 Tip: try a run with "Dry run" on (Settings tab) first: the mouse moves but nothing is clicked.
-Odds and costs are a BEST CASE ONLY. The game hides the real roll weights, so every tier is treated
-as equally likely, but top tiers are much rarer: real costs are often 10 to 50 times higher. Use
-Craft of Exile (craftofexile.com) for weighted odds.
+Odds and costs are estimates. The game hides the real roll weights; the program uses Craft of Exile's
+community estimates (craftofexile.com), and treats every tier as equally likely where they have none
+(a best case: real costs can be much higher). The craft log shows how your own crafts compare.
 
 
 PLEASE NOTE
@@ -94,4 +107,5 @@ PLEASE NOTE
 Automating the game goes against Grinding Gear Games' rules and can get an account banned.
 Use this at your own risk.
 
-This is a beta. Please report bugs: what you did, what you expected, and the "Copy log" text.
+This is a beta. Please report bugs with "Report a problem" on the Settings tab (or on GitHub: what
+you did, what you expected, and the "Copy log" text).

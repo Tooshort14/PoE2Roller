@@ -3,6 +3,7 @@ import os
 __file__ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smoke_chaos.py")
 exec(open(__file__).read().split("a=m.App()")[0])
 a = m.App()
+a.clog.enabled = False   # tests never write a craft log
 ITEM = """Item Class: Body Armours
 Rarity: Rare
 Doom Shell

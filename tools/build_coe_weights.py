@@ -135,8 +135,7 @@ def main(coe_path, mods_path):
         print("beta item types added:", bx["names"])
     out = {"source": "Craft of Exile community estimates (craftofexile.com), imported "
                      + time.strftime("%Y-%m-%d"),
-           "note": "Estimated weights: PoE2's game files do not hold real ones. Local use only until the owner "
-                   "of Craft of Exile agrees to redistribution.",
+           "note": "Estimated weights: PoE2's game files do not hold real ones.",
            "plan": plan, "weights": weights}
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, separators=(",", ":"))

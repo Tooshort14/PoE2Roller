@@ -8,6 +8,7 @@ import json
 import os
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -170,3 +171,152 @@ def _mod_lines(info):
 def search_url(query, league):
     return SEARCH_URL.format(league=urllib.parse.quote(league or "Standard"),
                              q=urllib.parse.quote(json.dumps(query, separators=(",", ":"))))
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# market prices (Craft planner: is crafting worth it?)
+# ---------------------------------------------------------------------------------------------------------------
+TRADE_API = "https://www.pathofexile.com/api/trade2"
+TRADE_UA = "PoE2Roller/{ver} (+https://github.com/Tooshort14/PoE2Roller)"
+# trade currency ids -> lowercase poe.ninja names (prices in Divine Orbs in the app's orb_prices)
+TRADE_CURRENCY = {"regal": "regal orb", "alch": "orb of alchemy", "annul": "orb of annulment", "vaal": "vaal orb",
+                  "aug": "orb of augmentation", "transmute": "orb of transmutation", "mirror": "mirror of kalandra",
+                  "chance": "orb of chance", "gcp": "gemcutter's prism", "artificers": "artificer's orb"}
+
+
+class RateLimited(Exception):
+    pass
+
+
+def tier_line(mod_text):
+    """A tier's text at its lowest roll: '(170-179)% increased ...' -> '170% increased ...'; hybrid mods
+    ('a / b') -> two lines."""
+    return [re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", r"\1", part).strip() for part in mod_text.split(" / ")]
+
+
+def finished_item_text(cls, base, ilvl, lines):
+    """Item text for a made-up rare with these mod lines, so build_query can turn it into a trade search."""
+    return (f"Item Class: {cls}\nRarity: Rare\nMarket Check\n{base}\n--------\nItem Level: {ilvl}\n--------\n"
+            + "\n".join(lines) + "\n")
+
+
+def finished_query(cls, base, ilvl, target_lines, need, index, local):
+    """Trade query for the finished item: the base, and each chosen stat at the lowest accepted tier's lowest
+    roll. need < number of stats: any `need` of them (a "count" group)."""
+    lines = [l for group in target_lines for l in group]
+    q, used, skipped = build_query(finished_item_text(cls, base, ilvl, lines), index, 100, local)
+    if need < len(target_lines):
+        flat = list(q["query"]["stats"][0]["filters"])
+        for g in q["query"]["stats"][1:]:
+            flat += g["filters"][:1]
+        q["query"]["stats"] = [{"type": "count", "value": {"min": need}, "filters": flat}]
+    q["query"].setdefault("filters", {})["type_filters"] = {"filters": {"rarity": {"option": "nonunique"}}}
+    return q, used, skipped
+
+
+def base_query(base, ilvl):
+    """Trade query for a plain (normal) base of at least this item level."""
+    return {"query": {"status": {"option": "online"}, "type": base,
+                      "filters": {"type_filters": {"filters": {"rarity": {"option": "normal"}}},
+                                  "misc_filters": {"filters": {"ilvl": {"min": int(ilvl)}}}}},
+            "sort": {"price": "asc"}}
+
+
+def to_chaos(price, cpd, epc, orb_prices):
+    """A listing's price in Chaos Orbs, or None for a currency we have no rate for. cpd: Chaos per Divine,
+    epc: Exalted per Chaos, orb_prices: {lowercase name: Divine}."""
+    try:
+        amount, cur = float(price["amount"]), str(price["currency"]).lower()
+    except (KeyError, TypeError, ValueError):
+        return None
+    if cur == "chaos":
+        return amount
+    if cur == "divine" and cpd:
+        return amount * cpd
+    if cur == "exalted" and epc:
+        return amount / epc
+    name = TRADE_CURRENCY.get(cur)
+    if name and orb_prices.get(name) and cpd:
+        return amount * float(orb_prices[name]) * cpd
+    return None
+
+
+def price_summary(values):
+    """{n, min, low (average of the 5 cheapest), median} of chaos prices, or None."""
+    v = sorted(x for x in values if x is not None and x >= 0)
+    if not v:
+        return None
+    return {"n": len(v), "min": round(v[0], 1), "low": round(sum(v[:5]) / len(v[:5]), 1),
+            "median": round(v[len(v) // 2], 1)}
+
+
+class TradeClient:
+    """The trade site's API, gently: one request at a time, at least `gap` seconds apart, and it follows the
+    site's rate-limit headers (X-Rate-Limit-*, Retry-After). 429 or a long wait -> RateLimited."""
+    def __init__(self, version, gap=1.5, opener=None, sleep=None, clock=None):
+        self.ua = TRADE_UA.format(ver=version)
+        self.gap = gap
+        self.opener = opener or urllib.request.urlopen
+        self.sleep = sleep or time.sleep
+        self.clock = clock or time.time
+        self.last = 0.0
+        self.wait_until = 0.0
+
+    def _limits(self, headers):
+        """Wait before the next request if any window is nearly used up."""
+        for rule_h, state_h in (("X-Rate-Limit-Ip", "X-Rate-Limit-Ip-State"),
+                                ("X-Rate-Limit-Account", "X-Rate-Limit-Account-State")):
+            rules, states = headers.get(rule_h), headers.get(state_h)
+            if not rules or not states:
+                continue
+            for rule, state in zip(rules.split(","), states.split(",")):
+                try:
+                    hits_max, period, _ = (int(x) for x in rule.split(":"))
+                    hits, _, banned = (int(x) for x in state.split(":"))
+                except ValueError:
+                    continue
+                if banned:
+                    self.wait_until = max(self.wait_until, self.clock() + banned)
+                elif hits >= hits_max - 1:
+                    self.wait_until = max(self.wait_until, self.clock() + period)
+
+    def _req(self, url, body=None, max_wait=90):
+        now = self.clock()
+        wait = max(self.last + self.gap, self.wait_until) - now
+        if wait > max_wait:
+            raise RateLimited(f"the trade site asks to wait {int(wait)} s")
+        if wait > 0:
+            self.sleep(wait)
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(url, data=data, method="POST" if body is not None else "GET",
+                                     headers={"User-Agent": self.ua, "Content-Type": "application/json",
+                                              "Accept": "application/json"})
+        self.last = self.clock()
+        try:
+            with self.opener(req, timeout=20) as r:
+                self._limits(r.headers)
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            self._limits(e.headers or {})
+            if e.code == 429:
+                try:
+                    self.wait_until = self.clock() + int((e.headers or {}).get("Retry-After", 60))
+                except ValueError:
+                    self.wait_until = self.clock() + 60
+                raise RateLimited("too many requests: try again in a minute")
+            raise
+
+    def prices(self, query, league, n=10):
+        """(total listings, [price dicts of the cheapest n])."""
+        lg = urllib.parse.quote(league)
+        res = self._req(f"{TRADE_API}/search/poe2/{lg}", query)
+        ids = (res.get("result") or [])[:n]
+        if not ids:
+            return res.get("total", 0), []
+        got = self._req(f"{TRADE_API}/fetch/{','.join(ids)}?query={res.get('id', '')}&realm=poe2")
+        out = []
+        for it in got.get("result") or []:
+            p = ((it or {}).get("listing") or {}).get("price")
+            if p:
+                out.append(p)
+        return res.get("total", len(ids)), out

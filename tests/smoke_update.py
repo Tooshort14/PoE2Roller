@@ -34,6 +34,7 @@ try: UP.apply_zip(bad, app, "0.7.0")
 except RuntimeError as e: print("bad zip refused:", e)
 # app side
 a = m.App()
+a.clog.enabled = False   # tests never write a craft log
 info = {"version": "9.9.9", "zip_url": "https://x/PoE2Roller-9.9.9.zip", "zip_sha": None, "exe_url": None,
         "exe_sha": None, "notes": "New stuff", "page": "https://x"}
 a._update_msg("upd_found", (info,))

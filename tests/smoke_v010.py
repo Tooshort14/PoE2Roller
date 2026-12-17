@@ -1,0 +1,135 @@
+# v0.10.0 pieces without the game: craft log, alerts, problem report, keeper search, market prices, F7, materials.
+# Run: python tests/smoke_v010.py
+import os, sys, json, tempfile, io, urllib.error
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import poe2_craftlog as CL, poe2_alerts as AL, poe2_tools as TL, poe2_trade as TR
+ok = []
+def check(c, what):
+    assert c, what; ok.append(what)
+
+# ---- craft log ----
+d = tempfile.mkdtemp(prefix="p2r-")
+log = CL.CraftLog(d)
+B = 'Item Class: Bows\nRarity: Rare\nDoom Song\nWarmonger Bow\n--------\nItem Level: 82\n--------\n'
+P1 = '{ Prefix Modifier "Heavy" (Tier: 6) — Damage }\n80% increased Physical Damage\n'
+HIT = '{ Prefix Modifier "Merciless" (Tier: 1) — Damage }\n175% increased Physical Damage\n'
+S1 = '{ Suffix Modifier "of Renown" (Tier: 2) — Speed }\n15% increased Attack Speed\n'
+log.start_run("Chaos spam", "Bows", "Warmonger Bow", "T1 phys", 1, 120.0)
+log.roll("Chaos spam", "Chaos Orb", B + P1 + S1, B + HIT + S1)
+log.roll("Chaos spam", "Chaos Orb", B + HIT + S1, B + HIT + S1, changed=False)
+log.end_run("MATCH FOUND", 1)
+log.start_run("Chaos spam", "Bows", "Warmonger Bow", "T1 phys", 1, 100.0)
+for _ in range(3):
+    log.roll("Chaos spam", "Chaos Orb", B + P1, B + S1)
+log.end_run("STOPPED", 0)
+log.start_run("Chaos spam", "Bows", "", "T1 phys", 1, 50)
+log.end_run("STOPPED", 0)                       # nothing used: no row
+runs = log.runs()
+check(len(runs) == 2 and runs[0]["uses"] == "2" and runs[1]["uses"] == "3", "runs logged with their uses")
+rolls = log.rolls()
+check(len(rolls) == 5 and rolls[0]["added"] == "P|Merciless|1" and rolls[1]["changed"] == "0",
+      "rolls: added mods and unchanged rolls")
+sm = CL.summary(runs)
+check(len(sm) == 1 and sm[0]["runs"] == 2 and sm[0]["hits"] == 1 and sm[0]["uses"] == 5 and sm[0]["per_hit"] == 5.0
+      and sm[0]["estimate"] == 110.0, "summary: real uses per hit vs average estimate")
+mc = CL.mod_counts(rolls)
+check(mc[("Bows", "Prefix", "Merciless", "1")] == 1 and mc[("Bows", "Suffix", "of Renown", "2")] == 3, "mod counts")
+check(CL.mods_of('{ Fractured Prefix Modifier "Merciless" (Tier: 1) — x }') == [("Prefix", "Merciless", 1)],
+      "fractured headers read")
+log.enabled = False
+log.roll("x", "y", B, B)
+check(len(log.rolls()) == 5, "logging off writes nothing")
+log.clear()
+check(log.runs() == [] and log.rolls() == [], "clear")
+
+# ---- alerts ----
+check(AL.event_of("t", "MATCH FOUND", "") == "hit" and AL.event_of("t", "DONE", "", 2) == "hit", "hit events")
+check(AL.event_of("t", "STOPPED", "Stopped by you after 3") is None, "no alert when you stop it")
+check(AL.event_of("t", "STOPPED", "Out of Chaos") == "end" and AL.event_of("t", "DRY RUN DONE", "") is None,
+      "stop events; dry runs quiet")
+check(AL.wanted("hit", "Hits only") and not AL.wanted("end", "Hits only") and AL.wanted("end", "Hits and stops"),
+      "alert setting")
+check(AL.valid_webhook("https://discord.com/api/webhooks/1/abc") and not AL.valid_webhook("https://evil.com/x"),
+      "only Discord webhooks")
+ps = AL.toast_script("It's done", "a 'b' c")
+check("'It''s done'" in ps and "'a ''b'' c'" in ps, "notification text quoted safely")
+sent = []
+AL._bg = lambda fn, *a: sent.append(fn.__name__)
+AL.send("hit", "t", "x", sound=True, toast=False, webhook="")
+check(sent == ["_sound"], "only the chosen alerts fire")
+
+# ---- problem report ----
+rep = TL.problem_report({"Version": "0.10.0"}, {"alert_discord": "https://discord.com/api/webhooks/SECRET",
+                                                "orb_x": 5, "pl_pos": "x" * 400}, [f"l{i}" for i in range(300)],
+                        "Rarity: Rare")
+check("SECRET" not in rep and "alert_discord" not in rep, "webhook never in a report")
+check("orb_x = 5" in rep and "l299" in rep and "l149" not in rep and "(400 characters)" in rep,
+      "report: settings, last 150 log lines, long values cut")
+u = TL.issue_url("Problem in 0.10.0: ", "What happened:\n")
+check(u.startswith("https://github.com/Tooshort14/PoE2Roller/issues/new?title=Problem") and "%0A" in u, "issue link")
+
+# ---- keeper search ----
+rows = [{"keep": True, "name": "Doom Song", "t1": 1, "t2": 0}, {"keep": True, "name": "Grim Bane", "t1": 2, "t2": 1},
+        {"keep": False, "name": "Bad Thing", "t1": 0, "t2": 0}]
+t, cov, tot = TL.keeper_search(rows)
+check(t == '"grim bane|doom song"' and (cov, tot) == (2, 2), "keeper search text, best first")
+check(TL.keeper_search(rows, 14)[0] == '"grim bane"', "keeper search respects the length limit")
+
+# ---- materials (1.0.0.5 names) ----
+check(TL.FORGE_MATERIALS["Weapons"][3] == "Sanguar Resin" and TL.FORGE_MATERIALS["Armour"][3] == "Sanguar Thread"
+      and TL.FORGE_MATERIALS["Jewellery"][3] == "Sanguar Oil", "Forgemark material names")
+
+# ---- market prices ----
+check(TR.tier_line("(75-79)% increased Physical Damage / +(175-200) to Accuracy Rating") ==
+      ["75% increased Physical Damage", "+175 to Accuracy Rating"], "tier lines at the lowest roll")
+check(TR.to_chaos({"amount": 2, "currency": "divine"}, 12, 33.4, {}) == 24 and
+      abs(TR.to_chaos({"amount": 334, "currency": "exalted"}, 12, 33.4, {}) - 10) < 1e-9 and
+      TR.to_chaos({"amount": 1, "currency": "odd"}, 12, 33.4, {}) is None, "prices to Chaos")
+RAW = {"result": [{"id": "explicit", "entries": [
+    {"id": "explicit.stat_1509134228", "text": "#% increased Physical Damage", "type": "explicit"},
+    {"id": "explicit.stat_210067635", "text": "#% increased Attack Speed (Local)", "type": "explicit"},
+    {"id": "explicit.stat_587431675", "text": "#% increased Critical Hit Chance", "type": "explicit"},
+    {"id": "explicit.stat_2375316951", "text": "#% increased Critical Hit Chance", "type": "explicit"}]}]}
+idx = TR.StatIndex(TR.parse_stats(RAW))
+g = [TR.tier_line("(155-169)% increased Physical Damage"), TR.tier_line("(14-16)% increased Attack Speed")]
+fq, used, sk = TR.finished_query("Bows", "Gemini Bow", 82, g, 2, idx, True)
+st = fq["query"]["stats"][0]["filters"]
+check(fq["query"]["type"] == "Gemini Bow" and [f["value"]["min"] for f in st] == [155, 14] and
+      fq["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"] == "nonunique", "finished item query")
+fq1, _, _ = TR.finished_query("Bows", "Gemini Bow", 82, g + [TR.tier_line("(25-29)% increased Critical Hit Chance")],
+                              1, idx, True)
+grp = fq1["query"]["stats"]
+check(len(grp) == 1 and grp[0]["type"] == "count" and grp[0]["value"]["min"] == 1 and len(grp[0]["filters"]) == 3,
+      "any 1 of 3 stats: one count group")
+bq = TR.base_query("Gemini Bow", 82)
+check(bq["query"]["filters"]["misc_filters"]["filters"]["ilvl"]["min"] == 82, "base query with item level")
+
+class Resp:
+    def __init__(s, body, headers): s.body, s.headers = body, headers
+    def read(s): return json.dumps(s.body).encode()
+    def __enter__(s): return s
+    def __exit__(s, *a): pass
+calls, slept, now = [], [], [1000.0]
+def opener(req, timeout=20):
+    calls.append((req.get_method(), req.full_url, req.headers.get("User-agent")))
+    if "/search/" in req.full_url:
+        return Resp({"id": "Q1", "result": [f"i{n}" for n in range(15)], "total": 15},
+                    {"X-Rate-Limit-Ip": "5:10:60", "X-Rate-Limit-Ip-State": "4:10:0"})
+    return Resp({"result": [{"listing": {"price": {"amount": n, "currency": "chaos"}}} for n in range(10)]}, {})
+cl = TR.TradeClient("0.10.0", gap=1.5, opener=opener, sleep=lambda s: (slept.append(s), now.__setitem__(0, now[0] + s)),
+                     clock=lambda: now[0])
+total, ps = cl.prices(bq, "Conquerors of Wraeclast")
+check(total == 15 and len(ps) == 10 and calls[0][0] == "POST" and "Conquerors%20of%20Wraeclast" in calls[0][1]
+      and calls[1][1].endswith("query=Q1&realm=poe2") and calls[1][1].count(",") == 9, "search then fetch 10")
+check(calls[0][2].startswith("PoE2Roller/0.10.0"), "identifies itself to the trade site")
+check(slept and slept[-1] >= 9, "nearly used-up rate window: waits before the next request")
+def busy(req, timeout=20):
+    raise urllib.error.HTTPError(req.full_url, 429, "Too Many", {"Retry-After": "30"}, io.BytesIO(b""))
+cl2 = TR.TradeClient("0.10.0", opener=busy, sleep=lambda s: None)
+try:
+    cl2.prices(bq, "Standard"); check(False, "429")
+except TR.RateLimited:
+    check(True, "429 becomes a clear 'busy' message")
+s = TR.price_summary([TR.to_chaos(p, 12, 33, {}) for p in ps])
+check(s["n"] == 10 and s["min"] == 0 and s["low"] == 2.0, "cheapest-5 average")
+print(f"{len(ok)} checks passed")

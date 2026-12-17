@@ -43,6 +43,7 @@ pg.click = lambda button="left": (actions.append(("click", button)), G and G.cli
 pg.hotkey = lambda *k: (actions.append(("hotkey",) + k), G and G.copy())
 
 a = m.App()
+a.clog.enabled = False   # tests never write a craft log
 W = a.mapmods["Waystones"]
 key = lambda txt: next(f["key"] for f in W.fams if txt in f["text"] and not f["desecrated"])
 # ---- search regex tab ----

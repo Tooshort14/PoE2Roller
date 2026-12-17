@@ -3,6 +3,7 @@ import os
 __file__ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smoke_chaos.py")
 exec(open(__file__).read().split("a=m.App()")[0])
 a = m.App()
+a.clog.enabled = False   # tests never write a craft log
 P = a.pool
 print("item types with bases:", len(P.data), "| total bases:", sum(len(v) for v in P.data.values()))
 empty = [c for c in a.affixes.class_names() if not P.variants(c)]

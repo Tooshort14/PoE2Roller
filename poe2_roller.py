@@ -18,6 +18,8 @@ import poe2_affixes as AX
 import poe2_tools as TL
 import poe2_update as UP
 import poe2_trade as TR
+import poe2_alerts as AL
+import poe2_craftlog as CL
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -42,7 +44,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.9.0"
+APP_VERSION = "0.10.0"
 IS_MAC = sys.platform == "darwin"
 COPY_KEYS = ("command", "alt", "c") if IS_MAC else ("ctrl", "alt", "c")   # PoE2's advanced item copy
 COPY_NAME = "Cmd+Option+C" if IS_MAC else "Ctrl+Alt+C"
@@ -140,10 +142,18 @@ DEFAULTS = {
     "pl_start": "Rare: fractured + 5 random (full)",
     "pl_pos": "{}",                  # Run in game: screen position per currency/omen name, and "Item" (JSON)
     "pl_max_total": 200,             # Run in game: most currency uses in one run
+    "pl_where": "single",            # Run in game: single, inventory, stash, quad
+    "pl_stop_hit": True,             # Run in game on a grid: stop at the first hit
     # Stash scanner
     "sc_mode": "stash",              # inventory, stash, quad
     "sc_cls": "",                    # only item type to report ("" = every type)
     "sc_min_t1": 1,                  # keeper: at least this many T1 mods
+    # Alerts when a run ends
+    "alert_when": "Hits only",       # or "Hits and stops"
+    "alert_sound": True,
+    "alert_toast": True,
+    "alert_discord": "",             # Discord webhook URL (never put into problem reports)
+    "craft_log": True,               # write every orb used to craft_rolls.csv / craft_runs.csv
 }
 
 for _k in ("alch", "chaos", "exalt"):
@@ -170,7 +180,7 @@ def stack_keys(kind, i):
     n = "" if i == 1 else str(i)
     return f"ta_{kind}{n}_x", f"ta_{kind}{n}_y"
 TA_MODES = (("single", "One item"), ("inventory", "Inventory"), ("stash", "Stash tab"), ("quad", "Quad stash tab"))
-HOTKEYS = {"start": "f9", "pause": "f10", "stop": "f8", "check": "f6"}
+HOTKEYS = {"start": "f9", "pause": "f10", "stop": "f8", "check": "f6", "price": "f7"}
 
 # ---- colors (see claude/ui-style.md) ----
 BG = "#14161a"
@@ -407,11 +417,13 @@ class App(tk.Tk):
         self.run_started = None
         self.used = 0
         self.pl_stats = {"total": 0, "step": 0, "used": {}}     # Craft planner: Run in game
+        self._use_ctx = None                                    # (tool, currency) of the orb just used: craft log
         self.sc_stats = {"cells": 0, "items": 0, "keep": 0}     # Stash scanner
         self.sc_rows = []
         self._countdown_job = None
         self._build_style()
         self._load_config()
+        self.clog = CL.CraftLog(DATA_DIR, enabled=bool(self.vars["craft_log"].get()))
         self._build_ui()
         self.attributes("-topmost", self.vars["on_top"].get())
         self.protocol("WM_DELETE_WINDOW", self._close)
@@ -529,8 +541,9 @@ class App(tk.Tk):
                 data[k] = AX.CLASS_RENAMES[v][0]
         saved_targets = data.pop("targets", [])
         saved_ta = data.pop("ta_targets", [])
-        self.ta_cells, self.wr_cells, self.sc_cells = {}, {}, {}
-        for prefix, store in (("ta", self.ta_cells), ("wr", self.wr_cells), ("sc", self.sc_cells)):
+        self.ta_cells, self.wr_cells, self.sc_cells, self.pl_cells = {}, {}, {}, {}
+        for prefix, store in (("ta", self.ta_cells), ("wr", self.wr_cells), ("sc", self.sc_cells),
+                              ("pl", self.pl_cells)):
             for area in TA_GRIDS:
                 raw = data.pop(f"{prefix}_cells_{area}", None)
                 try:
@@ -596,7 +609,7 @@ class App(tk.Tk):
                     data[k] = DEFAULTS.get(k)
             data["targets"] = [t.to_json() for t in self.targets]
             data["ta_targets"] = [t.to_json() for t in self.ta_targets]
-            for prefix in ("ta", "wr", "sc"):
+            for prefix in ("ta", "wr", "sc", "pl"):
                 for area, cells in getattr(self, f"{prefix}_cells", {}).items():
                     if cells is not None:
                         data[f"{prefix}_cells_{area}"] = sorted([list(x) for x in cells])
@@ -821,7 +834,8 @@ class App(tk.Tk):
     # Stash scanner tab
     # =====================================================================
     SC_MODES = (("inventory", "Inventory"), ("stash", "Stash tab"), ("quad", "Quad stash tab"))
-    SC_COLS = (("cell", "Cell", 60), ("cls", "Item type", 130), ("base", "Base", 160), ("rarity", "Rarity", 60),
+    SC_COLS = (("cell", "Cell", 60), ("cls", "Item type", 120), ("name", "Name", 130), ("base", "Base", 150),
+               ("rarity", "Rarity", 60),
                ("ilvl", "iLvl", 40), ("t1", "T1", 34), ("t2", "T2", 34), ("open", "Open", 56), ("top", "Best mods", 420))
 
     def _build_sc_tab(self):
@@ -888,6 +902,10 @@ class App(tk.Tk):
                         command=self._sc_refill).pack(side="left")
         for text, tip, cmd in (("Copy list", "Copies the list as text (tab-separated: pastes into a spreadsheet).",
                                 self._sc_copy),
+                               ("Price check keepers", "Opens one trade search per keeper, best first (up to 10, "
+                                "a couple of seconds apart).", self._sc_price_keepers),
+                               ("Search text", "Copies a stash search text that lights up the keepers in the game "
+                                "(by item name): paste it into the stash search box.", self._sc_search_text),
                                ("Price check", "Opens a trade search for the chosen item.", self._sc_price),
                                ("Open in Item check", "Shows the chosen item's mods on the Item check tab.",
                                 self._sc_open)):
@@ -1069,6 +1087,29 @@ class App(tk.Tk):
             self.check_text(row["text"])
             self.price_check()
 
+    SC_PRICE_MAX = 10
+
+    def _sc_search_text(self):
+        text, covered, total = TL.keeper_search(self.sc_rows, self._num("rx_limit", 20, 1000))
+        if not text:
+            self._set_status("NO KEEPERS", ACCENT, "No keepers to search for yet: scan first.", kind="sc")
+            return
+        self._clip_put(text)
+        more = "" if covered == total else (f" (the best {covered} of {total}: the search box holds "
+                                            f"{self._num('rx_limit', 20, 1000)} characters)")
+        self._set_status("COPIED", GREEN, f"Search text copied{more}. Paste it into the stash search box.", kind="sc")
+        self._log(f"Search text ({len(text)} characters): {text}", BLUE, kind="sc")
+
+    def _sc_price_keepers(self):
+        keep = sorted((r for r in self.sc_rows if r["keep"]), key=lambda r: (-r["t1"], -r["t2"]))
+        if not keep:
+            self._set_status("NO KEEPERS", ACCENT, "No keepers to price yet: scan first.", kind="sc")
+            return
+        keep = keep[:self.SC_PRICE_MAX]
+        self._set_status("PRICE CHECK", BLUE, f"Opening {len(keep)} trade search(es), {self.PRICE_GAP_S:.0f} s "
+                                              "apart...", kind="sc")
+        self.price_check([r["text"] for r in keep])
+
     def _sc_copy(self):
         lines = ["\t".join(t for _k, t, _w in self.SC_COLS) + "\tKeeper"]
         for r in self.sc_rows:
@@ -1088,8 +1129,9 @@ class App(tk.Tk):
         head = tk.Frame(root, bg=BG)
         head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
         ttk.Label(head, text="Item check", style="Head.TLabel").pack(anchor="w")
-        ttk.Label(head, text=f"Hover an item in the game and press {hk_show(HOTKEYS['check'])}, or copy it with "
-                             f"{COPY_NAME} and click Read clipboard.", style="Sub.TLabel").pack(anchor="w")
+        ttk.Label(head, text=f"Hover an item in the game and press {hk_show(HOTKEYS['check'])} (tiers) or "
+                             f"{hk_show(HOTKEYS['price'])} (tiers + trade search), or copy it with {COPY_NAME} and "
+                             "click Read clipboard.", style="Sub.TLabel").pack(anchor="w")
 
         bar = tk.Frame(root, bg=BG)
         bar.grid(row=1, column=0, sticky="ew", pady=(0, 12))
@@ -1143,11 +1185,19 @@ class App(tk.Tk):
             return BORDER, TEXT
         return "#24272e", MUTED
 
-    def price_check(self):
-        """Search the trade site for the last checked item (or the clipboard)."""
-        text = getattr(self, "chk_text", "") or self._clip_get()
-        if "Rarity:" not in text:
-            self._trade_note("Check an item first (F6 in the game, or Read clipboard).", RED)
+    PRICE_GAP_S = 2.0          # seconds between trade searches opened in one go (the site limits requests)
+
+    def price_check(self, texts=None):
+        """Search the trade site for the last checked item (or the clipboard). texts: several items (the stash
+        scanner's keepers), one search each, opened PRICE_GAP_S apart."""
+        if texts is None:
+            text = getattr(self, "chk_text", "") or self._clip_get()
+            if "Rarity:" not in text:
+                self._trade_note("Check an item first (F6 in the game, or Read clipboard).", RED)
+                return
+            texts = [text]
+        texts = [t for t in texts if "Rarity:" in (t or "")]
+        if not texts:
             return
         league = (self.vars["league"].get() or "").strip()
         pct = self._num("trade_pct", 50, 100)
@@ -1163,17 +1213,23 @@ class App(tk.Tk):
                         lg = AX.pick_league(league, AX.fetch_leagues())
                     except Exception:
                         pass
-                q, used, skipped = TR.build_query(text, index, pct, self._is_weapon(AX.parse_item(text)))
-                url = TR.search_url(q, lg or "Standard")
+                for i, text in enumerate(texts):
+                    if i:
+                        time.sleep(self.PRICE_GAP_S)
+                    q, used, skipped = TR.build_query(text, index, pct, self._is_weapon(AX.parse_item(text)))
+                    url = TR.search_url(q, lg or "Standard")
 
-                def done():
-                    import webbrowser
-                    webbrowser.open(url)
-                    msg = f"Opened a trade search ({lg or 'Standard'}) with {len(used)} stat(s) at {pct}%+."
-                    if skipped:
-                        msg += " Not searchable: " + "; ".join(skipped[:4]) + ("..." if len(skipped) > 4 else "")
-                    self._trade_note(msg, GREEN if used else "#e0a050")
-                self.after(0, done)
+                    def done(url=url, used=used, skipped=skipped, i=i):
+                        import webbrowser
+                        webbrowser.open(url)
+                        if len(texts) > 1:
+                            msg = f"Opened trade search {i + 1} of {len(texts)} ({lg or 'Standard'})."
+                        else:
+                            msg = f"Opened a trade search ({lg or 'Standard'}) with {len(used)} stat(s) at {pct}%+."
+                        if skipped:
+                            msg += " Not searchable: " + "; ".join(skipped[:4]) + ("..." if len(skipped) > 4 else "")
+                        self._trade_note(msg, GREEN if used else "#e0a050")
+                    self.after(0, done)
             except Exception as e:
                 self.after(0, lambda: self._trade_note(f"Price check failed: {e}. The trade site's stat list "
                                                        "couldn't be loaded (internet?).", RED))
@@ -1261,8 +1317,9 @@ class App(tk.Tk):
             self.clipboard_clear()
             self.clipboard_append("\n".join(self.chk_lines))
 
-    def check_hovered(self):
-        """F6: copy the item under the mouse (no click) and show its tiers."""
+    def check_hovered(self, price=False):
+        """F6: copy the item under the mouse (no click) and show its tiers. F7 (price=True): the same, then open
+        its trade search."""
         if INPUT_ERROR or self._running():
             return
 
@@ -1279,7 +1336,7 @@ class App(tk.Tk):
                     text = pyperclip.paste() or ""
                     if "Rarity:" in text:
                         break
-                self.q.put(("check", text))
+                self.q.put(("check_price" if price else "check", text))
             except Exception as e:
                 self.q.put(("log", f"Item check failed: {e}", RED))
         threading.Thread(target=work, daemon=True).start()
@@ -2065,6 +2122,9 @@ class App(tk.Tk):
         self._log(f"Run started: {dict(TA_MODES)[cfg['mode']]}, {len(cfg['cells'])} cell(s), up to "
                   f"{cfg['wr_max_chaos']} Chaos per item and {cfg['wr_max_total']} in total."
                   + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""), ACCENT, kind="wr")
+        if not cfg["dry_run"]:
+            self.clog.enabled = bool(self.vars["craft_log"].get())
+            self.clog.start_run("Waystone roller", cfg.get("table", ""), "", "", "", "")
         self.worker = threading.Thread(target=self._wr_run, args=(cfg,), daemon=True)
         self.worker.start()
 
@@ -2106,6 +2166,7 @@ class App(tk.Tk):
         def use(kind, x, y, before):
             while idx[kind] < len(stacks[kind]):
                 ox, oy = stacks[kind][idx[kind]]
+                self._use_ctx = ("Waystone roller", names[kind])
                 self._apply_orb(ox, oy, x, y, cfg)
                 text, info, rd = read(x, y, before=before)
                 if not text:
@@ -2411,6 +2472,14 @@ class App(tk.Tk):
         Tooltip(se, "What the finished item sells for. The result then says whether crafting it pays, compared "
                     "with the average cost of one finished item (bases and materials of the failed tries included).")
         ttk.Button(bar, text="Get live prices", command=self._pl_fetch_prices).pack(side="right")
+        mb = ttk.Button(bar, text="Check market", command=self._pl_market)
+        mb.pack(side="right", padx=(0, 8))
+        Tooltip(mb, "Asks the trade site what the plain base and the finished item (your stats at the lowest tier "
+                    "you accept) cost now, fills in Base price and Sells for (average of the 5 cheapest), and "
+                    "simulates again. Two searches, spaced out to respect the site's limits.")
+        self.pl_market_lbl = tk.Label(f3, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w",
+                                      justify="left", wraplength=780)
+        self.pl_market_lbl.grid(row=5, column=0, sticky="w", pady=(6, 0))
         self.pl_sum = tk.Label(f3, text="Press Simulate.", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 11),
                                anchor="w", justify="left", wraplength=780)
         self.pl_sum.grid(row=2, column=0, sticky="w", pady=(10, 6))
@@ -2429,10 +2498,27 @@ class App(tk.Tk):
                            "soon as your goal is on the item. Desecrate and Forgemark steps pause the run so you can "
                            "do them by hand; press Resume when done. Omens must be in your inventory.",
                   style="Muted.TLabel", wraplength=780, justify="left").grid(row=1, column=0, columnspan=2, sticky="w")
+        wh = ttk.Frame(f4, style="Card.TFrame")
+        wh.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        ttk.Label(wh, text="Item", style="Muted.TLabel").pack(side="left", padx=(0, 10))
+        for key, text in (("single", "One item"),) + TA_MODES[1:]:
+            ttk.Radiobutton(wh, text=text, value=key, variable=self.vars["pl_where"],
+                            command=self._pl_where_changed).pack(side="left", padx=(0, 12))
+        b = ttk.Checkbutton(wh, text="Stop at the first hit", variable=self.vars["pl_stop_hit"])
+        b.pack(side="right")
+        Tooltip(b, "Inventory and stash tabs: stop at the first finished item, or go on through every chosen cell "
+                   "(hits turn green).")
         self.pl_pos_box = ttk.Frame(f4, style="Card.TFrame")
-        self.pl_pos_box.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(10, 6))
+        self.pl_pos_box.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(10, 6))
+        self.pl_grid_box = ttk.Frame(f4, style="Card.TFrame")
+        self.pl_grid_box.grid(row=4, column=0, columnspan=2, sticky="ew")
+        self.pl_corner_box = ttk.Frame(self.pl_grid_box, style="Card.TFrame")
+        self.pl_corner_box.grid(row=0, column=0, sticky="nw", padx=(0, 16))
+        gbox = ttk.Frame(self.pl_grid_box, style="Card.TFrame")
+        gbox.grid(row=0, column=1, sticky="nw")
+        self.pl_grid = CellGrid(self, gbox, self.pl_cells, lambda: self.vars["pl_where"].get())
         opt = ttk.Frame(f4, style="Card.TFrame")
-        opt.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(4, 8))
+        opt.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(8, 8))
         ttk.Label(opt, text="Most uses in one run", style="Muted.TLabel").pack(side="left", padx=(0, 6))
         sp = ttk.Spinbox(opt, textvariable=self.vars["pl_max_total"], from_=1, to=5000, increment=10, width=7)
         sp.pack(side="left")
@@ -2441,7 +2527,7 @@ class App(tk.Tk):
         b.pack(side="right")
         Tooltip(b, "Moves the mouse over every position of this route. No clicks.")
         ctl = tk.Frame(f4, bg=CARD)
-        ctl.grid(row=4, column=0, columnspan=2, sticky="ew")
+        ctl.grid(row=6, column=0, columnspan=2, sticky="ew")
         v = {}
         v["start_btn"] = ttk.Button(ctl, text=f"▶ Run route ({hk_show(HOTKEYS['start'])})", style="Start.TButton",
                                     command=lambda: self.start(from_hotkey=False, kind="pl"))
@@ -2462,6 +2548,7 @@ class App(tk.Tk):
         v.update(self._status_card(st, 0, ("Uses", "Step", "Elapsed")))
         v.update(self._log_card(st, 1))
         self.views["pl"] = v
+        self._pl_where_changed(first=True)
         self._pl_draw()
         self._pl_show_target()
         self._pl_frac_refresh()
@@ -2615,7 +2702,7 @@ class App(tk.Tk):
         for w in self.pl_pos_box.winfo_children():
             w.destroy()
         pos = self._pl_positions()
-        slots = TL.run_slots(self.pl_steps)
+        slots = self._pl_slots()
         hand = sorted({st.get("kind") for st in self.pl_steps if st.get("kind") in TL.RUN_BY_HAND})
         for r, (name, what) in enumerate(slots):
             x, y = pos.get(name, (0, 0))
@@ -2630,6 +2717,44 @@ class App(tk.Tk):
         if hand:
             ttk.Label(self.pl_pos_box, text="By hand (the run pauses): " + ", ".join(hand), style="Muted.TLabel"
                       ).grid(row=len(slots), column=0, columnspan=4, sticky="w", pady=(4, 0))
+
+    def _pl_where_changed(self, first=False):
+        where = self.vars["pl_where"].get()
+        if where not in ("single",) + tuple(TA_GRIDS):
+            where = "single"
+            self.vars["pl_where"].set(where)
+        for w in self.pl_corner_box.winfo_children():
+            w.destroy()
+        if where == "single":
+            self.pl_grid_box.grid_remove()
+        else:
+            self.pl_grid_box.grid()
+            name = dict(TA_MODES)[where].lower()
+            self._pos_row(self.pl_corner_box, 0, "Top-left cell", f"{where}_x1", f"{where}_y1",
+                          f"The centre of the top-left cell of your {name} (shared with the other tabs).")
+            self._pos_row(self.pl_corner_box, 1, "Bottom-right", f"{where}_x2", f"{where}_y2",
+                          f"The centre of the bottom-right cell of your {name}.")
+            ttk.Label(self.pl_corner_box, text="Choose the cells with your bases on the grid. Keep the orbs and "
+                                               "omens outside the chosen cells.", style="Muted.TLabel",
+                      wraplength=230, justify="left").grid(row=2, column=0, columnspan=7, sticky="w", pady=(8, 0))
+            self.pl_grid.draw()
+        self._pl_draw_pos()
+        if not first:
+            self._save_config(quiet=True)
+
+    def _pl_slots(self):
+        """The positions this route needs here: no single Item position when it runs on a grid."""
+        slots = TL.run_slots(self.pl_steps)
+        return slots if self.vars["pl_where"].get() == "single" else [x for x in slots if x[0] != "Item"]
+
+    def _pl_cells_xy(self):
+        where = self.vars["pl_where"].get()
+        cols, rows = TA_GRIDS[where]
+        x1, y1, x2, y2 = (self._num(f"{where}_{k}") for k in ("x1", "y1", "x2", "y2"))
+        px = (x2 - x1) / (cols - 1) if cols > 1 else 0
+        py = (y2 - y1) / (rows - 1) if rows > 1 else 0
+        return [(r, c, int(round(x1 + c * px)), int(round(y1 + r * py)))
+                for r in range(rows) for c in range(cols) if (r, c) in self.pl_grid.selected(where)]
 
     def _pl_pick(self, name):
         if INPUT_ERROR:
@@ -2858,6 +2983,8 @@ class App(tk.Tk):
     def _pl_show(self, seq, steps, res):
         if seq != getattr(self, "_pl_seq", 0):
             return
+        # expected uses per finished item, for the craft log's real-vs-estimate comparison
+        self._pl_last_mean = round(sum(res["uses"]) / res["p"], 1) if res.get("p") else ""
         for w in self.pl_res.winfo_children():
             w.destroy()
         try:
@@ -2914,6 +3041,83 @@ class App(tk.Tk):
         if missing:
             note += "  No price for: " + ", ".join(sorted(missing)) + " (Get live prices, or type a price)."
         self.pl_note.config(text=note, fg=MUTED if getattr(self, "_pl_weighted", False) else "#e0a050")
+
+    def _pl_market(self):
+        """Craft for profit: live trade prices of the plain base and of the finished item."""
+        if not self.targets:
+            self.pl_market_lbl.config(text="Choose your stats first.", fg=RED)
+            return
+        cls, base, _pool = self._pl_base_pool()
+        if not base:
+            self.pl_market_lbl.config(text="Choose a base first.", fg=RED)
+            return
+        ilvl = self._num("est_ilvl", 1, 100)
+        need = self._num("need", 1, len(self.targets))
+        groups = []
+        for t in self.targets:
+            rows = t.family.tiers.get(t.tiers[-1]) or t.family.tiers.get("T1") or []
+            if rows:
+                groups.append(TR.tier_line(rows[0]["Mod"]))
+        league = (self.vars["league"].get() or "").strip()
+        manual = bool(self.vars["league_manual"].get())
+
+        def num(k):
+            try:
+                return float(str(self.vars[k].get()).replace(",", ""))
+            except Exception:
+                return 0.0
+        cpd, epc = num("chaos_per_div"), num("ex_per_chaos")
+        try:
+            orb_prices = json.loads(self.vars["orb_prices"].get() or "{}")
+        except Exception:
+            orb_prices = {}
+        local = cls in TR.LOCAL_CLASSES or any(r["Category"] == "Weapons" for f in self.affixes.classes.get(cls, {})
+                                               .values() for r in f.tiers.get("T1", [])[:1])
+        cache = os.path.join(DATA_DIR, "trade_stats.json")
+        self.pl_market_lbl.config(text=f"Asking the trade site about {base}...", fg=MUTED)
+
+        def work():
+            try:
+                lg = league
+                if not manual:
+                    try:
+                        lg = AX.pick_league(league, AX.fetch_leagues())
+                    except Exception:
+                        pass
+                lg = lg or "Standard"
+                index = TR.StatIndex(TR.load_stats(cache))
+                fq, used, skipped = TR.finished_query(cls, base, ilvl, groups, need, index, local)
+                client = TR.TradeClient(APP_VERSION)
+                base_total, base_p = client.prices(TR.base_query(base, ilvl), lg)
+                fin_total, fin_p = client.prices(fq, lg)
+                conv = lambda ps: [TR.to_chaos(p, cpd, epc, orb_prices) for p in ps]
+                self.after(0, lambda: self._pl_market_show(lg, base, base_total, TR.price_summary(conv(base_p)),
+                                                           fin_total, TR.price_summary(conv(fin_p)), skipped))
+            except TR.RateLimited as e:
+                self.after(0, lambda: self.pl_market_lbl.config(text=f"Trade site busy: {e}.", fg="#e0a050"))
+            except Exception as e:
+                msg = f"{type(e).__name__}: {e}"
+                self.after(0, lambda: self.pl_market_lbl.config(
+                    text=f"Market check failed ({msg}). The trade site may be down or refusing the request: "
+                         "use Price check on a real item instead.", fg=RED))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _pl_market_show(self, league, base, base_total, base_s, fin_total, fin_s, skipped):
+        fmt = lambda s: (f"{s['low']:,.1f} Chaos (cheapest {s['min']:,.1f}, {s['n']} priced)" if s else "no prices")
+        parts = [f"Market ({league}): plain {base}: {fmt(base_s)}, {base_total} listed.",
+                 f"Finished item: {fmt(fin_s)}, {fin_total} listed."]
+        if skipped:
+            parts.append("Not searchable: " + "; ".join(skipped[:3]))
+        if base_s:
+            self.vars["pl_base_price"].set(f"{base_s['low']:g}")
+        if fin_s:
+            self.vars["pl_sell_price"].set(f"{fin_s['low']:g}")
+            parts.append("Base price and Sells for are filled in (average of the 5 cheapest).")
+        elif not fin_total:
+            parts.append("Nobody sells it: you'd set the price.")
+        self.pl_market_lbl.config(text="  ".join(parts), fg=TEXT)
+        self._save_config(quiet=True)
+        self.pl_simulate()
 
     def _pl_fetch_prices(self):
         league = (self.vars["league"].get() or "").strip()
@@ -3121,6 +3325,72 @@ class App(tk.Tk):
         self.upd_lbl = ttk.Label(fu, text=f"You have version {APP_VERSION}.", style="Muted.TLabel")
         self.upd_lbl.grid(row=3, column=0, sticky="w", pady=(6, 0))
 
+        cl, fl = self._card(page, "CRAFT LOG")
+        cl.pack(fill="x", pady=(0, 12))
+        fl.columnconfigure(0, weight=1)
+        tipped(fl, ttk.Checkbutton, "Every orb a run uses is written to craft_rolls.csv, and every run to "
+                                    "craft_runs.csv, in the program's data folder.",
+               text="Log every roll", variable=self.vars["craft_log"],
+               command=lambda: (setattr(self.clog, "enabled", bool(self.vars["craft_log"].get())),
+                                self._save_config(quiet=True))).grid(row=1, column=0, sticky="w")
+        ttk.Label(fl, text="Real cost vs the estimate: uses per finished item from your own runs. More than 1.0x "
+                           "means it cost more than estimated.", style="Muted.TLabel", wraplength=640,
+                  justify="left").grid(row=2, column=0, sticky="w", pady=(6, 6))
+        cols = (("tool", "Tool", 120), ("item_class", "Item type", 110), ("goal", "Goal", 230), ("runs", "Runs", 44),
+                ("hits", "Hits", 40), ("uses", "Uses", 54), ("per_hit", "Real per hit", 80),
+                ("estimate", "Estimate", 66), ("ratio", "Real / est.", 70))
+        tv = ttk.Treeview(fl, columns=[c[0] for c in cols], show="headings", height=5)
+        for key, title, width in cols:
+            tv.heading(key, text=title)
+            tv.column(key, width=width, stretch=key == "goal", anchor="w")
+        tv.grid(row=3, column=0, sticky="ew")
+        self.clog_tree, self.clog_cols = tv, cols
+        bar = ttk.Frame(fl, style="Card.TFrame")
+        bar.grid(row=4, column=0, sticky="w", pady=(8, 0))
+        for text, tip, cmd in (("Refresh", "Reads the log again.", self._clog_refresh),
+                               ("Copy summary", "Copies this table (tab-separated, for a spreadsheet).",
+                                self._clog_copy),
+                               ("Export mod counts", "Writes craft_mod_counts.csv: how often each mod was rolled, "
+                                "per item type and currency. Raw material for better roll weights.",
+                                self._clog_export),
+                               ("Open folder", "Opens the data folder with the log files.", self._clog_open),
+                               ("Clear log", "Deletes the log files.", self._clog_clear)):
+            b = ttk.Button(bar, text=text, command=cmd)
+            b.pack(side="left", padx=(0, 8))
+            Tooltip(b, tip)
+        self.after(500, self._clog_refresh)
+
+        ca, fa = self._card(page, "ALERTS")
+        ca.pack(fill="x", pady=(0, 12))
+        ttk.Label(fa, text="When a run ends", style="TLabel").grid(row=1, column=0, sticky="w")
+        cb = ttk.Combobox(fa, textvariable=self.vars["alert_when"], values=("Hits only", "Hits and stops"),
+                          state="readonly", width=16)
+        cb.grid(row=1, column=1, sticky="w", padx=(12, 0))
+        Tooltip(cb, "Hits only: a roll or route hit, or a scan found keepers. Hits and stops: also when a run stops "
+                    "by itself (out of currency, an error, the limit). Never when you stop it.")
+        tipped(fa, ttk.Checkbutton, "A short Windows sound.", text="Sound",
+               variable=self.vars["alert_sound"]).grid(row=2, column=0, sticky="w", pady=(6, 0))
+        tipped(fa, ttk.Checkbutton, "A Windows notification in the corner of the screen.",
+               text="Windows notification", variable=self.vars["alert_toast"]).grid(row=2, column=1, sticky="w",
+                                                                                   padx=(12, 0), pady=(6, 0))
+        ttk.Label(fa, text="Discord webhook", style="TLabel").grid(row=3, column=0, sticky="w", pady=(8, 0))
+        de = ttk.Entry(fa, textvariable=self.vars["alert_discord"], width=52, show="•")
+        de.grid(row=3, column=1, columnspan=2, sticky="w", padx=(12, 0), pady=(8, 0))
+        Tooltip(de, "Optional. In Discord: Server settings > Integrations > Webhooks > New webhook > Copy webhook "
+                    "URL, and paste it here. Messages go to that channel, e.g. to your phone. Kept only on this PC.")
+        tipped(fa, ttk.Button, "Sends a test alert with the options above.", text="Test alert",
+               command=self.test_alert).grid(row=4, column=0, sticky="w", pady=(10, 0))
+
+        cp, fp = self._card(page, "SOMETHING WRONG?")
+        cp.pack(fill="x", pady=(0, 12))
+        ttk.Label(fp, text="Report a problem copies a report (version, PC, settings and the recent log; no "
+                           "passwords or webhooks) and opens a new GitHub issue. Describe what happened, then paste "
+                           "the report under it.", style="Muted.TLabel", wraplength=640, justify="left"
+                  ).grid(row=1, column=0, columnspan=2, sticky="w")
+        tipped(fp, ttk.Button, "Copies the report and opens GitHub. The report is also saved as "
+                               "problem_report.txt in the program's data folder.",
+               text="Report a problem", command=self.report_problem).grid(row=2, column=0, sticky="w", pady=(8, 0))
+
         c2, f2 = self._card(page, "PLEASE NOTE")
         c2.pack(fill="x")
         ttk.Label(f2, text=RISK_NOTE, style="Muted.TLabel", wraplength=640, justify="left"
@@ -3251,6 +3521,7 @@ class App(tk.Tk):
         threading.Thread(target=work, daemon=True).start()
 
     def _show_estimate(self, res):
+        self._est_mean = res["mean"] if res else None
         if not res:
             self.est_lbl.config(text="Can't roll on this base at this item level.")
             return
@@ -3676,6 +3947,8 @@ class App(tk.Tk):
         self._log(f"Run started: {where}, {len(cfg['cells'])} cell(s), up to {cfg['ta_max_bases']} bases, stop when "
                   f"{cfg['need']} of {len(targets)} stat(s) are on a base."
                   + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""), ACCENT, kind="ta")
+        if not cfg["dry_run"]:
+            self._clog_start("Transmute & Augment")
         self.worker = threading.Thread(target=self._ta_run, args=(cfg, targets), daemon=True)
         self.worker.start()
 
@@ -3708,6 +3981,7 @@ class App(tk.Tk):
             Returns (text, info, hits) after it applied, or None when every stack is used up."""
             while idx[kind] < len(stacks[kind]):
                 ox, oy = stacks[kind][idx[kind]]
+                self._use_ctx = ("Transmute & Augment", names[kind])
                 self._apply_orb(ox, oy, x, y, cfg)
                 text, info, hits = read(x, y, before=before)
                 if not text:
@@ -3967,6 +4241,9 @@ class App(tk.Tk):
         self._view("chaos")["progress"].config(value=0)
         self._run_buttons(True)
         targets = list(self.targets)
+        cfg["orb_name"] = self.chaos_name().rstrip("s") if hasattr(self, "chaos_name") else "Chaos Orb"
+        if not cfg["dry_run"]:
+            self._clog_start("Chaos spam", getattr(self, "_est_mean", None) or "")
         self._log(f"Run started: up to {cfg['max_chaos']} Chaos Orbs, stop when {cfg['need']} of "
                   f"{len(targets)} stat(s) are on the item." + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""),
                   ACCENT)
@@ -4015,6 +4292,8 @@ class App(tk.Tk):
             self.q.put(("hotkey", "start"))
         elif name == HOTKEYS["check"]:
             self.q.put(("hotkey", "check"))
+        elif name == HOTKEYS["price"]:
+            self.q.put(("hotkey", "price"))
 
     # ---------- game input (worker thread) ----------
     def _sleep(self, ms):
@@ -4037,6 +4316,14 @@ class App(tk.Tk):
         return paused
 
     def _read_result(self, x, y, before, cfg):
+        """_read_result_raw, then the craft log gets the roll (what self._use_ctx says was just used)."""
+        text, changed = self._read_result_raw(x, y, before, cfg)
+        ctx, self._use_ctx = self._use_ctx, None
+        if ctx and text and not cfg.get("dry_run"):
+            self.clog.roll(ctx[0], ctx[1], before or "", text, changed)
+        return text, changed
+
+    def _read_result_raw(self, x, y, before, cfg):
         """Read the item after an orb. Waits until the copied text differs from `before` and two copies in a row
         agree (the game can show the old item for a moment), for up to verify_ms. Returns (text, changed);
         text is '' when no item is there. Unchanged after the wait = the orb did nothing (or a click missed),
@@ -4161,6 +4448,7 @@ class App(tk.Tk):
                                       + "; ".join(h.describe() for h in hits))
                             return
                         prev = text
+                self._use_ctx = ("Chaos spam", cfg.get("orb_name", "Chaos Orb"))
                 self._use_chaos(cfg)
                 used += 1
                 q.put(("used", used))
@@ -4215,10 +4503,18 @@ class App(tk.Tk):
             self._set_status("NO ROUTE", RED, "Add some steps first.", kind="pl")
             return False
         pos = self._pl_positions()
-        missing = [n for n, _w in TL.run_slots(self.pl_steps) if pos.get(n, (0, 0))[0] <= 0]
+        missing = [n for n, _w in self._pl_slots() if pos.get(n, (0, 0))[0] <= 0]
         if missing:
             self._set_status("NO POSITIONS", RED, "Pick these positions first: " + ", ".join(missing) + ".", kind="pl")
             return False
+        where = self.vars["pl_where"].get()
+        if where != "single":
+            if any(self._num(f"{where}_{k}") <= 0 for k in ("x1", "y1", "x2", "y2")):
+                self._set_status("NO POSITIONS", RED, "Pick the top-left and bottom-right cells first.", kind="pl")
+                return False
+            if not self.pl_grid.selected(where):
+                self._set_status("NO CELLS", RED, "Choose the cells with your bases on the grid.", kind="pl")
+                return False
         return True
 
     def _pl_launch(self):
@@ -4227,20 +4523,27 @@ class App(tk.Tk):
         cfg["need"] = self._num("need", 1, len(self.targets))
         cfg["dry_run"] = bool(self.vars["dry_run"].get())
         cfg["pos"] = self._pl_positions()
+        cfg["stop_hit"] = bool(self.vars["pl_stop_hit"].get())
+        cells = None if self.vars["pl_where"].get() == "single" else self._pl_cells_xy()
+        if cells:
+            self.pl_grid.state = {}
+            self.pl_grid.draw()
         self.stop_event.clear()
         self.pause_event.clear()
-        self.pl_stats = {"total": 0, "step": 0, "used": {}}
+        self.pl_stats = {"total": 0, "step": 0, "used": {}, "item": 0, "items": len(cells or []), "hits": 0}
+        if not cfg["dry_run"]:
+            self._clog_start("Run route", getattr(self, "_pl_last_mean", "") or "")
         self.run_started = time.time()
         self._view("pl")["progress"].config(value=0)
         self._run_buttons(True)
         steps = [dict(st) for st in self.pl_steps]
-        self._log(f"Route started: {len(steps)} step(s), up to {cfg['max_total']} uses, stop when {cfg['need']} of "
-                  f"{len(self.targets)} stat(s) are on the item." + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""),
-                  ACCENT, kind="pl")
+        self._log(f"Route started: {len(steps)} step(s)" + (f" on {len(cells)} cell(s)" if cells else "") +
+                  f", up to {cfg['max_total']} uses, stop when {cfg['need']} of {len(self.targets)} stat(s) are on "
+                  "the item." + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""), ACCENT, kind="pl")
         if any(TL.run_omen_slot(st) for st in steps):
             self._log("Omens: keep them in your inventory and make sure none is already switched on (red border): "
                       "a right-click on an active omen switches it off.", BLUE, kind="pl")
-        self.worker = threading.Thread(target=self._pl_run, args=(cfg, steps, list(self.targets)), daemon=True)
+        self.worker = threading.Thread(target=self._pl_run, args=(cfg, steps, list(self.targets), cells), daemon=True)
         self.worker.start()
 
     def _pl_update_stats(self):
@@ -4248,7 +4551,10 @@ class App(tk.Tk):
         st = getattr(self, "pl_stats", {"total": 0, "step": 0})
         uses, step, tm = v["stats"]
         uses.config(text=str(st.get("total", 0)))
-        step.config(text=f"{st.get('step', 0)} / {len(self.pl_steps)}")
+        if st.get("items"):
+            step.config(text=f"cell {st.get('item', 0)}/{st['items']} · {st.get('hits', 0)} hit")
+        else:
+            step.config(text=f"{st.get('step', 0)} / {len(self.pl_steps)}")
         if self.run_started:
             secs = max(1, int(time.time() - self.run_started))
             tm.config(text=f"{secs // 60}:{secs % 60:02d}")
@@ -4262,19 +4568,19 @@ class App(tk.Tk):
             pyautogui.click(button=button)
         self._sleep(cfg["action_ms"])
 
-    def _pl_run(self, cfg, steps, targets):
-        """Walk the route on one item. Every use is checked first (TL.can_use: a step that doesn't fit the item is
-        skipped, never clicked) and read back after (_read_result: no change = out of currency or a wrong position,
-        so the run stops instead of clicking blind)."""
+    def _pl_one(self, cfg, steps, targets, ix, iy, used, cnt):
+        """Walk the route on the item at (ix, iy). Every use is checked first (TL.can_use: a step that doesn't fit
+        the item is skipped, never clicked) and read back after (_read_result: no change = out of currency or a
+        wrong position, so the run stops instead of clicking blind).
+        Returns (kind, label, color, detail): kind 'hit', 'end' (route over, no hit), 'empty' (no item there),
+        'wrong' (another item type) or 'fatal' (stop the whole run)."""
         q = self.q
         pos = cfg["pos"]
-        ix, iy = pos["Item"]
-        used, total = {}, 0
         need = cfg["need"]
-        result = ("STOPPED", ACCENT, "Stopped.")
 
         def push(step):
-            q.put(("pl_stats", {"total": total, "step": step, "used": dict(used)}))
+            q.put(("pl_stats", {"total": cnt["total"], "step": step, "used": dict(used), "item": cnt.get("item", 0),
+                                "items": cnt.get("items", 0), "hits": cnt.get("hits", 0)}))
 
         def look(text):
             info, hits = AX.check_item(targets, text, self.affixes)
@@ -4284,125 +4590,162 @@ class App(tk.Tk):
         def hit_text(hits):
             return "; ".join(h.describe() for h in hits)
 
-        try:
-            text = self._copy_at(ix, iy, cfg)
-            if not text:
-                result = ("ERROR", RED, "Could not read the item. Check the Item position and that the game window "
-                                        "is in front.")
-                return
-            info, hits = look(text)
-            cls = info["item_class"]
-            if not info["advanced"]:
-                q.put(("log", "No tier names in the copied text: turn on Advanced Mod Descriptions in the game "
-                              "(Options > UI). Checking the numbers instead.", ACCENT))
-            want_cls = targets[0].family.cls
-            if cls and want_cls and cls != want_cls:
-                result = ("WRONG ITEM", RED, f"The item is {cls}, but your stats are for {want_cls}.")
-                return
-            if len(hits) >= need:
-                result = ("MATCH FOUND", ACCENT, "The item already has your stats. Nothing was used.")
-                return
-            for i, st in enumerate(steps):
-                k = st.get("kind")
-                label = f"Step {i + 1} ({k})"
-                push(i + 1)
-                if k in TL.RUN_BY_HAND:
-                    if cfg["dry_run"]:
-                        q.put(("log", f"{label}: done by hand, skipped in a dry run.", MUTED))
-                        continue
-                    self.pause_event.set()
-                    q.put(("pl_hand", f"{label}: do this by hand now, then press Resume "
-                                      f"({hk_show(HOTKEYS['pause'])}) to go on."))
-                    self._wait_if_paused()
-                    text = self._copy_at(ix, iy, cfg)
-                    if not text:
-                        result = ("ERROR", RED, f"After {label} there is no item under the Item position.")
-                        return
+        text = self._copy_at(ix, iy, cfg, quick=bool(cnt.get("items")))
+        if not text:
+            return ("empty", "ERROR", RED, "Could not read the item. Check the Item position and that the game "
+                                           "window is in front.")
+        info, hits = look(text)
+        cls = info["item_class"]
+        if not info["advanced"] and not cnt.get("warned"):
+            cnt["warned"] = True
+            q.put(("log", "No tier names in the copied text: turn on Advanced Mod Descriptions in the game "
+                          "(Options > UI). Checking the numbers instead.", ACCENT))
+        want_cls = targets[0].family.cls
+        if cls and want_cls and cls != want_cls:
+            return ("wrong", "WRONG ITEM", RED, f"The item is {cls}, but your stats are for {want_cls}.")
+        if len(hits) >= need:
+            return ("hit", "MATCH FOUND", ACCENT, "The item already has your stats. Nothing was used.")
+        for i, st in enumerate(steps):
+            k = st.get("kind")
+            label = f"Step {i + 1} ({k})"
+            push(i + 1)
+            if k in TL.RUN_BY_HAND:
+                if cfg["dry_run"]:
+                    q.put(("log", f"{label}: done by hand, skipped in a dry run.", MUTED))
+                    continue
+                self.pause_event.set()
+                q.put(("pl_hand", f"{label}: do this by hand now, then press Resume "
+                                  f"({hk_show(HOTKEYS['pause'])}) to go on."))
+                self._wait_if_paused()
+                text = self._copy_at(ix, iy, cfg)
+                if not text:
+                    return ("fatal", "ERROR", RED, f"After {label} there is no item under the Item position.")
+                info, hits = look(text)
+                if len(hits) >= need:
+                    return ("hit", "MATCH FOUND", ACCENT, f"Hit after {label}: {hit_text(hits)}")
+                continue
+            rep = st.get("repeat", "Once")
+            try:
+                mx = 1 if rep == "Once" else max(1, int(float(st.get("max", 1) or 1)))
+            except (TypeError, ValueError):
+                mx = 1
+            before = len(hits)
+            slot, omen = TL.run_slot(st, i), TL.run_omen_slot(st)
+            n = 0
+            while n < mx:
+                if cnt["total"] >= cfg["max_total"]:
+                    return ("fatal", "STOPPED", ACCENT, f"Used the most allowed ({cnt['total']}) without your goal.")
+                if self._wait_if_paused():
+                    text = self._copy_at(ix, iy, cfg) or text      # paused: look again before clicking
                     info, hits = look(text)
                     if len(hits) >= need:
-                        result = ("MATCH FOUND", ACCENT, f"Hit after {label}: {hit_text(hits)}")
+                        return ("hit", "MATCH FOUND", ACCENT, f"Hit: {hit_text(hits)}")
+                ok, why = TL.can_use(st, TL.item_state(text))
+                if not ok:
+                    q.put(("log", f"{label}: {'skipped' if n == 0 else 'done'}, {why}.", MUTED))
+                    break
+                if omen:
+                    # an empty omen stack would let the orb go through without it: read the stack first
+                    held = self._copy_at(*pos[omen], cfg, quick=True)
+                    if not cfg["dry_run"] and omen.lower() not in held.lower():
+                        return ("fatal", "STOPPED", ACCENT, f"{label}: no {omen} at its position (out of them, or "
+                                "the position is wrong). Nothing was used for this step.")
+                    self._click_at(*pos[omen], "right", cfg)      # switches the omen on for the next use
+                    used[omen] = used.get(omen, 0) + 1
+                self._use_ctx = ("Run route", slot + (f" + {omen}" if omen else ""))
+                self._apply_orb(*pos[slot], ix, iy, cfg)
+                used[slot] = used.get(slot, 0) + 1
+                cnt["total"] += 1
+                n += 1
+                push(i + 1)
+                new, changed = self._read_result(ix, iy, text, cfg)
+                if not new:
+                    return ("fatal", "ERROR", RED, "No item under the Item position any more. Check the game.")
+                info, hits = look(new)
+                if info["item_class"] and cls and info["item_class"] != cls:
+                    return ("fatal", "ERROR", RED, f"A different item ({info['item_class']}) is under the Item "
+                                                   "position now. Stopped.")
+                if len(hits) >= need:
+                    return ("hit", "MATCH FOUND", ACCENT, f"Hit after {cnt['total']} use(s): {hit_text(hits)}")
+                if cfg["dry_run"]:
+                    break                                        # one look per step: nothing changes anyway
+                if not changed:
+                    return ("fatal", "STOPPED", ACCENT, f"{label}: the item did not change. Out of {slot}, or its "
+                            "position is wrong." + (f" The {omen} may still be active: check it before going on."
+                                                   if omen else ""))
+                text = new
+                if rep == "Until a stat lands" and len(hits) > before:
+                    break
+        if cfg["dry_run"]:
+            return ("end", "DRY RUN DONE", ACCENT, "Went through every step without clicking. Positions and reading "
+                                                   "work.")
+        return ("end", "ROUTE DONE", ACCENT, f"The route ended with {len(hits)} of {need} stat(s). Put a new base "
+                                             "under the Item position to try again.")
+
+    def _pl_run(self, cfg, steps, targets, cells=None):
+        """Run the route on one item (cells None) or on every chosen cell [(row, col, x, y)] of the inventory or a
+        stash tab: each base gets the whole route; empty cells and other item types are skipped."""
+        q = self.q
+        used = {}
+        cnt = {"total": 0, "item": 0, "items": len(cells or []), "hits": 0}
+        result = ("STOPPED", ACCENT, "Stopped.")
+        try:
+            if not cells:
+                kind, label, color, detail = self._pl_one(cfg, steps, targets, *cfg["pos"]["Item"], used, cnt)
+                cnt["hits"] += kind == "hit"
+                result = (label, color, detail)
+                return
+            done = 0
+            for n, (r, c, x, y) in enumerate(cells):
+                self._wait_if_paused()
+                cnt["item"] = n + 1
+                where = f"Cell {c + 1},{r + 1}"
+                q.put(("wcell_pl", r, c, "work"))
+                before = cnt["total"]
+                kind, label, color, detail = self._pl_one(cfg, steps, targets, x, y, used, cnt)
+                done += 1
+                if kind == "fatal":
+                    q.put(("wcell_pl", r, c, "miss"))
+                    result = (label, color, f"{where}: {detail}")
+                    return
+                if kind == "hit":
+                    cnt["hits"] += 1
+                    q.put(("wcell_pl", r, c, "hit"))
+                    q.put(("log", f"{where}: HIT. {detail}", GREEN))
+                    if cfg["stop_hit"]:
+                        result = ("MATCH FOUND", ACCENT, f"{where}: {detail}")
                         return
-                    continue
-                rep = st.get("repeat", "Once")
-                try:
-                    mx = 1 if rep == "Once" else max(1, int(float(st.get("max", 1) or 1)))
-                except (TypeError, ValueError):
-                    mx = 1
-                before = len(hits)
-                slot, omen = TL.run_slot(st, i), TL.run_omen_slot(st)
-                n = 0
-                while n < mx:
-                    if total >= cfg["max_total"]:
-                        result = ("STOPPED", ACCENT, f"Used the most allowed ({total}) without your goal.")
-                        return
-                    if self._wait_if_paused():
-                        text = self._copy_at(ix, iy, cfg) or text      # paused: look again before clicking
-                        info, hits = look(text)
-                        if len(hits) >= need:
-                            result = ("MATCH FOUND", ACCENT, f"Hit: {hit_text(hits)}")
-                            return
-                    ok, why = TL.can_use(st, TL.item_state(text))
-                    if not ok:
-                        q.put(("log", f"{label}: {'skipped' if n == 0 else 'done'}, {why}.", MUTED))
-                        break
-                    if omen:
-                        # an empty omen stack would let the orb go through without it: read the stack first
-                        held = self._copy_at(*pos[omen], cfg, quick=True)
-                        if not cfg["dry_run"] and omen.lower() not in held.lower():
-                            result = ("STOPPED", ACCENT, f"{label}: no {omen} at its position (out of them, or the "
-                                      "position is wrong). Nothing was used for this step.")
-                            return
-                        self._click_at(*pos[omen], "right", cfg)      # switches the omen on for the next use
-                        used[omen] = used.get(omen, 0) + 1
-                    self._apply_orb(*pos[slot], ix, iy, cfg)
-                    used[slot] = used.get(slot, 0) + 1
-                    total += 1
-                    n += 1
-                    push(i + 1)
-                    new, changed = self._read_result(ix, iy, text, cfg)
-                    if not new:
-                        result = ("ERROR", RED, "No item under the Item position any more. Check the game.")
-                        return
-                    info, hits = look(new)
-                    if info["item_class"] and cls and info["item_class"] != cls:
-                        result = ("ERROR", RED, f"A different item ({info['item_class']}) is under the Item position "
-                                                "now. Stopped.")
-                        return
-                    if len(hits) >= need:
-                        result = ("MATCH FOUND", ACCENT, f"Hit after {total} use(s): {hit_text(hits)}")
-                        return
-                    if cfg["dry_run"]:
-                        break                                        # one look per step: nothing changes anyway
-                    if not changed:
-                        result = ("STOPPED", ACCENT, f"{label}: the item did not change. Out of {slot}, or its "
-                                  "position is wrong." + (f" The {omen} may still be active: check it before "
-                                                          "going on." if omen else ""))
-                        return
-                    text = new
-                    if rep == "Until a stat lands" and len(hits) > before:
-                        break
+                elif kind in ("empty", "wrong") or cnt["total"] == before:
+                    q.put(("wcell_pl", r, c, "skip"))
+                    if kind == "wrong":
+                        q.put(("log", f"{where}: skipped, {detail}", MUTED))
+                else:
+                    q.put(("wcell_pl", r, c, "miss"))
+                    q.put(("log", f"{where}: route done, no hit.", MUTED))
+                q.put(("pl_stats", {"total": cnt["total"], "item": n + 1, "items": len(cells), "hits": cnt["hits"],
+                                    "used": dict(used)}))
             if cfg["dry_run"]:
-                result = ("DRY RUN DONE", ACCENT, "Went through every step without clicking. Positions and reading "
-                                                  "work.")
+                result = ("DRY RUN DONE", ACCENT, f"Looked at {done} cell(s) without clicking.")
             else:
-                result = ("ROUTE DONE", ACCENT, f"The route ended with {len(hits)} of {need} stat(s). Put a new base "
-                                                "under the Item position to try again.")
+                result = ("DONE", ACCENT, f"{cnt['hits']} hit(s) in {done} cell(s): see the green cells."
+                          if cnt["hits"] else f"No hit in {done} cell(s).")
         except _Stopped:
-            result = ("STOPPED", ACCENT, f"Stopped by you after {total} use(s).")
+            result = ("STOPPED", ACCENT, f"Stopped by you after {cnt['total']} use(s).")
         except Exception as e:
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
                 result = ("ERROR", RED, f"{type(e).__name__}: {e}")
         finally:
-            q.put(("pl_stats", {"total": total, "used": dict(used)}))
+            q.put(("pl_stats", {"total": cnt["total"], "used": dict(used), "hits": cnt["hits"],
+                                "item": cnt["item"], "items": cnt["items"]}))
             q.put(("pl_done",) + result)
 
     def pl_test_positions(self):
         if INPUT_ERROR or self._running() or self._countdown_job:
             return
         pos = self._pl_positions()
-        slots = [(n, pos[n]) for n, _w in TL.run_slots(self.pl_steps) if pos.get(n, (0, 0))[0] > 0]
+        slots = [(n, pos[n]) for n, _w in self._pl_slots() if pos.get(n, (0, 0))[0] > 0]
 
         def go():
             def work():
@@ -4492,6 +4835,133 @@ class App(tk.Tk):
             threading.Thread(target=work, daemon=True).start()
         self._countdown(self._num("start_delay", 0, 10), go, "Reading the item in {}... (nothing is used)")
 
+    def _clog_rows(self):
+        return CL.summary(self.clog.runs())
+
+    def _clog_refresh(self):
+        tv = getattr(self, "clog_tree", None)
+        if tv is None:
+            return
+        tv.delete(*tv.get_children())
+        for g in self._clog_rows():
+            vals = []
+            for k, _t, _w in self.clog_cols:
+                v = g.get(k)
+                vals.append("" if v is None else (f"{v}x" if k == "ratio" else v))
+            tv.insert("", "end", values=vals)
+
+    def _clog_copy(self):
+        lines = ["\t".join(t for _k, t, _w in self.clog_cols)]
+        for g in self._clog_rows():
+            lines.append("\t".join("" if g.get(k) is None else str(g.get(k)) for k, _t, _w in self.clog_cols))
+        self._clip_put("\n".join(lines))
+        self._set_status("COPIED", GREEN, f"Craft log summary copied ({len(lines) - 1} row(s)).")
+
+    def _clog_export(self):
+        import csv
+        counts = CL.mod_counts(self.clog.rolls())
+        path = os.path.join(DATA_DIR, "craft_mod_counts.csv")
+        try:
+            with open(path, "w", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                w.writerow(("item_class", "kind", "mod", "tier", "times"))
+                for (cls, kind, name, tier), n in sorted(counts.items(), key=lambda x: (x[0][0], -x[1])):
+                    w.writerow((cls, kind, name, tier, n))
+            self._set_status("EXPORTED", GREEN, f"{len(counts)} mod(s) written to craft_mod_counts.csv.")
+        except OSError as e:
+            self._set_status("ERROR", RED, f"Could not write the file: {e}")
+
+    def _clog_open(self):
+        try:
+            if sys.platform == "win32":
+                os.startfile(DATA_DIR)
+            else:
+                import subprocess
+                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", DATA_DIR])
+        except Exception as e:
+            self._set_status("ERROR", RED, f"Could not open the folder: {e}")
+
+    def _clog_clear(self):
+        from tkinter import messagebox
+        if not messagebox.askyesno("Clear the craft log", "Delete craft_rolls.csv and craft_runs.csv? This can't "
+                                                          "be undone."):
+            return
+        self.clog.clear()
+        self._clog_refresh()
+        self._set_status("CLEARED", MUTED, "Craft log cleared.")
+
+    def _goal_text(self):
+        """The chosen stats as short text, for the craft log."""
+        try:
+            return " + ".join(t.describe() if hasattr(t, "describe") else str(t) for t in self.targets)[:200]
+        except Exception:
+            return ""
+
+    def _clog_start(self, tool, estimate=""):
+        self.clog.enabled = bool(self.vars["craft_log"].get())
+        cls = self.targets[0].family.cls if self.targets else ""
+        self.clog.start_run(tool, cls, self.vars["est_variant"].get() if "est_variant" in self.vars else "",
+                            self._goal_text(), self._num("need", 1, max(1, len(self.targets))) if self.targets else "",
+                            estimate)
+
+    def _alert(self, tool, label, detail, hits=0, test=False):
+        """Sound / notification / Discord when a run ends, as chosen in Settings."""
+        if not test:
+            self.after(300, self._clog_refresh)
+        try:
+            event = "hit" if test else AL.event_of(tool, label, detail, hits)
+            if not event or not AL.wanted(event, self.vars["alert_when"].get()):
+                return
+            hook = self.vars["alert_discord"].get().strip()
+            if hook and not AL.valid_webhook(hook):
+                self._log("Discord alert skipped: the webhook should start with https://discord.com/api/webhooks/",
+                          ACCENT)
+                hook = ""
+            AL.send(event, f"PoE2 Roller: {label}" if not test else "PoE2 Roller: test alert", detail,
+                    sound=bool(self.vars["alert_sound"].get()), toast=bool(self.vars["alert_toast"].get()),
+                    webhook=hook)
+        except Exception as e:
+            self._log(f"Alert failed: {e}", RED)
+
+    def test_alert(self):
+        self._alert("test", "TEST", "This is how an alert looks. Hits only / Hits and stops sets when they come.",
+                    test=True)
+        self._save_config(quiet=True)
+
+    def report_problem(self):
+        import platform
+        import webbrowser
+        try:
+            sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        except Exception:
+            sw = sh = "?"
+        try:
+            tab = self.tabs.tab(self.tabs.select(), "text")
+        except Exception:
+            tab = "?"
+        info = {"Version": APP_VERSION + (" (exe)" if getattr(sys, "frozen", False) else " (script)"),
+                "Python": sys.version.split()[0], "System": platform.platform(),
+                "Screen": f"{sw} x {sh}", "Tab": tab, "Data folder": DATA_DIR,
+                "Weights": self.pool.weight_source or "none (equal tiers)",
+                "Game input": INPUT_ERROR or "ok"}
+        cfg = {k: v.get() for k, v in self.vars.items()}
+        text = TL.problem_report(info, cfg, self.log_lines, getattr(self, "chk_text", "") or "")
+        try:
+            with open(os.path.join(DATA_DIR, "problem_report.txt"), "w", encoding="utf-8") as f:
+                f.write(text)
+        except OSError:
+            pass
+        self._clip_put(text)
+        url = TL.issue_url(f"Problem in {APP_VERSION}: ",
+                           "What happened:\n\n\nWhat you expected:\n\n\n"
+                           "(The report is on your clipboard: paste it below this line.)\n")
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+        self._set_status("REPORT COPIED", GREEN, "Report copied and GitHub opened: paste it into the issue.")
+        self._log("Problem report copied (also saved as problem_report.txt in the data folder).", GREEN)
+
     def copy_log(self):
         try:
             self.clipboard_clear()
@@ -4527,6 +4997,8 @@ class App(tk.Tk):
                     secs = int(time.time() - (self.run_started or time.time()))
                     self._log(f"{label}: {detail}  ({used} Chaos Orbs, {secs // 60}m {secs % 60}s)",
                               GREEN if label == "MATCH FOUND" else color)
+                    self._alert("Chaos spam", label, detail)
+                    self.clog.end_run(label, int(label == "MATCH FOUND"))
                     self._run_finished()
                 elif kind == "ta_done":
                     _, label, color, detail = msg
@@ -4537,9 +5009,13 @@ class App(tk.Tk):
                     self._log(f"{label}: {detail}  ({st['bases']} bases, {st['hits']} hit(s), {st['trans']} "
                               f"Transmute, {st['augs']} Augment, {secs // 60}m {secs % 60}s)",
                               GREEN if st["hits"] else color)
+                    self._alert("Transmute & Augment", label, detail, st["hits"])
+                    self.clog.end_run(label, st["hits"])
                     self._run_finished()
                 elif kind == "cell":
                     self._ta_set_cell(msg[1], msg[2], msg[3])
+                elif kind == "wcell_pl":
+                    self.pl_grid.set_cell(msg[1], msg[2], msg[3])
                 elif kind == "wcell_sc":
                     self.sc_grid.set_cell(msg[1], msg[2], msg[3])
                 elif kind == "wcell":
@@ -4556,6 +5032,8 @@ class App(tk.Tk):
                     self._log(f"{label}: {detail}  ({st['items']} item(s), {st['good']} done, {st['chaos']} Chaos, "
                               f"{st['alch']} Alchemy, {st['exalt']} Exalted, {secs // 60}m {secs % 60}s)",
                               GREEN if st["good"] else color)
+                    self._alert("Waystone roller", label, detail, st["good"])
+                    self.clog.end_run(label, st["good"])
                     self._run_finished()
                 elif kind == "pl_stats":
                     self.pl_stats.update(msg[1])
@@ -4573,6 +5051,8 @@ class App(tk.Tk):
                     used = ", ".join(f"{n} {k}" for k, n in self.pl_stats.get("used", {}).items()) or "nothing"
                     self._log(f"{label}: {detail}  (used {used}; {secs // 60}m {secs % 60}s)",
                               GREEN if label == "MATCH FOUND" else color, kind="pl")
+                    self._alert("Run route", label, detail, self.pl_stats.get("hits", 0))
+                    self.clog.end_run(label, self.pl_stats.get("hits", 0))
                     self._run_finished()
                 elif kind == "sc_row":
                     self._sc_add_row(msg[1])
@@ -4584,6 +5064,7 @@ class App(tk.Tk):
                     self._sc_update_stats()
                     self._set_status(label, color, detail, kind="sc")
                     self._log(f"{label}: {detail}", GREEN if self.sc_stats.get("keep") else color, kind="sc")
+                    self._alert("Stash scanner", label, detail, self.sc_stats.get("keep", 0))
                     self._run_finished()
                 elif kind == "ta_stats":
                     self.ta_stats.update(msg[1])
@@ -4597,11 +5078,18 @@ class App(tk.Tk):
                         self.start(from_hotkey=True)
                     elif msg[1] == "check":
                         self.check_hovered()
+                    elif msg[1] == "price":
+                        self.check_hovered(price=True)
                 elif kind.startswith("upd_"):
                     self._update_msg(kind, msg[1:])
                 elif kind == "check":
                     self.tabs.select(self.check_tab_index)
                     self.check_text(msg[1], popup=True)
+                elif kind == "check_price":
+                    self.tabs.select(self.check_tab_index)
+                    self.check_text(msg[1])
+                    if "Rarity:" in (msg[1] or ""):
+                        self.price_check()
         except queue.Empty:
             pass
         if self.run_started:

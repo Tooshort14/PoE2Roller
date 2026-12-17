@@ -9,8 +9,8 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
 
 ## Where this project stands
 
-- `poe2_roller.py` (v0.9.0, local only) has these tabs (Chaos spam, Transmute & Augment, Craft planner, Search regex,
-  Waystone roller, Item check, Settings):
+- `poe2_roller.py` (v0.10.0, local only; v0.9.0 is the latest release) has these tabs (Chaos spam, Transmute &
+  Augment, Craft planner, Search regex, Waystone roller, Stash scanner, Item check, Settings):
   - **Chaos spam**: right-clicks the Chaos Orb stack, left-clicks the item, copies it with Ctrl+Alt+C and repeats
     until 1-3 chosen stats (T1, or T1 or T2) are on the item, or a limit is hit. F9 start, F10 pause, F8 stop,
     mouse to a screen corner aborts. Stops on: match, max orbs, the item not changing (stall limit), wrong item
@@ -142,6 +142,39 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   double-click = Item check).
   Test for both: `tests/smoke_route.py` (fake game: routes, skips, omen order, empty omen stack, out of
   currency, by-hand pause, dry run, cap, scanner dedupe/keepers/no clicks).
+- **v0.10.0 (2026-12-16, owner picked ideas 1,3-9; local, not pushed)**:
+  - Game 1.0.0.5 (RePoE export 2026-12-17 06:33 UTC): rollable item mods identical to 1.0.0.2.8 (1,590, no
+    changes); only the Upgrading Forgemark materials were renamed: `TL.FORGE_MATERIALS` 4th entries are now
+    Sanguar Resin / Thread / Oil. The data files were not rebuilt (nothing in them changed).
+  - Report a problem (Settings): `TL.problem_report` (version, PC, settings minus `REPORT_SECRET_KEYS`/webhooks,
+    last 150 log lines, last item) -> clipboard + `problem_report.txt` + `TL.issue_url` new-issue link.
+  - Run route on a grid: `pl_where` single/inventory/stash/quad, `CellGrid` `pl_cells`, shared corner positions,
+    `pl_stop_hit`. `_pl_one` crafts one item and returns hit/end/empty/wrong/fatal; `_pl_run(cells)` loops:
+    empty or other item types are skipped, fatal (out of currency/omen, limit, a different item) stops the
+    whole run. No "Item" position on a grid (`_pl_slots`).
+  - Craft log (`poe2_craftlog.py`): `_read_result` (wrapper around `_read_result_raw`) logs every orb read-back
+    with `self._use_ctx` = (tool, currency) set by each tool just before its click -> `craft_rolls.csv`
+    (mods after, mods added). Runs (`_clog_start` at launch, `clog.end_run` in the done handlers) ->
+    `craft_runs.csv` with the estimate (Chaos spam `_est_mean`, route `_pl_last_mean` = uses per finished
+    item). Settings card: real uses per hit vs estimate, Copy summary, Export mod counts
+    (`craft_mod_counts.csv`, for weights), Open folder, Clear. Setting `craft_log`. Dry runs are not logged.
+  - Alerts (`poe2_alerts.py`): `event_of` hit/end/None (never on "Stopped by you" or dry runs), `alert_when`
+    Hits only / Hits and stops, `alert_sound` (winsound / afplay), `alert_toast` (PowerShell WinRT toast with
+    PowerShell's registered app id / osascript), `alert_discord` webhook (Discord URLs only). Test alert button.
+  - F7 (`HOTKEYS["price"]`): `check_hovered(price=True)` -> Item check + `price_check()`.
+  - Stash scanner: name column; "Search text" (`TL.keeper_search`: keepers' item names, best first, within
+    `rx_limit`); "Price check keepers" (`price_check(texts)`: one trade search per keeper, up to 10,
+    `PRICE_GAP_S` 2 s apart).
+  - Check market (Craft planner): `TR.TradeClient` (api/trade2 search + fetch, User-Agent
+    "PoE2Roller/<ver> (+github)", min gap 1.5 s, follows X-Rate-Limit-Ip/-State, 429 -> `RateLimited`),
+    `TR.base_query` (normal base, ilvl min), `TR.finished_query` (made-up rare with each target at its lowest
+    accepted tier's lowest roll via `tier_line`; need < stats -> one count group), `TR.to_chaos` (chaos /
+    divine via chaos_per_div / exalted via ex_per_chaos / other orbs via orb_prices), `price_summary` (average of
+    the 5 cheapest). Fills Base price and Sells for and simulates again. Request formats checked live in the
+    browser pane 2026-12-16 (search 5/10 s, fetch 12/4 s limits); whether Python's own requests pass the
+    site's Cloudflare check is only known from a live run on the PC.
+  - Tests: `tests/smoke_v010.py` (30), `tests/smoke_route.py` now 30 (grid runs, craft log rows; the fake game
+    writes realistic normal/magic/rare name lines).
 - Both stat pickers have a searchable Base dropdown (`BaseMenu`: search box, collapsible groups open by default)
   at the top; only stats whose mods are in that base's pool are listed, and chosen stats that can't roll there
   are dropped.

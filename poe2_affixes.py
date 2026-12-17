@@ -784,7 +784,8 @@ def analyze_item(text, data, pool, extra):
     kind, name, lines, tier (1 = best), tiers in its family, flags (fractured, desecrated...), and the open slots."""
     info = parse_item(text)
     cls = info["item_class"]
-    out = {"item_class": cls, "rarity": info["rarity"], "base": "", "ilvl": None, "mods": [], "advanced": info["advanced"],
+    out = {"item_class": cls, "rarity": info["rarity"], "name": info.get("name", ""), "base": "", "ilvl": None,
+           "mods": [], "advanced": info["advanced"],
            "known_class": cls in pool.data}
     m = re.search(r"Item Level:\s*(\d+)", text or "")
     out["ilvl"] = int(m.group(1)) if m else None
