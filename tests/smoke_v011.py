@@ -122,4 +122,28 @@ check(pth.endswith("Mine + PoE2Roller.filter") and 'BaseType == "Luxurious Slipp
 FL.write("Mine", {"Sapphire Ring"}, 70, d)
 check(open(pth).read().count(FL.MARK_START) == 1 and FL.list_filters(d) == ["Mine"], "rewrites, original kept")
 check(open(os.path.join(d, "Mine.filter")).read() == "Show\n    Rarity Unique\n", "original untouched")
+# build import
+import poe2_build as BD
+XML = """<PathOfBuilding2><Build level="92" className="Witch" ascendClassName="Lich"><PlayerStat stat="Life" value="2100"/>
+<PlayerStat stat="FireResist" value="75"/></Build><Items activeItemSet="1"><Item id="1">Rarity: RARE
+Gloom Tread
+Luxurious Slippers
+Item Level: 80
+Implicits: 0
+{tags:life}+60 to maximum Life
+{range:0.5}+30% to Fire Resistance
+20% increased Movement Speed</Item><ItemSet id="1"><Slot name="Boots" itemId="1"/></ItemSet></Items></PathOfBuilding2>"""
+code = BD.encode(XML)
+b = BD.Build(code)
+check(b.level == 92 and b.cls == "Lich" and b.stats["Life"] == 2100 and "Boots" in b.slots, "build parsed")
+check(BD.mod_lines(b.slots["Boots"]) == ["+60 to maximum Life", "+30% to Fire Resistance", "20% increased Movement Speed"], "pob mod lines")
+rows = BD.compare(["+80 to maximum Life", "25(15-25)% increased Movement Speed"], BD.mod_lines(b.slots["Boots"]))
+d = {r[0]: r[3] for r in rows}
+check(d["# to maximum Life"] == 20 and d["#% increased Movement Speed"] == 5 and d["#% to Fire Resistance"] == -30, d)
+a._bd_load(code)
+check(a.build and a.vars["build_code"].get() == code, "app loads build")
+BOOT = "Item Class: Boots\r\nRarity: Rare\r\nX\r\nLuxurious Slippers\r\n--------\r\nItem Level: 80\r\n--------\r\n+80 to maximum Life\r\n"
+a.check_text(BOOT)
+vt = a.vs_title.config.call_args_list[-1][1]["text"]
+check("Against your Boots" in vt and "1 better" in vt, vt)
 print(f"{ok} checks passed")

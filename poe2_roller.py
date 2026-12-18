@@ -27,6 +27,7 @@ import poe2_clientlog as LG
 import poe2_calib as CB
 import poe2_automation as AU
 import poe2_filter as FL
+import poe2_build as BD
 import poe2_prices as PR
 
 # Game input. Missing libraries leave the window usable and say what to do.
@@ -97,6 +98,7 @@ DEFAULTS = {
     "check_popup": True,             # Item check: popup near the mouse after F6
     "price_open_trade": False,       # F7: also open the trade site (the price shows at the mouse either way)
     "calib_ui": 100,                 # the game's UI scale in %, for auto-calibration
+    "build_code": "",                # Path of Building 2 export code (Build page)
     "queue_jobs": "[]",              # Craft queue jobs (JSON, poe2_automation.make_job)
     "st_from": "stash",              # Stash tools: the stash grid to pull from (stash / quad)
     "st_rar": "Magic,Rare", "st_cls": "", "st_text": "", "st_keepers": False, "st_min_t1": 1,
@@ -854,6 +856,7 @@ class App(tk.Tk):
         self._build_sc_tab()
         self.check_tab_index = self.tabs.index("end")
         self._build_check_tab()
+        self._build_build_tab()
         self._build_prices_tab()
         self._build_profit_tab()
         self._build_networth_tab()
@@ -1351,6 +1354,12 @@ class App(tk.Tk):
         self.chk_box.grid(row=1, column=0, sticky="ew")
         tk.Label(self.chk_box, text="Tiers show here: T1 is the best tier a mod can have on this base.", bg=CARD,
                  fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w")
+        self.vs_card, vf = self._card(root, "VS YOUR BUILD")
+        vf.columnconfigure(0, weight=1)
+        self.vs_title = tk.Label(vf, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10), anchor="w")
+        self.vs_title.grid(row=1, column=0, sticky="w")
+        self.vs_box = tk.Frame(vf, bg=CARD)
+        self.vs_box.grid(row=2, column=0, sticky="ew", pady=(6, 0))
         self.chk_last = None
         self.chk_lines = []
 
@@ -1413,6 +1422,112 @@ class App(tk.Tk):
                 self.after(0, lambda: self._trade_note(f"Price check failed: {e}. The trade site's stat list "
                                                        "couldn't be loaded (internet?).", RED))
         threading.Thread(target=work, daemon=True).start()
+
+    # ---------- Items: build ----------
+    def _build_build_tab(self):
+        root = self._tab("Build")
+        root.columnconfigure(0, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        self._head(head, "Build", "Paste your Path of Building 2 code: Item check then compares items with your gear.")
+        c1, f1 = self._card(root, "PATH OF BUILDING CODE")
+        c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        f1.columnconfigure(0, weight=1)
+        self.bd_text = tk.Text(f1, height=4, wrap="char", bg=FIELD, fg=TEXT, relief="flat", insertbackground=TEXT,
+                               font=("Consolas", 9), padx=8, pady=6, highlightthickness=0)
+        self.bd_text.grid(row=1, column=0, sticky="ew")
+        self.bd_text.insert("1.0", self.vars["build_code"].get())
+        bt = ttk.Frame(f1, style="Card.TFrame")
+        bt.grid(row=2, column=0, sticky="w", pady=(10, 0))
+        tipped(bt, ttk.Button, "In Path of Building 2: Import/Export Build > Generate, Copy; then paste here.",
+               text="Paste & load", style="Accent.TButton", command=self._bd_paste).pack(side="left")
+        tipped(bt, ttk.Button, "Forgets the build.", text="Clear", command=self._bd_clear).pack(side="left",
+                                                                                               padx=(8, 0))
+        self.bd_note = ttk.Label(bt, text="", style="Muted.TLabel")
+        self.bd_note.pack(side="left", padx=(12, 0))
+        c2, f2 = self._card(root, "CHARACTER")
+        c2.grid(row=2, column=0, sticky="ew", pady=(0, 12))
+        self.bd_char = tk.Label(f2, text="No build loaded", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 15), anchor="w")
+        self.bd_char.grid(row=1, column=0, columnspan=6, sticky="w", pady=(0, 10))
+        self.bd_tiles = {}
+        for i, (key, label) in enumerate((("Life", "Life"), ("EnergyShield", "Energy shield"), ("Spirit", "Spirit"),
+                                          ("FireResist", "Fire res"), ("ColdResist", "Cold res"),
+                                          ("LightningResist", "Lightning res"), ("ChaosResist", "Chaos res"))):
+            self.bd_tiles[key] = self._stat(f2, 2 + i // 4, i % 4, label)
+            f2.columnconfigure(i % 4, weight=1)
+        c3, f3 = self._card(root, "EQUIPPED")
+        c3.grid(row=3, column=0, sticky="ew")
+        f3.columnconfigure(1, weight=1)
+        self.bd_gear = f3
+        self.build = None
+        if self.vars["build_code"].get():
+            self.after(300, lambda: self._bd_load(self.vars["build_code"].get(), quiet=True))
+
+    def _bd_paste(self):
+        code = (self.bd_text.get("1.0", "end") or "").strip() or self._clip_get().strip()
+        self._bd_load(code)
+
+    def _bd_load(self, code, quiet=False):
+        try:
+            b = BD.Build(code)
+        except Exception as e:
+            if not quiet:
+                self.bd_note.config(text=f"That isn't a Path of Building code ({type(e).__name__}).", foreground=RED)
+            return
+        self.build = b
+        self.vars["build_code"].set(code)
+        self.bd_text.delete("1.0", "end")
+        self.bd_text.insert("1.0", code)
+        self._save_config(quiet=True)
+        self.bd_note.config(text=f"Loaded: {len(b.slots)} equipped item(s).", foreground=GREEN)
+        self.bd_char.config(text=f"{b.cls or 'Character'}  ·  level {b.level}")
+        for k, lbl in self.bd_tiles.items():
+            v = b.stats.get(k)
+            lbl.config(text=f"{v:,.0f}" + ("%" if "Resist" in k else "") if v is not None else "—")
+        for w in self.bd_gear.winfo_children():
+            if int(w.grid_info().get("row", 0) or 0) >= 1:
+                w.destroy()
+        for i, slot in enumerate(sorted(b.slots)):
+            ttk.Label(self.bd_gear, text=slot, style="Muted.TLabel").grid(row=i + 1, column=0, sticky="w", pady=2)
+            ttk.Label(self.bd_gear, text=b.item_name(slot)).grid(row=i + 1, column=1, sticky="w", padx=(16, 0))
+
+    def _bd_clear(self):
+        self.build = None
+        self.vars["build_code"].set("")
+        self.bd_text.delete("1.0", "end")
+        self.bd_char.config(text="No build loaded")
+        self.bd_note.config(text="", foreground=MUTED)
+        self._save_config(quiet=True)
+
+    def _vs_show(self, text, res):
+        card = getattr(self, "vs_card", None)
+        b = getattr(self, "build", None)
+        if card is None:
+            return
+        slots = b.slots_for(res.get("item_class")) if (b and "Rarity:" in (text or "")) else []
+        if not slots:
+            card.grid_remove()
+            return
+        card.grid(row=4, column=0, sticky="ew", pady=(0, 12))
+        for w in self.vs_box.winfo_children():
+            w.destroy()
+        info = AX.parse_item(text)
+        new = [l for bl in info.get("blocks", []) + info.get("other", []) for l in bl["lines"]] or TR._mod_lines(info)
+        slot = slots[0]
+        rows = BD.compare(new, BD.mod_lines(b.slots[slot]))
+        better = sum(1 for r in rows if r[3] > 0)
+        worse = sum(1 for r in rows if r[3] < 0)
+        self.vs_title.config(text=f"Against your {slot}: {b.item_name(slot)}   ·   {better} better, {worse} worse",
+                             fg=GREEN if better > worse else (RED if worse > better else TEXT))
+        for i, (k, nv, ov, d) in enumerate(rows[:14]):
+            col = GREEN if d > 0 else RED if d < 0 else MUTED
+            sign = "+" if d > 0 else ""
+            tk.Label(self.vs_box, text=f"{sign}{d:g}" if d else "=", bg=CARD, fg=col, width=7, anchor="e",
+                     font=("Segoe UI Semibold", 10)).grid(row=i, column=0, sticky="e", padx=(0, 10))
+            tk.Label(self.vs_box, text=k.replace("#", "X"), bg=CARD, fg=TEXT, font=("Segoe UI", 10),
+                     anchor="w").grid(row=i, column=1, sticky="w")
+            tk.Label(self.vs_box, text=f"{nv if nv is not None else 0:g} vs {ov if ov is not None else 0:g}", bg=CARD,
+                     fg=MUTED, font=("Segoe UI", 9), anchor="w").grid(row=i, column=2, sticky="w", padx=(12, 0))
 
     # ---------- Market: prices ----------
     def _market(self):
@@ -3130,6 +3245,7 @@ class App(tk.Tk):
             self.chk_lines.append(f"[{chip}] {o['kind']}: {text_line}")
         if not mods and not other:
             tk.Label(self.chk_box, text="No mods to show.", bg=CARD, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w")
+        self._vs_show(text, res)
         if popup and self.vars["check_popup"].get():
             self._check_popup(res)
         return res
