@@ -393,7 +393,7 @@ def tipped(parent, cls, tip, **kw):
 NAV_SECTIONS = (("craft", "CRAFT", ACCENT), ("items", "ITEMS", BLUE), ("market", "MARKET", GREEN),
                 ("trade", "TRADE & MAPS", SUFFIX_C), ("auto", "AUTOMATION", ORANGE))
 NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "Waystone roller": "⬢",
-             "Craft planner": "⎔", "Craft queue": "☰", "Item check": "◎", "Stash scanner": "▦", "Search regex": "⌕",
+             "Craft planner": "⎔", "Craft queue": "☰", "Item check": "◎", "Vaal": "Ψ", "Stash scanner": "▦", "Search regex": "⌕",
              "Build": "⚔", "Prices": "◆", "Profit finder": "▲", "Net worth": "◔", "Sales": "✉", "My shop": "¤",
              "Map tracker": "⌖", "Hotkeys": "⌨", "Stash tools": "⇅", "Settings": "⚙"}
 NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
@@ -887,7 +887,7 @@ class CraftOverlay:
         try:
             self.win.update_idletasks()
             need_h, need_w = int(self.sides.winfo_reqheight()), int(self.sides.winfo_reqwidth())
-            need_w = max(need_w, int(self.tray.master.winfo_reqwidth()))      # cards as wide as the tray
+            need_w = max(need_w, int(self.tray.winfo_reqwidth()) + 2 * RoundCard.P)   # cards as wide as the tray
             self.scroll.itemconfigure(self._sides_win, width=need_w)
             others = sum(int(w.winfo_reqheight()) for w in self.body.winfo_children() if w is not self.scroll.master)
             room = max(200, int(self.win.winfo_screenheight()) - 90 - others)
