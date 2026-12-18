@@ -9556,7 +9556,8 @@ class StatPicker(tk.Toplevel):
         self.app = app
         self.mode = mode                      # "chaos" or "ta"
         self.ta = mode == "ta"
-        self.title("Choose stats - " + ("Transmute & Augment" if self.ta else "Chaos spam"))
+        self.title("Choose stats" if SAFE else
+                   "Choose stats - " + ("Transmute & Augment" if self.ta else "Chaos spam"))
         self.configure(bg=BG)
         fit_window(self, 1440, 780, 1100, 560)
         try:
