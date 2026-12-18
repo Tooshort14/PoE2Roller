@@ -105,4 +105,10 @@ check(len(a.qu_jobs) == 1 and a.qu_jobs[0]["cells"] == [[0, 0], [0, 1]] and a.qu
 check(AU.load_jobs(a.vars["queue_jobs"].get()) == a.qu_jobs, "jobs saved")
 xy = a._grid_xy("inventory", {(0, 0), (4, 11)})
 check(xy == [(0, 0, 2613, 819), (4, 11, 3383, 1100)], xy)
+# fracturing + quick sell position
+import poe2_tools as TL
+check(TL.can_use({"kind": "Fracturing"}, {"rarity": "rare", "prefix": 2, "suffix": 2, "free_prefix": 2, "free_suffix": 2})[0], "fracture ok")
+check(not TL.can_use({"kind": "Fracturing"}, {"rarity": "rare", "prefix": 1, "suffix": 2, "free_prefix": 1, "free_suffix": 2})[0], "fracture needs 4 mods")
+a.vars["stash_x1"].set(41); a.vars["stash_y1"].set(189); a.vars["stash_x2"].set(845); a.vars["stash_y2"].set(992)
+check(a._sale_cell({"left": 1, "top": 1}) == (41, 189) and a._sale_cell({"left": None, "top": 3}) is None, "sale cell")
 print(f"{ok} checks passed")

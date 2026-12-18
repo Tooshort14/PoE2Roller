@@ -287,8 +287,8 @@ def read_code(text):
 # ---------------------------------------------------------------------------------------------------------------
 # craft planner
 # ---------------------------------------------------------------------------------------------------------------
-STEP_KINDS = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Annulment", "Essence", "Desecrate",
-              "Reforge", "Upgrade (Forgemark)")
+STEP_KINDS = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Annulment", "Essence", "Fracturing",
+              "Desecrate", "Reforge", "Upgrade (Forgemark)")
 # 1.0 league (Conquerors of Wraeclast): Forgemark materials. Reforge marks every mod that isn't one of your stats;
 # the Reforging Bench turns each mark into a random fractured mod (same prefix/suffix kind, from the item's normal
 # pool; Greater = mod level 35+, Perfect = 50+). An Upgrading Forgemark raises one of your stats a tier and
@@ -303,7 +303,7 @@ STEP_TIERS = {"Transmutation": ("Orb", "Greater", "Perfect"), "Augmentation": ("
               "Chaos": ("Orb", "Greater", "Perfect"), "Annulment": ("Orb",),
               "Essence": ("Magic → rare", "Perfect (on a rare)"),
               "Desecrate": ("Bone (any)",),
-              "Reforge": ("Forgemark", "Greater", "Perfect"), "Upgrade (Forgemark)": ("Upgrading",)}
+              "Reforge": ("Forgemark", "Greater", "Perfect"), "Upgrade (Forgemark)": ("Upgrading",), "Fracturing": ("Orb",)}
 # minimum modifier level by orb tier; Regal and Exalted use the same steps as Transmutation (55/70)
 TIER_MIN = {"Chaos": CHAOS_TIERS, "Transmutation": ORB_TIERS, "Augmentation": ORB_TIERS, "Regal": ORB_TIERS,
             "Exalted": ORB_TIERS, "Reforge": {"Forgemark": 0, "Greater": 35, "Perfect": 50}}
@@ -335,7 +335,7 @@ REPEATS = ("Once", "Until a stat lands", "Until done")
 # ---------------------------------------------------------------------------------------------------------------
 # running a route in the game (Craft planner "Run in game")
 # ---------------------------------------------------------------------------------------------------------------
-RUN_AUTO = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Annulment", "Essence")
+RUN_AUTO = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Annulment", "Essence", "Fracturing")
 RUN_BY_HAND = ("Desecrate", "Reforge", "Upgrade (Forgemark)")   # need a bench or a choice: the run pauses
 
 
@@ -348,7 +348,8 @@ def run_slot(st, i=0):
     if k == "Essence":
         return f"Essence (step {i + 1})"
     name = {"Transmutation": "Orb of Transmutation", "Augmentation": "Orb of Augmentation", "Regal": "Regal Orb",
-            "Exalted": "Exalted Orb", "Chaos": "Chaos Orb", "Annulment": "Orb of Annulment"}[k]
+            "Exalted": "Exalted Orb", "Chaos": "Chaos Orb", "Annulment": "Orb of Annulment",
+            "Fracturing": "Fracturing Orb"}[k]
     return name if tier in ("Orb", "", None) else f"{tier} {name}"
 
 
@@ -428,6 +429,10 @@ def can_use(st, item):
                 return (item["free_" + side] > 0, f"no {side} that can be removed")
             return (free > 0, "no mod that can be removed")
         return (r == "magic", "this essence needs a magic item")
+    if k == "Fracturing":
+        if r != "rare" or n < 4:
+            return False, "Fracturing needs a rare item with at least 4 mods"
+        return (free == n, "the item already has a fractured mod")
     return False, f"{k} is done by hand"
 
 
@@ -518,7 +523,8 @@ def side_of(omen):
 def orb_price_name(kind, tier):
     """Price lookup name (poe.ninja, lower case) of a step's orb."""
     base = {"Transmutation": "orb of transmutation", "Augmentation": "orb of augmentation", "Regal": "regal orb",
-            "Exalted": "exalted orb", "Chaos": "chaos orb", "Annulment": "orb of annulment"}.get(kind)
+            "Exalted": "exalted orb", "Chaos": "chaos orb", "Annulment": "orb of annulment",
+            "Fracturing": "fracturing orb"}.get(kind)
     if not base:
         return None
     return base if tier in ("Orb", "", None) else f"{tier.lower()} {base}"
@@ -692,6 +698,13 @@ class Planner:
                     item["locked"] = {up[1]}
                     return True
             return False
+        if k == "Fracturing":
+            # a rare with 4+ mods and none fractured: one random mod becomes fractured (can't be removed)
+            if r != "rare" or n < 4 or any(self.locked(item) - {None}):
+                return False
+            item.setdefault("locked", set())
+            item["locked"] = set(item["locked"]) | {self.rng.choice(item["mods"])[1]}
+            return True
         if k == "Desecrate":
             if r != "rare" or n >= 6:
                 return False

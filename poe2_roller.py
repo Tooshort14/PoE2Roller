@@ -104,7 +104,7 @@ DEFAULTS = {
     "client_log": "",                # its path when it isn't found by itself
     "sale_alert": True,              # alert (sound / notification / Discord) when someone wants to buy
     "hk_hideout": "", "hk_kingsmarch": "", "hk_exit": "", "hk_invite": "", "hk_trade": "", "hk_thanks": "",
-    "hk_search": "", "hk_search_name": "", "hk_custom": "", "hk_custom_text": "",
+    "hk_search": "", "hk_search_name": "", "hk_custom": "", "hk_custom_text": "", "hk_quicksell": "",
     "check_updates": True,           # ask GitHub for a newer release when the program starts
     # roll cost estimate
     "est_ilvl": 82,
@@ -2621,7 +2621,10 @@ class App(tk.Tk):
         acts = ttk.Frame(f1, style="Card.TFrame")
         acts.grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
         ttk.Label(acts, text="Chosen buyer", style="Muted.TLabel").pack(side="left", padx=(0, 10))
-        for text, action, tip in (("Invite", "invite", "/invite <buyer> in the game chat."),
+        for text, action, tip in (("Quick sell", "quicksell", "Invites the buyer, Ctrl+clicks the item out of the "
+                                                              "open stash tab (the position from their whisper) and "
+                                                              "opens trade. You check the currency and accept."),
+                                  ("Invite", "invite", "/invite <buyer> in the game chat."),
                                   ("Trade", "trade", "/tradewith <buyer>."),
                                   ("Thanks & kick", "thanks", "Whispers 'Thanks!' and kicks them from the party."),
                                   ("Kick", "kick", "/kick <buyer>.")):
@@ -2728,10 +2731,75 @@ class App(tk.Tk):
         except Exception:
             return False
 
+    def _sale_cell(self, sale):
+        """Screen position of a buyer's item: the whisper's stash position (1-based left/top) in the open stash tab
+        (quad when it's beyond 12). None if unknown or the grid isn't calibrated."""
+        left, top = sale.get("left"), sale.get("top")
+        if not left or not top:
+            return None
+        area = "quad" if left > 12 or top > 12 else "stash"
+        pts = {(r, c): (x, y) for r, c, x, y in self._grid_xy(area, {(top - 1, left - 1)})}
+        return pts.get((top - 1, left - 1))
+
+    def _quick_sell(self, from_game=False):
+        r = self._sale_pick()
+        if not r:
+            self.sl_note.config(text="No buyer yet.", foreground="#e0a050")
+            return
+        cell = self._sale_cell(r)
+        cfg = self._auto_cfg()
+
+        def work():
+            try:
+                if not from_game and not self._game_focus():
+                    self.q.put(("log", "Couldn't find the game window.", RED))
+                    return
+                self._send_chat([f"/invite {r['who']}"])
+                if cell and not cfg["dry_run"]:
+                    time.sleep(0.3)
+                    pyautogui.moveTo(*cell)
+                    time.sleep(0.08)
+                    pyautogui.keyDown("ctrl")
+                    try:
+                        pyautogui.click()
+                    finally:
+                        pyautogui.keyUp("ctrl")
+                    time.sleep(0.3)
+                self._send_chat([f"/tradewith {r['who']}"])
+                self.q.put(("log", f"Quick sell: invited {r['who']}" + (", took the item from the stash" if cell else
+                            " (no stash position in the whisper: take the item yourself)") + ", opened trade. Check "
+                            "the currency before you accept.", GREEN))
+            except Exception as e:
+                self.q.put(("log", f"Quick sell failed: {e}", RED))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _send_chat(self, lines):
+        """Type chat lines into the game (worker thread; the game must be in front)."""
+        try:
+            old = pyperclip.paste()
+        except Exception:
+            old = None
+        for line in lines:
+            pyperclip.copy(line)
+            pyautogui.press("enter")
+            time.sleep(0.06)
+            pyautogui.hotkey("ctrl", "a")
+            pyautogui.hotkey("ctrl", "v")
+            pyautogui.press("enter")
+            time.sleep(0.12)
+        time.sleep(0.15)
+        if old is not None:
+            try:
+                pyperclip.copy(old)
+            except Exception:
+                pass
+
     def _chat_action(self, action, from_game=False):
         """Send one chat command (or paste a stash search) to the game. One key or click = one command."""
         if INPUT_ERROR or self._running():
             return
+        if action == "quicksell":
+            return self._quick_sell(from_game)
         if action == "search":
             saved = {}
             try:
@@ -2863,6 +2931,7 @@ class App(tk.Tk):
                   ("exit", "Exit to character select", "/exit"), ("invite", "Invite the last buyer", "/invite"),
                   ("trade", "Trade with the last buyer", "/tradewith"), ("thanks", "Thank and kick the last buyer",
                                                                          "@buyer Thanks!, /kick"),
+                  ("quicksell", "Quick sell to the last buyer", "invite, take from stash, trade"),
                   ("search", "Paste a saved stash search", "Ctrl+F + paste"), ("custom", "Your own chat line", ""))
     HK_KEYS = ("Off", "f1", "f2", "f3", "f4", "f5", "f11", "f12", "home", "end", "insert", "page_up", "page_down")
 
@@ -4125,6 +4194,10 @@ class App(tk.Tk):
         "League: Essence, fill, Greater Reforge": [
             {"kind": "Transmutation"}, {"kind": "Essence", "tier": "Magic → rare", "essence": 0},
             {"kind": "Exalted", "repeat": "Until done", "max": 4}, {"kind": "Reforge", "tier": "Greater"}],
+        "Fill, Fracture, then Chaos the rest": [
+            {"kind": "Transmutation"}, {"kind": "Augmentation"}, {"kind": "Regal"},
+            {"kind": "Exalted", "repeat": "Until done", "max": 3}, {"kind": "Fracturing"},
+            {"kind": "Chaos", "repeat": "Until done", "max": 30}],
         "League: get a T2, Upgrading Forgemark to T1": [
             {"kind": "Transmutation"}, {"kind": "Augmentation"}, {"kind": "Regal"},
             {"kind": "Exalted", "repeat": "Until done", "max": 3}, {"kind": "Upgrade (Forgemark)"}],
