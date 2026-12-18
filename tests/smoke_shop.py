@@ -76,16 +76,21 @@ total, got = SH.listings(fk, SH.my_query("Me#1234"), "League", n=100)
 check(total == 1 and got[0]["id"] == "m1", "my listings")
 mk = SH.market(fk, SH.row_of(mine), "League", conv, "me#1234")
 check(mk and mk["n"] == 4 and mk["min"] == 40 and mk["label"] == "all its stats", mk)   # own listing left out
-st, why, new = SH.suggest(SH.row_of(mine), 80, mk, 2)
+st, why, new, cur = SH.suggest(SH.row_of(mine), 80, mk, 2)
 check(st == "undercut" and new == 46 and "similar ones from" in why, (st, why, new))     # low=48.75 -> -5% = 46.3
-st, why, new = SH.suggest(SH.row_of(mine), 80, None, 30, stale_hours=12, drop_pct=10)
+st, why, new, cur = SH.suggest(SH.row_of(mine), 80, None, 30, stale_hours=12, drop_pct=10)
 check(st == "slow" and new == 72, (st, new))
-st, why, new = SH.suggest(SH.row_of(mine), 80, {"n": 3, "min": 10, "low": 10}, 1)
+st, why, new, cur = SH.suggest(SH.row_of(mine), 80, {"n": 3, "min": 10, "low": 10}, 1)
 check(new == 40, "never below half")
-st, why, new = SH.suggest(SH.row_of(listing("d", "Me#1", 1, "divine", RARE)), 20, None, 30)
-check(st == "slow" and new is None and "too cheap" in why, "1 divine can't drop as a whole number")
+st, why, new, cur = SH.suggest(SH.row_of(listing("d", "Me#1", 1, "divine", RARE)), 20, None, 30)
+check(st == "slow" and new is None and "can't go lower" in why, "1 divine, no rates")
+units = {"chaos": 1.0, "divine": 20.0, "exalted": 0.1}
+st, why, new, cur = SH.suggest(SH.row_of(listing("d", "Me#1", 1, "divine", RARE)), 20, None, 30, units=units)
+check((new, cur) == (18, "chaos"), (new, cur))
+st, why, new, cur = SH.suggest(SH.row_of(listing("c", "Me#1", 2, "chaos", RARE)), 2, None, 30, units=units)
+check((new, cur) == (18, "exalted"), (new, cur))
 check(SH.suggest(SH.row_of(mine), 80, {"n": 3, "min": 79, "low": 79}, 1)[0] == "ok", "within tolerance")
-check(SH.suggest(SH.row_of(mine), 0.5, {"n": 9, "min": 0, "low": 0}, 99)[0] == "ok", "junk not watched")
+check(SH.suggest(SH.row_of(mine), 1.0, {"n": 9, "min": 0, "low": 0}, 99)[0] == "ok", "1 chaos not watched")
 
 # memory: gone = sold, new account starts fresh, one empty answer not trusted
 d = tempfile.mkdtemp()

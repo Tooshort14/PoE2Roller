@@ -148,15 +148,20 @@ def nice_amount(a):
     return str(int(a)) if a == int(a) else f"{a:g}"
 
 
-def suggest(row, my_chaos, mk, hours, stale_hours=12, drop_pct=10, under_pct=5, tolerance=3):
-    """(status, reason, new amount or None). status: ok / undercut / slow / unknown.
-    The new price keeps the listing's currency, is a whole number, and is never below half the current one."""
-    amt = row.get("amount")
+CHEAPER = {"divine": ("chaos", "exalted"), "chaos": ("exalted",)}
+
+
+def suggest(row, my_chaos, mk, hours, stale_hours=12, drop_pct=10, under_pct=5, tolerance=3, units=None):
+    """(status, reason, new amount or None, its currency). status: ok / undercut / slow / unknown.
+    The new price is a whole number, never below half the current one. When that can't be done in the listing's
+    currency (1 Divine), it moves to a cheaper one (Chaos, then Exalted) using units = {currency: Chaos each}.
+    Listings worth 1 Chaos or less aren't watched."""
+    amt, cur = row.get("amount"), row.get("currency") or ""
     if amt is None or not my_chaos:
-        return "unknown", "no price on it", None
+        return "unknown", "no price on it", None, cur
     amt = float(amt)
-    if my_chaos < 1:
-        return "ok", "worth under 1 Chaos: not watched", None
+    if my_chaos <= 1:
+        return "ok", "1 Chaos or less: not watched", None, cur
     target = None
     if mk and mk.get("n"):
         ref = mk["min"] if (row["rarity"] or "").lower() == "unique" else mk["low"]
@@ -167,12 +172,25 @@ def suggest(row, my_chaos, mk, hours, stale_hours=12, drop_pct=10, under_pct=5, 
         target = my_chaos * (1 - drop_pct / 100)
         status, reason = "slow", f"listed {int(hours)} h, not sold"
     if target is None:
-        return "ok", "", None
+        return "ok", "", None, cur
     target = max(target, my_chaos * 0.5)
-    new = int(amt * target / my_chaos)          # whole numbers, rounded down
-    if new < 1 or new >= amt:
-        return status, reason + " (too cheap to lower in this currency)", None
-    return status, reason, new
+    # whole numbers, rounded down; another currency only when the listing's own can't get within 10%
+    each_own = my_chaos / amt
+    options = [(int(amt * target / my_chaos), cur, each_own)]
+    for c2 in CHEAPER.get(cur, ()):
+        each = (units or {}).get(c2)
+        if each:
+            options.append((int(target / each), c2, each))
+    n0 = options[0][0]
+    if n0 >= 1 and n0 * each_own < my_chaos * 0.999 and n0 * each_own >= target * 0.9:
+        return status, reason, n0, cur              # close enough in the listing's own currency: keep it
+    best = None
+    for n, c2, each in options:
+        if n >= 1 and n * each < my_chaos * 0.999 and (best is None or n * each > best[0] * best[2] * 1.001):
+            best = (n, c2, each)
+    if best:
+        return status, reason, best[0], best[1]
+    return status, reason + " (can't go lower)", None, cur
 
 
 def fmt_c(chaos):

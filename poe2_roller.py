@@ -3400,15 +3400,21 @@ class App(tk.Tk):
         """Status and suggestion for each listing (main thread: reads the rule settings)."""
         conv = self._conv()
         stale, drop, under = self._num("shop_stale_h") or 12, self._num("shop_drop") or 10, self._num("shop_under") or 5
+        cpd, epc = self._rates()
+        units = {"chaos": 1.0}
+        if cpd:
+            units["divine"] = float(cpd)
+        if epc:
+            units["exalted"] = 1.0 / float(epc)
         out = []
         for r in rows:
             mk = (self.shop_state.markets.get(r["id"]) or {}).get("mk")
             my = conv({"amount": r["amount"], "currency": r["currency"]})
             hours = SH.hours_listed(r["indexed"])
-            status, reason, new = SH.suggest(r, my, mk, hours, stale, drop, under)
-            if not mk and status == "ok":
+            status, reason, new, new_cur = SH.suggest(r, my, mk, hours, stale, drop, under, units=units)
+            if not mk and status == "ok" and not reason:
                 status = "unknown" if not SH.compare_queries(r) else "ok"
-            out.append(dict(r, my=my, mk=mk, hours=hours, status=status, reason=reason, new=new))
+            out.append(dict(r, my=my, mk=mk, hours=hours, status=status, reason=reason, new=new, new_cur=new_cur))
         self.shop_raw, self.shop_rows = rows, out
         self._shop_fill()
 
@@ -3424,7 +3430,7 @@ class App(tk.Tk):
             age = f"{int(r['hours'])} h" if r["hours"] is not None else "?"
             word = self.SHOP_WORDS.get(r["status"], r["status"])
             status = f"{word}: {r['reason']}" if r["reason"] else word
-            new = f"{r['new']} {r['currency']}" if r["new"] else ""
+            new = f"{r['new']} {r['new_cur']}" if r["new"] else ""
             if done:
                 status, new = "Repriced in game (next check confirms)", ""
             tv.insert("", "end", iid=r["id"], values=(r["title"], price, sim, age, status, new),
@@ -3452,11 +3458,11 @@ class App(tk.Tk):
         for r in self.shop_rows:
             if r["status"] == "undercut" and self.vars["shop_alert_under"].get() and \
                     self.shop_state.ping_once(r["id"], "undercut"):
-                lines.append(f"Undercut: {r['title']}: {r['reason']}" + (f", try {r['new']} {r['currency']}"
+                lines.append(f"Undercut: {r['title']}: {r['reason']}" + (f", try {r['new']} {r['new_cur']}"
                                                                          if r["new"] else ""))
             elif r["status"] == "slow" and self.vars["shop_alert_slow"].get() and \
                     self.shop_state.ping_once(r["id"], "slow"):
-                lines.append(f"Not selling: {r['title']} ({r['reason']})" + (f", try {r['new']} {r['currency']}"
+                lines.append(f"Not selling: {r['title']} ({r['reason']})" + (f", try {r['new']} {r['new_cur']}"
                                                                              if r["new"] else ""))
         self.shop_state.save()
         if lines:
@@ -3518,8 +3524,10 @@ class App(tk.Tk):
                 pyautogui.hotkey("ctrl", "a")
                 pyautogui.hotkey("ctrl", "v")
                 self.q.put(("shop_done", r["id"]))
-                self.q.put(("log", f"Reprice: {r['title']}: typed {price} ({r['currency']}). Check it and confirm.",
-                            GREEN))
+                switch = r["new_cur"] != r["currency"]
+                self.q.put(("log", f"Reprice: {r['title']}: typed {price}. " + (
+                    f"Switch the currency from {r['currency']} to {r['new_cur']}, then confirm." if switch else
+                    f"Check it ({r['currency']}) and confirm."), "#e0a050" if switch else GREEN))
             except Exception as e:
                 self.q.put(("log", f"Reprice failed: {e}", RED))
         threading.Thread(target=work, daemon=True).start()
