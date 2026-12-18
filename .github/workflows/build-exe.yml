@@ -4,6 +4,9 @@ name: Build exe
 # APP_VERSION in poe2_roller.py has no release yet, it also builds the exe and the script zip and publishes
 # release v<APP_VERSION>; the in-app updater then offers it to everyone. Pushes that keep the version only test.
 # Release files include data/PoE2_mod_weights.json (owner's decision, 2026-12-14).
+# Two editions (owner's decision, 2026-12-18): PoE2Roller.exe / PoE2Roller-<v>.zip with everything, and
+# PoE2Roller-Safe.exe / PoE2Roller-Safe-<v>.zip with no automation: poe2_edition.py says "safe" and pyautogui
+# (the library that presses keys and clicks) is left out of the exe.
 on:
   push:
     branches: [main]
@@ -60,17 +63,41 @@ jobs:
           --hidden-import pynput.mouse._win32
           --add-data "data;data"
           poe2_roller.py
+      - name: Build the Safe edition (no automation)
+        if: steps.ver.outputs.new == 'true'
+        shell: bash
+        run: |
+          printf '"""This copy is the Safe edition of PoE2 Roller: it never presses a key, clicks or moves the mouse."""\nEDITION = "safe"\n' > poe2_edition.py
+          pyinstaller --noconfirm --clean --onefile --windowed --noupx \
+            --name PoE2Roller-Safe \
+            --hidden-import pynput.keyboard._win32 \
+            --exclude-module pyautogui --exclude-module pymsgbox --exclude-module pytweening \
+            --exclude-module pyscreeze --exclude-module mouseinfo --exclude-module pygetwindow \
+            --add-data "data;data" \
+            poe2_roller.py
+          pyi-archive_viewer --list --recursive dist/PoE2Roller-Safe.exe > safe_contents.txt 2>&1 || true
+          if grep -q poe2_tools safe_contents.txt; then
+            if grep -qi pyautogui safe_contents.txt; then echo "pyautogui got into the Safe exe"; exit 1; fi
+            echo "Checked: no pyautogui in the Safe exe."
+          else
+            echo "::warning::Couldn't list the Safe exe's contents to check for pyautogui."
+          fi
+          git checkout -- poe2_edition.py
       - name: Checksum
         if: steps.ver.outputs.new == 'true'
         shell: pwsh
         run: |
-          $h = (Get-FileHash dist/PoE2Roller.exe -Algorithm SHA256).Hash.ToLower()
-          "$h  PoE2Roller.exe" | Out-File -Encoding ascii dist/PoE2Roller.exe.sha256
+          foreach ($n in "PoE2Roller.exe", "PoE2Roller-Safe.exe") {
+            $h = (Get-FileHash "dist/$n" -Algorithm SHA256).Hash.ToLower()
+            "$h  $n" | Out-File -Encoding ascii "dist/$n.sha256"
+          }
       - uses: actions/upload-artifact@v4
         if: steps.ver.outputs.new == 'true'
         with:
           name: PoE2Roller-exe
-          path: dist/PoE2Roller.exe
+          path: |
+            dist/PoE2Roller.exe
+            dist/PoE2Roller-Safe.exe
       - name: Virus scan (Windows Defender; VirusTotal too when the VT_API_KEY secret is set)
         if: steps.ver.outputs.new == 'true'
         shell: pwsh
@@ -79,7 +106,7 @@ jobs:
         continue-on-error: true
         run: |
           "### Virus scan`n`nThe scan did not finish for this release." | Set-Content -Encoding utf8 dist/scan.md
-          ./tools/virus_scan.ps1 -Files dist/PoE2Roller.exe, dist/PoE2Roller-${{ steps.ver.outputs.v }}.zip
+          ./tools/virus_scan.ps1 -Files dist/PoE2Roller.exe, dist/PoE2Roller-Safe.exe, dist/PoE2Roller-${{ steps.ver.outputs.v }}.zip, dist/PoE2Roller-Safe-${{ steps.ver.outputs.v }}.zip
           exit 0
       - name: Publish release
         if: steps.ver.outputs.new == 'true'
@@ -96,3 +123,7 @@ jobs:
             dist/PoE2Roller.exe.sha256
             dist/PoE2Roller-${{ steps.ver.outputs.v }}.zip
             dist/PoE2Roller-${{ steps.ver.outputs.v }}.zip.sha256
+            dist/PoE2Roller-Safe.exe
+            dist/PoE2Roller-Safe.exe.sha256
+            dist/PoE2Roller-Safe-${{ steps.ver.outputs.v }}.zip
+            dist/PoE2Roller-Safe-${{ steps.ver.outputs.v }}.zip.sha256

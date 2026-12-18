@@ -3,6 +3,8 @@
 A release is tagged like v0.6.3 and has these files attached:
 - PoE2Roller-<version>.zip   the program folder (what testers unzip); used by the script version
 - PoE2Roller.exe             optional, for the single-file version
+- PoE2Roller-Safe-<version>.zip and PoE2Roller-Safe.exe: the same for the Safe edition (no automation). Each
+  edition only ever downloads its own files, so an update never turns one into the other.
 - <file>.sha256              optional checksum next to either file; checked when present
 
 The script version replaces its own files (program, data, launcher, readme) from the zip and keeps the user's
@@ -25,6 +27,8 @@ GITHUB_REPO = "Tooshort14/PoE2Roller"
 RELEASES_PAGE = f"https://github.com/{GITHUB_REPO}/releases/latest"
 EXE_ASSET = "PoE2Roller.exe"
 ZIP_RE = re.compile(r"^PoE2Roller-[\d.]+\.zip$", re.I)
+ASSETS = {"full": (EXE_ASSET, ZIP_RE),
+          "safe": ("PoE2Roller-Safe.exe", re.compile(r"^PoE2Roller-Safe-[\d.]+\.zip$", re.I))}
 # files and folders an update may write in the program folder; anything else in the zip is ignored
 UPDATABLE = re.compile(r"^(poe2_[a-z_]+\.py|data/[A-Za-z0-9_.-]+\.(json|csv)|Start_PoE2Roller\.bat|Start-PoE2Roller\.ps1|"
                        r"Start_PoE2Roller\.command|"
@@ -48,9 +52,11 @@ def is_newer(remote, local):
     return parse_version(remote) > parse_version(local)
 
 
-def fetch_latest_release(repo=GITHUB_REPO):
+def fetch_latest_release(repo=GITHUB_REPO, edition="full"):
     """{version, zip_url, zip_sha, exe_url, exe_sha, notes, page} for the newest release, or None if there is
-    no release yet. Raises on network errors."""
+    no release yet. The urls are the given edition's files (None when the release doesn't have them).
+    Raises on network errors."""
+    exe_asset, zip_re = ASSETS.get(edition, ASSETS["full"])
     try:
         with _get(f"https://api.github.com/repos/{repo}/releases/latest") as r:
             data = json.loads(r.read().decode("utf-8"))
@@ -59,11 +65,11 @@ def fetch_latest_release(repo=GITHUB_REPO):
             return None
         raise
     assets = {a.get("name", ""): a.get("browser_download_url") for a in data.get("assets", []) or []}
-    zip_name = next((n for n in assets if ZIP_RE.match(n)), None)
+    zip_name = next((n for n in assets if zip_re.match(n)), None)
     return {"version": str(data.get("tag_name", "")).lstrip("vV"),
             "zip_url": assets.get(zip_name) if zip_name else None,
             "zip_sha": assets.get(f"{zip_name}.sha256") if zip_name else None,
-            "exe_url": assets.get(EXE_ASSET), "exe_sha": assets.get(EXE_ASSET + ".sha256"),
+            "exe_url": assets.get(exe_asset), "exe_sha": assets.get(exe_asset + ".sha256"),
             "notes": (data.get("body") or "").strip(), "page": data.get("html_url") or RELEASES_PAGE}
 
 

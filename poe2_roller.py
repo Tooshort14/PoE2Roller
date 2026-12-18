@@ -37,6 +37,12 @@ import poe2_vaal as VA
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
+from poe2_edition import EDITION
+SAFE = EDITION == "safe"
+# Pages that click or type in the game. The Safe edition builds them (other pages share their settings) but
+# never shows them, and every function that sends input refuses to run (see App._no_input).
+AUTO_PAGES = ("Chaos spam", "Transmute & Augment", "Waystone roller", "Craft queue", "Stash scanner", "Stash tools")
+
 try:
     if sys.platform == "win32":
         import ctypes
@@ -47,17 +53,20 @@ try:
                 ctypes.windll.user32.SetProcessDPIAware()
             except Exception:
                 pass
-    import pyautogui
+    if SAFE:
+        pyautogui = None         # the Safe edition never loads the library that presses keys and clicks
+    else:
+        import pyautogui
+        pyautogui.FAILSAFE = True    # mouse into a screen corner aborts
+        pyautogui.PAUSE = 0
     import pyperclip
-    from pynput import keyboard
-    pyautogui.FAILSAFE = True    # mouse into a screen corner aborts
-    pyautogui.PAUSE = 0
+    from pynput import keyboard  # only its Listener is used: it hears the player's own key presses
 except Exception as _e:          # pragma: no cover - depends on the PC
     INPUT_ERROR = (f"Missing library ({_e}). Start the program with Start_PoE2Roller.bat, which installs "
                    "pyautogui, pyperclip and pynput.")
     pyautogui = pyperclip = keyboard = None
 
-APP_NAME = "PoE2 Roller"
+APP_NAME = "PoE2 Roller Safe" if SAFE else "PoE2 Roller"
 APP_VERSION = "0.12.0"
 IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform.startswith("win")
@@ -264,6 +273,8 @@ def affix_tag(parent, affix, bg=CARD):
 
 RISK_NOTE = ("Automating the game goes against Grinding Gear Games' rules and can get an account banned. "
              "Use this at your own risk.")
+SAFE_NOTE = ("Safe edition: this program never clicks, presses keys or moves your mouse in the game. It only reads "
+             "what you copy, the game's log file and the public trade and price sites.")
 
 
 def fit_window(win, width, height, min_w=720, min_h=520):
@@ -512,8 +523,11 @@ class SideNav(tk.Frame):
         badge = tk.Label(row, text="", bg=NAV_BG, fg=g["color"], font=("Segoe UI", 9), padx=8)
         badge.pack(side="right")
         page = {"widget": child, "text": text, "row": row, "bar": bar, "label": lbl, "badge": badge,
-                "color": g["color"], "icon": icon}
+                "color": g["color"], "icon": icon, "hidden": SAFE and text in AUTO_PAGES}
         self._pages.append(page)
+        if page["hidden"]:              # Safe edition: built for the settings it shares, never shown
+            row.pack_forget()
+            return child
         g["n"] += 1
         for w in (row, lbl, badge, icon):
             w.bind("<Button-1>", lambda e, c=child: self.select(c))
@@ -544,7 +558,7 @@ class SideNav(tk.Frame):
         if target is None:
             return str(self._cur["widget"]) if self._cur else ""
         p = self._find(target)
-        if p is None or p is self._cur:
+        if p is None or p is self._cur or p.get("hidden"):
             return
         old, self._cur = self._cur, p
         if old is not None:
@@ -2106,6 +2120,15 @@ class App(tk.Tk):
                   ("Sales", "Buyers and one-click replies"),
                   ("Map tracker", "Map times, deaths, maps per hour"))
 
+    SAFE_TILES = (("Craft planner", "Plan any route and see its odds and cost"),
+                  ("Item check", "Tiers of any item you copy"),
+                  ("Vaal", "What a Vaal Orb can do to an item"),
+                  ("Search regex", "Stash search text for what you want"),
+                  ("Prices", "What anything is worth"),
+                  ("Profit finder", "Which craft makes money right now"),
+                  ("Sales", "Buyers and their whispers"),
+                  ("Map tracker", "Map times, deaths, maps per hour"))
+
     def _build_home_tab(self):
         self._sec = "top"
         root = self._tab("Home")
@@ -2118,7 +2141,7 @@ class App(tk.Tk):
         tiles.grid(row=1, column=0, sticky="ew")
         for i in range(4):
             tiles.columnconfigure(i, weight=1, uniform="tile")
-        for i, (name, desc) in enumerate(self.HOME_TILES):
+        for i, (name, desc) in enumerate(self.SAFE_TILES if SAFE else self.HOME_TILES):
             self._home_tile(tiles, i // 4, i % 4, name, desc)
         strip = tk.Frame(root, bg=BG)
         strip.grid(row=2, column=0, sticky="ew", pady=(18, 0))
@@ -3064,6 +3087,8 @@ class App(tk.Tk):
     def _auto_launch(self, name, work, note_lbl):
         """Countdown, then work(cfg) in the background like every run: F8 or a screen corner stops it, dry run
         never clicks. work returns a summary line."""
+        if self._no_input():
+            return
         if INPUT_ERROR:
             note_lbl.config(text=INPUT_ERROR, foreground=RED)
             return
@@ -3118,6 +3143,8 @@ class App(tk.Tk):
         self.run_started = None
 
     def _ctrl_click(self, x, y, cfg):
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
         pyautogui.moveTo(x, y)
         self._sleep(35)
         if not cfg["dry_run"]:
@@ -3567,7 +3594,8 @@ class App(tk.Tk):
         root.columnconfigure(0, weight=1)
         head = tk.Frame(root, bg=BG)
         head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
-        self._head(head, "Sales", "Everyone who whispers to buy from you, with one-click replies.")
+        self._head(head, "Sales", "Everyone who whispers to buy from you. Copy a reply and paste it in chat." if SAFE
+                   else "Everyone who whispers to buy from you, with one-click replies.")
         self.sales = []
         c1, f1 = self._card(root, "BUYERS")
         c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
@@ -3593,9 +3621,16 @@ class App(tk.Tk):
                                   ("Trade", "trade", "/tradewith <buyer>."),
                                   ("Thanks & kick", "thanks", "Whispers 'Thanks!' and kicks them from the party."),
                                   ("Kick", "kick", "/kick <buyer>.")):
+            if SAFE:                    # nothing is typed for you: the command goes on the clipboard
+                if action == "quicksell":
+                    continue
+                text = {"thanks": "Copy thanks"}.get(action, f"Copy /{'tradewith' if action == 'trade' else action}")
+                tip = {"thanks": "Copies the whisper @<buyer> Thanks!"}.get(
+                    action, "Copies " + tip.split(" in the game")[0].rstrip(".") + ".")
             b = ttk.Button(acts, text=text, command=lambda a=action: self._chat_action(a))
             b.pack(side="left", padx=(0, 8))
-            Tooltip(b, tip + " One chat command per click; the game window comes to the front.")
+            Tooltip(b, tip + (" Paste it in the game chat yourself." if SAFE else
+                              " One chat command per click; the game window comes to the front."))
         self.sl_note = ttk.Label(f1, text="Waiting for whispers...", style="Muted.TLabel")
         self.sl_note.grid(row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
@@ -3707,6 +3742,8 @@ class App(tk.Tk):
         return pts.get((top - 1, left - 1))
 
     def _quick_sell(self, from_game=False):
+        if self._no_input():
+            return
         r = self._sale_pick()
         if not r:
             self.sl_note.config(text="No buyer yet.", foreground="#e0a050")
@@ -3740,6 +3777,8 @@ class App(tk.Tk):
 
     def _send_chat(self, lines):
         """Type chat lines into the game (worker thread; the game must be in front)."""
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
         try:
             old = pyperclip.paste()
         except Exception:
@@ -3759,6 +3798,23 @@ class App(tk.Tk):
             except Exception:
                 pass
 
+    def _chat_copy(self, action):
+        """Safe edition: put the chat command on the clipboard for the player to paste. Nothing is typed."""
+        if action not in ("invite", "trade", "kick", "thanks"):
+            return self._no_input()
+        lines = self._chat_lines(action)
+        if not lines:
+            self.sl_note.config(text="No buyer yet.", foreground="#e0a050")
+            return
+        line = lines[0]
+        try:
+            pyperclip.copy(line)
+        except Exception as e:
+            self.sl_note.config(text=f"Couldn't copy: {e}", foreground=RED)
+            return
+        self.sl_note.config(text=f"Copied {line}  ·  paste it in the game chat (Enter, Ctrl+V, Enter).",
+                            foreground=GREEN)
+
     def _chat_action(self, action, from_game=False):
         """Send one chat command (or paste a stash search) to the game. One key or click = one command."""
         if INPUT_ERROR or self._running():
@@ -3769,6 +3825,8 @@ class App(tk.Tk):
             return self._shop_reprice(from_game)
         if action == "odds":
             return self.odds_hovered()
+        if SAFE:
+            return self._chat_copy(action)
         if action == "search":
             saved = {}
             try:
@@ -3906,6 +3964,17 @@ class App(tk.Tk):
         ttk.Label(rules, text="% lower when it isn't selling. Never below half.", style="Muted.TLabel"
                   ).pack(side="left")
 
+        if SAFE:
+            c4, f4 = self._card(root, "NEW PRICE")
+            c4.grid(row=3, column=0, columnspan=2, sticky="ew")
+            f4.columnconfigure(0, weight=1)
+            ttk.Label(f4, text="Copies the suggested price of the chosen listing (or the next one). Paste it into "
+                               "Ange's price box yourself.", style="Muted.TLabel", wraplength=640, justify="left"
+                      ).grid(row=1, column=0, sticky="w")
+            ttk.Button(f4, text="Copy suggested price", command=self._shop_copy_price).grid(row=1, column=1,
+                                                                                         sticky="e", padx=(12, 0))
+            self.after(5000, self._shop_tick)
+            return
         c4, f4 = self._card(root, "REPRICE IN GAME")
         c4.grid(row=3, column=0, columnspan=2, sticky="ew")
         f4.columnconfigure(5, weight=1)
@@ -4017,7 +4086,8 @@ class App(tk.Tk):
             status = f"{word}: {r['reason']}" if r["reason"] else word
             new = f"{r['new']} {r['new_cur']}" if r["new"] else ""
             if done:
-                status, new = "Repriced in game (next check confirms)", ""
+                status, new = ("Price copied (next check confirms)" if SAFE else
+                               "Repriced in game (next check confirms)"), ""
             tv.insert("", "end", iid=r["id"], values=(r["title"], price, sim, age, status, new),
                       tags=("done" if done else r["status"],))
         for i in keep:
@@ -4072,7 +4142,27 @@ class App(tk.Tk):
             return None
         return (a[0] + b[0]) // 2, (a[1] + b[1]) // 2
 
+    def _shop_copy_price(self):
+        """Safe edition: the suggested price on the clipboard. Nothing in the game is touched."""
+        sel = self.sh_tree.selection() if hasattr(self, "sh_tree") else ()
+        todo = [r for r in self.shop_rows if r["new"] and r["id"] not in self._shop_done]
+        r = next((x for x in self.shop_rows if sel and x["id"] == sel[0] and x["new"]), None) or \
+            (todo[0] if todo else None)
+        if not r:
+            self.sh_note.config(text="No listing has a suggested price.", foreground="#e0a050")
+            return
+        try:
+            pyperclip.copy(str(r["new"]))
+        except Exception as e:
+            self.sh_note.config(text=f"Couldn't copy: {e}", foreground=RED)
+            return
+        self._shop_done.add(r["id"])
+        self.sh_note.config(text=f"Copied {r['new']} for {r['title']}. Paste it into Ange's price box.",
+                            foreground=GREEN)
+
     def _shop_reprice(self, from_game=False):
+        if self._no_input():
+            return
         if INPUT_ERROR or self._running():
             return
         sel = self.sh_tree.selection() if hasattr(self, "sh_tree") else ()
@@ -4447,16 +4537,22 @@ class App(tk.Tk):
                   ("odds", "Craft odds on the hovered item", "overlay"), ("custom", "Your own chat line", ""))
     HK_KEYS = ("Off", "f1", "f2", "f3", "f4", "f5", "f11", "f12", "home", "end", "insert", "page_up", "page_down")
 
+    def _hk_actions(self):
+        """Safe edition: only the craft odds key, which reads the item the player copied."""
+        return tuple(a for a in self.HK_ACTIONS if a[0] == "odds") if SAFE else self.HK_ACTIONS
+
     def _build_hotkeys_tab(self):
         root = self._tab("Hotkeys")
         root.columnconfigure(0, weight=1)
         head = tk.Frame(root, bg=BG)
         head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
-        self._head(head, "Hotkeys", "One key in the game = one chat command. Pick a key for what you use.")
-        c1, f1 = self._card(root, "CHAT KEYS")
+        self._head(head, "Hotkeys", f"Copy an item in the game with {COPY_NAME}, then press a key to read it. "
+                                    "The program never presses a key for you." if SAFE else
+                   "One key in the game = one chat command. Pick a key for what you use.")
+        c1, f1 = self._card(root, "CRAFT ODDS KEY" if SAFE else "CHAT KEYS")
         c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
         f1.columnconfigure(2, weight=1)
-        for r, (act, label, what) in enumerate(self.HK_ACTIONS, start=1):
+        for r, (act, label, what) in enumerate(self._hk_actions(), start=1):
             ttk.Label(f1, text=label).grid(row=r, column=0, sticky="w", pady=4)
             var = self.vars[f"hk_{act}"]
             if not var.get():
@@ -4484,11 +4580,13 @@ class App(tk.Tk):
             else:
                 ttk.Label(f1, text=what, style="Muted.TLabel").grid(row=r, column=2, sticky="w")
         self.hk_note = ttk.Label(f1, text="", style="Muted.TLabel")
-        self.hk_note.grid(row=len(self.HK_ACTIONS) + 1, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        self.hk_note.grid(row=len(self._hk_actions()) + 1, column=0, columnspan=3, sticky="w", pady=(10, 0))
         c2, f2 = self._card(root, "PROGRAM KEYS")
         c2.grid(row=2, column=0, sticky="ew")
-        for r, (label, key) in enumerate((("Start", "start"), ("Pause / resume", "pause"), ("Stop", "stop"),
-                                          ("Item check", "check"), ("Price check", "price")), start=1):
+        keys = (("Item check", "check"), ("Price check", "price"))
+        if not SAFE:
+            keys = (("Start", "start"), ("Pause / resume", "pause"), ("Stop", "stop")) + keys
+        for r, (label, key) in enumerate(keys, start=1):
             ttk.Label(f2, text=label).grid(row=r, column=0, sticky="w", pady=2)
             ttk.Label(f2, text=hk_show(HOTKEYS[key]), style="Muted.TLabel").grid(row=r, column=1, sticky="w",
                                                                                   padx=(16, 0))
@@ -4496,7 +4594,7 @@ class App(tk.Tk):
 
     def _hk_apply(self):
         keys, clash = {}, []
-        for act, label, _w in self.HK_ACTIONS:
+        for act, label, _w in self._hk_actions():
             k = (self.vars[f"hk_{act}"].get() or "Off").lower()
             if k in ("off", ""):
                 continue
@@ -4672,6 +4770,9 @@ class App(tk.Tk):
         its trade search."""
         if INPUT_ERROR or self._running():
             return
+        if SAFE:                        # the player copied the item themselves: read what they copied
+            self.q.put(("check_price" if price else "check", self._tr(self._clipboard_item())))
+            return
 
         def work():
             try:
@@ -4691,10 +4792,24 @@ class App(tk.Tk):
                 self.q.put(("log", f"Item check failed: {e}", RED))
         threading.Thread(target=work, daemon=True).start()
 
+    def _clipboard_item(self):
+        """Safe edition: the item text the player copied with Ctrl+Alt+C, or '' (nothing is pressed for them)."""
+        try:
+            text = pyperclip.paste() or ""
+        except Exception:
+            text = ""
+        if "Rarity:" not in text:
+            self._log(f"Nothing copied: hover the item in the game and press {COPY_NAME} first, then this key.",
+                      "#e0a050")
+        return text
+
     # ---------- craft odds overlay ----------
     def odds_hovered(self):
         """Craft odds key: copy the hovered item (no click) and open the overlay for it."""
         if INPUT_ERROR or self._running():
+            return
+        if SAFE:
+            self.q.put(("odds", self._tr(self._clipboard_item())))
             return
 
         def work():
@@ -5698,6 +5813,8 @@ class App(tk.Tk):
             q.put(("wr_done",) + result)
 
     def wr_test_positions(self):
+        if self._no_input():
+            return
         if INPUT_ERROR or self._running() or self._countdown_job:
             return
         names = dict(self.WR_ORBS)
@@ -5957,6 +6074,9 @@ class App(tk.Tk):
         v.update(self._status_card(st, 0, ("Uses", "Step", "Elapsed")))
         v.update(self._log_card(st, 1))
         self.views["pl"] = v
+        if SAFE:                        # the planner only simulates: no run card, run status or run log
+            c4.grid_remove()
+            st.grid_remove()
         self._build_pl_best(root)
         self._pl_where_changed(first=True)
         self._pl_draw()
@@ -6715,7 +6835,7 @@ class App(tk.Tk):
 
         def work():
             try:
-                info = UP.fetch_latest_release()
+                info = UP.fetch_latest_release(edition=EDITION)
             except Exception as e:
                 self.q.put(("upd_error", quiet, str(e)[:120]))
                 return
@@ -7011,6 +7131,17 @@ class App(tk.Tk):
                       "checks the numbers instead, which works for most stats.").pack(side="left", padx=(6, 0))
         tipped(f1, ttk.Button, "Saves your options now. They are also saved when you close the program.",
                text="Save settings", command=self._save_config).grid(row=7, column=0, sticky="w", pady=(10, 0))
+        if SAFE:                        # no clicking: only the reading tip stays
+            c1.pack_forget()
+            cr, fr_ = self._card(sl, "READING ITEMS")
+            cr.pack(fill="x", pady=(0, 12))
+            amd2 = ttk.Frame(fr_, style="Card.TFrame")
+            amd2.grid(row=1, column=0, sticky="w")
+            ttk.Label(amd2, style="Muted.TLabel", text="Tip: turn on Advanced Mod Descriptions in the game."
+                      ).pack(side="left")
+            InfoIcon(amd2, "Options > UI. The copied item text then shows each mod's tier name. Without it the "
+                           "program checks the numbers instead, which works for most stats.").pack(side="left",
+                                                                                                    padx=(6, 0))
 
         cc, fc = self._card(sr, "SCREEN CALIBRATION")
         cc.pack(fill="x", pady=(0, 12))
@@ -7036,6 +7167,8 @@ class App(tk.Tk):
         self.cal_note = ttk.Label(fc, text="", style="Muted.TLabel", wraplength=420, justify="left")
         self.cal_note.grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
+        if SAFE:
+            cc.pack_forget()
         cpr, fpr = self._card(sl, "PROFILES")
         cpr.pack(fill="x", pady=(0, 12))
         fpr.columnconfigure(1, weight=1)
@@ -7139,7 +7272,7 @@ class App(tk.Tk):
 
         c2, f2 = self._card(sr, "PLEASE NOTE")
         c2.pack(fill="x")
-        ttk.Label(f2, text=RISK_NOTE, style="Muted.TLabel", wraplength=470, justify="left"
+        ttk.Label(f2, text=SAFE_NOTE if SAFE else RISK_NOTE, style="Muted.TLabel", wraplength=470, justify="left"
                   ).grid(row=1, column=0, sticky="w")
         ttk.Label(f2, text=("Roll weights: " + self.pool.weight_source + ". PoE2's game files don't hold the real "
                             "weights, so every odds and cost figure is an estimate.") if self.pool.weight_source else
@@ -7847,6 +7980,8 @@ class App(tk.Tk):
 
     # ---------- tests ----------
     def ta_test_positions(self):
+        if self._no_input():
+            return
         if INPUT_ERROR or self._running() or self._countdown_job:
             return
         spots = [(f"Transmutation stack {i + 1}", x, y) for i, (x, y) in enumerate(self._ta_stacks("trans"))]
@@ -7936,7 +8071,16 @@ class App(tk.Tk):
                                   text=f"Pause ({hk_show(HOTKEYS['pause'])})")
             v["stop_btn"].config(state="normal" if running else "disabled")
 
+    def _no_input(self):
+        """Safe edition: True (and a short note) instead of anything that would click, type or move the mouse."""
+        if not SAFE:
+            return False
+        self._log("The Safe edition never clicks, presses keys or moves your mouse.", MUTED)
+        return True
+
     def start(self, from_hotkey=False, kind=None):
+        if self._no_input():
+            return
         if self._running() or self._countdown_job:
             return
         kind = kind or self.work_kind
@@ -8034,6 +8178,14 @@ class App(tk.Tk):
         if not name:
             return
         name = str(name).lower()
+        if SAFE:                        # only the keys that read what the player copied
+            if name == HOTKEYS["check"]:
+                self.q.put(("hotkey", "check"))
+            elif name == HOTKEYS["price"]:
+                self.q.put(("hotkey", "price"))
+            elif self.chat_keys.get(name) == "odds":
+                self.q.put(("chat_key", "odds"))
+            return
         if name == HOTKEYS["stop"]:
             self.stop_event.set()
             self.pause_event.clear()
@@ -8082,6 +8234,8 @@ class App(tk.Tk):
         agree (the game can show the old item for a moment), for up to verify_ms. Returns (text, changed);
         text is '' when no item is there. Unchanged after the wait = the orb did nothing (or a click missed),
         so the caller never clicks again on an item it has not seen settle."""
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
         text = self._copy_at(x, y, cfg)
         if cfg.get("dry_run") or not text:
             return text, text != before
@@ -8112,6 +8266,8 @@ class App(tk.Tk):
 
     def _apply_orb(self, ox, oy, ix, iy, cfg):
         """Right-click an orb, then left-click the item (no clicks in a dry run)."""
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
         pyautogui.moveTo(ox, oy)
         self._sleep(30)
         if not cfg["dry_run"]:
@@ -8126,6 +8282,8 @@ class App(tk.Tk):
     def _copy_at(self, x, y, cfg, quick=False):
         """Hover a spot and copy the item there with Ctrl+Alt+C. Returns '' if nothing came.
         quick: one try with a short wait, for scanning cells that may be empty."""
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
         pyautogui.moveTo(x, y)
         self._sleep(40)
         for attempt in range(1 if quick else 3):
@@ -8150,6 +8308,8 @@ class App(tk.Tk):
         return ""
 
     def _use_chaos(self, cfg):
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
         pyautogui.moveTo(cfg["orb_x"], cfg["orb_y"])
         self._sleep(30)
         if not cfg["dry_run"]:
@@ -8316,6 +8476,8 @@ class App(tk.Tk):
         v["progress"].config(value=min(100, st.get("total", 0) * 100 / mx))
 
     def _click_at(self, x, y, button, cfg):
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
         pyautogui.moveTo(x, y)
         self._sleep(30)
         if not cfg["dry_run"]:
@@ -8498,6 +8660,8 @@ class App(tk.Tk):
                 if cnt["hits"] else f"No hit in {done} cell(s).")
 
     def pl_test_positions(self):
+        if self._no_input():
+            return
         if INPUT_ERROR or self._running() or self._countdown_job:
             return
         pos = self._pl_positions()
@@ -8520,6 +8684,8 @@ class App(tk.Tk):
 
     # ---------- tests ----------
     def open_wizard(self, tool="chaos"):
+        if self._no_input():
+            return
         if INPUT_ERROR:
             self._log(INPUT_ERROR, RED)
             return
@@ -8528,6 +8694,8 @@ class App(tk.Tk):
         SetupWizard(self, tool)
 
     def pick_position(self, label, xk, yk):
+        if self._no_input():
+            return
         if INPUT_ERROR:
             self._log(INPUT_ERROR, RED)
             return
@@ -8544,6 +8712,8 @@ class App(tk.Tk):
         self._countdown(3, grab, f"Hover the {label} in the game. Taking the position in {{}}...")
 
     def test_positions(self):
+        if self._no_input():
+            return
         if INPUT_ERROR or self._running() or self._countdown_job:
             return
         cfg = {k: self._num(k) for k in ("orb_x", "orb_y", "item_x", "item_y")}
@@ -8562,6 +8732,8 @@ class App(tk.Tk):
         self._countdown(self._num("start_delay", 0, 10), go, "Showing positions in {}... (no clicks)")
 
     def test_read(self):
+        if self._no_input():
+            return
         if INPUT_ERROR or self._running() or self._countdown_job:
             return
         cfg = {k: self._num(k) for k in ("item_x", "item_y", "copy_ms")}

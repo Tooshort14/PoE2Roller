@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 echo ============================================================
-echo  Building PoE2Roller.exe  (takes a few minutes the first time)
+echo  Building PoE2Roller.exe and PoE2Roller-Safe.exe  (a few minutes the first time)
 echo ============================================================
 
 set PY=
@@ -29,10 +29,25 @@ pyinstaller --noconfirm --clean --onefile --windowed --noupx ^
     --add-data "data;data" ^
     poe2_roller.py || goto :fail
 
+rem The Safe edition: no automation, and without pyautogui (the library that presses keys and clicks).
+copy /y poe2_edition.py poe2_edition.full >nul
+> poe2_edition.py echo EDITION = "safe"
+pyinstaller --noconfirm --clean --onefile --windowed --noupx ^
+    --name PoE2Roller-Safe ^
+    --hidden-import pynput.keyboard._win32 ^
+    --exclude-module pyautogui --exclude-module pymsgbox --exclude-module pytweening ^
+    --exclude-module pyscreeze --exclude-module mouseinfo --exclude-module pygetwindow ^
+    --add-data "data;data" ^
+    poe2_roller.py
+set SAFE_ERR=%errorlevel%
+move /y poe2_edition.full poe2_edition.py >nul
+if not "%SAFE_ERR%"=="0" goto :fail
+
 echo.
 echo ============================================================
-echo  Finished. Send this one file to anyone:
-echo  %~dp0dist\PoE2Roller.exe
+echo  Finished. Two files, send either one:
+echo  %~dp0dist\PoE2Roller.exe        (everything)
+echo  %~dp0dist\PoE2Roller-Safe.exe   (no automation)
 echo ============================================================
 pause
 exit /b 0
