@@ -6,6 +6,7 @@ Look: claude/ui-style.md. Mod data and matching: poe2_affixes.py.
 """
 import json
 import os
+import math
 import queue
 import re
 import subprocess
@@ -374,13 +375,47 @@ def tipped(parent, cls, tip, **kw):
 # The sidebar: sections in their colour, and which section each page sits in.
 NAV_SECTIONS = (("craft", "CRAFT", ACCENT), ("items", "ITEMS", BLUE), ("market", "MARKET", GREEN),
                 ("trade", "TRADE & MAPS", SUFFIX_C), ("auto", "AUTOMATION", ORANGE))
-NAV_PAGES = {"Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
+NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "Waystone roller": "⬢",
+             "Craft planner": "⎔", "Craft queue": "☰", "Item check": "◎", "Stash scanner": "▦", "Search regex": "⌕",
+             "Build": "⚔", "Prices": "◆", "Profit finder": "▲", "Net worth": "◔", "Sales": "✉",
+             "Map tracker": "⌖", "Hotkeys": "⌨", "Stash tools": "⇅", "Settings": "⚙"}
+NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
              "Craft planner": "craft", "Craft queue": "craft",
              "Item check": "items", "Stash scanner": "items", "Search regex": "items", "Build": "items",
              "Prices": "market", "Profit finder": "market", "Net worth": "market",
              "Sales": "trade", "Map tracker": "trade", "Hotkeys": "trade",
              "Stash tools": "auto",
              "Settings": "bottom"}
+
+
+class RoundCard(tk.Canvas):
+    """A card with rounded corners: a canvas that draws the rounded panel and holds an inner frame, growing with
+    its content. Packs and grids like a frame."""
+    R, P = 12, 5          # corner radius, inset of the inner frame (P >= 0.3 R keeps its corners inside)
+
+    def __init__(self, parent, fill=CARD, edge=BORDER, bg=BG, padding=12):
+        super().__init__(parent, bg=bg, highlightthickness=0, bd=0, height=40, width=40)
+        self.fill, self.edge = fill, edge
+        self.inner = ttk.Frame(self, style="Card.TFrame", padding=padding)
+        self.win = self.create_window(self.P, self.P, window=self.inner, anchor="nw")
+        self.inner.bind("<Configure>", self._fit, add="+")
+        self.bind("<Configure>", self._draw, add="+")
+
+    def _fit(self, e=None):
+        p = self.P
+        self.configure(height=self.inner.winfo_reqheight() + 2 * p, width=self.inner.winfo_reqwidth() + 2 * p)
+
+    def _draw(self, e=None):
+        w, h, p, r = self.winfo_width(), self.winfo_height(), self.P, self.R
+        if w < 4 or h < 4:
+            return
+        self.itemconfigure(self.win, width=w - 2 * p)
+        self.delete("panel")
+        x1, y1, x2, y2 = 0, 0, w - 1, h - 1
+        pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2, x1, y2,
+               x1, y2 - r, x1, y1 + r, x1, y1]
+        self.create_polygon(pts, smooth=True, fill=self.fill, outline=self.edge, tags="panel")
+        self.tag_lower("panel")
 
 
 class SideNav(tk.Frame):
@@ -401,6 +436,9 @@ class SideNav(tk.Frame):
         tk.Label(brand, text=APP_NAME, bg=NAV_BG, fg=TEXT, font=("Segoe UI Semibold", 14)).pack(anchor="w")
         tk.Label(brand, text=f"v{APP_VERSION}", bg=NAV_BG, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w")
         self.groups = {}
+        top = tk.Frame(self.side, bg=NAV_BG)
+        top.pack(fill="x", pady=(6, 0))
+        self.groups["top"] = {"frame": top, "color": ACCENT, "n": 0}
         for key, title, color in sections:
             g = tk.Frame(self.side, bg=NAV_BG)
             tk.Label(g, text=title, bg=NAV_BG, fg=color, font=("Segoe UI Semibold", 8)
@@ -428,15 +466,18 @@ class SideNav(tk.Frame):
         row.pack(fill="x", padx=10, pady=1)
         bar = tk.Frame(row, bg=NAV_BG, width=3)
         bar.pack(side="left", fill="y")
-        lbl = tk.Label(row, text=text, bg=NAV_BG, fg=MUTED, font=("Segoe UI", 10), anchor="w", padx=12, pady=4)
+        icon = tk.Label(row, text=NAV_ICONS.get(text, "•"), bg=NAV_BG, fg=g["color"], font=("Segoe UI Symbol", 11),
+                        width=2, padx=6, pady=4)
+        icon.pack(side="left")
+        lbl = tk.Label(row, text=text, bg=NAV_BG, fg=MUTED, font=("Segoe UI", 10), anchor="w", padx=2, pady=4)
         lbl.pack(side="left", fill="x", expand=True)
         badge = tk.Label(row, text="", bg=NAV_BG, fg=g["color"], font=("Segoe UI", 9), padx=8)
         badge.pack(side="right")
         page = {"widget": child, "text": text, "row": row, "bar": bar, "label": lbl, "badge": badge,
-                "color": g["color"]}
+                "color": g["color"], "icon": icon}
         self._pages.append(page)
         g["n"] += 1
-        for w in (row, lbl, badge):
+        for w in (row, lbl, badge, icon):
             w.bind("<Button-1>", lambda e, c=child: self.select(c))
             w.bind("<Enter>", lambda e, p=page: self._paint(p, hover=True))
             w.bind("<Leave>", lambda e, p=page: self._paint(p))
@@ -447,7 +488,7 @@ class SideNav(tk.Frame):
     def _paint(self, p, hover=False):
         on = p is self._cur
         bg = CARD if on else (NAV_HOVER if hover else NAV_BG)
-        for w in (p["row"], p["label"], p["badge"]):
+        for w in (p["row"], p["label"], p["badge"], p["icon"]):
             w.configure(bg=bg)
         p["bar"].configure(bg=p["color"] if on else bg)
         p["label"].configure(fg=TEXT if on else (TEXT if hover else MUTED),
@@ -792,9 +833,12 @@ class App(tk.Tk):
 
     # ---------- building blocks ----------
     def _card(self, parent, title):
-        outer = tk.Frame(parent, bg=BORDER)
-        inner = ttk.Frame(outer, style="Card.TFrame", padding=16)
-        inner.pack(fill="both", expand=True, padx=1, pady=1)
+        try:
+            pbg = parent.cget("bg")
+        except Exception:
+            pbg = BG
+        outer = RoundCard(parent, bg=pbg if isinstance(pbg, str) and pbg.startswith("#") else BG)
+        inner = outer.inner
         ttk.Label(inner, text=title, style=f"Title.{getattr(self, '_sec', 'craft')}.TLabel").grid(
             row=0, column=0, columnspan=6, sticky="w", pady=(0, 12))
         return outer, inner
@@ -854,6 +898,7 @@ class App(tk.Tk):
         self.tabs = SideNav(self)
         self.tabs.pack(fill="both", expand=True)
         self.tabs.bind("<<NotebookTabChanged>>", lambda e: self._tab_changed())
+        self._build_home_tab()
         self._build_chaos_tab()
         self._build_ta_tab()
         self._build_pl_tab()
@@ -1431,6 +1476,137 @@ class App(tk.Tk):
                 self.after(0, lambda: self._trade_note(f"Price check failed: {e}. The trade site's stat list "
                                                        "couldn't be loaded (internet?).", RED))
         threading.Thread(target=work, daemon=True).start()
+
+    # ---------- Home ----------
+    HOME_TILES = (("Chaos spam", "Roll a rare with Chaos Orbs until it hits your stats"),
+                  ("Craft planner", "Plan any route and see its odds and cost"),
+                  ("Craft queue", "Line up crafts and run them back to back"),
+                  ("Item check", "Tiers of any item with one key"),
+                  ("Prices", "What anything is worth, at the mouse"),
+                  ("Profit finder", "Which craft makes money right now"),
+                  ("Sales", "Buyers and one-click replies"),
+                  ("Map tracker", "Map times, deaths, maps per hour"))
+
+    def _build_home_tab(self):
+        self._sec = "top"
+        root = self._tab("Home")
+        root.columnconfigure(0, weight=1)
+        hero = tk.Canvas(root, height=168, bg=BG, highlightthickness=0)
+        hero.grid(row=0, column=0, sticky="ew", pady=(0, 18))
+        hero.bind("<Configure>", lambda e: self._home_hero())
+        self.home_hero = hero
+        tiles = tk.Frame(root, bg=BG)
+        tiles.grid(row=1, column=0, sticky="ew")
+        for i in range(4):
+            tiles.columnconfigure(i, weight=1, uniform="tile")
+        for i, (name, desc) in enumerate(self.HOME_TILES):
+            self._home_tile(tiles, i // 4, i % 4, name, desc)
+        strip = tk.Frame(root, bg=BG)
+        strip.grid(row=2, column=0, sticky="ew", pady=(18, 0))
+        for i in range(4):
+            strip.columnconfigure(i, weight=1, uniform="stat")
+        self.home_stats = {}
+        for i, (key, label, color) in enumerate((("maps", "Maps this session", SUFFIX_C), ("buyers", "Buyers today", SUFFIX_C),
+                                                 ("worth", "Net worth", GREEN), ("last", "Last price check", GREEN))):
+            card = RoundCard(strip, padding=14)
+            card.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 7, 0 if i == 3 else 7))
+            v = tk.Label(card.inner, text="—", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 18), anchor="w")
+            v.pack(anchor="w")
+            tk.Label(card.inner, text=label, bg=CARD, fg=color, font=("Segoe UI", 9), anchor="w").pack(anchor="w")
+            self.home_stats[key] = v
+        self.after(1500, self._home_tick)
+
+    def _home_hero(self):
+        c = self.home_hero
+        c.delete("all")
+        w, h = max(c.winfo_width(), 400), int(c.cget("height"))
+        # warm gold glow fading into the background, rounded like the cards
+        top, bot = (58, 44, 20), (20, 22, 26)
+        for x in range(0, w, 4):
+            t = min(1.0, x / (w * 0.85))
+            col = "#%02x%02x%02x" % tuple(int(a + (b - a) * t) for a, b in zip(top, bot))
+            c.create_rectangle(x, 0, x + 4, h, fill=col, outline=col)
+        r = 16                       # rounded corners: paint the page colour outside the curve
+        for x0, y0, sx, sy in ((0, 0, 1, 1), (w, 0, -1, 1), (0, h, 1, -1), (w, h, -1, -1)):
+            pts = [x0, y0]
+            for k in range(180, 271, 10):
+                t = math.radians(k)
+                pts += [x0 + sx * (r + r * math.cos(t)), y0 + sy * (r + r * math.sin(t))]
+            c.create_polygon(pts, fill=BG, outline=BG)
+        # logo: a gold diamond with an inner facet
+        cx, cy = 70, h // 2
+        c.create_polygon(cx, cy - 34, cx + 30, cy, cx, cy + 34, cx - 30, cy, fill=ACCENT, outline="")
+        c.create_polygon(cx, cy - 20, cx + 17, cy, cx, cy + 20, cx - 17, cy, fill="#7a5f2c", outline="")
+        c.create_polygon(cx, cy - 34, cx + 30, cy, cx, cy, fill="#e2c27c", outline="")
+        c.create_text(124, cy - 22, text=APP_NAME, anchor="w", fill=TEXT, font=("Segoe UI Semibold", 26))
+        c.create_text(126, cy + 16, text="Craft, price and trade in one place.", anchor="w", fill="#d9c9a3",
+                      font=("Segoe UI", 12))
+        c.create_text(126, cy + 40, text=f"v{APP_VERSION}", anchor="w", fill=MUTED, font=("Segoe UI", 9))
+        # right: price chips
+        cpd, epc = self._rates()
+        chips = []
+        if cpd:
+            chips.append(("1 Divine", f"{cpd * epc:,.0f} Ex" if epc else f"{cpd:,.0f} Chaos"))
+        if self.book.league:
+            chips.append(("League", self.book.league))
+        x = w - 24
+        for title, val in reversed(chips):
+            tw = max(len(val), len(title)) * 8 + 34
+            c.create_rectangle(x - tw, cy - 30, x, cy + 30, fill="#1d1b17", outline="#4a3d22")
+            c.create_text(x - tw + 16, cy - 10, text=title, anchor="w", fill=MUTED, font=("Segoe UI", 9))
+            c.create_text(x - tw + 16, cy + 10, text=val, anchor="w", fill=ACCENT, font=("Segoe UI Semibold", 13))
+            x -= tw + 12
+
+    def _home_tile(self, parent, r, col, name, desc):
+        sec = NAV_PAGES.get(name, "craft")
+        color = next((c for k, _t, c in NAV_SECTIONS if k == sec), ACCENT)
+        card = RoundCard(parent, padding=16)
+        card.grid(row=r, column=col, sticky="nsew", padx=(0 if col == 0 else 7, 0 if col == 3 else 7),
+                  pady=(0, 14))
+        inner = card.inner
+        top = tk.Frame(inner, bg=CARD)
+        top.pack(fill="x")
+        ic = tk.Label(top, text=NAV_ICONS.get(name, "•"), bg=CARD, fg=color, font=("Segoe UI Symbol", 20))
+        ic.pack(side="left")
+        arrow = tk.Label(top, text="→", bg=CARD, fg=BORDER, font=("Segoe UI", 13))
+        arrow.pack(side="right")
+        t = tk.Label(inner, text=name, bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 12), anchor="w")
+        t.pack(anchor="w", pady=(10, 2))
+        d = tk.Label(inner, text=desc, bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left",
+                     wraplength=200)
+        d.pack(anchor="w")
+
+        def go(e=None):
+            for i in range(self.tabs.index("end")):
+                if self.tabs.tab(i, "text") == name:
+                    self.tabs.select(i)
+
+        def hover(on):
+            card.edge = color if on else BORDER
+            card._draw()
+            arrow.config(fg=color if on else BORDER)
+        for w in (card, inner, top, ic, arrow, t, d):
+            w.bind("<Button-1>", go)
+            w.bind("<Enter>", lambda e: hover(True))
+            w.bind("<Leave>", lambda e: hover(False))
+            try:
+                w.configure(cursor="hand2")
+            except Exception:
+                pass
+
+    def _home_tick(self):
+        try:
+            st = self.maps.stats() if hasattr(self, "maps") else {"maps": 0}
+            self.home_stats["maps"].config(text=str(st["maps"]))
+            self.home_stats["buyers"].config(text=str(len(getattr(self, "sales", []))))
+            hist = PR.nw_history(DATA_DIR, self.book.league or None)
+            cpd, epc = self._rates()
+            self.home_stats["worth"].config(text=PR.fmt_div(hist[-1]["divine"], cpd, epc) if hist else "—")
+            last = getattr(self, "mk_last", None)
+            self.home_stats["last"].config(text=self._mk_lines(last)[1] if last else "—")
+        except Exception:
+            pass
+        self.after(5000, self._home_tick)
 
     # ---------- Items: build ----------
     def _build_build_tab(self):
