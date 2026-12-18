@@ -260,3 +260,7 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
 - Releases: PoE2Roller.exe + PoE2Roller-<v>.zip (full), PoE2Roller-Safe.exe (built with --exclude-module
   pyautogui...) + PoE2Roller-Safe-<v>.zip (`make_release_zip.safe_file`: edition file, requirements and launchers
   without pyautogui). The updater takes only its own edition's files (`UP.ASSETS`). Same data folder and config.
+- PC test windows: the owner works on the MAIN monitor. Test/screenshot windows must open on the LEFT side of the
+  second monitor (above the main one: work area x -828..4292, y -1440..0). claude_test\mon.py prints the spot
+  (-798,-1410); run_shots.bat sets POE2ROLLER_SHOTS_AT from it (run_shots and the shot scripts use R.SHOTS_AT) and
+  starts its console minimized. Never open test windows at +40+40.
