@@ -638,7 +638,7 @@ def hk_show(name):
 # ---------------------------------------------------------------------------------------------------------------
 # Craft odds overlay: PoE2 Roller's own window over the game
 # ---------------------------------------------------------------------------------------------------------------
-OV_RARE, OV_MAGIC, OV_FRAC = "#f0d98a", "#9aa6ff", "#d4b06a"
+OV_RARE, OV_MAGIC, OV_FRAC, OV_UNIQUE = "#f0d98a", "#9aa6ff", "#d4b06a", "#d9894a"
 OV_FONT = "Segoe UI" if IS_WIN else "Helvetica"
 OV_ORB_COLORS = {"Transmutation": ("#dbe8ff", "#6f8fc9"), "Augmentation": ("#d6f0ff", "#4f9fc9"),
                  "Regal": ("#e2ecff", "#4f78c9"), "Exalted": ("#fff6da", "#c9a04a"), "Chaos": ("#ffe1b0", "#d9772a"),
@@ -694,7 +694,7 @@ class CraftOverlay:
         self.sbar = ttk.Scrollbar(box, orient="vertical", command=self.scroll.yview)
         self.scroll.configure(yscrollcommand=self.sbar.set)
         self.sides = tk.Frame(self.scroll, bg=BG)
-        self.scroll.create_window(0, 0, window=self.sides, anchor="nw")
+        self._sides_win = self.scroll.create_window(0, 0, window=self.sides, anchor="nw")
         w.bind("<MouseWheel>", lambda e: self.scroll.yview_scroll(int(-e.delta / 120), "units"))
         self.result = tk.Frame(self.body, bg=BG)
         self.result.pack(fill="x", padx=16, pady=(12, 14))
@@ -733,8 +733,8 @@ class CraftOverlay:
         mark.create_polygon(7, 4, 10, 7, 7, 10, 4, 7, fill=BG, outline="")
         mark.pack(side="left", padx=(0, 6))
         tk.Label(brand, text="CRAFT ODDS", bg=BG, fg=ACCENT, font=(OV_FONT, 8, "bold")).pack(side="left")
-        col = OV_RARE if rar == "Rare" else OV_MAGIC if rar == "Magic" else TEXT
-        title = res.get("name") if (res.get("name") and rar == "Rare") else (res.get("base") or "")
+        col = OV_RARE if rar == "Rare" else OV_MAGIC if rar == "Magic" else OV_UNIQUE if rar == "Unique" else TEXT
+        title = res.get("name") if (res.get("name") and rar in ("Rare", "Unique")) else (res.get("base") or "")
         tk.Label(left, text=title, bg=BG, fg=col, font=(OV_FONT, 16, "bold")).pack(anchor="w", pady=(4, 0))
         bits = [res.get("base") if title != res.get("base") else "", res.get("item_class") or "", rar,
                 f"item level {res.get('ilvl') or '?'}"]
@@ -887,6 +887,8 @@ class CraftOverlay:
         try:
             self.win.update_idletasks()
             need_h, need_w = int(self.sides.winfo_reqheight()), int(self.sides.winfo_reqwidth())
+            need_w = max(need_w, int(self.tray.master.winfo_reqwidth()))      # cards as wide as the tray
+            self.scroll.itemconfigure(self._sides_win, width=need_w)
             others = sum(int(w.winfo_reqheight()) for w in self.body.winfo_children() if w is not self.scroll.master)
             room = max(200, int(self.win.winfo_screenheight()) - 90 - others)
             self.scroll.configure(width=need_w, height=min(need_h, room), scrollregion=(0, 0, need_w, need_h))
@@ -924,8 +926,9 @@ class CraftOverlay:
         # tier: one segmented switch
         has = self.kind in OV.HAS_TIERS
         seg = tk.Frame(info, bg=BORDER)
-        seg.pack(side="right", anchor="n", pady=(2, 0))
-        for i, tr in enumerate(OV.TIERS):
+        if has:
+            seg.pack(side="right", anchor="n", pady=(2, 0))
+        for i, tr in enumerate(OV.TIERS if has else ()):
             on = has and tr == self.tier
             cell = tk.Frame(seg, bg="#3a2f1b" if on else FIELD, cursor="hand2" if has else "arrow")
             cell.pack(side="left", padx=(0 if i == 0 else 1, 0), pady=1)
@@ -1118,7 +1121,7 @@ class CraftOverlay:
                                  font=(OV_FONT, 9)).grid(row=row, column=1, sticky="e", padx=(10, 0))
         rows = self._vaal_rows()
         want = set(getattr(self.app, "vaal_targets", []))
-        rows.sort(key=lambda x: (x[0] not in want, x[1]))
+        rows.sort(key=lambda x: (x[0] not in want, VA.sort_key(x[1])))
         card = RoundCard(self.sides, padding=14)
         card.pack(fill="x", pady=(12, 0))
         head = tk.Frame(card.inner, bg=CARD)
@@ -4162,7 +4165,7 @@ class App(tk.Tk):
         cols = (("want", "Want", 60), ("chance", "Chance", 80), ("text", "Enchantment", 520))
         tv = ttk.Treeview(f3, columns=[c[0] for c in cols], show="headings", height=10, selectmode="none")
         for key, title, width in cols:
-            tv.heading(key, text=title)
+            tv.heading(key, text=title, anchor="center" if key == "want" else "w")
             tv.column(key, width=width, stretch=key == "text", anchor="center" if key == "want" else "w")
         tv.tag_configure("want", foreground=ACCENT)
         tv.grid(row=1, column=0, sticky="ew")
@@ -4234,7 +4237,7 @@ class App(tk.Tk):
         want = set(self.vaal_targets)
         tv = self.vl_tree
         tv.delete(*tv.get_children())
-        rows.sort(key=lambda x: (x[0] not in want, x[1]))
+        rows.sort(key=lambda x: (x[0] not in want, VA.sort_key(x[1])))
         for mid, text, p in rows:
             tv.insert("", "end", iid=mid, values=("★" if mid in want else "", f"{p * 100:.1f}%", text),
                       tags=("want",) if mid in want else ())

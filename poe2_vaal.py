@@ -41,6 +41,11 @@ def template(line):
     return t.strip().lower()
 
 
+def sort_key(text):
+    """Sort enchantments by their words, not their numbers: 'increased damage' before 'to strength'."""
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z ]+", " ", (text or "").lower())).strip()
+
+
 class Corruption:
     def __init__(self, path=None):
         self.path = path or DATA_FILE
