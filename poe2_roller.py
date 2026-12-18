@@ -10286,6 +10286,18 @@ def save_screen(bbox, path):
                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
+def _shots_origin():
+    """Where layout-check windows open: POE2ROLLER_SHOTS_AT="x,y" (another monitor), else 40,40."""
+    try:
+        x, y = (int(v) for v in os.environ.get("POE2ROLLER_SHOTS_AT", "").split(","))
+        return x, y
+    except Exception:
+        return 40, 40
+
+
+SHOTS_AT = _shots_origin()
+
+
 def run_shots(app, folder, sizes=((1300, 940), (1240, 800))):
     """Check mode for the layout: show every page at each size, save a picture of it (top, middle and
     bottom when it scrolls), then close without saving settings."""
@@ -10313,7 +10325,7 @@ def run_shots(app, folder, sizes=((1300, 940), (1240, 800))):
             app.destroy()
             return
         w, h, i, pos = jobs[k]
-        app.geometry(f"{w}x{h}+40+40")
+        app.geometry(f"{w}x{h}+{SHOTS_AT[0]}+{SHOTS_AT[1]}")
         app.tabs.select(i)
         page = app.tabs._pages[i]["widget"]
         app.update_idletasks()
