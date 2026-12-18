@@ -4539,7 +4539,7 @@ class App(tk.Tk):
                   ("quicksell", "Quick sell to the last buyer", "invite, take from stash, trade"),
                   ("search", "Paste a saved stash search", "Ctrl+F + paste"),
                   ("reprice", "Reprice the next shop item", "see My shop"),
-                  ("odds", "Craft odds on the hovered item", "overlay"), ("custom", "Your own chat line", ""))
+                  ("odds", "Craft odds on the copied item" if SAFE else "Craft odds on the hovered item", "overlay"), ("custom", "Your own chat line", ""))
     HK_KEYS = ("Off", "f1", "f2", "f3", "f4", "f5", "f11", "f12", "home", "end", "insert", "page_up", "page_down")
 
     def _hk_actions(self):
@@ -7084,7 +7084,8 @@ class App(tk.Tk):
         page = self._tab("Settings")
         head = tk.Frame(page, bg=BG)
         head.pack(fill="x", pady=(0, 14))
-        self._head(head, "Settings", "How the program clicks, reads, warns you and updates.")
+        self._head(head, "Settings", "How the program reads, warns you and updates." if SAFE else
+                   "How the program clicks, reads, warns you and updates.")
         cols = tk.Frame(page, bg=BG)
         cols.pack(fill="x")
         cols.columnconfigure(0, weight=1, uniform="set")
@@ -7208,7 +7209,8 @@ class App(tk.Tk):
         self.upd_lbl.grid(row=3, column=0, sticky="w", pady=(6, 0))
 
         cl, fl = self._card(page, "CRAFT LOG")
-        cl.pack(fill="x", pady=(0, 12))
+        if not SAFE:                    # it logs runs, and the Safe edition has none
+            cl.pack(fill="x", pady=(0, 12))
         fl.columnconfigure(0, weight=1)
         tipped(fl, ttk.Checkbutton, "Every orb a run uses is written to craft_rolls.csv, and every run to "
                                     "craft_runs.csv, in the program's data folder.",
@@ -7244,10 +7246,14 @@ class App(tk.Tk):
 
         ca, fa = self._card(sr, "ALERTS")
         ca.pack(fill="x", pady=(0, 12))
-        ttk.Label(fa, text="When a run ends", style="TLabel").grid(row=1, column=0, sticky="w")
+        lw = ttk.Label(fa, text="When a run ends", style="TLabel")
+        lw.grid(row=1, column=0, sticky="w")
         cb = ttk.Combobox(fa, textvariable=self.vars["alert_when"], values=("Hits only", "Hits and stops"),
                           state="readonly", width=16)
         cb.grid(row=1, column=1, sticky="w", padx=(12, 0))
+        if SAFE:                        # no runs: the alerts are for buyers and My shop
+            lw.grid_remove()
+            cb.grid_remove()
         Tooltip(cb, "Hits only: a roll or route hit, or a scan found keepers. Hits and stops: also when a run stops "
                     "by itself (out of currency, an error, the limit). Never when you stop it.")
         tipped(fa, ttk.Checkbutton, "A short Windows sound.", text="Sound",
