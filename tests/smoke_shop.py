@@ -50,7 +50,6 @@ check(SH.compare_queries(SH.row_of(listing("o", "Me#1", 1, "divine", ORB))) == [
 MAGIC = dict(RARE, name="", typeLine="Serrated Lead Trap of Mastery", rarity="Magic", frameType=1)
 check(SH.compare_queries(SH.row_of(listing("g", "Me#1", 1, "exalted", MAGIC)))[0][1]["query"]["type"] == "Lead Trap",
       "magic compared on its base")
-check(SH.suggest(SH.row_of(mine), 0.5, {"n": 9, "min": 0, "low": 0}, 99)[0] == "ok", "junk not watched")
 
 # fake trade site: search returns ids, fetch returns listings
 class Fake:
@@ -86,6 +85,7 @@ check(new == 40, "never below half")
 st, why, new = SH.suggest(SH.row_of(listing("d", "Me#1", 1, "divine", RARE)), 20, None, 30)
 check(st == "slow" and new is None and "too cheap" in why, "1 divine can't drop as a whole number")
 check(SH.suggest(SH.row_of(mine), 80, {"n": 3, "min": 79, "low": 79}, 1)[0] == "ok", "within tolerance")
+check(SH.suggest(SH.row_of(mine), 0.5, {"n": 9, "min": 0, "low": 0}, 99)[0] == "ok", "junk not watched")
 
 # memory: gone = sold, new account starts fresh, one empty answer not trusted
 d = tempfile.mkdtemp()
