@@ -648,7 +648,7 @@ class CraftOverlay:
     """The craft odds window: the item, the game's currency and omen icons (fetched from the trade site when they
     can be, drawn orbs otherwise), and per prefix/suffix what one use can add or remove, with chances."""
     SLOT = 52
-    SHOW = 10                 # rows per side before "Show N more"
+    SHOW = 8                  # rows per side before "+ N more"
 
     def __init__(self, app, text, res, pool_one, pos=None):
         self.app, self.text, self.res, self.pool_one = app, text, res, pool_one
@@ -679,8 +679,15 @@ class CraftOverlay:
         tray = RoundCard(self.body, padding=14)
         tray.pack(fill="x", padx=16, pady=(12, 0))
         self.tray = tray.inner
-        self.sides = tk.Frame(self.body, bg=BG)
-        self.sides.pack(fill="x", padx=16)
+        box = tk.Frame(self.body, bg=BG)
+        box.pack(fill="x", padx=(16, 6))
+        self.scroll = tk.Canvas(box, bg=BG, highlightthickness=0, width=10, height=10)
+        self.scroll.pack(side="left", fill="both", expand=True)
+        self.sbar = ttk.Scrollbar(box, orient="vertical", command=self.scroll.yview)
+        self.scroll.configure(yscrollcommand=self.sbar.set)
+        self.sides = tk.Frame(self.scroll, bg=BG)
+        self.scroll.create_window(0, 0, window=self.sides, anchor="nw")
+        w.bind("<MouseWheel>", lambda e: self.scroll.yview_scroll(int(-e.delta / 120), "units"))
         self.result = tk.Frame(self.body, bg=BG)
         self.result.pack(fill="x", padx=16, pady=(12, 14))
         self.redraw()
@@ -862,6 +869,23 @@ class CraftOverlay:
         self._tray(r)
         self._sides(r)
         self._result(r)
+        self._fit()
+
+    def _fit(self):
+        """The prefix/suffix cards scroll when the whole window wouldn't fit on the screen."""
+        try:
+            self.win.update_idletasks()
+            need_h, need_w = int(self.sides.winfo_reqheight()), int(self.sides.winfo_reqwidth())
+            others = sum(int(w.winfo_reqheight()) for w in self.body.winfo_children() if w is not self.scroll.master)
+            room = max(200, int(self.win.winfo_screenheight()) - 90 - others)
+            self.scroll.configure(width=need_w, height=min(need_h, room), scrollregion=(0, 0, need_w, need_h))
+            if need_h > room:
+                self.sbar.pack(side="right", fill="y", padx=(4, 0))
+            else:
+                self.sbar.pack_forget()
+                self.scroll.yview_moveto(0)
+        except (TypeError, ValueError, tk.TclError):
+            pass
 
     def _tray(self, r):
         t = self.tray
