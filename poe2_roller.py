@@ -31,6 +31,7 @@ import poe2_filter as FL
 import poe2_build as BD
 import poe2_lang as LN
 import poe2_prices as PR
+import poe2_shop as SH
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -109,6 +110,17 @@ DEFAULTS = {
     "st_junk_min_t1": 1,
     "log_watch": True,               # follow the game's Client.txt (sales, map tracker)
     "client_log": "",                # its path when it isn't found by itself
+    "shop_account": "",              # My shop: account name with #number (trade site)
+    "shop_watch": False,             # check my listings every shop_every minutes
+    "shop_every": 30,
+    "shop_stale_h": 12,              # not sold after this many hours -> suggest a lower price
+    "shop_drop": 10,                 # % lower for a listing that isn't selling
+    "shop_under": 5,                 # % under the cheapest similar listing
+    "shop_alert_under": True,
+    "shop_alert_slow": True,
+    "shop_alert_sold": True,
+    "shop_layout": "Auto",           # Ange's tab: Auto / Normal / Quad (for the reprice key)
+    "hk_reprice": "Off",
     "sale_alert": True,              # alert (sound / notification / Discord) when someone wants to buy
     "hk_hideout": "", "hk_kingsmarch": "", "hk_exit": "", "hk_invite": "", "hk_trade": "", "hk_thanks": "",
     "hk_search": "", "hk_search_name": "", "hk_custom": "", "hk_custom_text": "", "hk_quicksell": "",
@@ -377,13 +389,13 @@ NAV_SECTIONS = (("craft", "CRAFT", ACCENT), ("items", "ITEMS", BLUE), ("market",
                 ("trade", "TRADE & MAPS", SUFFIX_C), ("auto", "AUTOMATION", ORANGE))
 NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "Waystone roller": "⬢",
              "Craft planner": "⎔", "Craft queue": "☰", "Item check": "◎", "Stash scanner": "▦", "Search regex": "⌕",
-             "Build": "⚔", "Prices": "◆", "Profit finder": "▲", "Net worth": "◔", "Sales": "✉",
+             "Build": "⚔", "Prices": "◆", "Profit finder": "▲", "Net worth": "◔", "Sales": "✉", "My shop": "⚖",
              "Map tracker": "⌖", "Hotkeys": "⌨", "Stash tools": "⇅", "Settings": "⚙"}
 NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
              "Craft planner": "craft", "Craft queue": "craft",
              "Item check": "items", "Stash scanner": "items", "Search regex": "items", "Build": "items",
              "Prices": "market", "Profit finder": "market", "Net worth": "market",
-             "Sales": "trade", "Map tracker": "trade", "Hotkeys": "trade",
+             "Sales": "trade", "My shop": "trade", "Map tracker": "trade", "Hotkeys": "trade",
              "Stash tools": "auto",
              "Settings": "bottom"}
 
@@ -651,6 +663,8 @@ class App(tk.Tk):
         self.book = PR.PriceBook(os.path.join(DATA_DIR, "prices_cache.json"))
         self.translator = None            # set when the game runs in another language (poe2_lang)
         self.trade_client, self._trade_index = None, None
+        self.shop_state = SH.ShopState(DATA_DIR)
+        self.shop_rows, self.shop_raw, self._shop_busy, self._shop_next_ts, self._shop_done = [], [], False, 0.0, set()
         self._mk_busy, self._pf_busy, self._pf_stop, self._mk_fetching = False, False, False, False
         self._log_thread, self._log_stop = None, False
         self._build_ui()
@@ -934,6 +948,7 @@ class App(tk.Tk):
         self._build_profit_tab()
         self._build_networth_tab()
         self._build_sales_tab()
+        self._build_shop_tab()
         self._build_maps_tab()
         self._build_hotkeys_tab()
         self._build_stash_tools_tab()
@@ -3167,6 +3182,8 @@ class App(tk.Tk):
             return
         if action == "quicksell":
             return self._quick_sell(from_game)
+        if action == "reprice":
+            return self._shop_reprice(from_game)
         if action == "search":
             saved = {}
             try:
@@ -3223,6 +3240,290 @@ class App(tk.Tk):
         threading.Thread(target=work, daemon=True).start()
 
     # ---------- Map tracker ----------
+    # ---------- My shop (Ange) ----------
+    SHOP_COLORS = {"undercut": "#e0a050", "slow": BLUE, "ok": GREEN, "unknown": MUTED, "done": MUTED}
+    SHOP_WORDS = {"undercut": "Undercut", "slow": "Not selling", "ok": "OK", "unknown": "Not compared"}
+
+    def _build_shop_tab(self):
+        root = self._tab("My shop")
+        root.columnconfigure(0, weight=1)
+        root.columnconfigure(1, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
+        self._head(head, "My shop", "Watches what you sell with Ange: undercut, not selling, sold. Only reads the "
+                                    "trade site.")
+        c1, f1 = self._card(root, "YOUR SHOP")
+        c1.grid(row=1, column=0, sticky="nsew", padx=(0, 6), pady=(0, 12))
+        ttk.Label(f1, text="Account name").grid(row=1, column=0, sticky="w")
+        en = ttk.Entry(f1, textvariable=self.vars["shop_account"], width=24)
+        en.grid(row=1, column=1, sticky="w", padx=(12, 6))
+        en.bind("<FocusOut>", lambda e: self._save_config(quiet=True))
+        InfoIcon(f1, "Your account name with its #number, e.g. Name#1234 (pathofexile.com > My Account). The "
+                     "trade site lists your shop under it.").grid(row=1, column=2, sticky="w")
+        row = ttk.Frame(f1, style="Card.TFrame")
+        row.grid(row=2, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        tipped(row, ttk.Checkbutton, "Checks your listings in the background. The game doesn't need to be open; "
+                                     "this program does.", text="Check my shop every",
+               variable=self.vars["shop_watch"], command=self._shop_toggle).pack(side="left")
+        ttk.Spinbox(row, from_=10, to=240, increment=5, width=5, textvariable=self.vars["shop_every"],
+                    command=lambda: self._save_config(quiet=True)).pack(side="left", padx=(8, 4))
+        ttk.Label(row, text="min", style="Muted.TLabel").pack(side="left")
+        ttk.Button(f1, text="Check now", style="Accent.TButton", command=lambda: self._shop_check(manual=True)
+                   ).grid(row=3, column=0, sticky="w", pady=(12, 0))
+        self.sh_note = ttk.Label(f1, text="", style="Muted.TLabel", wraplength=380, justify="left")
+        self.sh_note.grid(row=4, column=0, columnspan=3, sticky="w", pady=(10, 0))
+
+        c2, f2 = self._card(root, "ALERTS")
+        c2.grid(row=1, column=1, sticky="nsew", padx=(6, 0), pady=(0, 12))
+        tipped(f2, ttk.Checkbutton, "When the cheapest similar listing from someone else is below your price.",
+               text="Someone undercuts me", variable=self.vars["shop_alert_under"],
+               command=lambda: self._save_config(quiet=True)).grid(row=1, column=0, columnspan=3, sticky="w")
+        tipped(f2, ttk.Checkbutton, "When a listing is still there after this many hours.", text="Not sold after",
+               variable=self.vars["shop_alert_slow"], command=lambda: self._save_config(quiet=True)
+               ).grid(row=2, column=0, sticky="w", pady=(4, 0))
+        ttk.Spinbox(f2, from_=1, to=168, width=5, textvariable=self.vars["shop_stale_h"],
+                    command=lambda: self._save_config(quiet=True)).grid(row=2, column=1, sticky="w", padx=(8, 4),
+                                                                         pady=(4, 0))
+        ttk.Label(f2, text="hours", style="Muted.TLabel").grid(row=2, column=2, sticky="w", pady=(4, 0))
+        tipped(f2, ttk.Checkbutton, "When a listing is gone since the last check: sold, or you took it down.",
+               text="Something sold", variable=self.vars["shop_alert_sold"],
+               command=lambda: self._save_config(quiet=True)).grid(row=3, column=0, columnspan=3, sticky="w",
+                                                                   pady=(4, 0))
+        ttk.Label(f2, text="Sent the way Settings > Alerts says (sound, Windows notification, Discord). With a "
+                           "Discord webhook they reach your phone. Your PC and this program must stay on.",
+                  style="Muted.TLabel", wraplength=380, justify="left").grid(row=4, column=0, columnspan=3,
+                                                                             sticky="w", pady=(10, 0))
+
+        c3, f3 = self._card(root, "LISTINGS")
+        c3.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(0, 12))
+        f3.columnconfigure(0, weight=1)
+        cols = (("item", "Item", 260), ("price", "Your price", 90), ("similar", "Similar for", 100),
+                ("age", "Listed", 70), ("status", "Status", 200), ("new", "Suggested", 90))
+        tv = ttk.Treeview(f3, columns=[c[0] for c in cols], show="headings", height=9, selectmode="browse")
+        for key, title, width in cols:
+            tv.heading(key, text=title)
+            tv.column(key, width=width, stretch=key in ("item", "status"), anchor="w")
+        for st, col in self.SHOP_COLORS.items():
+            tv.tag_configure(st, foreground=col)
+        tv.grid(row=1, column=0, sticky="ew")
+        sb = ttk.Scrollbar(f3, orient="vertical", command=tv.yview)
+        sb.grid(row=1, column=1, sticky="ns")
+        tv.configure(yscrollcommand=sb.set)
+        self.sh_tree = tv
+        rules = ttk.Frame(f3, style="Card.TFrame")
+        rules.grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        ttk.Label(rules, text="Suggest", style="Muted.TLabel").pack(side="left")
+        ttk.Spinbox(rules, from_=1, to=50, width=4, textvariable=self.vars["shop_under"],
+                    command=self._shop_rules).pack(side="left", padx=(6, 4))
+        ttk.Label(rules, text="% under the cheapest similar one, or", style="Muted.TLabel").pack(side="left")
+        ttk.Spinbox(rules, from_=1, to=50, width=4, textvariable=self.vars["shop_drop"],
+                    command=self._shop_rules).pack(side="left", padx=(6, 4))
+        ttk.Label(rules, text="% lower when it isn't selling. Never below half.", style="Muted.TLabel"
+                  ).pack(side="left")
+
+        c4, f4 = self._card(root, "REPRICE IN GAME")
+        c4.grid(row=3, column=0, columnspan=2, sticky="ew")
+        f4.columnconfigure(5, weight=1)
+        ttk.Label(f4, text="Open Ange's shop on the tab with the item. The key Ctrl+clicks the next item with a "
+                           "suggested price and types that price in. You check it and confirm. One key = one item.",
+                  style="Muted.TLabel", wraplength=760, justify="left").grid(row=1, column=0, columnspan=6,
+                                                                             sticky="w")
+        ttk.Label(f4, text="Key").grid(row=2, column=0, sticky="w", pady=(12, 0))
+        cb = ttk.Combobox(f4, textvariable=self.vars["hk_reprice"], values=self.HK_KEYS, state="readonly", width=10)
+        cb.grid(row=2, column=1, sticky="w", padx=(12, 16), pady=(12, 0))
+        cb.bind("<<ComboboxSelected>>", lambda e: self._hk_apply())
+        ttk.Label(f4, text="Tab").grid(row=2, column=2, sticky="w", pady=(12, 0))
+        lay = ttk.Combobox(f4, textvariable=self.vars["shop_layout"], values=("Auto", "Normal", "Quad"),
+                           state="readonly", width=8)
+        lay.grid(row=2, column=3, sticky="w", padx=(12, 6), pady=(12, 0))
+        lay.bind("<<ComboboxSelected>>", lambda e: self._save_config(quiet=True))
+        InfoIcon(f4, "Where the item sits on screen comes from Settings > Screen calibration (the stash grid). "
+                     "Auto: a quad tab when the item is beyond the 12th row or column.").grid(
+            row=2, column=4, sticky="w", pady=(12, 0))
+        ttk.Button(f4, text="Reprice selected", command=self._shop_reprice).grid(row=2, column=5, sticky="e",
+                                                                                 pady=(12, 0))
+        self.after(5000, self._shop_tick)
+
+    def _shop_toggle(self):
+        self._save_config(quiet=True)
+        if self.vars["shop_watch"].get():
+            self._shop_next_ts = 0.0
+
+    def _shop_rules(self):
+        self._save_config(quiet=True)
+        if self.shop_rows:
+            self._shop_rows_from(self.shop_raw)
+
+    def _shop_tick(self):
+        try:
+            if self.vars["shop_watch"].get() and not self._shop_busy and time.time() >= self._shop_next_ts:
+                self._shop_check()
+        finally:
+            self.after(30000, self._shop_tick)
+
+    def _shop_check(self, manual=False):
+        acct = (self.vars["shop_account"].get() or "").strip()
+        if not re.match(r"^.+#\d{3,5}$", acct):
+            self.sh_note.config(text="Type your account name with its #number first (e.g. Name#1234).",
+                                foreground="#e0a050")
+            return
+        if self._shop_busy:
+            return
+        self._save_config(quiet=True)
+        self._shop_busy = True
+        every = max(10, int(self._num("shop_every") or 30)) * 60
+        self._shop_next_ts = time.time() + every
+        conv, league0, state = self._conv(), self.book.league, self.shop_state
+        self.sh_note.config(text="Checking your shop...", foreground=MUTED)
+
+        def work():
+            try:
+                index, client = self._market()
+                league = league0 or self._league_now()
+                total, raw = SH.listings(client, SH.my_query(acct), league, n=100)
+                rows = [SH.row_of(r) for r in raw]
+                gone = state.update(rows, acct)
+                limited = False
+                for r in state.due(rows, 8 if manual else 5, time.time(), every * 0.9):
+                    try:
+                        state.markets[r["id"]] = {"ts": time.time(), "mk": SH.market(client, r, league, conv, acct)}
+                    except TR.RateLimited:
+                        limited = True
+                        break
+                state.save()
+                self.q.put(("shop_result", rows, gone, total, league, limited))
+            except Exception as e:
+                self.q.put(("shop_error", str(e)[:150]))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _shop_rows_from(self, rows):
+        """Status and suggestion for each listing (main thread: reads the rule settings)."""
+        conv = self._conv()
+        stale, drop, under = self._num("shop_stale_h") or 12, self._num("shop_drop") or 10, self._num("shop_under") or 5
+        out = []
+        for r in rows:
+            mk = (self.shop_state.markets.get(r["id"]) or {}).get("mk")
+            my = conv({"amount": r["amount"], "currency": r["currency"]})
+            hours = SH.hours_listed(r["indexed"])
+            status, reason, new = SH.suggest(r, my, mk, hours, stale, drop, under)
+            if not mk and status == "ok":
+                status = "unknown" if not SH.compare_queries(r) else "ok"
+            out.append(dict(r, my=my, mk=mk, hours=hours, status=status, reason=reason, new=new))
+        self.shop_raw, self.shop_rows = rows, out
+        self._shop_fill()
+
+    def _shop_fill(self):
+        tv = self.sh_tree
+        keep = tv.selection()
+        tv.delete(*tv.get_children())
+        order = {"undercut": 0, "slow": 1, "ok": 2, "unknown": 3}
+        for r in sorted(self.shop_rows, key=lambda r: (order.get(r["status"], 9), -(r["my"] or 0))):
+            done = r["id"] in self._shop_done
+            price = f"{SH.nice_amount(r['amount'])} {r['currency']}" if r["amount"] is not None else "?"
+            sim = self._fmt_chaos(r["mk"]["min"]) if r.get("mk") else "—"
+            age = f"{int(r['hours'])} h" if r["hours"] is not None else "?"
+            word = self.SHOP_WORDS.get(r["status"], r["status"])
+            status = f"{word}: {r['reason']}" if r["reason"] else word
+            new = f"{r['new']} {r['currency']}" if r["new"] else ""
+            if done:
+                status, new = "Repriced in game (next check confirms)", ""
+            tv.insert("", "end", iid=r["id"], values=(r["title"], price, sim, age, status, new),
+                      tags=("done" if done else r["status"],))
+        for i in keep:
+            if tv.exists(i):
+                tv.selection_set(i)
+
+    def _shop_show(self, rows, gone, total, league, limited):
+        self._shop_busy = False
+        self._shop_done = {i for i in self._shop_done if any(r["id"] == i for r in rows)}
+        self._shop_rows_from(rows)
+        n_bad = sum(1 for r in self.shop_rows if r["status"] in ("undercut", "slow"))
+        when = time.strftime("%H:%M")
+        nxt = time.strftime("%H:%M", time.localtime(self._shop_next_ts)) if self.vars["shop_watch"].get() else ""
+        self.sh_note.config(text=f"{len(rows)} listed in {league} · checked {when}" + (f" · next {nxt}" if nxt else "")
+                            + (" · the trade site asked to slow down: more next time" if limited else ""),
+                            foreground="#e0a050" if n_bad else GREEN)
+        self.tabs.badge("My shop", "●" if n_bad else "")
+        # alerts: each problem once, sold right away
+        lines = []
+        for g in gone:
+            if self.vars["shop_alert_sold"].get():
+                lines.append(f"Sold (or taken down): {g['title']} for {SH.nice_amount(g['amount'])} {g['currency']}")
+        for r in self.shop_rows:
+            if r["status"] == "undercut" and self.vars["shop_alert_under"].get() and \
+                    self.shop_state.ping_once(r["id"], "undercut"):
+                lines.append(f"Undercut: {r['title']}: {r['reason']}" + (f", try {r['new']} {r['currency']}"
+                                                                         if r["new"] else ""))
+            elif r["status"] == "slow" and self.vars["shop_alert_slow"].get() and \
+                    self.shop_state.ping_once(r["id"], "slow"):
+                lines.append(f"Not selling: {r['title']} ({r['reason']})" + (f", try {r['new']} {r['currency']}"
+                                                                             if r["new"] else ""))
+        self.shop_state.save()
+        if lines:
+            try:
+                hook = (self.vars["alert_discord"].get() or "").strip()
+                more = f"\n...and {len(lines) - 6} more" if len(lines) > 6 else ""
+                AL.send("hit", "My shop", "\n".join(lines[:6]) + more, sound=bool(self.vars["alert_sound"].get()),
+                        toast=bool(self.vars["alert_toast"].get()), webhook=hook if AL.valid_webhook(hook) else "")
+            except Exception as e:
+                self._log(f"Shop alert failed: {e}", RED)
+
+    def _shop_cell(self, r):
+        """Screen point of a listed item in Ange's tab (middle of the item), or None."""
+        if r.get("x") is None or r.get("y") is None:
+            return None
+        x, y, w, h = int(r["x"]), int(r["y"]), int(r.get("w") or 1), int(r.get("h") or 1)
+        lay = self.vars["shop_layout"].get()
+        area = "quad" if lay == "Quad" or (lay == "Auto" and (x + w > 12 or y + h > 12)) else "stash"
+        pts = {(rr, cc): (px, py) for rr, cc, px, py in self._grid_xy(area, {(y, x), (y + h - 1, x + w - 1)})}
+        a, b = pts.get((y, x)), pts.get((y + h - 1, x + w - 1))
+        if not a or not b:
+            return None
+        return (a[0] + b[0]) // 2, (a[1] + b[1]) // 2
+
+    def _shop_reprice(self, from_game=False):
+        if INPUT_ERROR or self._running():
+            return
+        sel = self.sh_tree.selection() if hasattr(self, "sh_tree") else ()
+        todo = [r for r in self.shop_rows if r["new"] and r["id"] not in self._shop_done]
+        r = next((x for x in self.shop_rows if sel and x["id"] == sel[0] and x["new"]), None) or \
+            (todo[0] if todo else None)
+        if not r:
+            self.sh_note.config(text="Nothing to reprice: no listing has a suggested price.", foreground="#e0a050")
+            return
+        cell = self._shop_cell(r)
+        if not cell:
+            self.sh_note.config(text="No screen position: Settings > Screen calibration > Fill all positions.",
+                                foreground="#e0a050")
+            return
+        cfg, price = self._auto_cfg(), str(r["new"])
+
+        def work():
+            try:
+                if not from_game and not self._game_focus():
+                    self.q.put(("log", "Couldn't find the game window.", RED))
+                    return
+                pyautogui.moveTo(*cell)
+                if cfg["dry_run"]:
+                    self.q.put(("log", f"Dry run: the mouse is on {r['title']}. Nothing was clicked.", BLUE))
+                    return
+                time.sleep(0.08)
+                pyautogui.keyDown("ctrl")
+                try:
+                    pyautogui.click()
+                finally:
+                    pyautogui.keyUp("ctrl")
+                time.sleep(0.4)
+                pyperclip.copy(price)
+                pyautogui.hotkey("ctrl", "a")
+                pyautogui.hotkey("ctrl", "v")
+                self.q.put(("shop_done", r["id"]))
+                self.q.put(("log", f"Reprice: {r['title']}: typed {price} ({r['currency']}). Check it and confirm.",
+                            GREEN))
+            except Exception as e:
+                self.q.put(("log", f"Reprice failed: {e}", RED))
+        threading.Thread(target=work, daemon=True).start()
+
     def _build_maps_tab(self):
         root = self._tab("Map tracker")
         root.columnconfigure(0, weight=1)
@@ -3299,7 +3600,8 @@ class App(tk.Tk):
                   ("trade", "Trade with the last buyer", "/tradewith"), ("thanks", "Thank and kick the last buyer",
                                                                          "@buyer Thanks!, /kick"),
                   ("quicksell", "Quick sell to the last buyer", "invite, take from stash, trade"),
-                  ("search", "Paste a saved stash search", "Ctrl+F + paste"), ("custom", "Your own chat line", ""))
+                  ("search", "Paste a saved stash search", "Ctrl+F + paste"),
+                  ("reprice", "Reprice the next shop item", "see My shop"), ("custom", "Your own chat line", ""))
     HK_KEYS = ("Off", "f1", "f2", "f3", "f4", "f5", "f11", "f12", "home", "end", "insert", "page_up", "page_down")
 
     def _build_hotkeys_tab(self):
@@ -7650,6 +7952,14 @@ class App(tk.Tk):
                     self._qu_mark(*msg[1:])
                 elif kind == "chat_key":
                     self._chat_action(msg[1], from_game=True)
+                elif kind == "shop_result":
+                    self._shop_show(*msg[1:])
+                elif kind == "shop_error":
+                    self._shop_busy = False
+                    self.sh_note.config(text=f"Shop check failed: {msg[1]}", foreground=RED)
+                elif kind == "shop_done":
+                    self._shop_done.add(msg[1])
+                    self._shop_fill()
         except queue.Empty:
             pass
         if self.run_started:

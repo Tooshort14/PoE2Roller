@@ -7,6 +7,7 @@ opens a search page."""
 import json
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -268,6 +269,7 @@ class TradeClient:
         self.clock = clock or time.time
         self.last = 0.0
         self.wait_until = 0.0
+        self.lock = threading.RLock()
 
     def _limits(self, headers):
         """Wait before the next request if any window is nearly used up."""
@@ -288,6 +290,10 @@ class TradeClient:
                     self.wait_until = max(self.wait_until, self.clock() + period)
 
     def _req(self, url, body=None, max_wait=90):
+        with self.lock:                          # several features share one client: one request at a time
+            return self._req1(url, body, max_wait)
+
+    def _req1(self, url, body=None, max_wait=90):
         now = self.clock()
         wait = max(self.last + self.gap, self.wait_until) - now
         if wait > max_wait:
