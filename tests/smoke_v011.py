@@ -111,4 +111,15 @@ check(TL.can_use({"kind": "Fracturing"}, {"rarity": "rare", "prefix": 2, "suffix
 check(not TL.can_use({"kind": "Fracturing"}, {"rarity": "rare", "prefix": 1, "suffix": 2, "free_prefix": 1, "free_suffix": 2})[0], "fracture needs 4 mods")
 a.vars["stash_x1"].set(41); a.vars["stash_y1"].set(189); a.vars["stash_x2"].set(845); a.vars["stash_y2"].set(992)
 check(a._sale_cell({"left": 1, "top": 1}) == (41, 189) and a._sale_cell({"left": None, "top": 3}) is None, "sale cell")
+# loot filter
+import tempfile, poe2_filter as FL
+d = tempfile.mkdtemp()
+open(os.path.join(d, "Mine.filter"), "w").write("Show\n    Rarity Unique\n")
+pth = FL.write("Mine", {"Luxurious Slippers", "Sapphire Ring"}, 80, d)
+txt = open(pth).read()
+check(pth.endswith("Mine + PoE2Roller.filter") and 'BaseType == "Luxurious Slippers" "Sapphire Ring"' in txt
+      and txt.index("ItemLevel >= 80") < txt.index("Rarity Unique"), "filter block first")
+FL.write("Mine", {"Sapphire Ring"}, 70, d)
+check(open(pth).read().count(FL.MARK_START) == 1 and FL.list_filters(d) == ["Mine"], "rewrites, original kept")
+check(open(os.path.join(d, "Mine.filter")).read() == "Show\n    Rarity Unique\n", "original untouched")
 print(f"{ok} checks passed")

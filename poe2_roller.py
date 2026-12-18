@@ -26,6 +26,7 @@ import poe2_market as MK
 import poe2_clientlog as LG
 import poe2_calib as CB
 import poe2_automation as AU
+import poe2_filter as FL
 import poe2_prices as PR
 
 # Game input. Missing libraries leave the window usable and say what to do.
@@ -2431,7 +2432,44 @@ class App(tk.Tk):
         ttk.Button(bt2, text="▶ Run the queue", style="Start.TButton", command=self._qu_run).pack(side="left")
         self.qu_note = ttk.Label(bt2, text="", style="Muted.TLabel")
         self.qu_note.pack(side="left", padx=(12, 0))
+
+        c3, f3 = self._card(root, "LOOT FILTER")
+        c3.grid(row=3, column=0, sticky="ew", pady=(12, 0))
+        f3.columnconfigure(0, weight=1)
+        ttk.Label(f3, text="Makes a copy of your filter that highlights the bases of these jobs (and the planner's "
+                           "base) on the ground: big text, gold border, a sound and a minimap star.",
+                  style="Muted.TLabel", wraplength=720, justify="left").grid(row=1, column=0, columnspan=2, sticky="w")
+        fr = ttk.Frame(f3, style="Card.TFrame")
+        fr.grid(row=2, column=0, sticky="w", pady=(10, 0))
+        ttk.Label(fr, text="Your filter", style="Muted.TLabel").pack(side="left", padx=(0, 8))
+        self.fl_var = tk.StringVar(value="")
+        self.fl_box = ttk.Combobox(fr, textvariable=self.fl_var, values=FL.list_filters(), state="readonly", width=30)
+        self.fl_box.pack(side="left")
+        self.fl_box.bind("<Button-1>", lambda e: self.fl_box.config(values=FL.list_filters()))
+        Tooltip(self.fl_box, f"Filters in {FL.filter_folder()}. Yours is never changed: the copy is "
+                             "'<name> + PoE2Roller'. Pick it in the game: Options > Game > Item Filter.")
+        tipped(fr, ttk.Button, "Writes the copy now (again after you change the jobs).", text="Write filter",
+               style="Accent.TButton", command=self._fl_write).pack(side="left", padx=(10, 0))
+        self.fl_note = ttk.Label(f3, text="", style="Muted.TLabel", wraplength=720, justify="left")
+        self.fl_note.grid(row=3, column=0, sticky="w", pady=(8, 0))
         self._qu_fill()
+
+    def _fl_write(self):
+        bases = {j.get("base") for j in self.qu_jobs}
+        cls, base, _p = self._pl_base_pool()
+        bases.add(base)
+        bases = {b for b in bases if b}
+        if not bases:
+            self.fl_note.config(text="No bases yet: add a job or choose a base in the Craft planner.", foreground=RED)
+            return
+        ilvl = min([j.get("ilvl", 1) for j in self.qu_jobs] + [self._num("est_ilvl", 1, 100)])
+        try:
+            path = FL.write(self.fl_var.get(), bases, ilvl)
+        except Exception as e:
+            self.fl_note.config(text=f"Couldn't write the filter: {e}", foreground=RED)
+            return
+        self.fl_note.config(text=f"Wrote {os.path.basename(path)} ({len(bases)} base(s), item level {ilvl}+). In the "
+                                 "game: Options > Game > Item Filter, pick it (or reload it).", foreground=GREEN)
 
     def _qu_save(self):
         self.vars["queue_jobs"].set(json.dumps(self.qu_jobs))
@@ -5210,6 +5248,65 @@ class App(tk.Tk):
             return
         self._close()
 
+    # ---------- profiles ----------
+    PROFILE_DIR = os.path.join(DATA_DIR, "profiles")
+
+    def _profiles(self):
+        try:
+            return sorted(f[:-5] for f in os.listdir(self.PROFILE_DIR) if f.endswith(".json"))
+        except OSError:
+            return []
+
+    def _prof_name(self):
+        n = re.sub(r'[\\/:*?"<>|]+', "", (self.prof_var.get() or "").strip())[:40]
+        if not n:
+            self.prof_note.config(text="Type or pick a profile name.", foreground="#e0a050")
+        return n
+
+    def _prof_save(self):
+        n = self._prof_name()
+        if not n:
+            return
+        self._save_config(quiet=True)
+        import shutil
+        os.makedirs(self.PROFILE_DIR, exist_ok=True)
+        shutil.copyfile(CONFIG_FILE, os.path.join(self.PROFILE_DIR, n + ".json"))
+        self.prof_box.config(values=self._profiles())
+        self.prof_note.config(text=f"Saved as \"{n}\".", foreground=GREEN)
+
+    def _prof_load(self):
+        n = self._prof_name()
+        path = os.path.join(self.PROFILE_DIR, n + ".json") if n else ""
+        if not n or not os.path.exists(path):
+            if n:
+                self.prof_note.config(text=f"No profile \"{n}\".", foreground=RED)
+            return
+        if self._running():
+            self.prof_note.config(text="Stop the run first.", foreground="#e0a050")
+            return
+        import shutil
+        shutil.copyfile(path, CONFIG_FILE)
+        self._no_save = True
+        try:
+            if getattr(sys, "frozen", False):
+                subprocess.Popen([sys.executable], close_fds=True, creationflags=0x00000008 if IS_WIN else 0)
+            else:
+                UP.restart_script(os.path.join(APP_DIR, "poe2_roller.py"))
+        except Exception as e:
+            self.prof_note.config(text=f"Loaded; please restart the program ({e}).", foreground="#e0a050")
+            return
+        self.stop_event.set()
+        self.destroy()
+
+    def _prof_delete(self):
+        n = self._prof_name()
+        path = os.path.join(self.PROFILE_DIR, n + ".json") if n else ""
+        if n and os.path.exists(path):
+            os.remove(path)
+            self.prof_box.config(values=self._profiles())
+            self.prof_var.set("")
+            self.prof_note.config(text=f"Deleted \"{n}\".", foreground=MUTED)
+
     def _build_settings(self):
         page = self._tab("Settings")
         head = tk.Frame(page, bg=BG)
@@ -5277,6 +5374,27 @@ class App(tk.Tk):
                command=self.show_positions).pack(side="left", padx=(8, 0))
         self.cal_note = ttk.Label(fc, text="", style="Muted.TLabel", wraplength=420, justify="left")
         self.cal_note.grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
+
+        cpr, fpr = self._card(sl, "PROFILES")
+        cpr.pack(fill="x", pady=(0, 12))
+        fpr.columnconfigure(1, weight=1)
+        ttk.Label(fpr, text="Save all your settings under a name (one per character or league) and switch "
+                            "between them.", style="Muted.TLabel", wraplength=440, justify="left").grid(
+            row=1, column=0, columnspan=3, sticky="w")
+        self.prof_var = tk.StringVar(value="")
+        self.prof_box = ttk.Combobox(fpr, textvariable=self.prof_var, width=24, values=self._profiles())
+        self.prof_box.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        Tooltip(self.prof_box, "Type a new name to save, or pick one to load or delete.")
+        pb = ttk.Frame(fpr, style="Card.TFrame")
+        pb.grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        for text, cmd, tip in (("Save", self._prof_save, "Saves everything as this profile."),
+                               ("Load", self._prof_load, "Switches to this profile: the program restarts with it."),
+                               ("Delete", self._prof_delete, "Deletes this profile (your current settings stay).")):
+            b = ttk.Button(pb, text=text, command=cmd, style="Accent.TButton" if text == "Load" else "TButton")
+            b.pack(side="left", padx=(0, 8))
+            Tooltip(b, tip)
+        self.prof_note = ttk.Label(fpr, text="", style="Muted.TLabel")
+        self.prof_note.grid(row=4, column=0, columnspan=3, sticky="w", pady=(6, 0))
 
         cu, fu = self._card(sr, "UPDATES")
         cu.pack(fill="x", pady=(0, 12))
