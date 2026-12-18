@@ -397,14 +397,14 @@ class SideNav(tk.Frame):
         self.body = tk.Frame(self, bg=BG)
         self.body.pack(side="left", fill="both", expand=True)
         brand = tk.Frame(self.side, bg=NAV_BG)
-        brand.pack(fill="x", padx=20, pady=(20, 8))
+        brand.pack(fill="x", padx=20, pady=(16, 4))
         tk.Label(brand, text=APP_NAME, bg=NAV_BG, fg=TEXT, font=("Segoe UI Semibold", 14)).pack(anchor="w")
         tk.Label(brand, text=f"v{APP_VERSION}", bg=NAV_BG, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w")
         self.groups = {}
         for key, title, color in sections:
             g = tk.Frame(self.side, bg=NAV_BG)
             tk.Label(g, text=title, bg=NAV_BG, fg=color, font=("Segoe UI Semibold", 8)
-                     ).pack(anchor="w", padx=20, pady=(14, 4))
+                     ).pack(anchor="w", padx=20, pady=(10, 2))
             self.groups[key] = {"frame": g, "color": color, "n": 0}
         bottom = tk.Frame(self.side, bg=NAV_BG)
         bottom.pack(side="bottom", fill="x", pady=(0, 14))
@@ -428,7 +428,7 @@ class SideNav(tk.Frame):
         row.pack(fill="x", padx=10, pady=1)
         bar = tk.Frame(row, bg=NAV_BG, width=3)
         bar.pack(side="left", fill="y")
-        lbl = tk.Label(row, text=text, bg=NAV_BG, fg=MUTED, font=("Segoe UI", 10), anchor="w", padx=12, pady=6)
+        lbl = tk.Label(row, text=text, bg=NAV_BG, fg=MUTED, font=("Segoe UI", 10), anchor="w", padx=12, pady=4)
         lbl.pack(side="left", fill="x", expand=True)
         badge = tk.Label(row, text="", bg=NAV_BG, fg=g["color"], font=("Segoe UI", 9), padx=8)
         badge.pack(side="right")
@@ -561,7 +561,7 @@ class App(tk.Tk):
         super().__init__()
         self.title(f"{APP_NAME} {APP_VERSION}")
         self.configure(bg=BG)
-        fit_window(self, 1300, 940, 1240, 560)
+        fit_window(self, 1300, 940, 1240, 800)
         self.vars = {}
         self.log_lines = []
         self.affixes = AX.AffixData()
@@ -2373,8 +2373,8 @@ class App(tk.Tk):
         ttk.Label(f1, text="Unchosen cells are never touched.", style="Muted.TLabel").grid(
             row=5, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.after(200, self.st_grid.draw)
-        self.st_note = ttk.Label(left, text="Positions: Settings > Screen calibration > Fill all positions.",
-                                 style="Muted.TLabel", wraplength=420, justify="left")
+        self.st_note = tk.Label(left, text="Positions: Settings > Screen calibration > Fill all positions.",
+                                bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=420, justify="left", anchor="w")
         self.st_note.pack(fill="x", pady=(0, 6))
 
         right = tk.Frame(root, bg=BG)
@@ -2385,10 +2385,10 @@ class App(tk.Tk):
             c, f = self._card(right, title)
             c.grid(row=row, column=0, sticky="ew", pady=(0, 12))
             f.columnconfigure(0, weight=1)
-            ttk.Label(f, text=desc, style="Muted.TLabel", wraplength=470, justify="left").grid(
-                row=1, column=0, sticky="w")
+            ttk.Label(f, text=desc, style="Muted.TLabel", wraplength=420, justify="left").grid(
+                row=1, column=0, columnspan=2, sticky="w")
             b = ttk.Button(f, text=button, style="Accent.TButton", command=cmd)
-            b.grid(row=1, column=1, sticky="e", padx=(12, 0))
+            b.grid(row=9, column=0, sticky="w", pady=(10, 0))
             Tooltip(b, tip)
             return f
 
@@ -2403,28 +2403,33 @@ class App(tk.Tk):
         ttk.Label(rr, text="Tab", style="Muted.TLabel").pack(side="left", padx=(0, 6))
         for key, text in (("stash", "Normal"), ("quad", "Quad")):
             ttk.Radiobutton(rr, text=text, value=key, variable=self.vars["st_from"]).pack(side="left", padx=(0, 6))
-        ttk.Label(rr, text="Rarity", style="Muted.TLabel").pack(side="left", padx=(14, 6))
+        rr2 = ttk.Frame(fp, style="Card.TFrame")
+        rr2.grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        ttk.Label(rr2, text="Rarity", style="Muted.TLabel").pack(side="left", padx=(0, 6))
         self.st_rar_vars = {}
         have = set((self.vars["st_rar"].get() or "").split(","))
         for r in AU.RARITIES:
             v = tk.BooleanVar(value=r in have)
             self.st_rar_vars[r] = v
-            ttk.Checkbutton(rr, text=r, variable=v, command=self._st_save_rar).pack(side="left", padx=(0, 4))
+            ttk.Checkbutton(rr2, text=r, variable=v, command=self._st_save_rar).pack(side="left", padx=(0, 4))
         r2 = ttk.Frame(fp, style="Card.TFrame")
-        r2.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        r2.grid(row=4, column=0, columnspan=2, sticky="w", pady=(4, 0))
         ttk.Label(r2, text="Item type has", style="Muted.TLabel").pack(side="left", padx=(0, 6))
-        ttk.Entry(r2, textvariable=self.vars["st_cls"], width=14).pack(side="left")
-        ttk.Label(r2, text="Text has", style="Muted.TLabel").pack(side="left", padx=(14, 6))
-        e = ttk.Entry(r2, textvariable=self.vars["st_text"], width=16)
+        ttk.Entry(r2, textvariable=self.vars["st_cls"], width=12).pack(side="left")
+        ttk.Label(r2, text="Text has", style="Muted.TLabel").pack(side="left", padx=(12, 6))
+        e = ttk.Entry(r2, textvariable=self.vars["st_text"], width=14)
         e.pack(side="left")
         Tooltip(e, "Any words or a regex from the item's text, e.g. 'Movement Speed' or 'life|mana'.")
-        ttk.Checkbutton(r2, text="Keepers only", variable=self.vars["st_keepers"]).pack(side="left", padx=(14, 0))
+        r3 = ttk.Frame(fp, style="Card.TFrame")
+        r3.grid(row=5, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        ttk.Checkbutton(r3, text="Keepers only (enough T1 mods, see Stash scanner)", variable=self.vars["st_keepers"]
+                        ).pack(side="left")
         fj = action_card(2, "SELL OR SALVAGE JUNK", "With a vendor's sell window or the Salvage Bench open: "
                                                     "Ctrl+clicks the junk in. You press Accept or Salvage yourself.",
                          "Move junk", self.st_junk, "Junk: normal, magic or rare items with fewer T1 mods than "
                                                     "below. Uniques, currency and fractured items are never junk.")
         jr = ttk.Frame(fj, style="Card.TFrame")
-        jr.grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        jr.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
         ttk.Label(jr, text="Junk = fewer T1 mods than", style="Muted.TLabel").pack(side="left", padx=(0, 6))
         ttk.Spinbox(jr, textvariable=self.vars["st_junk_min_t1"], from_=1, to=6, width=4).pack(side="left")
         action_card(3, "IDENTIFY", "Uses a Scroll of Wisdom on every unidentified item in the chosen cells. "
@@ -8606,7 +8611,7 @@ def save_screen(bbox, path):
                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
-def run_shots(app, folder, sizes=((1300, 940), (1240, 720))):
+def run_shots(app, folder, sizes=((1300, 940), (1240, 800))):
     """Check mode for the layout: show every page at each size, save a picture of it (top, middle and
     bottom when it scrolls), then close without saving settings."""
     os.makedirs(folder, exist_ok=True)
