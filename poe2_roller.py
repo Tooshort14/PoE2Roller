@@ -1187,7 +1187,8 @@ class CraftOverlay:
             c.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 4, 0 if i == 3 else 4))
             tk.Label(c.inner, text=value, bg=CARD, fg=col, font=(OV_FONT, 15, "bold")).pack(anchor="w")
             tk.Label(c.inner, text=label, bg=CARD, fg=MUTED, font=(OV_FONT, 7, "bold")).pack(anchor="w")
-        tgt = ", ".join(self.target_names) if self.target_names else "none yet: pick stats on the Chaos spam page"
+        tgt = ", ".join(self.target_names) if self.target_names else ("none yet: pick stats in the Craft planner" if SAFE else
+                                                                         "none yet: pick stats on the Chaos spam page")
         if self.kind == "Vaal":
             want = self._vaal_wanted()
             tgt = (", ".join(self.app.vaal.text(i) for i in want) if want else
