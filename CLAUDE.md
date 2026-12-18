@@ -225,3 +225,11 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   layout). Code-only so far for 19-23 (Craft queue, Stash tools): not yet tried in the game. Left: 24 (more route
   steps), 26 (quick sell), 10, 11, 13, 14, live tests. NEW owner request (later): the app "looks like a basic
   Python app" -> a real visual overhaul. Owner is playing League: don't take over the PC until they say so.
+- 2026-12-17 ~16:50: every listed item is coded and smoke-tested (tests/smoke_v011.py 69, smoke_market 18,
+  smoke_clientlog 22). New since 15:48: Fracturing step + preset, Quick sell, Profiles, Loot filter (poe2_filter),
+  Build page (poe2_build, PoB2 import + gear comparison on Item check), Game languages (poe2_lang: trade-site word
+  lists; mods/rarity/ilvl by stat id; item types and bases taught once by the user because the language lists are
+  sorted differently). Live-checked on the PC: layout at 1300x940 and 1240x800, calibration, currency tab map,
+  F7 price popup (unique). Not live-tested: Craft queue, Stash tools (owner's inventory is empty), Sales/Map tracker
+  in real use, languages in a non-English client. Still open: the visual overhaul (task: "looks like a basic
+  Python app"). APP_VERSION still 0.10.0 (bump to 0.11.0 when the owner approves a release).
