@@ -93,6 +93,7 @@ check(ic3.failed == "offline" and not ic3.get("Exalted Orb"), "offline: drawn or
 # the window, on a real base
 a = m.App()
 a.clog.enabled = False
+a.icons = OV.IconCache(tempfile.mkdtemp(), down)        # no real downloads in tests
 text = """Item Class: Rings
 Rarity: Rare
 Vortex Loop

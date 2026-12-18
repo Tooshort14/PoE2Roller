@@ -633,22 +633,21 @@ def hk_show(name):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Craft odds overlay: a Path of Exile style window over the game
+# Craft odds overlay: PoE2 Roller's own window over the game
 # ---------------------------------------------------------------------------------------------------------------
-OV_BG, OV_CARD, OV_SLOT, OV_EDGE, OV_LINE = "#1a1714", "#211d19", "#141210", "#3d342a", "#332c24"
-OV_NAME, OV_BASE, OV_TEXT, OV_DIM, OV_FAINT = "#e8cf86", "#f2ede4", "#ddd5c8", "#9b9389", "#6f675d"
-OV_MOD, OV_FRAC, OV_GREEN, OV_PCT, OV_PICK = "#8c8cff", "#c9a75e", "#5fc46e", "#e0a050", "#2fb39b"
-OV_GOLD, OV_RED = "#e8c77a", "#e07a5f"
+OV_RARE, OV_MAGIC, OV_FRAC = "#f0d98a", "#9aa6ff", "#d4b06a"
 OV_FONT = "Segoe UI" if IS_WIN else "Helvetica"
 OV_ORB_COLORS = {"Transmutation": ("#dbe8ff", "#6f8fc9"), "Augmentation": ("#d6f0ff", "#4f9fc9"),
                  "Regal": ("#e2ecff", "#4f78c9"), "Exalted": ("#fff6da", "#c9a04a"), "Chaos": ("#ffe1b0", "#d9772a"),
                  "Annulment": ("#ffffff", "#9aa8bb"), "Fracturing": ("#e8fbff", "#5fa7c6")}
+OV_SHORT = {"Transmutation": "Transmute", "Augmentation": "Augment", "Regal": "Regal", "Exalted": "Exalt",
+            "Chaos": "Chaos", "Annulment": "Annul", "Fracturing": "Fracture"}
 
 
 class CraftOverlay:
     """The craft odds window: the item, the game's currency and omen icons (fetched from the trade site when they
-    can be, drawn orbs otherwise), and for prefixes and suffixes what one use can add or remove, with chances."""
-    SLOT = 50
+    can be, drawn orbs otherwise), and per prefix/suffix what one use can add or remove, with chances."""
+    SLOT = 52
     SHOW = 10                 # rows per side before "Show N more"
 
     def __init__(self, app, text, res, pool_one, pos=None):
@@ -668,29 +667,22 @@ class CraftOverlay:
         w = self.win = tk.Toplevel(app)
         w.withdraw()
         w.overrideredirect(True)
-        w.configure(bg=OV_EDGE)
+        w.configure(bg=BORDER)
         try:
             w.attributes("-topmost", True)
         except Exception:
             pass
         w.bind("<Escape>", lambda e: self.close())
-        outer = tk.Frame(w, bg=OV_BG)
-        outer.pack(fill="both", expand=True, padx=1, pady=1)
-        outer.columnconfigure(0, weight=1)
-        self.left = tk.Frame(outer, bg=OV_BG)
-        self.left.grid(row=0, column=0, sticky="nsew", padx=(18, 12), pady=(14, 14))
-        self.right = tk.Frame(outer, bg=OV_BG)
-        self.right.grid(row=0, column=1, sticky="n", padx=(0, 14), pady=(14, 14))
+        self.body = tk.Frame(w, bg=BG)
+        self.body.pack(fill="both", expand=True, padx=1, pady=1)
         self._header()
-        self._tools()
-        self.cards = tk.Frame(self.right, bg=OV_BG)
-        self.cards.pack()
-        self.cur_card = tk.Frame(self.left, bg=OV_CARD, highlightthickness=1, highlightbackground=OV_LINE)
-        self.cur_card.pack(fill="x", pady=(12, 4))
-        self.sides = tk.Frame(self.left, bg=OV_BG)
-        self.sides.pack(fill="x")
-        self.summary = tk.Frame(self.left, bg=OV_BG)
-        self.summary.pack(fill="x", pady=(10, 0))
+        tray = RoundCard(self.body, padding=14)
+        tray.pack(fill="x", padx=16, pady=(12, 0))
+        self.tray = tray.inner
+        self.sides = tk.Frame(self.body, bg=BG)
+        self.sides.pack(fill="x", padx=16)
+        self.result = tk.Frame(self.body, bg=BG)
+        self.result.pack(fill="x", padx=16, pady=(12, 14))
         self.redraw()
         self._place(pos)
         names = [OV.currency_name(k, t) for k in OV.CURRENCIES for t in (OV.TIERS if k in OV.HAS_TIERS else ("Orb",))]
@@ -715,38 +707,46 @@ class CraftOverlay:
     def _header(self):
         res = self.res
         rar = (res.get("rarity") or "").title()
-        h = tk.Frame(self.left, bg=OV_BG)
-        h.pack(fill="x")
-        if res.get("name") and rar == "Rare":
-            tk.Label(h, text=res["name"], bg=OV_BG, fg=OV_NAME, font=(OV_FONT, 15, "bold")).pack(anchor="w")
-        tk.Label(h, text=res.get("base") or res.get("item_class") or "", bg=OV_BG, fg=OV_BASE,
-                 font=(OV_FONT, 14, "bold")).pack(anchor="w")
-        bits = [res.get("item_class") or "", rar, f"ilvl {res.get('ilvl') or '?'}"]
+        h = tk.Frame(self.body, bg=BG)
+        h.pack(fill="x", padx=16, pady=(14, 0))
+        left = tk.Frame(h, bg=BG)
+        left.pack(side="left", fill="x", expand=True)
+        brand = tk.Frame(left, bg=BG)
+        brand.pack(anchor="w")
+        mark = tk.Canvas(brand, width=14, height=14, bg=BG, highlightthickness=0)
+        mark.create_polygon(7, 0, 14, 7, 7, 14, 0, 7, fill=ACCENT, outline="")
+        mark.create_polygon(7, 4, 10, 7, 7, 10, 4, 7, fill=BG, outline="")
+        mark.pack(side="left", padx=(0, 6))
+        tk.Label(brand, text="CRAFT ODDS", bg=BG, fg=ACCENT, font=(OV_FONT, 8, "bold")).pack(side="left")
+        col = OV_RARE if rar == "Rare" else OV_MAGIC if rar == "Magic" else TEXT
+        title = res.get("name") if (res.get("name") and rar == "Rare") else (res.get("base") or "")
+        tk.Label(left, text=title, bg=BG, fg=col, font=(OV_FONT, 16, "bold")).pack(anchor="w", pady=(4, 0))
+        bits = [res.get("base") if title != res.get("base") else "", res.get("item_class") or "", rar,
+                f"item level {res.get('ilvl') or '?'}"]
         if self.item.get("corrupted"):
-            bits.append("Corrupted")
-        tk.Label(h, text="  ·  ".join(b for b in bits if b), bg=OV_BG, fg=OV_DIM, font=(OV_FONT, 11)).pack(anchor="w")
-        for wdg in [h] + list(h.winfo_children()):
-            wdg.bind("<ButtonPress-1>", self._drag_start)
-            wdg.bind("<B1-Motion>", self._drag)
-
-    def _tools(self):
-        bar = tk.Frame(self.right, bg=OV_BG)
-        bar.pack(anchor="e", pady=(0, 10))
+            bits.append("corrupted")
+        tk.Label(left, text="  ·  ".join(b for b in bits if b), bg=BG, fg=MUTED, font=(OV_FONT, 10)).pack(anchor="w")
+        tools = tk.Frame(h, bg=BG)
+        tools.pack(side="right", anchor="n")
         for txt, tip, cmd in (("✕", "Close (Esc)", self.close), ("📌", "Keep on top", self.toggle_pin),
-                              ("↗", "Add this step to the Craft planner", self.to_planner)):
-            b = tk.Label(bar, text=txt, bg=OV_CARD, fg=OV_DIM, font=("Segoe UI Symbol", 11), width=3, pady=4,
-                         cursor="hand2", highlightthickness=1, highlightbackground=OV_LINE)
+                              ("＋", "Add this step to the Craft planner", self.to_planner)):
+            b = tk.Label(tools, text=txt, bg=CARD, fg=MUTED, font=("Segoe UI Symbol", 10), width=3, pady=3,
+                         cursor="hand2")
             b.pack(side="right", padx=(6, 0))
             b.bind("<Button-1>", lambda e, c=cmd: c())
+            b.bind("<Enter>", lambda e, b=b: b.config(fg=TEXT))
+            b.bind("<Leave>", lambda e, b=b: self._pin_look() if b is getattr(self, "pin_btn", None) else b.config(fg=MUTED))
             Tooltip(b, tip)
             if txt == "📌":
                 self.pin_btn = b
         self._pin_look()
+        for wdg in [h, left, brand] + list(left.winfo_children()):
+            wdg.bind("<ButtonPress-1>", self._drag_start)
+            wdg.bind("<B1-Motion>", self._drag)
 
     def _pin_look(self):
         if hasattr(self, "pin_btn"):
-            self.pin_btn.config(fg=OV_PICK if self.pinned else OV_DIM,
-                                highlightbackground=OV_PICK if self.pinned else OV_LINE)
+            self.pin_btn.config(fg=ACCENT if self.pinned else MUTED)
 
     def toggle_pin(self):
         self.pinned = not self.pinned
@@ -792,18 +792,19 @@ class CraftOverlay:
             self.photos[key] = img
         return img
 
-    def _icon(self, parent, name, n, picked=False, ok=True, why="", draw=None, click=None, bg=OV_SLOT):
-        c = tk.Canvas(parent, width=n, height=n, bg=OV_BG if bg == OV_SLOT else bg, highlightthickness=0,
+    def _icon(self, parent, name, n, picked=False, ok=True, why="", draw=None, click=None, bg=CARD):
+        """A rounded slot with the game's icon; the picked one gets a gold ring."""
+        c = tk.Canvas(parent, width=n, height=n, bg=bg, highlightthickness=0,
                       cursor="hand2" if (ok and click) else "arrow")
-        c.create_rectangle(1, 1, n - 2, n - 2, fill="#16302b" if picked else bg,
-                           outline=OV_PICK if picked else OV_LINE, width=2 if picked else 1)
-        img = self._photo(name, n - 10, dim=not ok)
+        c.create_polygon(round_rect(1, 1, n - 2, n - 2, 10), fill="#2a2618" if picked else FIELD,
+                         outline=ACCENT if picked else BORDER, width=2 if picked else 1)
+        img = self._photo(name, n - 12, dim=not ok)
         if img is not None:
             c.create_image(n // 2, n // 2, image=img)
         elif draw:
             draw(c, n)
-        if not ok and not self.photos.get((name, n - 10, True, "faded")):
-            c.create_rectangle(2, 2, n - 3, n - 3, fill="#000000", outline="", stipple="gray50")
+        if not ok and not self.photos.get((name, n - 12, True, "faded")):
+            c.create_rectangle(4, 4, n - 5, n - 5, fill="#000000", outline="", stipple="gray50")
         Tooltip(c, name if ok else f"{name}: {why}")
         if ok and click:
             c.bind("<Button-1>", lambda e: click())
@@ -814,19 +815,19 @@ class CraftOverlay:
         hi, lo = OV_ORB_COLORS.get(kind, ("#ffffff", "#888888"))
 
         def draw(c, n):
-            r = n / 2 - 9
+            r = n / 2 - 11
             c.create_oval(n / 2 - r, n / 2 - r, n / 2 + r, n / 2 + r, fill=lo, outline=hi)
             c.create_oval(n / 2 - r + 4, n / 2 - r + 3, n / 2 - 1, n / 2 - 3, fill=hi, outline="")
         return draw
 
     @staticmethod
     def _hexa(label):
-        col = "#a07ad6" if "Sinistral" in label else "#5fb6cf" if "Dextral" in label else OV_GOLD
+        col = PREFIX_C if "Sinistral" in label else SUFFIX_C if "Dextral" in label else ACCENT
 
         def draw(c, n):
-            m, e = n / 2, n * 0.18
+            m, e = n / 2, n * 0.22
             c.create_polygon(m, e, n - e, m - e / 1.5, n - e, m + e / 1.5, m, n - e, e, m + e / 1.5, e, m - e / 1.5,
-                             fill="#1d1626", outline=col, width=1.5)
+                             fill=BG, outline=col, width=1.5)
         return draw
 
     def icons_ready(self):
@@ -853,62 +854,84 @@ class CraftOverlay:
 
     # --- drawing
     def redraw(self):
-        for box in (self.cards, self.cur_card, self.sides, self.summary):
+        for box in (self.tray, self.sides, self.result):
             for wdg in box.winfo_children():
                 wdg.destroy()
-        for i, k in enumerate(OV.CURRENCIES):
-            ok, why = OV.check(self.item, k)
-            t = self.tier if k == self.kind else "Orb"
-            self._icon(self.cards, OV.currency_name(k, t), self.SLOT, k == self.kind, ok, why, self._orb(k),
-                       lambda k=k: self.pick(k)).grid(row=i // 2, column=i % 2, padx=3, pady=3)
         r = OV.outcomes(self.item, self.pool_one, self.ilvl, self.kind, self.tier, self.omen, self.app.extra.names,
                         self.targets, self.need, top=None)
-        self._currency_card(r)
+        self._tray(r)
         self._sides(r)
-        self._summary(r)
+        self._result(r)
 
-    def _currency_card(self, r):
-        c = self.cur_card
-        top = tk.Frame(c, bg=OV_CARD)
-        top.pack(fill="x", padx=12, pady=(10, 6))
-        name = OV.currency_name(self.kind, self.tier)
-        self._icon(top, name, 46, bg=OV_CARD, draw=self._orb(self.kind)).pack(side="left")
-        mid = tk.Frame(top, bg=OV_CARD)
-        mid.pack(side="left", padx=(10, 12), fill="x", expand=True)
-        tk.Label(mid, text=name, bg=OV_CARD, fg=OV_BASE, font=(OV_FONT, 12, "bold")).pack(anchor="w")
+    def _tray(self, r):
+        t = self.tray
+        row = tk.Frame(t, bg=CARD)
+        row.pack(fill="x")
+        for k in OV.CURRENCIES:
+            ok, why = OV.check(self.item, k)
+            tt = self.tier if k == self.kind else "Orb"
+            col = tk.Frame(row, bg=CARD)
+            col.pack(side="left", padx=(0, 8))
+            self._icon(col, OV.currency_name(k, tt), self.SLOT, k == self.kind, ok, why, self._orb(k),
+                       lambda k=k: self.pick(k)).pack()
+            tk.Label(col, text=OV_SHORT[k], bg=CARD, fg=ACCENT if k == self.kind else (MUTED if ok else "#555b66"),
+                     font=(OV_FONT, 8, "bold" if k == self.kind else "normal")).pack()
+        tk.Frame(t, bg=BORDER, height=1).pack(fill="x", pady=(10, 10))
+        info = tk.Frame(t, bg=CARD)
+        info.pack(fill="x")
+        txt = tk.Frame(info, bg=CARD)
+        txt.pack(side="left", fill="x", expand=True)
+        tk.Label(txt, text=OV.currency_name(self.kind, self.tier), bg=CARD, fg=TEXT, font=(OV_FONT, 12, "bold")
+                 ).pack(anchor="w")
         why = "" if r["ok"] else r["why"]
-        tk.Label(mid, text=why or (r.get("what") or OV.BLURB.get(self.kind, "")), bg=OV_CARD,
-                 fg=OV_PCT if why else OV_DIM, font=(OV_FONT, 10), wraplength=280, justify="left").pack(anchor="w")
-        pills = tk.Frame(top, bg=OV_CARD)
-        pills.pack(side="right")
+        tk.Label(txt, text=why or (r.get("what") or OV.BLURB.get(self.kind, "")), bg=CARD,
+                 fg=ORANGE if why else MUTED, font=(OV_FONT, 10), wraplength=300, justify="left").pack(anchor="w")
+        # tier: one segmented switch
         has = self.kind in OV.HAS_TIERS
-        for t in OV.TIERS:
-            on = has and t == self.tier
-            f = tk.Frame(pills, bg="#16302b" if on else OV_CARD, highlightthickness=1,
-                         highlightbackground=OV_PICK if on else OV_EDGE, cursor="hand2" if has else "arrow")
-            f.pack(side="left", padx=(6, 0))
-            a = tk.Label(f, text=OV.TIER_LABEL[t], bg=f["bg"], fg=OV_BASE if (on or has) else OV_FAINT,
-                         font=(OV_FONT, 10), padx=(8), pady=3)
-            a.pack(side="left")
-            hint = OV.tier_hint(self.kind, t)
-            if hint:
-                tk.Label(f, text=hint, bg=f["bg"], fg=OV_DIM, font=(OV_FONT, 8)).pack(side="left", padx=(0, 8))
-            for wdg in (f, a):
-                wdg.bind("<Button-1>", lambda e, t=t: self.pick_tier(t))
-        om = tk.Frame(c, bg=OV_CARD)
-        om.pack(fill="x", padx=12, pady=(0, 10))
-        tk.Label(om, text="Omens:", bg=OV_CARD, fg=OV_DIM, font=(OV_FONT, 10)).pack(side="left", padx=(0, 6))
+        seg = tk.Frame(info, bg=BORDER)
+        seg.pack(side="right", anchor="n", pady=(2, 0))
+        for i, tr in enumerate(OV.TIERS):
+            on = has and tr == self.tier
+            cell = tk.Frame(seg, bg="#3a2f1b" if on else FIELD, cursor="hand2" if has else "arrow")
+            cell.pack(side="left", padx=(0 if i == 0 else 1, 0), pady=1)
+            a = tk.Label(cell, text=OV.TIER_LABEL[tr], bg=cell["bg"], fg=ACCENT if on else (TEXT if has else "#555b66"),
+                         font=(OV_FONT, 10, "bold" if on else "normal"), padx=12, pady=2)
+            a.pack()
+            hint = OV.tier_hint(self.kind, tr) if has else ""
+            b = tk.Label(cell, text=f"mod level {hint}" if hint else ("any level" if has else " "), bg=cell["bg"],
+                         fg=MUTED, font=(OV_FONT, 7), pady=0)
+            b.pack(pady=(0, 3))
+            for wdg in (cell, a, b):
+                wdg.bind("<Button-1>", lambda e, tr=tr: self.pick_tier(tr))
+        # omens: named chips
         omens = OV.omens_for(self.kind)
+        orow = tk.Frame(t, bg=CARD)
+        orow.pack(fill="x", pady=(12, 0))
+        tk.Label(orow, text="OMEN", bg=CARD, fg=MUTED, font=(OV_FONT, 8, "bold")).pack(side="left", padx=(0, 10))
+        if not omens:
+            tk.Label(orow, text="none work with this currency", bg=CARD, fg="#555b66", font=(OV_FONT, 10)
+                     ).pack(side="left")
         for o in omens:
             ok, whyo = True, ""
             if self.kind == "Exalted" and TL.side_of(o):
                 side = TL.side_of(o)
                 ok = sum(1 for m in self.item["mods"] if m[5] == side) < 3
                 whyo = f"no open {side}"
-            self._icon(om, OV.omen_name(o), 34, self.omen == o, ok, whyo, self._hexa(o),
-                       lambda o=o: self.pick_omen(o), bg=OV_CARD).pack(side="left", padx=(0, 5))
-        tk.Label(om, text=OV.omen_name(self.omen) if self.omen else ("none" if omens else "none for this currency"),
-                 bg=OV_CARD, fg=OV_PICK if self.omen else OV_FAINT, font=(OV_FONT, 10)).pack(side="left", padx=(6, 0))
+            on = self.omen == o
+            chip = tk.Frame(orow, bg="#3a2f1b" if on else FIELD, highlightthickness=1,
+                            highlightbackground=ACCENT if on else BORDER, cursor="hand2" if ok else "arrow")
+            chip.pack(side="left", padx=(0, 6))
+            ic = self._icon(chip, OV.omen_name(o), 28, False, ok, whyo, self._hexa(o), None, bg=chip["bg"])
+            ic.pack(side="left", padx=(2, 0), pady=2)
+            short = re.sub(r"\s*\(.*\)$", "", o).replace(" Exaltation", "").replace(" Annulment", "") \
+                .replace(" Erasure", "")
+            lb = tk.Label(chip, text=short, bg=chip["bg"], fg=ACCENT if on else (TEXT if ok else "#555b66"),
+                          font=(OV_FONT, 9), padx=6)
+            lb.pack(side="left")
+            if ok:
+                for wdg in (chip, ic, lb):
+                    wdg.bind("<Button-1>", lambda e, o=o: self.pick_omen(o))
+            Tooltip(lb, OV.omen_name(o) + ("" if ok else f": {whyo}"))
 
     def _sides(self, r):
         res = self.res
@@ -919,98 +942,105 @@ class CraftOverlay:
         if self.kind == "Transmutation":
             cap = 1
         remove_p, lock_p = r.get("remove_p", {}), r.get("lock_p", {})
-        mids = [m[1] for m in self.item["mods"]]
-        for kind in ("Prefix", "Suffix"):
+        for kind, color in (("Prefix", PREFIX_C), ("Suffix", SUFFIX_C)):
             k = kind.lower()
-            sec = tk.Frame(self.sides, bg=OV_BG)
-            sec.pack(fill="x", pady=(12, 0))
+            card = RoundCard(self.sides, padding=14)
+            card.pack(fill="x", pady=(12, 0))
+            sec = card.inner
             mods = [m for m in res.get("mods", []) if m.get("kind") == kind]
-            head = tk.Frame(sec, bg=OV_BG)
+            head = tk.Frame(sec, bg=CARD)
             head.pack(fill="x")
-            tk.Label(head, text=f"{kind}es {len(mods)}/{cap}", bg=OV_BG, fg=OV_BASE,
-                     font=(OV_FONT, 12, "bold")).pack(side="left")
+            tk.Label(head, text=f"{kind.upper()}ES", bg=CARD, fg=color, font=(OV_FONT, 10, "bold")).pack(side="left")
             free = max(0, cap - len(mods))
-            tk.Label(head, text=f"{free} free" if free else "full", bg=OV_BG, fg=OV_GREEN if free else OV_FAINT,
-                     font=(OV_FONT, 10, "bold")).pack(side="left", padx=(8, 0))
-            tk.Frame(sec, bg=OV_LINE, height=1).pack(fill="x", pady=(4, 4))
-            grid = tk.Frame(sec, bg=OV_BG)
-            grid.pack(fill="x")
-            grid.columnconfigure(2, weight=1)
+            tk.Label(head, text=f"{len(mods)} of {cap}" + (f"  ·  {free} open" if free else "  ·  full"), bg=CARD,
+                     fg=GREEN if free else MUTED, font=(OV_FONT, 9)).pack(side="left", padx=(10, 0))
+            grid = tk.Frame(sec, bg=CARD)
+            grid.pack(fill="x", pady=(8, 0))
+            grid.columnconfigure(3, weight=1)
             row = 0
             for m in mods:
                 mid = self.item["row_ids"].get(res["mods"].index(m))
                 t, n = m.get("tier"), m.get("tiers")
                 frac = "fractured" in (m.get("flags") or "").lower()
-                tk.Label(grid, text=f"T{t}/{n}" if t else "T?", bg=OV_BG, fg=OV_DIM, font=(OV_FONT, 10), width=7,
-                         anchor="w").grid(row=row, column=0, sticky="nw")
+                badge = tk.Label(grid, text=f"T{t}" if t else "T?", bg=ACCENT if t == 1 else FIELD,
+                                 fg=BG if t == 1 else TEXT, font=(OV_FONT, 8, "bold"), padx=5)
+                badge.grid(row=row, column=0, sticky="w", padx=(0, 8))
                 p = remove_p.get(mid) or lock_p.get(mid)
-                tag = (f"−{p * 100:.0f}%" if mid in remove_p else f"🔒{p * 100:.0f}%") if p else ""
-                tk.Label(grid, text=tag, bg=OV_BG, fg=OV_RED if mid in remove_p else OV_FRAC, font=(OV_FONT, 10),
-                         width=7, anchor="e").grid(row=row, column=1, sticky="ne", padx=(0, 8))
-                tk.Label(grid, text="\n".join(m.get("lines") or []) + ("  (fractured)" if frac else ""), bg=OV_BG,
-                         fg=OV_FRAC if frac else OV_MOD, font=(OV_FONT, 11), anchor="w", justify="left",
-                         wraplength=430).grid(row=row, column=2, sticky="w", pady=1)
+                if p:
+                    gone = mid in remove_p
+                    tk.Label(grid, text=(f"−{p * 100:.0f}%" if gone else f"locks {p * 100:.0f}%"),
+                             bg="#3a1f22" if gone else "#3a2f1b", fg=RED if gone else OV_FRAC,
+                             font=(OV_FONT, 8, "bold"), padx=5).grid(row=row, column=1, columnspan=2, sticky="w",
+                                                                    padx=(0, 8))
+                tk.Label(grid, text="\n".join(m.get("lines") or []) + ("   fractured" if frac else ""), bg=CARD,
+                         fg=OV_FRAC if frac else OV_MAGIC, font=(OV_FONT, 11), anchor="w", justify="left",
+                         wraplength=440).grid(row=row, column=3, sticky="w", pady=2)
                 row += 1
             adds = [x for x in r["rows"] if x["kind"] == k]
             if r["ok"] and (adds or self.kind not in ("Annulment", "Fracturing")):
-                tk.Label(grid, text=f"{'Can be added' if not remove_p else 'Then can be added'} ({len(adds)}):"
-                         if adds else "Nothing can be added here", bg=OV_BG, fg=OV_GREEN if adds else OV_FAINT,
-                         font=(OV_FONT, 10)).grid(row=row, column=0, columnspan=3, sticky="w", pady=(4, 2))
+                line = tk.Frame(grid, bg=CARD)
+                line.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(8, 4))
+                tk.Label(line, text=("CAN ROLL" if not remove_p else "THEN CAN ROLL") + f"  {len(adds)}" if adds
+                         else "NOTHING CAN ROLL HERE", bg=CARD, fg=GREEN if adds else MUTED,
+                         font=(OV_FONT, 8, "bold")).pack(side="left")
+                tk.Frame(line, bg=BORDER, height=1).pack(side="left", fill="x", expand=True, padx=(8, 0))
                 row += 1
             shown = adds if (k in self.expanded or len(adds) <= self.SHOW) else adds[:self.SHOW]
+            top_p = max([x["p"] for x in adds] or [1])
             for x in shown:
                 tgt = x["target"]
-                tk.Label(grid, text=x["tier"], bg=OV_BG, fg=OV_DIM, font=(OV_FONT, 10), width=7, anchor="w"
-                         ).grid(row=row, column=0, sticky="nw")
+                tk.Label(grid, text=x["tier"], bg=CARD, fg=MUTED, font=(OV_FONT, 9), anchor="w", width=7
+                         ).grid(row=row, column=0, sticky="nw", pady=2)
+                bar = tk.Canvas(grid, width=44, height=6, bg=FIELD, highlightthickness=0)
+                bar.create_rectangle(0, 0, max(2, int(44 * x["p"] / top_p)), 6, outline="",
+                                     fill=ACCENT if tgt else color)
+                bar.grid(row=row, column=1, sticky="w", padx=(0, 6), pady=(9, 0))
                 pct = x["p"] * 100
-                tk.Label(grid, text=f"{pct:.1f} %", bg=OV_BG, fg=OV_GOLD if tgt else OV_PCT, font=(OV_FONT, 10),
-                         width=7, anchor="e").grid(row=row, column=1, sticky="ne", padx=(0, 8))
-                tk.Label(grid, text=("★ " if tgt else "") + x.get("range", x["text"]), bg=OV_BG,
-                         fg=OV_GOLD if tgt else OV_TEXT, font=(OV_FONT, 11, "bold" if tgt else "normal"), anchor="w",
-                         justify="left", wraplength=430).grid(row=row, column=2, sticky="w", pady=1)
+                tk.Label(grid, text=f"{pct:.1f}%", bg=CARD, fg=ACCENT if tgt else TEXT, font=(OV_FONT, 9, "bold"),
+                         width=6, anchor="e").grid(row=row, column=2, sticky="ne", padx=(0, 10), pady=2)
+                tk.Label(grid, text=("★ " if tgt else "") + x.get("range", x["text"]), bg=CARD,
+                         fg=ACCENT if tgt else TEXT, font=(OV_FONT, 11, "bold" if tgt else "normal"), anchor="w",
+                         justify="left", wraplength=440).grid(row=row, column=3, sticky="w", pady=2)
                 row += 1
             if len(adds) > self.SHOW:
-                more = tk.Label(grid, text=(f"Show {len(adds) - self.SHOW} more" if k not in self.expanded else
-                                            "Show fewer"), bg=OV_BG, fg=OV_PICK, font=(OV_FONT, 10, "underline"),
+                more = tk.Label(grid, text=(f"+ {len(adds) - self.SHOW} more" if k not in self.expanded else
+                                            "show fewer"), bg=CARD, fg=ACCENT, font=(OV_FONT, 9, "bold"),
                                 cursor="hand2")
-                more.grid(row=row, column=2, sticky="w", pady=(2, 0))
+                more.grid(row=row, column=3, sticky="w", pady=(4, 0))
                 more.bind("<Button-1>", lambda e, k=k: self.toggle_more(k))
                 row += 1
             if not mods and not adds:
-                tk.Label(grid, text="empty", bg=OV_BG, fg=OV_FAINT, font=(OV_FONT, 10)).grid(row=row, column=0,
-                                                                                            sticky="w")
+                tk.Label(grid, text="empty", bg=CARD, fg=MUTED, font=(OV_FONT, 10)).grid(row=row, column=0,
+                                                                                       columnspan=4, sticky="w")
 
-    def _summary(self, r):
-        s = self.summary
-        tk.Frame(s, bg=OV_LINE, height=1).pack(fill="x", pady=(0, 8))
-        line = tk.Frame(s, bg=OV_BG)
-        line.pack(fill="x")
+    def _result(self, r):
         hit = r.get("hit") if r["ok"] and self.kind not in ("Annulment", "Fracturing") else None
         price, missing = self.app._pl_price_div({"kind": self.kind, "tier": self.tier, "omen": self.omen or "None"})
         cpd, epc = self.app._rates()
-        each = PR.fmt_div(price, cpd, epc) if price and not missing else None
-        parts = []
-        if self.targets and r["ok"] and self.kind not in ("Annulment", "Fracturing"):
-            if hit:
-                parts.append((f"{hit * 100:.1f}%" if hit < 0.1 else f"{hit * 100:.0f}%", OV_GOLD, True))
-                parts.append((f" to hit your target{'s' if self.need > 1 else ''}  ·  about {1 / hit:,.0f} uses",
-                              OV_TEXT, False))
-                if each:
-                    parts.append((f"  ·  ≈ {PR.fmt_div(price / hit, cpd, epc)} to hit", OV_TEXT, False))
-            else:
-                parts.append(("Can't add your target here", OV_PCT, False))
-        if each:
-            parts.append((f"{'  ·  ' if parts else ''}each use {each}", OV_DIM, False))
-        for txt, col, bold in parts:
-            tk.Label(line, text=txt, bg=OV_BG, fg=col, font=(OV_FONT, 11 if bold else 10, "bold" if bold else "normal")
-                     ).pack(side="left")
-        tgt = ", ".join(self.target_names) if self.target_names else "none: pick stats on the Chaos spam page"
-        tk.Label(s, text=f"Targets: {tgt}", bg=OV_BG, fg=OV_DIM, font=(OV_FONT, 9), wraplength=560, justify="left"
-                 ).pack(anchor="w", pady=(4, 0))
+        each = PR.fmt_div(price, cpd, epc) if price and not missing else "—"
+        aimed = bool(self.targets) and r["ok"] and self.kind not in ("Annulment", "Fracturing")
+        if hit:
+            chance, uses = (f"{hit * 100:.1f}%" if hit < 0.1 else f"{hit * 100:.0f}%"), f"{1 / hit:,.0f}"
+            cost = PR.fmt_div(price / hit, cpd, epc) if price and not missing else "—"
+        else:
+            chance, uses, cost = ("0%" if aimed else "—"), "—", "—"
+        tiles = tk.Frame(self.result, bg=BG)
+        tiles.pack(fill="x")
+        for i, (label, value, col) in enumerate((("HIT CHANCE", chance, ACCENT), ("USES TO HIT", uses, TEXT),
+                                                 ("COST TO HIT", cost, TEXT), ("EACH USE", each, MUTED))):
+            tiles.columnconfigure(i, weight=1, uniform="t")
+            c = RoundCard(tiles, padding=10)
+            c.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 4, 0 if i == 3 else 4))
+            tk.Label(c.inner, text=value, bg=CARD, fg=col, font=(OV_FONT, 15, "bold")).pack(anchor="w")
+            tk.Label(c.inner, text=label, bg=CARD, fg=MUTED, font=(OV_FONT, 7, "bold")).pack(anchor="w")
+        tgt = ", ".join(self.target_names) if self.target_names else "none yet: pick stats on the Chaos spam page"
+        tk.Label(self.result, text=f"Targets: {tgt}", bg=BG, fg=MUTED, font=(OV_FONT, 9), wraplength=600,
+                 justify="left").pack(anchor="w", pady=(8, 0))
         weighted = self.app.pool.is_weighted(self.res.get("item_class"), self.res.get("base"))
-        tk.Label(s, text=f"Values shown: best tier item level {self.ilvl} can roll. Chances use "
-                         + ("community weight estimates." if weighted else "equal weights (no estimates for this base)."),
-                 bg=OV_BG, fg=OV_FAINT, font=(OV_FONT, 9), wraplength=560, justify="left").pack(anchor="w")
+        tk.Label(self.result, text=f"Ranges are the best tier item level {self.ilvl} allows · chances use "
+                                   + ("community weight estimates" if weighted else "equal weights (no estimates "
+                                                                                    "for this base)"),
+                 bg=BG, fg="#5f6570", font=(OV_FONT, 8), wraplength=600, justify="left").pack(anchor="w")
 
     def to_planner(self):
         self.app.pl_steps.append({"kind": self.kind, "tier": self.tier if self.kind in OV.HAS_TIERS else "Orb",
