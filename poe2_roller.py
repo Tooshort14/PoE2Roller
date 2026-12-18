@@ -688,7 +688,7 @@ class CraftOverlay:
         tray.pack(fill="x", padx=16, pady=(12, 0))
         self.tray = tray.inner
         box = tk.Frame(self.body, bg=BG)
-        box.pack(fill="x", padx=(16, 6))
+        box.pack(fill="x", padx=16)
         self.scroll = tk.Canvas(box, bg=BG, highlightthickness=0, width=10, height=10)
         self.scroll.pack(side="left", fill="both", expand=True)
         self.sbar = ttk.Scrollbar(box, orient="vertical", command=self.scroll.yview)
@@ -887,7 +887,9 @@ class CraftOverlay:
         try:
             self.win.update_idletasks()
             need_h, need_w = int(self.sides.winfo_reqheight()), int(self.sides.winfo_reqwidth())
-            need_w = max(need_w, int(self.tray.winfo_reqwidth()) + 2 * RoundCard.P)   # cards as wide as the tray
+            widest = max([int(w.winfo_reqwidth()) for w in self.body.winfo_children() if w is not self.scroll.master]
+                         or [0])
+            need_w = max(need_w, widest)                      # cards as wide as the tray and the result row
             self.scroll.itemconfigure(self._sides_win, width=need_w)
             others = sum(int(w.winfo_reqheight()) for w in self.body.winfo_children() if w is not self.scroll.master)
             room = max(200, int(self.win.winfo_screenheight()) - 90 - others)
