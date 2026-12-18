@@ -106,8 +106,8 @@ def compare_queries(row, pct=85):
         if not stats:
             return []
         q = dict(base, stats=[{"type": "and", "filters": stats}])
-        if rar == "rare":
-            q["type"] = row["base"]
+        if row["base"]:
+            q["type"] = row["base"]                # the trade site gives magic items' base too
         out = [("all its stats", {"query": q, "sort": {"price": "asc"}})]
         for k in range(len(stats) - 1, max(0, len(stats) - 3), -1):
             if k >= 1:
@@ -155,6 +155,8 @@ def suggest(row, my_chaos, mk, hours, stale_hours=12, drop_pct=10, under_pct=5, 
     if amt is None or not my_chaos:
         return "unknown", "no price on it", None
     amt = float(amt)
+    if my_chaos < 1:
+        return "ok", "worth under 1 Chaos: not watched", None
     target = None
     if mk and mk.get("n"):
         ref = mk["min"] if (row["rarity"] or "").lower() == "unique" else mk["low"]

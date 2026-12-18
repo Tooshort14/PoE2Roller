@@ -389,7 +389,7 @@ NAV_SECTIONS = (("craft", "CRAFT", ACCENT), ("items", "ITEMS", BLUE), ("market",
                 ("trade", "TRADE & MAPS", SUFFIX_C), ("auto", "AUTOMATION", ORANGE))
 NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "Waystone roller": "⬢",
              "Craft planner": "⎔", "Craft queue": "☰", "Item check": "◎", "Stash scanner": "▦", "Search regex": "⌕",
-             "Build": "⚔", "Prices": "◆", "Profit finder": "▲", "Net worth": "◔", "Sales": "✉", "My shop": "⚖",
+             "Build": "⚔", "Prices": "◆", "Profit finder": "▲", "Net worth": "◔", "Sales": "✉", "My shop": "¤",
              "Map tracker": "⌖", "Hotkeys": "⌨", "Stash tools": "⇅", "Settings": "⚙"}
 NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
              "Craft planner": "craft", "Craft queue": "craft",
@@ -3278,13 +3278,13 @@ class App(tk.Tk):
         tipped(f2, ttk.Checkbutton, "When the cheapest similar listing from someone else is below your price.",
                text="Someone undercuts me", variable=self.vars["shop_alert_under"],
                command=lambda: self._save_config(quiet=True)).grid(row=1, column=0, columnspan=3, sticky="w")
-        tipped(f2, ttk.Checkbutton, "When a listing is still there after this many hours.", text="Not sold after",
-               variable=self.vars["shop_alert_slow"], command=lambda: self._save_config(quiet=True)
-               ).grid(row=2, column=0, sticky="w", pady=(4, 0))
-        ttk.Spinbox(f2, from_=1, to=168, width=5, textvariable=self.vars["shop_stale_h"],
-                    command=lambda: self._save_config(quiet=True)).grid(row=2, column=1, sticky="w", padx=(8, 4),
-                                                                         pady=(4, 0))
-        ttk.Label(f2, text="hours", style="Muted.TLabel").grid(row=2, column=2, sticky="w", pady=(4, 0))
+        slow = ttk.Frame(f2, style="Card.TFrame")
+        slow.grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        tipped(slow, ttk.Checkbutton, "When a listing is still there after this many hours.", text="Not sold after",
+               variable=self.vars["shop_alert_slow"], command=lambda: self._save_config(quiet=True)).pack(side="left")
+        ttk.Spinbox(slow, from_=1, to=168, width=5, textvariable=self.vars["shop_stale_h"],
+                    command=lambda: self._save_config(quiet=True)).pack(side="left", padx=(8, 4))
+        ttk.Label(slow, text="hours", style="Muted.TLabel").pack(side="left")
         tipped(f2, ttk.Checkbutton, "When a listing is gone since the last check: sold, or you took it down.",
                text="Something sold", variable=self.vars["shop_alert_sold"],
                command=lambda: self._save_config(quiet=True)).grid(row=3, column=0, columnspan=3, sticky="w",

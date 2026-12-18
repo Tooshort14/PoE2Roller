@@ -47,6 +47,10 @@ check([lbl for lbl, _ in q] == ["all its stats", "2 of its 3 stats", "1 of its 3
 u = SH.compare_queries(SH.row_of(listing("u", "Me#1", 1, "divine", UNIQUE)))
 check(u[0][0] == "rolled like yours" and u[1][1]["query"]["name"] == "The Eternal Spark", u)
 check(SH.compare_queries(SH.row_of(listing("o", "Me#1", 1, "divine", ORB))) == [], "currency not compared")
+MAGIC = dict(RARE, name="", typeLine="Serrated Lead Trap of Mastery", rarity="Magic", frameType=1)
+check(SH.compare_queries(SH.row_of(listing("g", "Me#1", 1, "exalted", MAGIC)))[0][1]["query"]["type"] == "Lead Trap",
+      "magic compared on its base")
+check(SH.suggest(SH.row_of(mine), 0.5, {"n": 9, "min": 0, "low": 0}, 99)[0] == "ok", "junk not watched")
 
 # fake trade site: search returns ids, fetch returns listings
 class Fake:
