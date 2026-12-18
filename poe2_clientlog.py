@@ -132,7 +132,7 @@ class LogTail:
         text = self.buf + data.decode("utf-8", errors="replace")
         lines = text.split("\n")
         self.buf = lines.pop()
-        return lines
+        return [l.rstrip("\r") for l in lines]     # Windows ends lines with \r\n
 
 
 def nice_area(code):

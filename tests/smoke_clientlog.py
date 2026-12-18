@@ -42,6 +42,8 @@ open(f, "a").write(" line\n")
 check(t.poll() == [I + ": partial line"], "partial line completed")
 open(f, "w").write("x\n")
 check(t.poll() == ["x"], "truncated file read again")
+open(f, "ab").write(I.encode() + b"@From Pal: hi\r\n")
+check(t.poll() == [I + "@From Pal: hi"], "Windows line ends stripped")
 # map tracker
 clock = [1000.0]
 m = LG.MapTracker(d, clock=lambda: clock[0])
