@@ -1993,15 +1993,18 @@ class App(tk.Tk):
         root.columnconfigure(0, weight=1)
         head = tk.Frame(root, bg=BG)
         head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
-        self._head(head, "Item check", f"Hover an item in the game: {hk_show(HOTKEYS['check'])} shows its tiers, "
-                                       f"{hk_show(HOTKEYS['price'])} also prices it.")
+        self._head(head, "Item check", (f"Copy an item in the game with {COPY_NAME}: {hk_show(HOTKEYS['check'])} "
+                                        f"shows its tiers, {hk_show(HOTKEYS['price'])} also prices it.") if SAFE else
+                   (f"Hover an item in the game: {hk_show(HOTKEYS['check'])} shows its tiers, "
+                    f"{hk_show(HOTKEYS['price'])} also prices it."))
 
         bar = tk.Frame(root, bg=BG)
         bar.grid(row=1, column=0, sticky="ew", pady=(0, 12))
         ttk.Button(bar, text="Read clipboard", style="Accent.TButton", command=self.check_clipboard).pack(side="left")
         tipped(bar, ttk.Button, "Opens the craft odds window for the item shown here: pick a currency and an omen "
-                                "and see everything it can roll. In game: hover an item and press the Craft odds "
-                                "key (F11, Hotkeys page).", text="Craft odds",
+                                "and see everything it can roll. In game: " + (f"copy an item with {COPY_NAME}, then press "
+                                "the Craft odds key (F11, Hotkeys page)." if SAFE else "hover an item and press the "
+                                "Craft odds key (F11, Hotkeys page)."), text="Craft odds",
                command=lambda: self.open_odds(getattr(self, "chk_text", "") or "")).pack(side="left", padx=(8, 0))
         ck = ttk.Checkbutton(bar, text="Show a popup at the mouse", variable=self.vars["check_popup"])
         ck.pack(side="left", padx=(14, 0))
@@ -2550,8 +2553,10 @@ class App(tk.Tk):
         root.columnconfigure(1, weight=1)
         head = tk.Frame(root, bg=BG)
         head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
-        self._head(head, "Prices", f"Hover an item in the game and press {hk_show(HOTKEYS['price'])}: "
-                                   "its price shows at the mouse.")
+        self._head(head, "Prices", (f"Copy an item in the game with {COPY_NAME}, then press "
+                                    f"{hk_show(HOTKEYS['price'])}: its price shows at the mouse.") if SAFE else
+                   (f"Hover an item in the game and press {hk_show(HOTKEYS['price'])}: "
+                    "its price shows at the mouse."))
         left = tk.Frame(root, bg=BG, width=430)
         left.grid(row=1, column=0, sticky="nw", padx=(0, 14))
         c1, f1 = self._card(left, "LAST PRICE CHECK")
@@ -4832,8 +4837,9 @@ class App(tk.Tk):
 
     def open_odds(self, text):
         if "Rarity:" not in (text or ""):
-            self._log("Craft odds: no item. Hover an item in game and press the Craft odds key, or use Item check "
-                      "first.", "#e0a050")
+            self._log((f"Craft odds: no item. Copy an item in game with {COPY_NAME}, then press the Craft odds key."
+                       if SAFE else "Craft odds: no item. Hover an item in game and press the Craft odds key, or use "
+                       "Item check first."), "#e0a050")
             return
         res = AX.analyze_item(text, self.affixes, self.pool, self.extra)
         cls, base = res.get("item_class"), res.get("base")
@@ -10240,6 +10246,8 @@ def run_shots(app, folder, sizes=((1300, 940), (1240, 800))):
     jobs = []
     for w, h in sizes:
         for i in range(app.tabs.index("end")):
+            if app.tabs._pages[i].get("hidden"):
+                continue                        # Safe edition: never shown
             for pos in (0.0, 0.5, 1.0):
                 jobs.append((w, h, i, pos))
     try:
