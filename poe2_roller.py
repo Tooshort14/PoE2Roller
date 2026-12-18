@@ -8109,7 +8109,7 @@ class App(tk.Tk):
                                   text=f"Pause ({hk_show(HOTKEYS['pause'])})")
             v["stop_btn"].config(state="normal" if running else "disabled")
 
-    def _fit_wrap(self, lbl, pad=6):
+    def _fit_wrap(self, lbl, pad=4):
         """Wrap a label's text at its card's width (follows the window size), so it never runs past the edge."""
         box = lbl.master
 
@@ -8118,8 +8118,13 @@ class App(tk.Tk):
                 w = int(box.winfo_width())
             except Exception:
                 return
+            try:                                   # a card's inner frame pads its content (12 px a side)
+                pads = re.findall(r"\d+", str(box.cget("padding")))
+                inset = 2 * int(pads[0]) if pads else 0
+            except Exception:
+                inset = 24
             if w > 50:
-                lbl.configure(wraplength=w - pad)
+                lbl.configure(wraplength=max(120, w - inset - pad))   # inside the card's own padding
         box.bind("<Configure>", fit, add="+")
         return lbl
 
