@@ -388,6 +388,16 @@ NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft
              "Settings": "bottom"}
 
 
+def round_rect(x1, y1, x2, y2, r):
+    """Points of a rounded rectangle (true quarter circles, no smoothing) for canvas polygons."""
+    pts = []
+    for cx, cy, a0 in ((x2 - r, y1 + r, -90), (x2 - r, y2 - r, 0), (x1 + r, y2 - r, 90), (x1 + r, y1 + r, 180)):
+        for k in range(0, 91, 10):
+            t = math.radians(a0 + k)
+            pts += [cx + r * math.cos(t), cy + r * math.sin(t)]
+    return pts
+
+
 class RoundCard(tk.Canvas):
     """A card with rounded corners: a canvas that draws the rounded panel and holds an inner frame, growing with
     its content. Packs and grids like a frame."""
@@ -411,10 +421,7 @@ class RoundCard(tk.Canvas):
             return
         self.itemconfigure(self.win, width=w - 2 * p)
         self.delete("panel")
-        x1, y1, x2, y2 = 0, 0, w - 1, h - 1
-        pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2, x1, y2,
-               x1, y2 - r, x1, y1 + r, x1, y1]
-        self.create_polygon(pts, smooth=True, fill=self.fill, outline=self.edge, tags="panel")
+        self.create_polygon(round_rect(0, 0, w - 1, h - 1, r), fill=self.fill, outline=self.edge, tags="panel")
         self.tag_lower("panel")
 
 
@@ -441,15 +448,29 @@ class SideNav(tk.Frame):
         self.groups["top"] = {"frame": top, "color": ACCENT, "n": 0}
         for key, title, color in sections:
             g = tk.Frame(self.side, bg=NAV_BG)
-            tk.Label(g, text=title, bg=NAV_BG, fg=color, font=("Segoe UI Semibold", 8)
-                     ).pack(anchor="w", padx=20, pady=(10, 2))
-            self.groups[key] = {"frame": g, "color": color, "n": 0}
+            head = tk.Label(g, text=title, bg=NAV_BG, fg=color, font=("Segoe UI Semibold", 8))
+            head.pack(anchor="w", padx=20, pady=(10, 2))
+            self.groups[key] = {"frame": g, "color": color, "n": 0, "head": head}
         bottom = tk.Frame(self.side, bg=NAV_BG)
         bottom.pack(side="bottom", fill="x", pady=(0, 14))
         tk.Frame(bottom, bg=BORDER, height=1).pack(fill="x", padx=16, pady=(0, 8))
         self.groups["bottom"] = {"frame": bottom, "color": MUTED, "n": 0}
         self._pages = []
         self._cur = None
+        self._tight = None
+        self.bind("<Configure>", self._fit_height, add="+")
+
+    def _fit_height(self, e=None):
+        """Tighter rows on short windows so every page stays in view."""
+        tight = self.winfo_height() < 900
+        if tight == self._tight:
+            return
+        self._tight = tight
+        for p in self._pages:
+            p["label"].configure(pady=2 if tight else 4)
+        for g in self.groups.values():
+            if "head" in g:
+                g["head"].pack_configure(pady=(6, 1) if tight else (10, 2))
 
     def finish(self):
         """Show the sections that have pages, in their order (call once all pages are added)."""
@@ -466,8 +487,8 @@ class SideNav(tk.Frame):
         row.pack(fill="x", padx=10, pady=1)
         bar = tk.Frame(row, bg=NAV_BG, width=3)
         bar.pack(side="left", fill="y")
-        icon = tk.Label(row, text=NAV_ICONS.get(text, "•"), bg=NAV_BG, fg=g["color"], font=("Segoe UI Symbol", 11),
-                        width=2, padx=6, pady=4)
+        icon = tk.Label(row, text=NAV_ICONS.get(text, "•"), bg=NAV_BG, fg=g["color"], font=("Segoe UI Symbol", 10),
+                        width=2, padx=6, pady=0)
         icon.pack(side="left")
         lbl = tk.Label(row, text=text, bg=NAV_BG, fg=MUTED, font=("Segoe UI", 10), anchor="w", padx=2, pady=4)
         lbl.pack(side="left", fill="x", expand=True)
@@ -1573,7 +1594,8 @@ class App(tk.Tk):
         t = tk.Label(inner, text=name, bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 12), anchor="w")
         t.pack(anchor="w", pady=(10, 2))
         d = tk.Label(inner, text=desc, bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left",
-                     wraplength=200)
+                     wraplength=220)
+        card.bind("<Configure>", lambda e: d.config(wraplength=max(140, e.width - 2 * card.P - 40)), add="+")
         d.pack(anchor="w")
 
         def go(e=None):
