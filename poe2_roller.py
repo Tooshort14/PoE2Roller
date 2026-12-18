@@ -1463,6 +1463,7 @@ class App(tk.Tk):
                                           ("FireResist", "Fire res"), ("ColdResist", "Cold res"),
                                           ("LightningResist", "Lightning res"), ("ChaosResist", "Chaos res"))):
             self.bd_tiles[key] = self._stat(f2, 2 + i // 4, i % 4, label)
+            self.bd_tiles[key].config(text="—")
             f2.columnconfigure(i % 4, weight=1)
         c3, f3 = self._card(root, "EQUIPPED")
         c3.grid(row=3, column=0, sticky="ew")
@@ -2366,11 +2367,12 @@ class App(tk.Tk):
         left.grid(row=1, column=0, sticky="nw", padx=(0, 14))
         c1, f1 = self._card(left, "INVENTORY CELLS TO USE")
         c1.pack(fill="x", pady=(0, 12))
-        ttk.Label(f1, text="Unchosen cells are never touched.", style="Muted.TLabel").grid(
-            row=0, column=0, columnspan=2, sticky="e")
         self.st_grid = CellGrid(self, f1, self.st_cells, lambda: "inventory",
                                 legend=(("Chosen", "sel"), ("Working", "work"), ("Moved", "hit"), ("Kept", "skip"),
                                         ("Not used", "off")))
+        ttk.Label(f1, text="Unchosen cells are never touched.", style="Muted.TLabel").grid(
+            row=5, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self.after(200, self.st_grid.draw)
         self.st_note = ttk.Label(left, text="Positions: Settings > Screen calibration > Fill all positions.",
                                  style="Muted.TLabel", wraplength=420, justify="left")
         self.st_note.pack(fill="x", pady=(0, 6))
