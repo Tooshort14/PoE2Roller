@@ -649,6 +649,7 @@ class CraftOverlay:
     """The craft odds window: the item, the game's currency and omen icons (fetched from the trade site when they
     can be, drawn orbs otherwise), and for prefixes and suffixes what one use can add or remove, with chances."""
     SLOT = 50
+    SHOW = 10                 # rows per side before "Show N more"
 
     def __init__(self, app, text, res, pool_one, pos=None):
         self.app, self.text, self.res, self.pool_one = app, text, res, pool_one
@@ -663,6 +664,7 @@ class CraftOverlay:
         self.kind = next((k for k in ("Exalted", "Regal", "Augmentation", "Transmutation", "Chaos")
                           if OV.check(self.item, k)[0]), "Exalted")
         self.tier, self.omen, self.pinned = "Orb", None, True
+        self.expanded = set()
         w = self.win = tk.Toplevel(app)
         w.withdraw()
         w.overrideredirect(True)
@@ -761,17 +763,22 @@ class CraftOverlay:
         self.win.geometry(f"+{e.x_root - self._dx}+{e.y_root - self._dy}")
 
     # --- pictures
-    def _photo(self, name, size):
-        key = (name, size)
+    def _photo(self, name, size, dim=False):
+        key = (name, size, dim)
         if key in self.photos:
             return self.photos[key]
         path = self.app.icons.get(name)
         img = None
         if path:
             try:
-                from PIL import Image, ImageTk
+                from PIL import Image, ImageTk, ImageEnhance
                 im = Image.open(path).convert("RGBA")
                 im.thumbnail((size, size), Image.LANCZOS)
+                if dim:
+                    a = im.getchannel("A")
+                    im = ImageEnhance.Color(ImageEnhance.Brightness(im).enhance(0.45)).enhance(0.2)
+                    im.putalpha(a.point(lambda v: v * 0.6))
+                    self.photos[key + ("faded",)] = True
                 img = ImageTk.PhotoImage(im)
             except Exception:
                 try:
@@ -790,12 +797,12 @@ class CraftOverlay:
                       cursor="hand2" if (ok and click) else "arrow")
         c.create_rectangle(1, 1, n - 2, n - 2, fill="#16302b" if picked else bg,
                            outline=OV_PICK if picked else OV_LINE, width=2 if picked else 1)
-        img = self._photo(name, n - 10)
+        img = self._photo(name, n - 10, dim=not ok)
         if img is not None:
             c.create_image(n // 2, n // 2, image=img)
         elif draw:
             draw(c, n)
-        if not ok:
+        if not ok and not self.photos.get((name, n - 10, True, "faded")):
             c.create_rectangle(2, 2, n - 3, n - 3, fill="#000000", outline="", stipple="gray50")
         Tooltip(c, name if ok else f"{name}: {why}")
         if ok and click:
@@ -838,6 +845,10 @@ class CraftOverlay:
 
     def pick_omen(self, omen):
         self.omen = None if self.omen == omen else omen
+        self.redraw()
+
+    def toggle_more(self, side):
+        self.expanded ^= {side}
         self.redraw()
 
     # --- drawing
@@ -946,7 +957,8 @@ class CraftOverlay:
                          if adds else "Nothing can be added here", bg=OV_BG, fg=OV_GREEN if adds else OV_FAINT,
                          font=(OV_FONT, 10)).grid(row=row, column=0, columnspan=3, sticky="w", pady=(4, 2))
                 row += 1
-            for x in adds:
+            shown = adds if (k in self.expanded or len(adds) <= self.SHOW) else adds[:self.SHOW]
+            for x in shown:
                 tgt = x["target"]
                 tk.Label(grid, text=x["tier"], bg=OV_BG, fg=OV_DIM, font=(OV_FONT, 10), width=7, anchor="w"
                          ).grid(row=row, column=0, sticky="nw")
@@ -956,6 +968,13 @@ class CraftOverlay:
                 tk.Label(grid, text=("★ " if tgt else "") + x.get("range", x["text"]), bg=OV_BG,
                          fg=OV_GOLD if tgt else OV_TEXT, font=(OV_FONT, 11, "bold" if tgt else "normal"), anchor="w",
                          justify="left", wraplength=430).grid(row=row, column=2, sticky="w", pady=1)
+                row += 1
+            if len(adds) > self.SHOW:
+                more = tk.Label(grid, text=(f"Show {len(adds) - self.SHOW} more" if k not in self.expanded else
+                                            "Show fewer"), bg=OV_BG, fg=OV_PICK, font=(OV_FONT, 10, "underline"),
+                                cursor="hand2")
+                more.grid(row=row, column=2, sticky="w", pady=(2, 0))
+                more.bind("<Button-1>", lambda e, k=k: self.toggle_more(k))
                 row += 1
             if not mods and not adds:
                 tk.Label(grid, text="empty", bg=OV_BG, fg=OV_FAINT, font=(OV_FONT, 10)).grid(row=row, column=0,
