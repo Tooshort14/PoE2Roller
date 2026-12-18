@@ -1169,7 +1169,11 @@ class CraftOverlay:
             hit = sum(p for i, _t, p in self._vaal_rows() if i in want) if (want and r["ok"]) else None
         price, missing = self.app._pl_price_div({"kind": self.kind, "tier": self.tier, "omen": self.omen or "None"})
         cpd, epc = self.app._rates()
-        each = PR.fmt_div(price, cpd, epc) if price and not missing else "—"
+        omen_only = bool(missing) and price > 0 and all(m.startswith("omen: ") for m in missing)
+        star = "*" if omen_only else ""           # priced without the omen (poe.ninja has no price for it)
+        if omen_only:
+            missing = []
+        each = PR.fmt_div(price, cpd, epc) + star if price and not missing else "—"
         aimed = bool(self.targets) and r["ok"] and self.kind not in ("Annulment", "Fracturing", "Vaal")
         if self.kind == "Vaal":
             aimed = bool(self._vaal_wanted()) and r["ok"]
@@ -1179,7 +1183,7 @@ class CraftOverlay:
             chance, uses, cost = "Done", "0", "—"
         elif hit:
             chance, uses = (f"{hit * 100:.1f}%" if hit < 0.1 else f"{hit * 100:.0f}%"), f"{1 / hit:,.0f}"
-            cost = PR.fmt_div(price / hit, cpd, epc) if price and not missing else "—"
+            cost = PR.fmt_div(price / hit, cpd, epc) + star if price and not missing else "—"
         else:
             chance, uses, cost = ("0%" if aimed else "—"), "—", "—"
         tiles = tk.Frame(self.result, bg=BG)
@@ -1201,6 +1205,9 @@ class CraftOverlay:
                    "none yet: pick wanted enchantments on the Vaal page")
         tk.Label(self.result, text=f"Targets: {tgt}", bg=BG, fg=MUTED, font=(OV_FONT, 9), wraplength=600,
                  justify="left").pack(anchor="w", pady=(8, 0))
+        if star:
+            tk.Label(self.result, text=f"* without the {OV.omen_name(self.omen)}: poe.ninja has no price for it",
+                     bg=BG, fg=MUTED, font=(OV_FONT, 9), wraplength=600, justify="left").pack(anchor="w")
         weighted = self.app.pool.is_weighted(self.res.get("item_class"), self.res.get("base"))
         tk.Label(self.result, text=f"Ranges are the best tier item level {self.ilvl} allows · chances use "
                                    + ("community weight estimates" if weighted else "equal weights (no estimates "
@@ -4355,7 +4362,9 @@ class App(tk.Tk):
             price, missing = self._pl_price_div({"kind": "Vaal", "tier": "Orb",
                                                  "omen": "Corruption (removes No change)" if omen else "None"})
             cpd, epc = self._rates()
-            cost = f"  ·  about {PR.fmt_div(price / p, cpd, epc)}" if price and not missing and p else ""
+            omen_only = bool(missing) and price > 0 and all(m.startswith("omen: ") for m in missing)
+            cost = (f"  ·  about {PR.fmt_div(price / p, cpd, epc)}" + (" plus the omens" if omen_only else "")
+                    if price and (not missing or omen_only) and p else "")
             self.vl_sum.config(text=f"{p * 100:.1f}% per Vaal Orb to get a wanted enchantment  ·  about "
                                     f"{1 / p:,.0f} items{cost}", fg=ACCENT)
         else:
