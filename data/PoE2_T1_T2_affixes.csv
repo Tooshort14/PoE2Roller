@@ -87,10 +87,10 @@ Jewellery,Belts,All,Suffix,T1,(35-40)% increased Charm Charges gained,81,BeltInc
 Jewellery,Belts,All,Suffix,T2,(29-34)% increased Charm Charges gained,70,BeltIncreasedCharmChargesGained,of the Harvest,6,BeltIncreasedCharmChargesGained5
 Jewellery,Belts,All,Suffix,T1,(35-40)% increased Flask Charges gained,81,BeltIncreasedFlaskChargesGained,of Overflowing,6,BeltIncreasedFlaskChargesGained6
 Jewellery,Belts,All,Suffix,T2,(29-34)% increased Flask Charges gained,70,BeltIncreasedFlaskChargesGained,of Brimming,6,BeltIncreasedFlaskChargesGained5_
-Jewellery,Belts,All,Suffix,T1,(25-23)% reduced Charm Charges used,81,BeltReducedCharmChargesUsed,of Scarcity,6,BeltReducedCharmChargesUsed6
-Jewellery,Belts,All,Suffix,T2,(22-20)% reduced Charm Charges used,72,BeltReducedCharmChargesUsed,of Economy,6,BeltReducedCharmChargesUsed5
-Jewellery,Belts,All,Suffix,T1,(25-23)% reduced Flask Charges used,81,BeltReducedFlaskChargesUsed,of Nourishing,6,BeltReducedFlaskChargesUsed6
-Jewellery,Belts,All,Suffix,T2,(22-20)% reduced Flask Charges used,72,BeltReducedFlaskChargesUsed,of Reveling,6,BeltReducedFlaskChargesUsed5
+Jewellery,Belts,All,Suffix,T1,(23-25)% reduced Charm Charges used,81,BeltReducedCharmChargesUsed,of Scarcity,6,BeltReducedCharmChargesUsed6
+Jewellery,Belts,All,Suffix,T2,(20-22)% reduced Charm Charges used,72,BeltReducedCharmChargesUsed,of Economy,6,BeltReducedCharmChargesUsed5
+Jewellery,Belts,All,Suffix,T1,(23-25)% reduced Flask Charges used,81,BeltReducedFlaskChargesUsed,of Nourishing,6,BeltReducedFlaskChargesUsed6
+Jewellery,Belts,All,Suffix,T2,(20-22)% reduced Flask Charges used,72,BeltReducedFlaskChargesUsed,of Reveling,6,BeltReducedFlaskChargesUsed5
 Jewellery,Belts,All,Suffix,T1,+(24-27)% to Chaos Resistance,81,ChaosResistance,of Bameth,6,ChaosResist6
 Jewellery,Belts,All,Suffix,T2,+(20-23)% to Chaos Resistance,68,ChaosResistance,of Exile,6,ChaosResist5
 Jewellery,Belts,All,Suffix,T1,+(41-45)% to Cold Resistance,82,ColdResistance,of Haast,8,ColdResist8
@@ -129,12 +129,12 @@ Armour,Body Armours,All,Suffix,T1,+(41-45)% to Lightning Resistance,82,Lightning
 Armour,Body Armours,All,Suffix,T2,+(36-40)% to Lightning Resistance,71,LightningResistance,of the Lightning,8,LightningResist7
 Armour,Body Armours,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttributeRequirements,of the Proficient,5,ReducedLocalAttributeRequirements5
 Armour,Body Armours,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
-Armour,Body Armours,All,Suffix,T1,(60-56)% reduced Duration of Bleeding on You,76,ReducedBleedDuration,of Staunching,5,ReducedBleedDuration5
-Armour,Body Armours,All,Suffix,T2,(55-51)% reduced Duration of Bleeding on You,64,ReducedBleedDuration,of Assuaging,5,ReducedBleedDuration4
+Armour,Body Armours,All,Suffix,T1,(56-60)% reduced Duration of Bleeding on You,76,ReducedBleedDuration,of Staunching,5,ReducedBleedDuration5
+Armour,Body Armours,All,Suffix,T2,(51-55)% reduced Duration of Bleeding on You,64,ReducedBleedDuration,of Assuaging,5,ReducedBleedDuration4
 Armour,Body Armours,All,Suffix,T1,(56-60)% reduced Ignite Duration on you,76,ReducedBurnDuration,of Dousing,5,ReducedBurnDuration5
 Armour,Body Armours,All,Suffix,T2,(51-55)% reduced Ignite Duration on you,64,ReducedBurnDuration,of Quenching,5,ReducedBurnDuration4
-Armour,Body Armours,All,Suffix,T1,(60-56)% reduced Poison Duration on you,76,ReducedPoisonDuration,of the Antidote,5,ReducedPoisonDuration5
-Armour,Body Armours,All,Suffix,T2,(55-51)% reduced Poison Duration on you,64,ReducedPoisonDuration,of the Panacea,5,ReducedPoisonDuration4
+Armour,Body Armours,All,Suffix,T1,(56-60)% reduced Poison Duration on you,76,ReducedPoisonDuration,of the Antidote,5,ReducedPoisonDuration5
+Armour,Body Armours,All,Suffix,T2,(51-55)% reduced Poison Duration on you,64,ReducedPoisonDuration,of the Panacea,5,ReducedPoisonDuration4
 Armour,Body Armours,All,Suffix,T1,+(254-304) to Stun Threshold,72,StunThreshold,of Obsidian Skin,10,StunThreshold10
 Armour,Body Armours,All,Suffix,T2,+(207-253) to Stun Threshold,63,StunThreshold,of Corundum Skin,10,StunThreshold9
 Armour,Body Armours,Armour (Str),Prefix,T1,(39-42)% increased Armour / +(76-95) to Armour,78,LocalIncreasedArmourAndBase,Hardened,6,LocalIncreasedArmourAndBase6
@@ -321,7 +321,7 @@ Weapons,Bows,All,Suffix,T1,Gain (36-45) Mana per enemy killed,78,ManaGainedFromE
 Weapons,Bows,All,Suffix,T2,Gain (28-35) Mana per enemy killed,67,ManaGainedFromEnemyDeath,of Devouring,8,ManaGainedFromEnemyDeath7
 Weapons,Bows,All,Suffix,T1,Leeches (8-8.9)% of Physical Damage as Mana,65,ManaLeechLocalPermyriad,of the Desperate,4,ManaLeechLocal5
 Weapons,Bows,All,Suffix,T2,Leeches (7-7.9)% of Physical Damage as Mana,54,ManaLeechLocalPermyriad,of the Drought,4,ManaLeechLocal4
-Weapons,Bows,All,Suffix,T1,(20-10)% reduced Movement Speed Penalty from using Skills while moving,55,MovementVelocityPenaltyWhilePerformingAction,of Unencumbrance,1,ReducedMovementSpeedPenalty1
+Weapons,Bows,All,Suffix,T1,(10-20)% reduced Movement Speed Penalty from using Skills while moving,55,MovementVelocityPenaltyWhilePerformingAction,of Unencumbrance,1,ReducedMovementSpeedPenalty1
 Off-hand,Bucklers,All,Prefix,T1,+(180-199) to maximum Life,70,IncreasedLife,Vigorous,11,IncreasedLife11
 Off-hand,Bucklers,All,Prefix,T2,+(160-179) to maximum Life,65,IncreasedLife,Fecund,11,IncreasedLife10
 Off-hand,Bucklers,All,Prefix,T1,(39-42)% increased Evasion Rating / +(95-136) to Stun Threshold,74,LocalEvasionAndStunThreshold,Hummingbird's,6,LocalEvasionAndStunThreshold6
@@ -370,8 +370,8 @@ Flasks & charms,Charms,All,Prefix,T1,(36-40)% increased Duration,78,CharmIncreas
 Flasks & charms,Charms,All,Prefix,T2,(31-35)% increased Duration,61,CharmIncreasedDuration,Clinician's,5,CharmIncreasedDuration4
 Flasks & charms,Charms,All,Suffix,T1,(31-35)% Chance to gain a charge when you kill an enemy,45,FlaskChanceRechargeOnKill,of the Surgeon,3,FlaskChanceRechargeOnKill3
 Flasks & charms,Charms,All,Suffix,T2,(26-30)% Chance to gain a charge when you kill an enemy,26,FlaskChanceRechargeOnKill,of the Doctor,3,FlaskChanceRechargeOnKill2
-Flasks & charms,Charms,All,Suffix,T1,(32-30)% reduced Charges per use,83,FlaskChargesUsed,of the Chemist,6,FlaskChargesUsed6
-Flasks & charms,Charms,All,Suffix,T2,(29-27)% reduced Charges per use,64,FlaskChargesUsed,of the Brewer,6,FlaskChargesUsed5
+Flasks & charms,Charms,All,Suffix,T1,(30-32)% reduced Charges per use,83,FlaskChargesUsed,of the Chemist,6,FlaskChargesUsed6
+Flasks & charms,Charms,All,Suffix,T2,(27-29)% reduced Charges per use,64,FlaskChargesUsed,of the Brewer,6,FlaskChargesUsed5
 Flasks & charms,Charms,All,Suffix,T1,Gains 0.25 Charges per Second,45,FlaskGainChargePerMinute,of the Sylvan,3,FlaskFillChargesPerMinute3
 Flasks & charms,Charms,All,Suffix,T2,Gains 0.20 Charges per Second,26,FlaskGainChargePerMinute,of the Verdant,3,FlaskFillChargesPerMinute2
 Flasks & charms,Charms,All,Suffix,T1,(63-70)% increased Charges gained,82,FlaskIncreasedChargesAdded,of the Eternal,6,FlaskChargesAddedIncreasePercent6
@@ -516,7 +516,7 @@ Weapons,Crossbows,All,Suffix,T1,Gain (36-45) Mana per enemy killed,78,ManaGained
 Weapons,Crossbows,All,Suffix,T2,Gain (28-35) Mana per enemy killed,67,ManaGainedFromEnemyDeath,of Devouring,8,ManaGainedFromEnemyDeath7
 Weapons,Crossbows,All,Suffix,T1,Leeches (8-8.9)% of Physical Damage as Mana,65,ManaLeechLocalPermyriad,of the Desperate,4,ManaLeechLocal5
 Weapons,Crossbows,All,Suffix,T2,Leeches (7-7.9)% of Physical Damage as Mana,54,ManaLeechLocalPermyriad,of the Drought,4,ManaLeechLocal4
-Weapons,Crossbows,All,Suffix,T1,(20-10)% reduced Movement Speed Penalty from using Skills while moving,55,MovementVelocityPenaltyWhilePerformingAction,of Unencumbrance,1,ReducedMovementSpeedPenalty1
+Weapons,Crossbows,All,Suffix,T1,(10-20)% reduced Movement Speed Penalty from using Skills while moving,55,MovementVelocityPenaltyWhilePerformingAction,of Unencumbrance,1,ReducedMovementSpeedPenalty1
 Weapons,Crossbows,All,Suffix,T1,+(31-33) to Strength,74,Strength,of the Titan,8,Strength8
 Weapons,Crossbows,All,Suffix,T2,+(28-30) to Strength,66,Strength,of the Leviathan,8,Strength7
 Weapons,Daggers,All,Prefix,T1,(87-100)% increased Elemental Damage with Attacks,81,IncreasedWeaponElementalDamagePercent,Devastating,6,WeaponElementalDamage6_
@@ -1034,7 +1034,7 @@ Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,1% increased Move
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(6-9)% increased Parried Debuff Duration,1,ParriedDebuffDuration,of Unsettling,1,JewelRadiusParriedDebuffDuration
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(6-9)% increased Pin Buildup,1,PinBuildup,of Pinning,1,JewelRadiusPinBuildup
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(4-6)% increased Poison Duration,1,PoisonDuration,of Infection,1,JewelRadiusPoisonDuration
-Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(5-2)% reduced Slowing Potency of Debuffs on You,1,SlowPotency,of Hastening,1,JewelRadiusSlowEffectOnSelf
+Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(2-5)% reduced Slowing Potency of Debuffs on You,1,SlowPotency,of Hastening,1,JewelRadiusSlowEffectOnSelf
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald",Suffix,T1,(8-12)% increased Stun Threshold while Parrying,1,StunThresholdDuringParry,of Biding,1,JewelRadiusStunThresholdDuringParry
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald, Time-Lost Ruby",Prefix,T1,(1-2)% increased Attack Damage,1,AttackDamage,Combat,1,JewelRadiusAttackDamage
 Jewels,Jewels,"Time-Lost Diamond, Time-Lost Emerald, Time-Lost Ruby",Suffix,T1,Sand Disks have (3-4)% increased Area of Effect,1,SanddiskArea,of Kinesis,1,JewelRadiusSanddiskArea
@@ -1156,8 +1156,8 @@ Flasks & charms,Life Flasks,All,Prefix,T1,(28-30)% of Recovery applied Instantly
 Flasks & charms,Life Flasks,All,Prefix,T2,(24-27)% of Recovery applied Instantly,27,FlaskPartialInstantRecovery,Effervescent,3,FlaskPartialInstantRecovery2
 Flasks & charms,Life Flasks,All,Suffix,T1,(31-35)% Chance to gain a charge when you kill an enemy,45,FlaskChanceRechargeOnKill,of the Surgeon,3,FlaskChanceRechargeOnKill3
 Flasks & charms,Life Flasks,All,Suffix,T2,(26-30)% Chance to gain a charge when you kill an enemy,26,FlaskChanceRechargeOnKill,of the Doctor,3,FlaskChanceRechargeOnKill2
-Flasks & charms,Life Flasks,All,Suffix,T1,(32-30)% reduced Charges per use,83,FlaskChargesUsed,of the Chemist,6,FlaskChargesUsed6
-Flasks & charms,Life Flasks,All,Suffix,T2,(29-27)% reduced Charges per use,64,FlaskChargesUsed,of the Brewer,6,FlaskChargesUsed5
+Flasks & charms,Life Flasks,All,Suffix,T1,(30-32)% reduced Charges per use,83,FlaskChargesUsed,of the Chemist,6,FlaskChargesUsed6
+Flasks & charms,Life Flasks,All,Suffix,T2,(27-29)% reduced Charges per use,64,FlaskChargesUsed,of the Brewer,6,FlaskChargesUsed5
 Flasks & charms,Life Flasks,All,Suffix,T1,Gains 0.25 Charges per Second,45,FlaskGainChargePerMinute,of the Sylvan,3,FlaskFillChargesPerMinute3
 Flasks & charms,Life Flasks,All,Suffix,T2,Gains 0.20 Charges per Second,26,FlaskGainChargePerMinute,of the Verdant,3,FlaskFillChargesPerMinute2
 Flasks & charms,Life Flasks,All,Suffix,T1,(63-70)% increased Charges gained,82,FlaskIncreasedChargesAdded,of the Eternal,6,FlaskChargesAddedIncreasePercent6
@@ -1177,8 +1177,8 @@ Flasks & charms,Mana Flasks,All,Prefix,T1,(28-30)% of Recovery applied Instantly
 Flasks & charms,Mana Flasks,All,Prefix,T2,(24-27)% of Recovery applied Instantly,27,FlaskPartialInstantRecovery,Effervescent,3,FlaskPartialInstantRecovery2
 Flasks & charms,Mana Flasks,All,Suffix,T1,(31-35)% Chance to gain a charge when you kill an enemy,45,FlaskChanceRechargeOnKill,of the Surgeon,3,FlaskChanceRechargeOnKill3
 Flasks & charms,Mana Flasks,All,Suffix,T2,(26-30)% Chance to gain a charge when you kill an enemy,26,FlaskChanceRechargeOnKill,of the Doctor,3,FlaskChanceRechargeOnKill2
-Flasks & charms,Mana Flasks,All,Suffix,T1,(32-30)% reduced Charges per use,83,FlaskChargesUsed,of the Chemist,6,FlaskChargesUsed6
-Flasks & charms,Mana Flasks,All,Suffix,T2,(29-27)% reduced Charges per use,64,FlaskChargesUsed,of the Brewer,6,FlaskChargesUsed5
+Flasks & charms,Mana Flasks,All,Suffix,T1,(30-32)% reduced Charges per use,83,FlaskChargesUsed,of the Chemist,6,FlaskChargesUsed6
+Flasks & charms,Mana Flasks,All,Suffix,T2,(27-29)% reduced Charges per use,64,FlaskChargesUsed,of the Brewer,6,FlaskChargesUsed5
 Flasks & charms,Mana Flasks,All,Suffix,T1,Gains 0.25 Charges per Second,45,FlaskGainChargePerMinute,of the Sylvan,3,FlaskFillChargesPerMinute3
 Flasks & charms,Mana Flasks,All,Suffix,T2,Gains 0.20 Charges per Second,26,FlaskGainChargePerMinute,of the Verdant,3,FlaskFillChargesPerMinute2
 Flasks & charms,Mana Flasks,All,Suffix,T1,(63-70)% increased Charges gained,82,FlaskIncreasedChargesAdded,of the Eternal,6,FlaskChargesAddedIncreasePercent6
@@ -1413,16 +1413,16 @@ Sanctum relics,Relics,All,Prefix,T1,When you gain a Key (13-16)% chance to gain 
 Sanctum relics,Relics,All,Prefix,T2,When you gain a Key (10-12)% chance to gain another,60,SanctumAdditionalKeyChance,Picklock's,3,SanctumAdditionalKeyChance2
 Sanctum relics,Relics,All,Prefix,T1,Bosses take (21-30)% increased Damage,78,SanctumBossIncreasedDamageTaken,Regicidal,3,SanctumBossIncreasedDamageTaken3
 Sanctum relics,Relics,All,Prefix,T2,Bosses take (16-20)% increased Damage,60,SanctumBossIncreasedDamageTaken,Usurper's,3,SanctumBossIncreasedDamageTaken2
-Sanctum relics,Relics,All,Prefix,T1,Bosses deal (10-8)% reduced Damage,78,SanctumBossReducedDamage,Phalanx,3,SanctumBossReducedDamage3
-Sanctum relics,Relics,All,Prefix,T2,Bosses deal (7-6)% reduced Damage,60,SanctumBossReducedDamage,Vanguard,3,SanctumBossReducedDamage2
+Sanctum relics,Relics,All,Prefix,T1,Bosses deal (8-10)% reduced Damage,78,SanctumBossReducedDamage,Phalanx,3,SanctumBossReducedDamage3
+Sanctum relics,Relics,All,Prefix,T2,Bosses deal (6-7)% reduced Damage,60,SanctumBossReducedDamage,Vanguard,3,SanctumBossReducedDamage2
 Sanctum relics,Relics,All,Prefix,T1,(9-12)% chance if you were to lose all your Honour to have 1 Honour instead,75,SanctumChanceToPreventHonourDeath,Deceiver's,2,SanctumChanceToPreventHonourDeath2
 Sanctum relics,Relics,All,Prefix,T2,(5-8)% chance if you were to lose all your Honour to have 1 Honour instead,1,SanctumChanceToPreventHonourDeath,Cheater's,2,SanctumChanceToPreventHonourDeath1
 Sanctum relics,Relics,All,Prefix,T1,"(50-70)% increased Armour, Evasion and Energy Shield",75,SanctumDefences,Girded,4,SanctumDefences4
 Sanctum relics,Relics,All,Prefix,T2,"(40-49)% increased Armour, Evasion and Energy Shield",65,SanctumDefences,Thickened,4,SanctumDefences3
 Sanctum relics,Relics,All,Prefix,T1,Rare Monsters take (21-30)% increased Damage,78,SanctumGuardsIncreasedDamageTaken,Disgrace's,3,SanctumGuardsIncreasedDamageTaken3
 Sanctum relics,Relics,All,Prefix,T2,Rare Monsters take (16-20)% increased Damage,60,SanctumGuardsIncreasedDamageTaken,Violator's,3,SanctumGuardsIncreasedDamageTaken2
-Sanctum relics,Relics,All,Prefix,T1,Rare Monsters deal (10-8)% reduced Damage,78,SanctumGuardsReducedDamage,Citadel,3,SanctumGuardsReducedDamage3
-Sanctum relics,Relics,All,Prefix,T2,Rare Monsters deal (7-6)% reduced Damage,60,SanctumGuardsReducedDamage,Bastion,3,SanctumGuardsReducedDamage2
+Sanctum relics,Relics,All,Prefix,T1,Rare Monsters deal (8-10)% reduced Damage,78,SanctumGuardsReducedDamage,Citadel,3,SanctumGuardsReducedDamage3
+Sanctum relics,Relics,All,Prefix,T2,Rare Monsters deal (6-7)% reduced Damage,60,SanctumGuardsReducedDamage,Bastion,3,SanctumGuardsReducedDamage2
 Sanctum relics,Relics,All,Prefix,T1,(7-9)% chance for each of your Keys to upgrade on completing a Floor,77,SanctumKeyUpgradeChance,Upgrading,3,SanctumKeyUpgradeChance3
 Sanctum relics,Relics,All,Prefix,T2,(5-6)% chance for each of your Keys to upgrade on completing a Floor,60,SanctumKeyUpgradeChance,Reforging,3,SanctumKeyUpgradeChance2
 Sanctum relics,Relics,All,Prefix,T1,(25-30)% increased maximum Honour,76,SanctumMaximumHonour,Venerable,5,SanctumMaximumHonour5
@@ -1432,12 +1432,12 @@ Sanctum relics,Relics,All,Prefix,T2,(31-35)% increased maximum Honour,67,Sanctum
 Sanctum relics,Relics,All,Prefix,T1,(21-25)% increased maximum Life,76,SanctumMaximumLife,Resolute,5,SanctumMaximumLife5
 Sanctum relics,Relics,All,Prefix,T2,(17-20)% increased maximum Life,67,SanctumMaximumLife,Ardent,5,SanctumMaximumLife4
 Sanctum relics,Relics,All,Prefix,T1,The Merchant has an additional Choice,60,SanctumMerchantExtraOptions,Plentiful,1,SanctumMerchantExtraOptions1
-Sanctum relics,Relics,All,Prefix,T1,"Monsters have (7-6)% reduced Attack, Cast and Movement Speed",78,SanctumMonsterSpeed,Temporal,3,SanctumMonsterSpeed3
+Sanctum relics,Relics,All,Prefix,T1,"Monsters have (6-7)% reduced Attack, Cast and Movement Speed",78,SanctumMonsterSpeed,Temporal,3,SanctumMonsterSpeed3
 Sanctum relics,Relics,All,Prefix,T2,"Monsters have 5% reduced Attack, Cast and Movement Speed",60,SanctumMonsterSpeed,Chronomancy,3,SanctumMonsterSpeed2
 Sanctum relics,Relics,All,Prefix,T1,Monsters take (21-30)% increased Damage,77,SanctumMonstersIncreasedDamageTaken,Annihilating,3,SanctumMonstersIncreasedDamageTaken3
 Sanctum relics,Relics,All,Prefix,T2,Monsters take (16-20)% increased Damage,56,SanctumMonstersIncreasedDamageTaken,Punishing,3,SanctumMonstersIncreasedDamageTaken2
-Sanctum relics,Relics,All,Prefix,T1,Monsters deal (12-9)% reduced Damage,77,SanctumMonstersReducedDamage,Impenetrable,3,SanctumMonstersReducedDamage3
-Sanctum relics,Relics,All,Prefix,T2,Monsters deal (8-7)% reduced Damage,56,SanctumMonstersReducedDamage,Fortified,3,SanctumMonstersReducedDamage2
+Sanctum relics,Relics,All,Prefix,T1,Monsters deal (9-12)% reduced Damage,77,SanctumMonstersReducedDamage,Impenetrable,3,SanctumMonstersReducedDamage3
+Sanctum relics,Relics,All,Prefix,T2,Monsters deal (7-8)% reduced Damage,56,SanctumMonstersReducedDamage,Fortified,3,SanctumMonstersReducedDamage2
 Sanctum relics,Relics,All,Prefix,T1,(7-10)% increased Movement Speed,78,SanctumMovementSpeed,Hasted,3,SanctumMovementSpeed3
 Sanctum relics,Relics,All,Prefix,T2,(5-6)% increased Movement Speed,55,SanctumMovementSpeed,Swift,3,SanctumMovementSpeed2
 Sanctum relics,Relics,All,Prefix,T1,(25-29)% increased Honour restored,80,SanctumResolveRecovery,Brightening,5,SanctumResolveRecoverySmall5
@@ -1446,8 +1446,8 @@ Sanctum relics,Relics,All,Prefix,T2,(21-24)% increased Honour restored,75,Sanctu
 Sanctum relics,Relics,All,Prefix,T2,(30-34)% increased Honour restored,75,SanctumResolveRecovery,Emboldening,5,SanctumResolveRecovery4
 Sanctum relics,Relics,All,Prefix,T1,Gain (50-59) Sacred Water at the start of the Trial,76,SanctumStartingGold,Divinity's,5,SanctumStartingGold5
 Sanctum relics,Relics,All,Prefix,T2,Gain (40-49) Sacred Water at the start of the Trial,67,SanctumStartingGold,Sekhema's,5,SanctumStartingGold4
-Sanctum relics,Relics,All,Prefix,T1,Traps deal (10-8)% reduced Damage,78,SanctumTrapDamage,Limber,2,SanctumReducedTrapDamage3
-Sanctum relics,Relics,All,Prefix,T2,Traps deal (7-5)% reduced Damage,1,SanctumTrapDamage,Acrobatic,2,SanctumReducedTrapDamage2
+Sanctum relics,Relics,All,Prefix,T1,Traps deal (8-10)% reduced Damage,78,SanctumTrapDamage,Limber,2,SanctumReducedTrapDamage3
+Sanctum relics,Relics,All,Prefix,T2,Traps deal (5-7)% reduced Damage,1,SanctumTrapDamage,Acrobatic,2,SanctumReducedTrapDamage2
 Sanctum relics,Relics,All,Suffix,T1,(12-15)% chance to Avoid gaining an Affliction,78,SanctumAvoidAfflictionChance,of Honour,4,SanctumAvoidAfflictionChance4
 Sanctum relics,Relics,All,Suffix,T2,(10-11)% chance to Avoid gaining an Affliction,69,SanctumAvoidAfflictionChance,of Glory,4,SanctumAvoidAfflictionChance3
 Sanctum relics,Relics,All,Suffix,T1,+(0.5-0.7) metres to Dodge Roll distance,70,SanctumDodgeRollDistance,of Eluding,2,SanctumDodgeRollDistance2
@@ -1466,8 +1466,8 @@ Sanctum relics,Relics,All,Suffix,T1,(21-25)% increased quantity of Keys dropped 
 Sanctum relics,Relics,All,Suffix,T2,(16-20)% increased quantity of Keys dropped by Monsters,65,SanctumKeyDropChance,of Entry,4,SanctumKeyDropChance3
 Sanctum relics,Relics,All,Suffix,T1,+(4-5)% to Maximum Honour Resistance,78,SanctumMaximumHonourResistance,of Brilliance,2,SanctumMaximumHonourResistance2
 Sanctum relics,Relics,All,Suffix,T2,+(2-3)% to Maximum Honour Resistance,60,SanctumMaximumHonourResistance,of Excellence,2,SanctumMaximumHonourResistance1
-Sanctum relics,Relics,All,Suffix,T1,(10-8)% reduced Merchant Prices,74,SanctumMerchantReducedCosts,of Diplomacy,2,SanctumMerchantReducedCosts2
-Sanctum relics,Relics,All,Suffix,T2,(7-6)% reduced Merchant Prices,1,SanctumMerchantReducedCosts,of Charity,2,SanctumMerchantReducedCosts1
+Sanctum relics,Relics,All,Suffix,T1,(8-10)% reduced Merchant Prices,74,SanctumMerchantReducedCosts,of Diplomacy,2,SanctumMerchantReducedCosts2
+Sanctum relics,Relics,All,Suffix,T2,(6-7)% reduced Merchant Prices,1,SanctumMerchantReducedCosts,of Charity,2,SanctumMerchantReducedCosts1
 Sanctum relics,Relics,All,Suffix,T1,Monsters have (11-15)% chance to drop double Sacred Water,70,SanctumMonstersDoubleGoldChance,of Saturating,4,SanctumMonstersDoubleGoldChance4
 Sanctum relics,Relics,All,Suffix,T2,Monsters have (9-10)% chance to drop double Sacred Water,54,SanctumMonstersDoubleGoldChance,of Drenching,4,SanctumMonstersDoubleGoldChance3
 Sanctum relics,Relics,All,Suffix,T1,Hits against you have (20-25)% reduced Critical Damage Bonus,76,SanctumReducedCritDamage,of Unwavering,3,SanctumReducedCritDamage3
@@ -1484,8 +1484,8 @@ Sanctum relics,Relics,All,Suffix,T1,2 additional Rooms are revealed on the Trial
 Sanctum relics,Relics,All,Suffix,T1,4 additional Rooms are revealed on the Trial Map,76,SanctumRevealExtraRoomEachFloor,of Clairvoyance,2,SanctumRevealExtraRoomEachFloorLarge2
 Sanctum relics,Relics,All,Suffix,T2,An additional Room is revealed on the Trial Map,1,SanctumRevealExtraRoomEachFloor,of Illumination,2,SanctumRevealExtraRoomEachFloor1
 Sanctum relics,Relics,All,Suffix,T2,(2-3) additional Rooms are revealed on the Trial Map,1,SanctumRevealExtraRoomEachFloor,of Illumination,2,SanctumRevealExtraRoomEachFloorLarge1
-Sanctum relics,Relics,All,Suffix,T1,(20-16)% reduced Slowing Potency of Debuffs on You,76,SanctumSlowResistance,of the Pathfinder,3,SanctumSlowResistance3
-Sanctum relics,Relics,All,Suffix,T2,(15-12)% reduced Slowing Potency of Debuffs on You,55,SanctumSlowResistance,of Unrelenting,3,SanctumSlowResistance2
+Sanctum relics,Relics,All,Suffix,T1,(16-20)% reduced Slowing Potency of Debuffs on You,76,SanctumSlowResistance,of the Pathfinder,3,SanctumSlowResistance3
+Sanctum relics,Relics,All,Suffix,T2,(12-15)% reduced Slowing Potency of Debuffs on You,55,SanctumSlowResistance,of Unrelenting,3,SanctumSlowResistance2
 Jewellery,Rings,All,Prefix,T1,Adds (21-24) to (32-37) Cold damage to Attacks,75,ColdDamage,Entombing,9,AddedColdDamage9
 Jewellery,Rings,All,Prefix,T2,Adds (16-20) to (25-31) Cold damage to Attacks,65,ColdDamage,Polar,9,AddedColdDamage8
 Jewellery,Rings,All,Prefix,T1,(35-40)% increased Cold Damage,75,ColdDamagePercentage,Crystalline,6,ColdDamagePercent6
@@ -1639,7 +1639,7 @@ Weapons,Spears,All,Suffix,T1,Gain (36-45) Mana per enemy killed,78,ManaGainedFro
 Weapons,Spears,All,Suffix,T2,Gain (28-35) Mana per enemy killed,67,ManaGainedFromEnemyDeath,of Devouring,8,ManaGainedFromEnemyDeath7
 Weapons,Spears,All,Suffix,T1,Leeches (8-8.9)% of Physical Damage as Mana,65,ManaLeechLocalPermyriad,of the Desperate,4,ManaLeechLocal5
 Weapons,Spears,All,Suffix,T2,Leeches (7-7.9)% of Physical Damage as Mana,54,ManaLeechLocalPermyriad,of the Drought,4,ManaLeechLocal4
-Weapons,Spears,All,Suffix,T1,(20-10)% reduced Movement Speed Penalty from using Skills while moving,55,MovementVelocityPenaltyWhilePerformingAction,of Unencumbrance,1,ReducedMovementSpeedPenalty1
+Weapons,Spears,All,Suffix,T1,(10-20)% reduced Movement Speed Penalty from using Skills while moving,55,MovementVelocityPenaltyWhilePerformingAction,of Unencumbrance,1,ReducedMovementSpeedPenalty1
 Weapons,Spears,All,Suffix,T1,+(31-33) to Strength,74,Strength,of the Titan,8,Strength8
 Weapons,Spears,All,Suffix,T2,+(28-30) to Strength,66,Strength,of the Leviathan,8,Strength7
 Weapons,Staves,All,Prefix,T1,Gain (55-60)% of Damage as Extra Cold Damage,80,DamageGainedAsCold,Frostbound,6,SpellDamageGainedAsColdTwoHand6
@@ -1737,7 +1737,7 @@ Endgame,Tablet,All,Suffix,T1,Delirium Encounters in Map are (15-30)% more likely
 Endgame,Tablet,All,Suffix,T1,Delirium Fog in Map applies (15-30)% increased Deliriousness to Players,1,DeliriumDifficultyIncrease,of Madness,1,TowerDeliriumDifficultyIncrease
 Endgame,Tablet,All,Suffix,T1,Delirium Fog in Map spawns (15-30)% increased Fracturing Mirrors,1,DeliriumDoodadsIncrease,of Mirrors,1,TowerDeliriumDoodadsIncrease
 Endgame,Tablet,All,Suffix,T1,Delirium Fog in Map lasts (6-12) additional seconds before dissipating,1,DeliriumFogDissipationDelayNew,of Eternity,1,TowerDeliriumFogDissipationDelayNew
-Endgame,Tablet,All,Suffix,T1,Delirium Fog in Map dissipates (30-20)% slower,1,DeliriumFogPersistence,of the Unending,1,TowerDeliriumFogPersistence
+Endgame,Tablet,All,Suffix,T1,Delirium Fog in Map dissipates (20-30)% slower,1,DeliriumFogPersistence,of the Unending,1,TowerDeliriumFogPersistence
 Endgame,Tablet,All,Suffix,T1,(15-30)% increased Stack size of Simulacrum Splinters found in Map,1,DeliriumMonsterSplinterIncrease,of the Simulacrum,1,TowerDeliriumMonsterSplinterIncrease
 Endgame,Tablet,All,Suffix,T1,Delirium Monsters in Map have (15-30)% increased Pack Size,1,DeliriumPackSizeIncrease,of Persecution,1,TowerDeliriumPackSizeIncrease
 Endgame,Tablet,All,Suffix,T1,Slaying Rare Monsters in Map pauses the Delirium Mirror Timer for (3-5) seconds,1,DeliriumRareMonsterPause,of Freeze Time,1,TowerDeliriumRareMonsterPause
@@ -1782,12 +1782,12 @@ Endgame,Tablet,All,Suffix,T1,(30-40)% increased Quantity of Waystones found in M
 Endgame,Tablet,All,Suffix,T1,Map has (70-100)% increased chance to contain a Summoning Circle,1,MapStoneCircleChance,of the Summoning,1,TowerStoneCircleChance
 Endgame,Tablet,All,Suffix,T1,Ritual Altars in Map allow rerolling Favours (1-3) additional times,1,RitualAdditionalReroll,of Prayers,1,TowerRitualAdditionalReroll
 Endgame,Tablet,All,Suffix,T1,Favours Rerolled at Ritual Altars in Map have (3-6)% chance to cost no Tribute,1,RitualChanceForNoCost,of the Occult,1,TowerRitualChanceForNoCost
-Endgame,Tablet,All,Suffix,T1,Deferring Favours at Ritual Altars in Map costs (30-20)% reduced Tribute,1,RitualDeferCostIncrease,of Devotion,1,TowerRitualDeferCostIncrease
+Endgame,Tablet,All,Suffix,T1,Deferring Favours at Ritual Altars in Map costs (20-30)% reduced Tribute,1,RitualDeferCostIncrease,of Devotion,1,TowerRitualDeferCostIncrease
 Endgame,Tablet,All,Suffix,T1,Favours Deferred at Ritual Altars in Map reappear (25-40)% sooner,1,RitualDeferSpeed,of the Appeal,1,TowerRitualDeferSpeed
 Endgame,Tablet,All,Suffix,T1,Revived Monsters from Ritual Altars in Map have (25-40)% increased chance to be Rare,1,RitualMagicMonsters,of the Cult,1,TowerRitualMagicMonsters
 Endgame,Tablet,All,Suffix,T1,Ritual Favours in Map have (35-70)% increased chance to be Omens,1,RitualOmenChance,of Omens,1,TowerRitualOmenChance
 Endgame,Tablet,All,Suffix,T1,Revived Monsters from Ritual Altars in Map have (35-70)% increased chance to be Magic,1,RitualRareMonsters,of the Foundling,1,TowerRitualRareMonsters
-Endgame,Tablet,All,Suffix,T1,Rerolling Favours at Ritual Altars in Map costs (30-20)% reduced Tribute,1,RitualRerollCostIncrease,of the Dogma,1,TowerRitualRerollCostIncrease
+Endgame,Tablet,All,Suffix,T1,Rerolling Favours at Ritual Altars in Map costs (20-30)% reduced Tribute,1,RitualRerollCostIncrease,of the Dogma,1,TowerRitualRerollCostIncrease
 Endgame,Tablet,All,Suffix,T1,Monsters Sacrificed at Ritual Altars in Map grant (18-30)% increased Tribute,1,RitualTributeIncrease,of Sacrifice,1,TowerRitualTributeIncrease
 Weapons,Talismans,All,Prefix,T1,(120-139)% increased Elemental Damage with Attacks,81,IncreasedWeaponElementalDamagePercent,Devastating,6,WeaponElementalDamageOnTwohandWeapon6
 Weapons,Talismans,All,Prefix,T2,(100-119)% increased Elemental Damage with Attacks,60,IncreasedWeaponElementalDamagePercent,Overpowering,6,WeaponElementalDamageOnTwohandWeapon5
@@ -2260,28 +2260,28 @@ Endgame,Waystones,All,Suffix,T1,Monsters take (15-19)% reduced Extra Damage from
 Endgame,Waystones,All,Suffix,T1,Monsters take (20-25)% reduced Extra Damage from Critical Hits / 10% more Waystones found in Area / 18% more Magic and Rare Monsters / Rare Monsters have 18% more chance of Monster Modifiers,1,MapMonstersBaseSelfCriticalMultiplier,of Obstruction,1,MapMonstersBaseSelfCriticalMultiplier2
 Endgame,Waystones,All,Suffix,T1,Monsters take (26-30)% reduced Extra Damage from Critical Hits / 10% more Waystones found in Area / 18% more Magic and Rare Monsters / Rare Monsters have 18% more chance of Monster Modifiers,1,MapMonstersBaseSelfCriticalMultiplier,of Obstruction,1,MapMonstersBaseSelfCriticalMultiplier3
 Endgame,Waystones,All,Suffix,T1,Monsters take (26-30)% reduced Extra Damage from Critical Hits / 10% more Waystones found in Area / 18% more Magic and Rare Monsters / Rare Monsters have 18% more chance of Monster Modifiers,1,MapMonstersBaseSelfCriticalMultiplier,of Obstruction,1,MapMonstersBaseSelfCriticalMultiplier4
-Endgame,Waystones,All,Suffix,T1,(30-20)% less effect of Curses on Monsters / 10% more Waystones found in Area / 10% more Rarity of Items found in this Area,1,MapMonstersCurseEffectOnSelf,of Hexwarding,1,MapMonstersCurseEffectOnSelf1
-Endgame,Waystones,All,Suffix,T1,(40-30)% less effect of Curses on Monsters / 10% more Waystones found in Area / 10% more Rarity of Items found in this Area,1,MapMonstersCurseEffectOnSelf,of Hexwarding,1,MapMonstersCurseEffectOnSelf2
-Endgame,Waystones,All,Suffix,T1,(50-40)% less effect of Curses on Monsters / 10% more Waystones found in Area / 10% more Rarity of Items found in this Area,1,MapMonstersCurseEffectOnSelf,of Hexwarding,1,MapMonstersCurseEffectOnSelf3
-Endgame,Waystones,All,Suffix,T1,(50-40)% less effect of Curses on Monsters / 10% more Waystones found in Area / 10% more Rarity of Items found in this Area,1,MapMonstersCurseEffectOnSelf,of Hexwarding,1,MapMonstersCurseEffectOnSelf4
-Endgame,Waystones,All,Suffix,T1,Players have (20-15)% less Cooldown Recovery Rate / 15% more Waystones found in Area / 12% more Rarity of Items found in this Area,1,MapPlayerCooldownRecovery,of Fatigue,1,MapPlayerCooldownRecovery1
-Endgame,Waystones,All,Suffix,T1,Players have (25-20)% less Cooldown Recovery Rate / 15% more Waystones found in Area / 12% more Rarity of Items found in this Area,1,MapPlayerCooldownRecovery,of Fatigue,1,MapPlayerCooldownRecovery2
-Endgame,Waystones,All,Suffix,T1,Players have (30-25)% less Cooldown Recovery Rate / 15% more Waystones found in Area / 12% more Rarity of Items found in this Area,1,MapPlayerCooldownRecovery,of Fatigue,1,MapPlayerCooldownRecovery3
-Endgame,Waystones,All,Suffix,T1,Players have (30-25)% less Cooldown Recovery Rate / 15% more Waystones found in Area / 12% more Rarity of Items found in this Area,1,MapPlayerCooldownRecovery,of Fatigue,1,MapPlayerCooldownRecovery4
+Endgame,Waystones,All,Suffix,T1,(20-30)% less effect of Curses on Monsters / 10% more Waystones found in Area / 10% more Rarity of Items found in this Area,1,MapMonstersCurseEffectOnSelf,of Hexwarding,1,MapMonstersCurseEffectOnSelf1
+Endgame,Waystones,All,Suffix,T1,(30-40)% less effect of Curses on Monsters / 10% more Waystones found in Area / 10% more Rarity of Items found in this Area,1,MapMonstersCurseEffectOnSelf,of Hexwarding,1,MapMonstersCurseEffectOnSelf2
+Endgame,Waystones,All,Suffix,T1,(40-50)% less effect of Curses on Monsters / 10% more Waystones found in Area / 10% more Rarity of Items found in this Area,1,MapMonstersCurseEffectOnSelf,of Hexwarding,1,MapMonstersCurseEffectOnSelf3
+Endgame,Waystones,All,Suffix,T1,(40-50)% less effect of Curses on Monsters / 10% more Waystones found in Area / 10% more Rarity of Items found in this Area,1,MapMonstersCurseEffectOnSelf,of Hexwarding,1,MapMonstersCurseEffectOnSelf4
+Endgame,Waystones,All,Suffix,T1,Players have (15-20)% less Cooldown Recovery Rate / 15% more Waystones found in Area / 12% more Rarity of Items found in this Area,1,MapPlayerCooldownRecovery,of Fatigue,1,MapPlayerCooldownRecovery1
+Endgame,Waystones,All,Suffix,T1,Players have (20-25)% less Cooldown Recovery Rate / 15% more Waystones found in Area / 12% more Rarity of Items found in this Area,1,MapPlayerCooldownRecovery,of Fatigue,1,MapPlayerCooldownRecovery2
+Endgame,Waystones,All,Suffix,T1,Players have (25-30)% less Cooldown Recovery Rate / 15% more Waystones found in Area / 12% more Rarity of Items found in this Area,1,MapPlayerCooldownRecovery,of Fatigue,1,MapPlayerCooldownRecovery3
+Endgame,Waystones,All,Suffix,T1,Players have (25-30)% less Cooldown Recovery Rate / 15% more Waystones found in Area / 12% more Rarity of Items found in this Area,1,MapPlayerCooldownRecovery,of Fatigue,1,MapPlayerCooldownRecovery4
 Endgame,Waystones,All,Suffix,T1,Players are periodically Cursed with Elemental Weakness / 20% more Waystones found in Area / 13% more Rarity of Items found in this Area,1,MapPlayerElementalWeakness,of Erosion,1,MapPlayerElementalWeakness1
 Endgame,Waystones,All,Suffix,T1,Players are periodically Cursed with Enfeeble / 20% more Waystones found in Area / Monsters have 16% more Effectiveness,1,MapPlayerEnfeeble,of Enfeebling,1,MapPlayerEnfeeble1
-Endgame,Waystones,All,Suffix,T1,Players gain (24-20)% reduced Flask Charges / 15% more Waystones found in Area / 7% more Pack size,1,MapPlayerFlaskChargeGain,of Drought,1,MapPlayerFlaskChargeGain1
-Endgame,Waystones,All,Suffix,T1,Players gain (29-25)% reduced Flask Charges / 15% more Waystones found in Area / 7% more Pack size,1,MapPlayerFlaskChargeGain,of Drought,1,MapPlayerFlaskChargeGain2
-Endgame,Waystones,All,Suffix,T1,Players gain (35-30)% reduced Flask Charges / 15% more Waystones found in Area / 7% more Pack size,1,MapPlayerFlaskChargeGain,of Drought,1,MapPlayerFlaskChargeGain3
-Endgame,Waystones,All,Suffix,T1,Players gain (35-30)% reduced Flask Charges / 15% more Waystones found in Area / 7% more Pack size,1,MapPlayerFlaskChargeGain,of Drought,1,MapPlayerFlaskChargeGain4
-Endgame,Waystones,All,Suffix,T1,-(4-3)% maximum Player Resistances / 25% more Waystones found in Area / 10% more Pack size,1,MapPlayerMaximumResists,of Exposure,1,MapPlayerMaximumResists1
-Endgame,Waystones,All,Suffix,T1,-(6-4)% maximum Player Resistances / 25% more Waystones found in Area / 10% more Pack size,1,MapPlayerMaximumResists,of Exposure,1,MapPlayerMaximumResists2
-Endgame,Waystones,All,Suffix,T1,-(8-6)% maximum Player Resistances / 25% more Waystones found in Area / 10% more Pack size,1,MapPlayerMaximumResists,of Exposure,1,MapPlayerMaximumResists3
-Endgame,Waystones,All,Suffix,T1,-(10-8)% maximum Player Resistances / 25% more Waystones found in Area / 10% more Pack size,1,MapPlayerMaximumResists,of Exposure,1,MapPlayerMaximumResists4
-Endgame,Waystones,All,Suffix,T1,Players have (29-20)% less Recovery Rate of Life and Energy Shield / 20% more Waystones found in Area / 15% more Rarity of Items found in this Area,1,MapPlayerRecoveryRate,of Smothering,1,MapPlayerRecoveryRate1
-Endgame,Waystones,All,Suffix,T1,Players have (35-30)% less Recovery Rate of Life and Energy Shield / 20% more Waystones found in Area / 15% more Rarity of Items found in this Area,1,MapPlayerRecoveryRate,of Smothering,1,MapPlayerRecoveryRate2
-Endgame,Waystones,All,Suffix,T1,Players have (40-36)% less Recovery Rate of Life and Energy Shield / 20% more Waystones found in Area / 15% more Rarity of Items found in this Area,1,MapPlayerRecoveryRate,of Smothering,1,MapPlayerRecoveryRate3
-Endgame,Waystones,All,Suffix,T1,Players have (40-36)% less Recovery Rate of Life and Energy Shield / 20% more Waystones found in Area / 15% more Rarity of Items found in this Area,1,MapPlayerRecoveryRate,of Smothering,1,MapPlayerRecoveryRate4
+Endgame,Waystones,All,Suffix,T1,Players gain (20-24)% reduced Flask Charges / 15% more Waystones found in Area / 7% more Pack size,1,MapPlayerFlaskChargeGain,of Drought,1,MapPlayerFlaskChargeGain1
+Endgame,Waystones,All,Suffix,T1,Players gain (25-29)% reduced Flask Charges / 15% more Waystones found in Area / 7% more Pack size,1,MapPlayerFlaskChargeGain,of Drought,1,MapPlayerFlaskChargeGain2
+Endgame,Waystones,All,Suffix,T1,Players gain (30-35)% reduced Flask Charges / 15% more Waystones found in Area / 7% more Pack size,1,MapPlayerFlaskChargeGain,of Drought,1,MapPlayerFlaskChargeGain3
+Endgame,Waystones,All,Suffix,T1,Players gain (30-35)% reduced Flask Charges / 15% more Waystones found in Area / 7% more Pack size,1,MapPlayerFlaskChargeGain,of Drought,1,MapPlayerFlaskChargeGain4
+Endgame,Waystones,All,Suffix,T1,-(3-4)% maximum Player Resistances / 25% more Waystones found in Area / 10% more Pack size,1,MapPlayerMaximumResists,of Exposure,1,MapPlayerMaximumResists1
+Endgame,Waystones,All,Suffix,T1,-(4-6)% maximum Player Resistances / 25% more Waystones found in Area / 10% more Pack size,1,MapPlayerMaximumResists,of Exposure,1,MapPlayerMaximumResists2
+Endgame,Waystones,All,Suffix,T1,-(6-8)% maximum Player Resistances / 25% more Waystones found in Area / 10% more Pack size,1,MapPlayerMaximumResists,of Exposure,1,MapPlayerMaximumResists3
+Endgame,Waystones,All,Suffix,T1,-(8-10)% maximum Player Resistances / 25% more Waystones found in Area / 10% more Pack size,1,MapPlayerMaximumResists,of Exposure,1,MapPlayerMaximumResists4
+Endgame,Waystones,All,Suffix,T1,Players have (20-29)% less Recovery Rate of Life and Energy Shield / 20% more Waystones found in Area / 15% more Rarity of Items found in this Area,1,MapPlayerRecoveryRate,of Smothering,1,MapPlayerRecoveryRate1
+Endgame,Waystones,All,Suffix,T1,Players have (30-35)% less Recovery Rate of Life and Energy Shield / 20% more Waystones found in Area / 15% more Rarity of Items found in this Area,1,MapPlayerRecoveryRate,of Smothering,1,MapPlayerRecoveryRate2
+Endgame,Waystones,All,Suffix,T1,Players have (36-40)% less Recovery Rate of Life and Energy Shield / 20% more Waystones found in Area / 15% more Rarity of Items found in this Area,1,MapPlayerRecoveryRate,of Smothering,1,MapPlayerRecoveryRate3
+Endgame,Waystones,All,Suffix,T1,Players have (36-40)% less Recovery Rate of Life and Energy Shield / 20% more Waystones found in Area / 15% more Rarity of Items found in this Area,1,MapPlayerRecoveryRate,of Smothering,1,MapPlayerRecoveryRate4
 Endgame,Waystones,All,Suffix,T1,Players are periodically Cursed with Temporal Chains / 20% more Waystones found in Area / 8% more Pack size,1,MapPlayerTemporalChains,of Slowing,1,MapPlayerTemporalChains1
 Endgame,Waystones,All,Suffix,T1,Area has patches of Ignited Ground / 15% more Waystones found in Area / Monsters have 15% more Effectiveness,1,MapSpreadBurningGround,of Flames,1,MapSpreadBurningGround1
 Endgame,Waystones,All,Suffix,T1,Area has patches of Ignited Ground / 15% more Waystones found in Area / Monsters have 15% more Effectiveness,1,MapSpreadBurningGround,of Flames,1,MapSpreadBurningGround2

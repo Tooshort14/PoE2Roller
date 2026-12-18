@@ -1173,7 +1173,11 @@ class CraftOverlay:
         aimed = bool(self.targets) and r["ok"] and self.kind not in ("Annulment", "Fracturing", "Vaal")
         if self.kind == "Vaal":
             aimed = bool(self._vaal_wanted()) and r["ok"]
-        if hit:
+        done = (self.kind != "Vaal" and bool(self.targets) and r["ok"]
+                and r.get("have", 0) >= self.need)          # the item already has the goal: nothing to roll for
+        if done:
+            chance, uses, cost = "Done", "0", "—"
+        elif hit:
             chance, uses = (f"{hit * 100:.1f}%" if hit < 0.1 else f"{hit * 100:.0f}%"), f"{1 / hit:,.0f}"
             cost = PR.fmt_div(price / hit, cpd, epc) if price and not missing else "—"
         else:
@@ -1189,6 +1193,8 @@ class CraftOverlay:
             tk.Label(c.inner, text=label, bg=CARD, fg=MUTED, font=(OV_FONT, 7, "bold")).pack(anchor="w")
         tgt = ", ".join(self.target_names) if self.target_names else ("none yet: pick stats in the Craft planner" if SAFE else
                                                                          "none yet: pick stats on the Chaos spam page")
+        if done:
+            tgt += "  ·  already on the item"
         if self.kind == "Vaal":
             want = self._vaal_wanted()
             tgt = (", ".join(self.app.vaal.text(i) for i in want) if want else

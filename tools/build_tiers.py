@@ -8,7 +8,11 @@ OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","data","PoE2_T1
 mods=json.load(open(D+"mods.json")); mbb=json.load(open(D+"mods_by_base.json")); bases=json.load(open(D+"base_items.json"))
 SKIP={"Hidden Items","Microtransactions","Fishing Rods","Contracts","Blueprints","Heist Gear","Heist Tools","Heist Cloaks","Heist Brooches","Heist Targets","Expedition Logbooks","Expedition Logbook","Memories","Sentinels","Inscribed Ultimatum","Misc Map Items","Coin",""}
 ATTR={"str_armour":"Armour (Str)","dex_armour":"Evasion (Dex)","int_armour":"Energy Shield (Int)","str_dex_armour":"Armour/Evasion (Str/Dex)","str_int_armour":"Armour/ES (Str/Int)","dex_int_armour":"Evasion/ES (Dex/Int)","str_dex_int_armour":"Armour/Evasion/ES"}
-def clean(t): return re.sub(r"\[([^\]|]+)\|([^\]]+)\]", r"\2", re.sub(r"\[([^\]|]+)\]", r"\1", t or "")).replace("\n"," / ")
+def _clean(t): return re.sub(r"\[([^\]|]+)\|([^\]]+)\]", r"\2", re.sub(r"\[([^\]|]+)\]", r"\1", t or "")).replace("\n"," / ")
+_RNG = re.compile(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)")
+def clean(t):
+    """Mod text without markup, every range written low to high ("(20-10)% reduced" -> "(10-20)% reduced")."""
+    return _RNG.sub(lambda m: "(%s-%s)" % (m.group(2), m.group(1)) if float(m.group(1)) > float(m.group(2)) else m.group(0), _clean(t))
 rows=[]; agg=defaultdict(set); allbases=defaultdict(set)
 for cls,g in mbb.items():
     if cls in SKIP: continue
