@@ -5969,7 +5969,7 @@ class App(tk.Tk):
         ck.pack(side="left")
         Tooltip(ck, "A fractured mod can't be removed by Chaos, Annulment or essences, and blocks its mod group. "
                     "If it is one of your stats, that stat is already done.")
-        self.pl_frac_box = ttk.Combobox(fr, state="readonly", width=52)
+        self.pl_frac_box = ttk.Combobox(fr, state="readonly", width=60)
         self.pl_frac_box.pack(side="left", padx=(12, 0))
         self.pl_frac_box.bind("<<ComboboxSelected>>", lambda e: self._pl_frac_pick())
         self.pl_frac_tier_box = ttk.Combobox(fr, textvariable=self.vars["pl_frac_tier"], state="readonly", width=5)
@@ -6232,6 +6232,8 @@ class App(tk.Tk):
 
     def _pl_set(self, i, key, val):
         st = self.pl_steps[i]
+        if key == "omen" and val == NO_OMEN:
+            val = "None"
         st[key] = val
         if key == "kind":
             st["tier"] = TL.STEP_TIERS[val][0]
@@ -6344,9 +6346,12 @@ class App(tk.Tk):
             ttk.Label(self.pl_box, text=str(i + 1), width=3).grid(row=r, column=0, sticky="w", padx=(0, 6), pady=2)
             for col, key, values, width in ((1, "kind", TL.STEP_KINDS, 13),     # fits 1240 px wide windows
                                             (2, "tier", TL.STEP_TIERS[k], 17),
-                                            (3, "omen", TL.STEP_OMENS.get(k, (NO_OMEN,)), 20),
+                                            (3, "omen", tuple(NO_OMEN if o == "None" else o      # same words everywhere
+                                                              for o in TL.STEP_OMENS.get(k, (NO_OMEN,))), 20),
                                             (4, "repeat", TL.REPEATS, 16)):
                 cur = st.get(key)
+                if key == "omen" and cur == "None":
+                    cur = NO_OMEN
                 var = tk.StringVar(value=cur if cur in values else values[0])
                 st[key] = "None" if var.get() == NO_OMEN else var.get()
                 cb = ttk.Combobox(self.pl_box, textvariable=var, values=list(values), state="readonly", width=width,
@@ -7295,7 +7300,7 @@ class App(tk.Tk):
         cp.pack(fill="x", pady=(0, 12))
         self._fit_wrap(ttk.Label(fp, text="Copies a report (no passwords or webhooks) and opens a GitHub issue: "
                                           "describe what happened and paste the report under it.",
-                                 style="Muted.TLabel", wraplength=470, justify="left")
+                                 style="Muted.TLabel", wraplength=300, justify="left")
                        ).grid(row=1, column=0, columnspan=2, sticky="w")
         tipped(fp, ttk.Button, "Copies the report and opens GitHub. The report is also saved as "
                                "problem_report.txt in the program's data folder.",
@@ -7303,13 +7308,13 @@ class App(tk.Tk):
 
         c2, f2 = self._card(sr, "PLEASE NOTE")
         c2.pack(fill="x")
-        self._fit_wrap(ttk.Label(f2, text=SAFE_NOTE if SAFE else RISK_NOTE, style="Muted.TLabel", wraplength=470,
+        self._fit_wrap(ttk.Label(f2, text=SAFE_NOTE if SAFE else RISK_NOTE, style="Muted.TLabel", wraplength=300,
                                  justify="left")).grid(row=1, column=0, sticky="w")
         self._fit_wrap(ttk.Label(f2, text=("Roll weights: " + self.pool.weight_source + ". PoE2's game files don't "
                                            "hold the real weights, so every odds and cost figure is an estimate.")
                                  if self.pool.weight_source else
                                  "Odds count every allowed tier as equally likely: a best case.",
-                                 style="Muted.TLabel", wraplength=470, justify="left")
+                                 style="Muted.TLabel", wraplength=300, justify="left")
                        ).grid(row=2, column=0, sticky="w", pady=(8, 0))
 
     # ---------- target stats ----------
