@@ -28,6 +28,7 @@ import poe2_calib as CB
 import poe2_automation as AU
 import poe2_filter as FL
 import poe2_build as BD
+import poe2_lang as LN
 import poe2_prices as PR
 
 # Game input. Missing libraries leave the window usable and say what to do.
@@ -99,6 +100,8 @@ DEFAULTS = {
     "price_open_trade": False,       # F7: also open the trade site (the price shows at the mouse either way)
     "calib_ui": 100,                 # the game's UI scale in %, for auto-calibration
     "build_code": "",                # Path of Building 2 export code (Build page)
+    "game_lang": "English",          # the game client's language: copied items are translated to English
+    "lang_learned": "{}",            # item types / bases the user named once (localized -> English, JSON)
     "queue_jobs": "[]",              # Craft queue jobs (JSON, poe2_automation.make_job)
     "st_from": "stash",              # Stash tools: the stash grid to pull from (stash / quad)
     "st_rar": "Magic,Rare", "st_cls": "", "st_text": "", "st_keepers": False, "st_min_t1": 1,
@@ -584,6 +587,10 @@ class App(tk.Tk):
         self._load_config()
         self.clog = CL.CraftLog(DATA_DIR, enabled=bool(self.vars["craft_log"].get()))
         self.book = PR.PriceBook(os.path.join(DATA_DIR, "prices_cache.json"))
+        self.translator = None            # set when the game runs in another language (poe2_lang)
+        self.trade_client, self._trade_index = None, None
+        self._mk_busy, self._pf_busy, self._pf_stop, self._mk_fetching = False, False, False, False
+        self._log_thread, self._log_stop = None, False
         self._build_ui()
         self.attributes("-topmost", self.vars["on_top"].get())
         self.protocol("WM_DELETE_WINDOW", self._close)
@@ -1346,6 +1353,8 @@ class App(tk.Tk):
         self.chk_sum = tk.Label(f1, text="", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 10), anchor="w",
                                 justify="left", wraplength=760)
         self.chk_sum.grid(row=3, column=0, sticky="w", pady=(8, 0))
+        self.chk_teach = tk.Frame(f1, bg=CARD)
+        self.chk_teach.grid(row=4, column=0, sticky="w", pady=(8, 0))
 
         c2, f2 = self._card(root, "MODS")
         c2.grid(row=3, column=0, sticky="ew", pady=(0, 12))
@@ -3165,6 +3174,7 @@ class App(tk.Tk):
         res = AX.analyze_item(text, self.affixes, self.pool, self.extra)
         self.chk_last = res
         self.chk_text = text
+        self._lang_ask(text, res)
         if not res["item_class"]:
             self.chk_title.config(text="That isn't item text")
             self.chk_sub.config(text=f"Hover an item in the game and press {COPY_NAME} first.")
@@ -3295,7 +3305,7 @@ class App(tk.Tk):
                     text = pyperclip.paste() or ""
                     if "Rarity:" in text:
                         break
-                self.q.put(("check_price" if price else "check", text))
+                self.q.put(("check_price" if price else "check", self._tr(text)))
             except Exception as e:
                 self.q.put(("log", f"Item check failed: {e}", RED))
         threading.Thread(target=work, daemon=True).start()
@@ -4809,9 +4819,19 @@ class App(tk.Tk):
 
     def _clip_get(self):
         try:
-            return self.clipboard_get()
+            return self._tr(self.clipboard_get())
         except Exception:
             return ""
+
+    def _tr(self, text):
+        """Copied item text in English (non-English game clients, see poe2_lang)."""
+        t = getattr(self, "translator", None)
+        if t is None or not text:
+            return text
+        try:
+            return t.translate(text)
+        except Exception:
+            return text
 
     def _pl_copy_code(self):
         if not self.pl_steps:
@@ -5364,6 +5384,74 @@ class App(tk.Tk):
             return
         self._close()
 
+    # ---------- game language ----------
+    def _lang_learned(self):
+        try:
+            d = json.loads(self.vars["lang_learned"].get() or "{}")
+            return d if isinstance(d, dict) else {}
+        except Exception:
+            return {}
+
+    def _lang_start(self):
+        lang = self.vars["game_lang"].get()
+        if lang in ("", "English"):
+            self.translator = None
+            if hasattr(self, "lang_note"):
+                self.lang_note.config(text="")
+            return
+        self.lang_note.config(text=f"Getting the {lang} word lists...", foreground=MUTED)
+        learned = self._lang_learned()
+
+        def work():
+            try:
+                t = LN.load(DATA_DIR, lang, TR.TRADE_UA.format(ver=APP_VERSION), learned=learned)
+                msg, col = f"{lang}: {len(t.m.get('stats', {})):,} mod texts ready.", GREEN
+            except Exception as e:
+                t, msg, col = None, f"Couldn't get the {lang} word lists: {e}", RED
+            self.translator = t
+            self.after(0, lambda: self.lang_note.config(text=msg, foreground=col))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _lang_ask(self, text, res):
+        """Non-English client: ask once for an item type or base name the program doesn't know yet."""
+        box = getattr(self, "chk_teach", None)
+        if box is None:
+            return
+        for w in box.winfo_children():
+            w.destroy()
+        if getattr(self, "translator", None) is None or "Rarity:" not in (text or ""):
+            return
+        cls = res.get("item_class") or ""
+        if cls and cls not in self.affixes.classes:
+            ask, values = cls, sorted(self.affixes.classes)
+            q = f"Which item type is \"{cls}\"?"
+        else:
+            base = PR._base_line(text) if (res.get("rarity") or "").lower() in ("normal", "magic") else ""
+            lines = [l.strip() for l in text.splitlines() if l.strip()]
+            if (res.get("rarity") or "").lower() == "rare" and len(lines) > 3:
+                base = lines[3]
+            variants = self.pool.variants(cls) if cls else []
+            if not base or not variants or base in variants or any(v in base for v in variants):
+                return
+            ask, values = base, sorted(variants)
+            q = f"Which base is \"{base}\"?"
+        tk.Label(box, text=q, bg=CARD, fg="#e0a050", font=("Segoe UI", 9)).pack(side="left", padx=(0, 8))
+        var = tk.StringVar(value="")
+        cb = ttk.Combobox(box, textvariable=var, values=values, state="readonly", width=28)
+        cb.pack(side="left")
+        cb.bind("<<ComboboxSelected>>", lambda e: self._lang_teach(ask, var.get()))
+        Tooltip(cb, "Asked once: the program remembers it for every item after this.")
+
+    def _lang_teach(self, localized, english):
+        d = self._lang_learned()
+        d[localized] = english
+        self.vars["lang_learned"].set(json.dumps(d, ensure_ascii=False))
+        if getattr(self, "translator", None):
+            self.translator.learned[localized] = english
+        self._save_config(quiet=True)
+        if getattr(self, "chk_text", ""):
+            self.check_text(self.chk_text.replace(localized, english))
+
     # ---------- profiles ----------
     PROFILE_DIR = os.path.join(DATA_DIR, "profiles")
 
@@ -5442,6 +5530,20 @@ class App(tk.Tk):
                variable=self.vars["on_top"],
                command=lambda: self.attributes("-topmost", self.vars["on_top"].get())
                ).grid(row=1, column=0, sticky="w")
+
+        lr = ttk.Frame(f, style="Card.TFrame")
+        lr.grid(row=2, column=0, sticky="w", pady=(8, 0))
+        ttk.Label(lr, text="Game language", style="TLabel").pack(side="left")
+        lb = ttk.Combobox(lr, textvariable=self.vars["game_lang"], values=list(LN.HOSTS), state="readonly", width=12)
+        lb.pack(side="left", padx=(12, 0))
+        lb.bind("<<ComboboxSelected>>", lambda e: (self._save_config(quiet=True), self._lang_start()))
+        InfoIcon(lr, "Your Path of Exile 2 client's language. Copied items are translated to English with the trade "
+                     "site's word lists (downloaded once). Item Check asks you once for each item type and base "
+                     "name it doesn't know yet. Experimental: tiers come from the numbers, since the game's tier "
+                     "headers aren't translated.").pack(side="left", padx=(6, 0))
+        self.lang_note = ttk.Label(f, text="", style="Muted.TLabel")
+        self.lang_note.grid(row=3, column=0, sticky="w")
+        self.after(1200, self._lang_start)
 
         c1, f1 = self._card(sl, "CLICKING AND READING")
         c1.pack(fill="x", pady=(0, 12))
@@ -6601,7 +6703,7 @@ class App(tk.Tk):
                 if text != marker and "Rarity:" in text:
                     if waited < cfg["copy_ms"]:
                         continue
-                    return text
+                    return self._tr(text)
         return ""
 
     def _use_chaos(self, cfg):

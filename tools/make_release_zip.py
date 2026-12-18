@@ -11,7 +11,7 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = ["poe2_roller.py", "poe2_affixes.py", "poe2_tools.py", "poe2_update.py", "poe2_trade.py", "poe2_alerts.py",
-         "poe2_craftlog.py", "poe2_market.py", "poe2_prices.py", "poe2_clientlog.py", "poe2_calib.py", "poe2_automation.py", "poe2_filter.py", "poe2_build.py",
+         "poe2_craftlog.py", "poe2_market.py", "poe2_prices.py", "poe2_clientlog.py", "poe2_calib.py", "poe2_automation.py", "poe2_filter.py", "poe2_build.py", "poe2_lang.py",
          "Start_PoE2Roller.bat", "Start-PoE2Roller.ps1", "Start_PoE2Roller.command", "README_FIRST.txt", "README.md",
          "LICENSE", "requirements.txt"]
 

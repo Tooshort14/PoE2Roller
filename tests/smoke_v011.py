@@ -146,4 +146,22 @@ BOOT = "Item Class: Boots\r\nRarity: Rare\r\nX\r\nLuxurious Slippers\r\n--------
 a.check_text(BOOT)
 vt = a.vs_title.config.call_args_list[-1][1]["text"]
 check("Against your Boots" in vt and "1 better" in vt, vt)
+# languages (word lists from the real French/German trade data, 2026-12-17)
+import json as _j, poe2_lang as LN
+FX = _j.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "lang_fixture.json"), encoding="utf-8"))
+tr = LN.Translator(FX["fr"]["maps"])
+FR = "Classe d'objet: Bottes\nRareté: Rare\nPas Sombres\nSouliers luxueux\n--------\nNiveau de l'objet: 80\n--------\n+60 de Vie maximale\n+30% à la Résistance au feu\n25% d'Augmentation de la Vitesse de déplacement"
+out = tr.translate(FR)
+check("Rarity: Rare" in out and "Item Level: 80" in out and "+60 to maximum Life" in out and "+30% to Fire Resistance" in out
+      and "25% increased Movement Speed" in out and "Pas Sombres" in out, out)
+check(tr.translate("Item Class: Boots\nRarity: Rare") == "Item Class: Boots\nRarity: Rare", "English unchanged")
+de = LN.Translator(FX["de"]["maps"], {"Stiefel": "Boots"})
+check(de.translate("Gegenstandsklasse: Stiefel\nSeltenheit: Magisch\nX\n--------\nFügt Angriffen 5 bis 10 physischen Schaden hinzu")
+      .endswith("Adds 5 to 10 Physical Damage to Attacks") and "Item Class: Boots" in de.translate("Gegenstandsklasse: Stiefel\nSeltenheit: Selten"), "german + learned type")
+a.translator = tr
+a.check_text(a._tr(FR))
+q = [c for c in a.chk_teach.winfo_children.return_value] if hasattr(a.chk_teach.winfo_children, "return_value") else []
+a._lang_teach("Bottes", "Boots")
+check(a._lang_learned() == {"Bottes": "Boots"} and "Item Class: Boots" in a.chk_text, a.chk_text[:40])
+a.translator = None
 print(f"{ok} checks passed")
