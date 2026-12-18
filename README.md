@@ -6,9 +6,20 @@ A Windows crafting helper for Path of Exile 2 (beta).
 
 **[Download the latest version](https://github.com/Tooshort14/PoE2Roller/releases/latest)**
 
-- **Windows, easiest:** take **PoE2Roller.exe** and double-click it. Nothing to install, no Python needed.
+There are two editions. Pick one:
+
+- **PoE2Roller** has everything, including the pages that click in the game for you (Chaos spam, Transmute &
+  Augment, Waystone roller, Craft queue, Stash scanner, Stash tools, chat keys, quick sell, reprice key).
+  Automating the game goes against GGG's rules: that part is your own risk.
+- **PoE2Roller-Safe** has no automation at all. It never clicks, presses a key or moves your mouse: you copy
+  an item with Ctrl+Alt+C and it reads that. Planner, odds, Vaal, Item and Price check, regex, prices, shop
+  watch and map tracker all work the same. Replies and prices go on your clipboard to paste yourself.
+
+Each edition updates itself to the same edition.
+
+- **Windows, easiest:** take **PoE2Roller.exe** (or **PoE2Roller-Safe.exe**) and double-click it. Nothing to install, no Python needed.
   If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
-- **Windows, from the script:** take **PoE2Roller-x.y.z.zip**, unzip it anywhere and double-click
+- **Windows, from the script:** take **PoE2Roller-x.y.z.zip** (or **PoE2Roller-Safe-x.y.z.zip**), unzip it anywhere and double-click
   `Start_PoE2Roller.bat` (it sets up Python by itself). Use this if your antivirus blocks the exe.
 - **Mac (new, untested):** take the zip, install Python from python.org, then double-click
   `Start_PoE2Roller.command`. See README_FIRST.txt for the permissions macOS asks for.

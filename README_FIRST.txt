@@ -4,10 +4,17 @@ PoE2 Roller (beta)
 A crafting helper for Path of Exile 2 (Windows; Mac support is new and untested, see ON A MAC).
 
 
+TWO EDITIONS
+------------
+PoE2Roller has everything, including pages that click in the game for you (your own risk: automating
+the game goes against GGG's rules). PoE2Roller-Safe has no automation: it never clicks, presses a key or
+moves your mouse. Copy an item in the game with Ctrl+Alt+C and it reads that. Each one updates to itself.
+
+
 GETTING STARTED
 ---------------
-Easiest on Windows: download PoE2Roller.exe from the release page instead and double-click it
-(no Python needed). This folder is the script version, for when an antivirus blocks the exe:
+Easiest on Windows: download PoE2Roller.exe (or PoE2Roller-Safe.exe) from the release page instead and
+double-click it (no Python needed). This folder is the script version, for when an antivirus blocks the exe:
 
 1. Unzip this folder anywhere (do not run it from inside the zip).
 2. Double-click  Start_PoE2Roller.bat

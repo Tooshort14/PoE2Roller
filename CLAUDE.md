@@ -244,3 +244,18 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   (HK action "reprice", one key = one item, owner confirms in game): Ctrl+click item (stash/quad calibration grid)
   + Ctrl+A, Ctrl+V the price. NOT live-tested in game (Ange's panel position and the price box focus are
   assumptions). Live-tested against a public shop on the trade site: works, ~3 s per comparison.
+
+## Two editions (owner's decision, 2026-12-18; local until the owner says push)
+- `poe2_edition.py`: EDITION "full" (env POE2ROLLER_EDITION=safe only for tests) or "safe" (the Safe builds
+  write a one-line file). `SAFE` in poe2_roller.py: pyautogui is never imported, `AUTO_PAGES` (Chaos spam,
+  Transmute & Augment, Waystone roller, Craft queue, Stash scanner, Stash tools) are built but hidden
+  (SideNav `hidden`), `_no_input()` guards every run/test/wizard/reprice/quick-sell entry, the low-level input
+  functions raise RuntimeError, hotkeys only do Item check / Price check / Craft odds and read the clipboard
+  (`_clipboard_item`: the player copies with Ctrl+Alt+C; owner chose "the app never presses a key at all"),
+  Sales replies and My shop prices go on the clipboard (`_chat_copy`, `_shop_copy_price`), the planner hides
+  its RUN IN GAME card, Settings hides clicking, calibration, craft log and run alerts.
+- Any NEW feature that clicks, types or moves the mouse must be guarded the same way and added to
+  tests/smoke_safe.py (it plants a recording pyautogui and fails on any input in Safe).
+- Releases: PoE2Roller.exe + PoE2Roller-<v>.zip (full), PoE2Roller-Safe.exe (built with --exclude-module
+  pyautogui...) + PoE2Roller-Safe-<v>.zip (`make_release_zip.safe_file`: edition file, requirements and launchers
+  without pyautogui). The updater takes only its own edition's files (`UP.ASSETS`). Same data folder and config.
