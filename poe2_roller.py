@@ -67,7 +67,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller Safe" if SAFE else "PoE2 Roller"
-APP_VERSION = "0.12.0"
+APP_VERSION = "0.13.0"
 IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform.startswith("win")
 COPY_KEYS = ("command", "alt", "c") if IS_MAC else ("ctrl", "alt", "c")   # PoE2's advanced item copy
@@ -6324,10 +6324,10 @@ class App(tk.Tk):
             k = st.get("kind", "Chaos")
             r = i + 1
             ttk.Label(self.pl_box, text=str(i + 1), width=3).grid(row=r, column=0, sticky="w", padx=(0, 6), pady=2)
-            for col, key, values, width in ((1, "kind", TL.STEP_KINDS, 13),
-                                            (2, "tier", TL.STEP_TIERS[k], 18),
-                                            (3, "omen", TL.STEP_OMENS.get(k, (NO_OMEN,)), 24),
-                                            (4, "repeat", TL.REPEATS, 17)):
+            for col, key, values, width in ((1, "kind", TL.STEP_KINDS, 13),     # fits 1240 px wide windows
+                                            (2, "tier", TL.STEP_TIERS[k], 17),
+                                            (3, "omen", TL.STEP_OMENS.get(k, (NO_OMEN,)), 20),
+                                            (4, "repeat", TL.REPEATS, 16)):
                 cur = st.get(key)
                 var = tk.StringVar(value=cur if cur in values else values[0])
                 st[key] = "None" if var.get() == NO_OMEN else var.get()
@@ -6350,7 +6350,7 @@ class App(tk.Tk):
             if k in TL.TYPED_PRICE_STEPS:
                 if k == "Essence":
                     ev = tk.StringVar(value=tnames[min(int(st.get("essence", 0) or 0), len(tnames) - 1)])
-                    cb = ttk.Combobox(extra, textvariable=ev, values=tnames, state="readonly", width=14,
+                    cb = ttk.Combobox(extra, textvariable=ev, values=tnames, state="readonly", width=12,
                                       style="Wide.TCombobox")
                     cb.pack(side="left")
                     cb.bind("<<ComboboxSelected>>",

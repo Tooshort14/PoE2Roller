@@ -35,6 +35,7 @@ copy /y poe2_edition.py poe2_edition.full >nul
 pyinstaller --noconfirm --clean --onefile --windowed --noupx ^
     --name PoE2Roller-Safe ^
     --hidden-import pynput.keyboard._win32 ^
+    --hidden-import pynput.mouse._win32 ^
     --exclude-module pyautogui --exclude-module pymsgbox --exclude-module pytweening ^
     --exclude-module pyscreeze --exclude-module mouseinfo --exclude-module pygetwindow ^
     --add-data "data;data" ^

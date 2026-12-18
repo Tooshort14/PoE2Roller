@@ -233,6 +233,7 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   F7 price popup (unique). Not live-tested: Craft queue, Stash tools (owner's inventory is empty), Sales/Map tracker
   in real use, languages in a non-English client. Still open: the visual overhaul (task: "looks like a basic
   Python app"). APP_VERSION 0.11.0: released 2026-12-17 on the owner's go (19:15). 0.12.0 (My shop + error-message fix) released 2026-12-17 21:58 on the owner's go.
+  0.13.0 (Vaal, craft odds window, Safe edition) released 2026-12-18 on the owner's go.
 - 2026-12-17 evening, after v0.11.0 (not pushed): **My shop** page (Trade & Maps, `poe2_shop.py`, test
   `tests/smoke_shop.py` 37). Owner asked for Ange price help; the unattended timed price drop was refused by the
   owner's choice ("leave out the bad thing"): never add it. Reads the trade site only: `my_query(account)` (status
