@@ -1509,7 +1509,7 @@ class App(tk.Tk):
                         self._trade_note(msg, GREEN if used else "#e0a050")
                     self.after(0, done)
             except Exception as e:
-                self.after(0, lambda: self._trade_note(f"Price check failed: {e}. The trade site's stat list "
+                self.after(0, lambda e=e: self._trade_note(f"Price check failed: {e}. The trade site's stat list "
                                                        "couldn't be loaded (internet?).", RED))
         threading.Thread(target=work, daemon=True).start()
 
@@ -2033,7 +2033,7 @@ class App(tk.Tk):
                 self.book.refresh(lg, force=True)
                 self.after(0, self._mk_fill)
             except Exception as e:
-                self.after(0, lambda: self.mk_age.config(text=f"Couldn't reach poe.ninja: {e}"))
+                self.after(0, lambda e=e: self.mk_age.config(text=f"Couldn't reach poe.ninja: {e}"))
         threading.Thread(target=work, daemon=True).start()
 
     # ---------- Market: profit finder ----------
@@ -5488,7 +5488,7 @@ class App(tk.Tk):
                 res = TL.Planner(pool, targets, need, ilvl, des).run(steps, trials, start=start)
                 self.after(0, lambda: self._pl_show(seq, steps, res))
             except Exception as e:
-                self.after(0, lambda: self.pl_sum.config(text=f"Simulation failed: {e}", fg=RED))
+                self.after(0, lambda e=e: self.pl_sum.config(text=f"Simulation failed: {e}", fg=RED))
         threading.Thread(target=work, daemon=True).start()
 
     def _pl_show(self, seq, steps, res):
@@ -5713,7 +5713,7 @@ class App(tk.Tk):
                 self.after(0, lambda: self._pl_market_show(lg, base, base_total, TR.price_summary(conv(base_p)),
                                                            fin_total, TR.price_summary(conv(fin_p)), skipped))
             except TR.RateLimited as e:
-                self.after(0, lambda: self.pl_market_lbl.config(text=f"Trade site busy: {e}.", fg="#e0a050"))
+                self.after(0, lambda e=e: self.pl_market_lbl.config(text=f"Trade site busy: {e}.", fg="#e0a050"))
             except Exception as e:
                 msg = f"{type(e).__name__}: {e}"
                 self.after(0, lambda: self.pl_market_lbl.config(
@@ -5760,7 +5760,7 @@ class App(tk.Tk):
                     self._save_config(quiet=True)
                 self.after(0, done)
             except Exception as err:
-                self.after(0, lambda: self.pl_note.config(text=f"Couldn't reach poe.ninja: {err}"))
+                self.after(0, lambda err=err: self.pl_note.config(text=f"Couldn't reach poe.ninja: {err}"))
         threading.Thread(target=work, daemon=True).start()
 
     # =====================================================================
@@ -9074,7 +9074,7 @@ class StatPicker(tk.Toplevel):
                     raise ValueError("Chaos, Divine or Exalted price missing from poe.ninja's answer.")
                 self.after(0, lambda: self._got_prices(lg, leagues, d / c, c / e, None, prices))
             except Exception as err:
-                self.after(0, lambda: self._got_prices(league, [], 0, 0, err))
+                self.after(0, lambda err=err: self._got_prices(league, [], 0, 0, err))
         threading.Thread(target=work, daemon=True).start()
 
     def _got_prices(self, league, leagues, cpd, epc, err, prices=None):
