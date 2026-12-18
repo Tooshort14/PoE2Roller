@@ -4250,10 +4250,6 @@ class App(tk.Tk):
             cb.grid(row=r, column=1, sticky="w", padx=(12, 0), pady=(0 if r == 1 else 8, 0))
             cb.bind("<<ComboboxSelected>>", lambda e, k=key: self._vaal_pick(k))
             self.vl_boxes[key] = cb
-        tipped(f1, ttk.Checkbutton, "The Omen of Corruption takes away the 'No change' outcome, so every Vaal Orb "
-                                    "does something. It no longer drops, but some players still have one.",
-               text="Omen of Corruption", variable=self.vars["vaal_omen"],
-               command=self._vaal_refresh).grid(row=4, column=0, columnspan=2, sticky="w", pady=(12, 0))
         bar = ttk.Frame(f1, style="Card.TFrame")
         bar.grid(row=5, column=0, columnspan=2, sticky="w", pady=(14, 0))
         tipped(bar, ttk.Button, "Copy an item in game (Ctrl+Alt+C) and press this: its type, base and any Vaal "
@@ -4327,7 +4323,7 @@ class App(tk.Tk):
         base = None if base in ("", "Any base") else base
         uniq = self.vars["vaal_unique"].get()
         uniq = None if uniq in ("", "Not a unique") else uniq
-        return cls, base, uniq, bool(self.vars["vaal_omen"].get())
+        return cls, base, uniq, False      # the Omen of Corruption can't be obtained since 0.5.0
 
     def _vaal_refresh(self):
         if not hasattr(self, "vl_tree"):
@@ -4359,12 +4355,9 @@ class App(tk.Tk):
         got = [r for r in rows if r[0] in want]
         if got:
             p = sum(r[2] for r in got)
-            price, missing = self._pl_price_div({"kind": "Vaal", "tier": "Orb",
-                                                 "omen": "Corruption (removes No change)" if omen else "None"})
+            price, missing = self._pl_price_div({"kind": "Vaal", "tier": "Orb", "omen": "None"})
             cpd, epc = self._rates()
-            omen_only = bool(missing) and price > 0 and all(m.startswith("omen: ") for m in missing)
-            cost = (f"  ·  about {PR.fmt_div(price / p, cpd, epc)}" + (" plus the omens" if omen_only else "")
-                    if price and (not missing or omen_only) and p else "")
+            cost = f"  ·  about {PR.fmt_div(price / p, cpd, epc)}" if price and not missing and p else ""
             self.vl_sum.config(text=f"{p * 100:.1f}% per Vaal Orb to get a wanted enchantment  ·  about "
                                     f"{1 / p:,.0f} items{cost}", fg=ACCENT)
         else:

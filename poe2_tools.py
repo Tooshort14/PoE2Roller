@@ -318,7 +318,7 @@ STEP_OMENS = {"Exalted": ("None", "Sinistral Exaltation (prefix)", "Dextral Exal
               "Essence": ("None", "Sinistral Crystallisation (removes a prefix)",
                           "Dextral Crystallisation (removes a suffix)"),
               "Desecrate": ("None", "Sinistral Necromancy (prefix)", "Dextral Necromancy (suffix)"),
-              "Vaal": ("None", "Corruption (removes No change)")}
+              "Vaal": ("None",)}   # Omen of Corruption: no longer obtainable since 0.5.0 (poe2wiki), so not offered
 OMEN_PRICE_NAME = {                   "Whittling (removes the lowest level mod)": "omen of whittling","Sinistral Exaltation (prefix)": "omen of sinistral exaltation",
                    "Dextral Exaltation (suffix)": "omen of dextral exaltation",
                    "Greater Exaltation (2 mods)": "omen of greater exaltation",
@@ -329,8 +329,7 @@ OMEN_PRICE_NAME = {                   "Whittling (removes the lowest level mod)"
                    "Sinistral Crystallisation (removes a prefix)": "omen of sinistral crystallisation",
                    "Dextral Crystallisation (removes a suffix)": "omen of dextral crystallisation",
                    "Sinistral Necromancy (prefix)": "omen of sinistral necromancy",
-                   "Dextral Necromancy (suffix)": "omen of dextral necromancy",
-                   "Corruption (removes No change)": "omen of corruption"}
+                   "Dextral Necromancy (suffix)": "omen of dextral necromancy"}
 REPEATS = ("Once", "Until a stat lands", "Until done")
 
 

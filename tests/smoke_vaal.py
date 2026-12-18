@@ -88,7 +88,7 @@ check(0.29 < n / 3000 < 0.38, n / 3000)
 check(TL.can_use({"kind": "Vaal"}, TL.item_state(RING))[0] is False, "can't Vaal a corrupted item")
 check(TL.can_use({"kind": "Vaal"}, TL.item_state(RING.replace("Corrupted\n", "")))[0], "can Vaal")
 check(TL.run_slot({"kind": "Vaal"}) == "Vaal Orb" and TL.orb_price_name("Vaal", "Orb") == "vaal orb", "slot, price")
-check("Vaal" in TL.STEP_KINDS and TL.STEP_OMENS["Vaal"][1].startswith("Corruption"), "planner step")
+check("Vaal" in TL.STEP_KINDS and TL.STEP_OMENS["Vaal"] == ("None",), "planner step, no Omen of Corruption")
 
 # trade: enchantment lines become enchant filters
 class Index:
@@ -126,8 +126,8 @@ a._vaal_refresh()
 check("4.2% per Vaal Orb" in a.vl_sum.cget("text"), a.vl_sum.cget("text"))
 rx = a.vl_rx.get()
 check(rx == '"skill|to ch"', rx)
-a.vars["vaal_omen"].set(True); a._vaal_refresh()
-check("5.6% per Vaal Orb" in a.vl_sum.cget("text"), a.vl_sum.cget("text"))
+a.vars["vaal_omen"].set(True); a._vaal_refresh()      # an old saved setting changes nothing: the omen is gone
+check("4.2% per Vaal Orb" in a.vl_sum.cget("text"), a.vl_sum.cget("text"))
 a.vars["vaal_omen"].set(False); a._vaal_refresh()
 check("Andvarius" in a._vaal_uniques("Rings"), "ring uniques")
 # Item check
@@ -141,8 +141,7 @@ ov = a.odds_win
 ov.pick("Vaal")
 check(ov.kind == "Vaal" and len(ov._vaal_rows()) == 12, "Vaal in the window")
 check(set(ov._vaal_wanted()) == {"CorruptionChaosResistance1", "CorruptionIncreasedSkillSpeed1"}, "wanted from page")
-ov.pick_omen("Corruption (removes No change)")
-check(ov.omen and abs(sum(p for _i, _t, p in ov._vaal_rows()) - 1 / 3) < 1e-9, "omen: enchant 1/3")
+check(OV.omens_for("Vaal") == [], "no omens offered for Vaal")
 UNIQ = """Item Class: Rings
 Rarity: Unique
 Andvarius

@@ -4,7 +4,8 @@ ranges of a unique's modifiers, and the Vaal enchantments on a copied item.
 
 Outcomes (poe2wiki "Corrupted", 1.0): every outcome of an item's list is equally likely; inside "adds a Vaal
 enchantment" every enchantment the item type can have is equally likely (all have item level 1 and weight 1).
-The Omen of Corruption removes the "No change" outcome (not the socket outcome that does nothing on jewellery)."""
+outcomes(omen=True) models the Omen of Corruption (no "No change" outcome). It can't be obtained since 0.5.0
+(poe2wiki), so the app doesn't offer it; the option stays for the planner's own tests."""
 import json
 import os
 import re
