@@ -214,7 +214,7 @@ for _k in ("alch", "chaos", "exalt"):
         DEFAULTS[f"wr_{_k}{_n}_x"] = 0
         DEFAULTS[f"wr_{_k}{_n}_y"] = 0
 TA_GRIDS = {"inventory": (12, 5), "stash": (12, 12), "quad": (24, 24)}   # columns, rows
-NO_OMEN = "(no omens for this step)"
+NO_OMEN = "No omen"
 # PoE2's game files don't hold real roll weights, so every estimate treats every allowed tier as equally likely.
 # Top tiers are much rarer in the game, so the real cost is often far higher. Shown wherever odds or costs are.
 WEIGHT_WARN_SHORT = "Best case only: real costs are often 10 to 50 times higher. Use Craft of Exile for weighted odds."
@@ -1702,9 +1702,9 @@ class App(tk.Tk):
     # Stash scanner tab
     # =====================================================================
     SC_MODES = (("inventory", "Inventory"), ("stash", "Stash tab"), ("quad", "Quad stash tab"))
-    SC_COLS = (("cell", "Cell", 60), ("cls", "Item type", 120), ("name", "Name", 130), ("base", "Base", 150),
+    SC_COLS = (("cell", "Cell", 52), ("cls", "Item type", 110), ("name", "Name", 130), ("base", "Base", 140),
                ("rarity", "Rarity", 60),
-               ("ilvl", "iLvl", 40), ("t1", "T1", 34), ("t2", "T2", 34), ("open", "Open", 56), ("top", "Best mods", 420))
+               ("ilvl", "iLvl", 44), ("t1", "T1", 36), ("t2", "T2", 36), ("open", "Open", 56), ("top", "Best mods", 420))
 
     def _build_sc_tab(self):
         root = self._tab("Stash scanner")
@@ -1792,7 +1792,9 @@ class App(tk.Tk):
         tv.grid(row=2, column=0, sticky="ew")
         sb = ttk.Scrollbar(f3, orient="vertical", command=tv.yview)
         sb.grid(row=2, column=1, sticky="ns")
-        tv.configure(yscrollcommand=sb.set)
+        xb = ttk.Scrollbar(f3, orient="horizontal", command=tv.xview)    # more columns than fit: scroll sideways
+        xb.grid(row=3, column=0, sticky="ew")
+        tv.configure(yscrollcommand=sb.set, xscrollcommand=xb.set)
         tv.bind("<Double-1>", lambda e: self._sc_open())
         self.sc_tree = tv
         self.sc_sort_key = ("t1", True)
@@ -5087,8 +5089,8 @@ class App(tk.Tk):
         if m:
             self.rx_des_ck.pack(side="left", padx=(14, 0))
             if m == "Waystones":
-                cols = (("pick", "", 28), ("mod", "Mod", 300), ("waystones", "Drops", 58), ("rarity", "Rarity", 60),
-                        ("pack", "Pack", 52), ("magic_rare", "Magic", 58), ("effectiveness", "Effect", 60))
+                cols = (("pick", "", 24), ("mod", "Mod", 300), ("waystones", "Drops", 50), ("rarity", "Rarity", 52),
+                        ("pack", "Pack", 44), ("magic_rare", "Magic", 50), ("effectiveness", "Effect", 50))
             else:                        # tablet mods carry no waystone bonuses
                 cols = (("pick", "", 28), ("mod", "Mod", 520))
             (self.rx_min_frame.grid() if m == "Waystones" else self.rx_min_frame.grid_remove())
@@ -5958,7 +5960,7 @@ class App(tk.Tk):
         ck.pack(side="left")
         Tooltip(ck, "A fractured mod can't be removed by Chaos, Annulment or essences, and blocks its mod group. "
                     "If it is one of your stats, that stat is already done.")
-        self.pl_frac_box = ttk.Combobox(fr, state="readonly", width=44)
+        self.pl_frac_box = ttk.Combobox(fr, state="readonly", width=52)
         self.pl_frac_box.pack(side="left", padx=(12, 0))
         self.pl_frac_box.bind("<<ComboboxSelected>>", lambda e: self._pl_frac_pick())
         self.pl_frac_tier_box = ttk.Combobox(fr, textvariable=self.vars["pl_frac_tier"], state="readonly", width=5)
@@ -7282,21 +7284,24 @@ class App(tk.Tk):
 
         cp, fp = self._card(sl, "SOMETHING WRONG?")
         cp.pack(fill="x", pady=(0, 12))
-        ttk.Label(fp, text="Copies a report (no passwords or webhooks) and opens a GitHub issue: describe what "
-                           "happened and paste the report under it.", style="Muted.TLabel", wraplength=470,
-                  justify="left").grid(row=1, column=0, columnspan=2, sticky="w")
+        self._fit_wrap(ttk.Label(fp, text="Copies a report (no passwords or webhooks) and opens a GitHub issue: "
+                                          "describe what happened and paste the report under it.",
+                                 style="Muted.TLabel", wraplength=470, justify="left")
+                       ).grid(row=1, column=0, columnspan=2, sticky="w")
         tipped(fp, ttk.Button, "Copies the report and opens GitHub. The report is also saved as "
                                "problem_report.txt in the program's data folder.",
                text="Report a problem", command=self.report_problem).grid(row=2, column=0, sticky="w", pady=(8, 0))
 
         c2, f2 = self._card(sr, "PLEASE NOTE")
         c2.pack(fill="x")
-        ttk.Label(f2, text=SAFE_NOTE if SAFE else RISK_NOTE, style="Muted.TLabel", wraplength=470, justify="left"
-                  ).grid(row=1, column=0, sticky="w")
-        ttk.Label(f2, text=("Roll weights: " + self.pool.weight_source + ". PoE2's game files don't hold the real "
-                            "weights, so every odds and cost figure is an estimate.") if self.pool.weight_source else
-                  "Odds count every allowed tier as equally likely: a best case.",
-                  style="Muted.TLabel", wraplength=470, justify="left").grid(row=2, column=0, sticky="w", pady=(8, 0))
+        self._fit_wrap(ttk.Label(f2, text=SAFE_NOTE if SAFE else RISK_NOTE, style="Muted.TLabel", wraplength=470,
+                                 justify="left")).grid(row=1, column=0, sticky="w")
+        self._fit_wrap(ttk.Label(f2, text=("Roll weights: " + self.pool.weight_source + ". PoE2's game files don't "
+                                           "hold the real weights, so every odds and cost figure is an estimate.")
+                                 if self.pool.weight_source else
+                                 "Odds count every allowed tier as equally likely: a best case.",
+                                 style="Muted.TLabel", wraplength=470, justify="left")
+                       ).grid(row=2, column=0, sticky="w", pady=(8, 0))
 
     # ---------- target stats ----------
     def _refresh_targets(self):
@@ -8089,6 +8094,20 @@ class App(tk.Tk):
             v["pause_btn"].config(state="normal" if running else "disabled",
                                   text=f"Pause ({hk_show(HOTKEYS['pause'])})")
             v["stop_btn"].config(state="normal" if running else "disabled")
+
+    def _fit_wrap(self, lbl, pad=6):
+        """Wrap a label's text at its card's width (follows the window size), so it never runs past the edge."""
+        box = lbl.master
+
+        def fit(e=None):
+            try:
+                w = int(box.winfo_width())
+            except Exception:
+                return
+            if w > 50:
+                lbl.configure(wraplength=w - pad)
+        box.bind("<Configure>", fit, add="+")
+        return lbl
 
     def _no_input(self):
         """Safe edition: True (and a short note) instead of anything that would click, type or move the mouse."""
