@@ -233,3 +233,14 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   F7 price popup (unique). Not live-tested: Craft queue, Stash tools (owner's inventory is empty), Sales/Map tracker
   in real use, languages in a non-English client. Still open: the visual overhaul (task: "looks like a basic
   Python app"). APP_VERSION 0.11.0: released 2026-12-17 on the owner's go (19:15).
+- 2026-12-17 evening, after v0.11.0 (not pushed): **My shop** page (Trade & Maps, `poe2_shop.py`, test
+  `tests/smoke_shop.py` 37). Owner asked for Ange price help; the unattended timed price drop was refused by the
+  owner's choice ("leave out the bad thing"): never add it. Reads the trade site only: `my_query(account)` (status
+  "any": offline merchant listings show; "online" returns none), fetch gives explicitMods as dicts
+  (description with [tag|text] markup, hash "stat.explicit.stat_N"), listing.stash x/y 0-based, indexed time.
+  Compares with "securable" (instant buyout) listings from others, own account left out; undercut / not selling
+  (stale hours) / gone = sold alerts via AL.send once each (ShopState in shop.json; one empty answer ignored).
+  Suggested price: whole number in the same currency, never below half, under 1 Chaos not watched. Reprice key
+  (HK action "reprice", one key = one item, owner confirms in game): Ctrl+click item (stash/quad calibration grid)
+  + Ctrl+A, Ctrl+V the price. NOT live-tested in game (Ange's panel position and the price box focus are
+  assumptions). Live-tested against a public shop on the trade site: works, ~3 s per comparison.
