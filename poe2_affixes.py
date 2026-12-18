@@ -89,6 +89,13 @@ class AffixData:
                     fam.add(r)
         except Exception as e:
             self.error = f"Could not read {self.path}: {e}"
+        for r in load_runes(os.path.join(os.path.dirname(self.path), RUNE_FILE)).get("rows", []):
+            r = {k: str(v) for k, v in r.items()}               # rune modifiers: their own families
+            key = (r["Affix"], r["Mod family"])
+            fam = self.classes[r["Item class"]].get(key)
+            if fam is None:
+                fam = self.classes[r["Item class"]][key] = Family(r["Item class"], r["Affix"], r["Mod family"])
+            fam.add(r)
         # names that more than one family of the same affix kind uses on an item class
         self.shared = defaultdict(set)
         for cls, fams in self.classes.items():
@@ -123,7 +130,7 @@ class AffixData:
         return [(k, out[k]) for k in order if out.get(k)]
 
     def families(self, cls):
-        return sorted(self.classes.get(cls, {}).values(), key=lambda f: (f.affix, f.label().lower()))
+        return sorted(self.classes.get(cls, {}).values(), key=lambda f: (f.affix, bool(f.rune), f.label().lower()))
 
     def family(self, cls, affix, family):
         if cls not in self.classes:                       # a saved stat of a class a patch renamed or split
@@ -144,6 +151,12 @@ class Family:
         self.tiers = {t: [] for t in TIERS}   # tier -> rows (one per base variant)
         self.applies = set()
         self.count = 0
+
+    @property
+    def rune(self):
+        """The socket-bound rune that lets this mod roll ("Uhtred's Sidereus"), or ''."""
+        a = next(iter(self.applies), "")
+        return a[len("Rune: "):] if a.startswith("Rune: ") else ""
 
     def add(self, r):
         self.tiers.setdefault(r["Tier"], []).append(r)
@@ -344,6 +357,31 @@ def check_item(targets, text, data=None):
 
 
 # ---- roll cost estimate ----
+RUNE_FILE = "PoE2_rune_mods.json"
+_RUNE_CACHE = {}
+
+
+def load_runes(path):
+    """data/PoE2_rune_mods.json (tools/build_rune_mods.py): socket-bound runes that add a mod pool. {} if missing."""
+    if path not in _RUNE_CACHE:
+        try:
+            import json
+            with open(path, "r", encoding="utf-8") as f:
+                _RUNE_CACHE[path] = json.load(f)
+        except Exception:
+            _RUNE_CACHE[path] = {}
+    return _RUNE_CACHE[path]
+
+
+_RUNE_LINE_RE = re.compile(r"Can roll (\w+) modifiers", re.I)
+
+
+def rune_kind_of(text):
+    """'Chronomancy' when a copied item has a rune in it that lets it roll Chronomancy modifiers, else ''."""
+    m = _RUNE_LINE_RE.search(text or "")
+    return m.group(1).title() if m else ""
+
+
 def pool_path():
     base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
     return os.path.join(base, "data", "PoE2_mod_pool.json")
@@ -376,6 +414,11 @@ class ModPool:
         except Exception as e:
             self.error = f"Could not read {self.path}: {e}"
         self._apply_weights(weights_path or os.path.join(os.path.dirname(self.path), "PoE2_mod_weights.json"))
+        raw = load_runes(os.path.join(os.path.dirname(self.path), RUNE_FILE))
+        self.runes = raw.get("runes", {})          # rune name -> {"tag", "kind", "goes_in", "classes"}
+        self.rune_pools = raw.get("pools", {})     # item class -> rune name -> {"prefix": [...], "suffix": [...]}
+        self.rune_names = raw.get("names", {})     # mod id -> [affix name, text]
+        self._rune_cache = {}
 
     def _apply_weights(self, path):
         """Use estimated roll weights (data/PoE2_mod_weights.json, built by tools/build_coe_weights.py) where
@@ -421,6 +464,38 @@ class ModPool:
                 self.data[cls][base] = cache[key]
                 self.weighted[(cls, base)] = t
 
+    def runes_for(self, cls):
+        """The runes that add a mod pool to this item type, in a fixed order."""
+        return sorted(self.rune_pools.get(cls, {}))
+
+    def rune_named(self, kind):
+        """'Chronomancy' -> "Uhtred's Sidereus" ('' if unknown)."""
+        return next((n for n, r in self.runes.items() if r.get("kind", "").lower() == (kind or "").lower()), "")
+
+    def with_rune(self, cls, base, rune):
+        """The base's pool plus a socket-bound rune's mods (when the rune fits the item type), else the base's pool.
+        The game files give every rune mod weight 1 like all mods; with estimated weights on the base each rune
+        mod gets the median weight of its kind there, so they are as likely as a typical mod (an estimate)."""
+        pool = self.data.get(cls, {}).get(base)
+        extra = self.rune_pools.get(cls, {}).get(rune or "")
+        if pool is None or not extra:
+            return pool
+        key = (cls, base, rune)
+        if key not in self._rune_cache:
+            out = {}
+            for kind in ("prefix", "suffix"):
+                rows = list(pool.get(kind, []))
+                ws = sorted(m[3] for m in rows if m[3] > 0)
+                w = ws[len(ws) // 2] if ws else 1
+                for m in extra.get(kind, []):
+                    if m[5] is None or base in m[5]:
+                        rows.append([m[0], m[1], m[2], w, m[4]])
+                out[kind] = rows
+            for k, v in pool.items():
+                out.setdefault(k, v)
+            self._rune_cache[key] = out
+        return self._rune_cache[key]
+
     def is_weighted(self, cls, base):
         return (cls, base) in self.weighted
 
@@ -434,11 +509,12 @@ class ModPool:
     def level(self, cls, base):
         return self.info.get(cls, {}).get(base, ("", 0))[1]
 
-    def best_variant(self, cls, targets):
-        """The highest-level base whose pool has every target's mods."""
+    def best_variant(self, cls, targets, rune=""):
+        """The highest-level base whose pool (with the rune's mods, if any) has every target's mods."""
         vs = sorted(self.variants(cls), key=lambda b: -self.level(cls, b))
         for v in vs:
-            ids = {m[1] for t in ("prefix", "suffix") for m in self.data[cls][v][t]}
+            pool = self.with_rune(cls, v, rune) if rune else self.data[cls][v]
+            ids = {m[1] for t in ("prefix", "suffix") for m in pool[t]}
             if all(target_ids(t) & ids for t in targets):
                 return v
         return vs[0] if vs else ""
@@ -825,20 +901,27 @@ def analyze_item(text, data, pool, extra):
     out["base"] = base
     if not cls or cls not in pool.data:
         return out
-    pool_one = pool.data[cls].get(base) or next(iter(pool.data[cls].values()))
+    rune = pool.rune_named(rune_kind_of(text)) if hasattr(pool, "rune_named") else ""
+    if rune and rune not in pool.rune_pools.get(cls, {}):
+        rune = ""
+    out["rune"] = rune
+    base_key = base if base in pool.data[cls] else next(iter(pool.data[cls]))
+    pool_one = pool.with_rune(cls, base_key, rune) if rune else pool.data[cls][base_key]
     lad = ladders(pool_one)
+    names = dict(getattr(pool, "rune_names", {}) or {})
+    names.update(extra.names)
     lad_des = ladders(extra.desecrated_pool(cls, base or next(iter(pool.data[cls]))))
     by_name = {}
     for (k, fam), mids in list(lad.items()) + list(lad_des.items()):
         for mid in mids:
-            nm = (extra.names.get(mid) or ["", ""])[0]
+            nm = (names.get(mid) or ["", ""])[0]
             by_name.setdefault((k, nm), []).append((fam, mid, mids))
     for b in info["blocks"]:
         k = b["affix"].lower()
         cands = by_name.get((k, b["name"]), [])
         if len(cands) > 1:
             temps = {template(l) for l in b["lines"]}
-            narrowed = [c for c in cands if template(((extra.names.get(c[1]) or ["", ""])[1]).split(" / ")[0]) in temps]
+            narrowed = [c for c in cands if template(((names.get(c[1]) or ["", ""])[1]).split(" / ")[0]) in temps]
             cands = narrowed or cands
         row = {"kind": b["affix"], "name": b["name"], "lines": b["lines"], "flags": b.get("flags", ""),
                "tier": None, "tiers": None, "family": None, "game_tier": b.get("game_tier"),

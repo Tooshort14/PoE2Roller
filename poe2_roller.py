@@ -134,6 +134,7 @@ DEFAULTS = {
     "hk_reprice": "Off",
     "hk_odds": "f11",                # Craft odds overlay on the hovered item
     "vaal_targets": "[]",            # wanted Vaal enchantment ids (Vaal page), JSON
+    "item_rune": "",                 # socket-bound rune in the planned item (adds its mod pool)
     "vaal_cls": "Rings", "vaal_base": "", "vaal_unique": "", "vaal_omen": False,
     "sale_alert": True,              # alert (sound / notification / Discord) when someone wants to buy
     "hk_hideout": "", "hk_kingsmarch": "", "hk_exit": "", "hk_invite": "", "hk_trade": "", "hk_thanks": "",
@@ -215,6 +216,11 @@ for _k in ("alch", "chaos", "exalt"):
         DEFAULTS[f"wr_{_k}{_n}_y"] = 0
 TA_GRIDS = {"inventory": (12, 5), "stash": (12, 12), "quad": (24, 24)}   # columns, rows
 NO_OMEN = "No omen"
+NO_RUNE = "No rune"
+RUNE_TIP = ("A socket-bound rune (Runes of Aldur) in one of the item's Augment sockets lets Chaos, Exalted and the "
+            "other currencies also roll that rune's modifiers, e.g. Uhtred's Sidereus in boots: Chronomancy "
+            "modifiers. The game files hide how likely they are, so each counts as likely as a typical mod of the "
+            "item: an estimate.")
 # PoE2's game files don't hold real roll weights, so every estimate treats every allowed tier as equally likely.
 # Top tiers are much rarer in the game, so the real cost is often far higher. Shown wherever odds or costs are.
 WEIGHT_WARN_SHORT = "Best case only: real costs are often 10 to 50 times higher. Use Craft of Exile for weighted odds."
@@ -754,7 +760,10 @@ class CraftOverlay:
                 f"item level {res.get('ilvl') or '?'}"]
         if self.item.get("corrupted"):
             bits.append("corrupted")
-        tk.Label(left, text="  ·  ".join(b for b in bits if b), bg=BG, fg=MUTED, font=(OV_FONT, 10)).pack(anchor="w")
+        if res.get("rune"):
+            bits.append(f"{res['rune']} ({self.app.pool.runes.get(res['rune'], {}).get('kind', '')} mods)")
+        tk.Label(left, text="  ·  ".join(b for b in bits if b), bg=BG, fg=MUTED, font=(OV_FONT, 10),
+                 wraplength=560, justify="left").pack(anchor="w")
         tools = tk.Frame(h, bg=BG)
         tools.pack(side="right", anchor="n")
         for txt, tip, cmd in (("✕", "Close (Esc)", self.close), ("📌", "Keep on top", self.toggle_pin),
@@ -1241,6 +1250,8 @@ class App(tk.Tk):
         self.affixes = AX.AffixData()
         self.pool = AX.ModPool()
         self.extra = AX.ModExtra()
+        for mid, nm in getattr(self.pool, "rune_names", {}).items():     # rune mods get names like the rest
+            self.extra.names.setdefault(mid, nm)
         self.targets = []                 # Chaos spam stats: AX.Target, at most 3
         self.ta_targets = []              # Transmute & Augment stats
         self.views = {}                   # per tab: status, stats, progress, item and log boxes
@@ -4664,6 +4675,9 @@ class App(tk.Tk):
         op = res.get("open", {})
         if op.get("cap") and res["advanced"]:
             lines.append(f"Open: {op['prefix']} prefix, {op['suffix']} suffix.")
+        if res.get("rune"):
+            kind = self.pool.runes.get(res["rune"], {}).get("kind", "")
+            lines.append(f"{res['rune']} is in it: {kind} modifiers can roll too.")
         other = res.get("other", [])
         rolls = [o["roll"] for o in other if o["roll"] is not None]
         if rolls:
@@ -4854,7 +4868,7 @@ class App(tk.Tk):
             return
         res = AX.analyze_item(text, self.affixes, self.pool, self.extra)
         cls, base = res.get("item_class"), res.get("base")
-        pool_one = (self.pool.data.get(cls) or {}).get(base) if cls else None
+        pool_one = self.pool.with_rune(cls, base, res.get("rune", "")) if cls else None
         if not pool_one and cls in self.pool.data:
             pool_one = next(iter(self.pool.data[cls].values()))
         if not pool_one:
@@ -5975,6 +5989,13 @@ class App(tk.Tk):
         self.pl_start_box.bind("<<ComboboxSelected>>", lambda e: self._save_config(quiet=True))
         Tooltip(self.pl_start_box, "What the item looks like before step 1. Steps that can't be used on it "
                                    "(like Transmutation on a rare) are skipped.")
+        self.pl_rune_row = ttk.Frame(f1, style="Card.TFrame")
+        self.pl_rune_row.grid(row=3, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        ttk.Label(self.pl_rune_row, text="Rune in the item").pack(side="left")
+        self.pl_rune_box = ttk.Combobox(self.pl_rune_row, state="readonly", width=34)
+        self.pl_rune_box.pack(side="left", padx=(12, 0))
+        self.pl_rune_box.bind("<<ComboboxSelected>>", lambda e: self._pl_rune_pick())
+        InfoIcon(self.pl_rune_row, RUNE_TIP).pack(side="left", padx=(8, 0))
 
         c2, f2 = self._card(root, "ROUTE")
         c2.grid(row=2, column=0, sticky="ew", pady=(0, 12))
@@ -6104,12 +6125,27 @@ class App(tk.Tk):
                  "Rare: fractured + 3 random": ("rare", 3),
                  "Rare: fractured + 5 random (full)": ("rare", 5)}
 
+    # ---------- socket-bound runes (extra mod pools) ----------
+    def _rune_label(self, rune):
+        kind = self.pool.runes.get(rune, {}).get("kind", "")
+        return f"{rune}  ·  {kind}" if kind else rune
+
+    def _rune_from_label(self, label):
+        name = (label or "").split("  ·  ")[0].strip()
+        return name if name in self.pool.runes else ""
+
+    def _rune(self, cls):
+        """The planned item's socket-bound rune, if it fits this item type ('' otherwise)."""
+        r = self.vars["item_rune"].get() or ""
+        return r if r in self.pool.runes_for(cls) else ""
+
     def _pl_base_pool(self):
         cls = self.vars["item_class"].get()
+        rune = self._rune(cls)
         base = self.vars["est_variant"].get()
         if base not in self.pool.variants(cls):
-            base = self.pool.best_variant(cls, self.targets) if self.targets else ""
-        return cls, base, self.pool.data.get(cls, {}).get(base)
+            base = self.pool.best_variant(cls, self.targets, rune) if self.targets else ""
+        return cls, base, self.pool.with_rune(cls, base, rune)
 
     def _pl_frac_options(self):
         """{label: (kind, family, tier count)} of the mods that can roll on the base at this item level."""
@@ -6193,8 +6229,32 @@ class App(tk.Tk):
                  f"{self._num('est_ilvl', 1, 100)}   ·   goal: {need} of {len(self.targets)} stat(s)"]
         lines += [f"  {i + 1}.  {t.describe()}" for i, t in enumerate(self.targets)]
         self.pl_target_lbl.config(text="\n".join(lines))
+        self._pl_rune_refresh()
         self._pl_draw()
         self._pl_frac_refresh()
+
+    def _pl_rune_refresh(self):
+        """The rune choice: only the runes this item type takes (hidden when none do)."""
+        if not hasattr(self, "pl_rune_box"):
+            return
+        cls = self.vars["item_class"].get()
+        runes = self.pool.runes_for(cls)
+        self.pl_rune_box.config(values=[NO_RUNE] + [self._rune_label(r) for r in runes])
+        r = self._rune(cls)
+        self.pl_rune_box.set(self._rune_label(r) if r else NO_RUNE)
+        (self.pl_rune_row.grid() if runes else self.pl_rune_row.grid_remove())
+
+    def _pl_rune_pick(self):
+        cls = self.vars["item_class"].get()
+        rune = self._rune_from_label(self.pl_rune_box.get())
+        self.vars["item_rune"].set(rune if rune in self.pool.runes_for(cls) else "")
+        pool = self._pl_base_pool()[2] or {}
+        ids = {m[1] for k in ("prefix", "suffix") for m in pool.get(k, [])}
+        keep = [t for t in self.targets if AX.target_ids(t) & ids]    # rune stats go when the rune goes
+        if len(keep) != len(self.targets):
+            self.set_targets(cls, keep, self.vars["est_variant"].get())
+        self._save_config(quiet=True)
+        self._pl_show_target()
 
     def _pl_save(self):
         self.vars["pl_steps"].set(json.dumps(self.pl_steps))
@@ -6515,11 +6575,7 @@ class App(tk.Tk):
         if not self.targets:
             self.pl_sum.config(text="Choose stats first.", fg=RED)
             return
-        cls = self.vars["item_class"].get()
-        base = self.vars["est_variant"].get()
-        if base not in self.pool.variants(cls):
-            base = self.pool.best_variant(cls, self.targets)
-        pool = self.pool.data.get(cls, {}).get(base)
+        cls, base, pool = self._pl_base_pool()
         if not pool:
             self.pl_sum.config(text=f"No mod data for {cls}.", fg=RED)
             return
@@ -7412,10 +7468,11 @@ class App(tk.Tk):
             self.est_lbl.config(text="")
             return
         cls = self.targets[0].family.cls
+        rune = self._rune(cls)
         variant = self.vars["est_variant"].get()
         if variant not in self.pool.variants(cls):
-            variant = self.pool.best_variant(cls, self.targets)
-        pool = self.pool.data.get(cls, {}).get(variant) or {}
+            variant = self.pool.best_variant(cls, self.targets, rune)
+        pool = self.pool.with_rune(cls, variant, rune) or {}
         self._est_weighted = self.pool.is_weighted(cls, variant)
         targets, need = list(self.targets), self._num("need", 1, len(self.targets))
         ilvl, fr = self._num("est_ilvl", 1, 100), self.fractured_spec()
@@ -9666,6 +9723,15 @@ class StatPicker(tk.Toplevel):
         self.search_var.trace_add("write", lambda *a: self._fill())
         ttk.Label(top, text="Click to add, click again to remove", style="Muted.TLabel").grid(
             row=0, column=5, sticky="e")
+        self.rune_var = tk.StringVar(value=(app.vars["item_rune"].get() or NO_RUNE) if not self.ta else NO_RUNE)
+        self.rune_row = ttk.Frame(top, style="Card.TFrame")
+        if not self.ta:                       # Transmute & Augment works on normal bases: no rune there
+            self.rune_row.grid(row=1, column=1, columnspan=5, sticky="w", pady=(8, 0))
+        ttk.Label(self.rune_row, text="Rune").pack(side="left", padx=(0, 8))
+        self.rune_box = ttk.Combobox(self.rune_row, textvariable=self.rune_var, state="readonly", width=34)
+        self.rune_box.pack(side="left")
+        self.rune_box.bind("<<ComboboxSelected>>", lambda e: self._base_changed())
+        InfoIcon(self.rune_row, RUNE_TIP).pack(side="left", padx=(8, 0))
 
         tree_outer = tk.Frame(mid, bg=BORDER)
         tree_outer.grid(row=1, column=0, sticky="nsew")
@@ -9682,6 +9748,7 @@ class StatPicker(tk.Toplevel):
         self.tree.tag_configure("suffix_head", foreground=SUFFIX_C, background=CARD, font=("Segoe UI Semibold", 10))
         self.tree.tag_configure("gap", background=FIELD)
         self.tree.tag_configure("chosen", foreground=ACCENT, font=("Segoe UI Semibold", 10))
+        self.tree.tag_configure("rune", foreground=PURPLE)
         vsb = ttk.Scrollbar(tree_outer, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=vsb.set)
         self.tree.pack(side="left", fill="both", expand=True, padx=(1, 0), pady=1)
@@ -9754,13 +9821,18 @@ class StatPicker(tk.Toplevel):
             lbl.config(bg=SELECT if c == cls else CARD, fg=TEXT,
                        font=("Segoe UI Semibold", 10) if c == cls else ("Segoe UI", 10))
         self.cls_lbl.config(text=cls)
+        runes = self.pool.runes_for(cls)
+        self.rune_box.config(values=[NO_RUNE] + [self.app._rune_label(r) for r in runes])
+        if self.app._rune_from_label(self.rune_var.get()) not in runes:
+            self.rune_var.set(NO_RUNE)
+        (self.rune_row.grid() if runes and not self.ta else self.rune_row.grid_remove())
         variants = self.pool.variants(cls)
         saved = self.app.vars["ta_variant" if self.ta else "est_variant"].get()
         saved_cls = self.app.vars["ta_item_class" if self.ta else "item_class"].get()
         if saved in variants and saved_cls == cls:
             self.variant_var.set(saved)
         else:
-            self.variant_var.set(self.pool.best_variant(cls, self._targets()) if variants else "")
+            self.variant_var.set(self.pool.best_variant(cls, self._targets(), self._rune()) if variants else "")
         self._show_base()
         if not self.ta:
             self._frac_options()
@@ -9842,8 +9914,12 @@ class StatPicker(tk.Toplevel):
                           "game and press Ctrl+C first.", RED)
 
     # ---------- stat list ----------
+    def _rune(self):
+        r = self.app._rune_from_label(self.rune_var.get()) if not self.ta else ""
+        return r if r in self.pool.runes_for(self.cls) else ""
+
     def _pool(self):
-        return self.pool.data.get(self.cls, {}).get(self.variant_var.get()) or {}
+        return self.pool.with_rune(self.cls, self.variant_var.get(), self._rune()) or {}
 
     def _ilvl(self):
         try:
@@ -9886,10 +9962,12 @@ class StatPicker(tk.Toplevel):
                 o1 = self._row_odds(pool, fam, ("T1",), ilvl)
                 o2 = self._row_odds(pool, fam, ("T1", "T2"), ilvl)
                 mark = "✓  " if id(fam) in chosen else "    "
-                vals = (mark + fam.label(), range_text(fam.text("T1")),
+                vals = (mark + fam.label() + (f"   ·   {self.pool.runes.get(fam.rune, {}).get('kind', '')} rune"
+                                              if fam.rune else ""), range_text(fam.text("T1")),
                         range_text(fam.text("T2")) if fam.text("T2") else "-",
                         self._odds_text(o1), self._odds_text(o2))
-                iid = self.tree.insert("", "end", values=vals, tags=("chosen",) if id(fam) in chosen else ())
+                iid = self.tree.insert("", "end", values=vals, tags=("chosen",) if id(fam) in chosen else
+                                       ("rune",) if fam.rune else ())
                 self.rows[iid] = fam
         self._show_detail()
 
@@ -10261,6 +10339,7 @@ class StatPicker(tk.Toplevel):
         if self.ta:
             self.app.set_ta_targets(self.cls, self._targets(), self.variant_var.get())
         else:
+            self.app.vars["item_rune"].set(self._rune())
             self.app.set_targets(self.cls, self._targets(), self.variant_var.get(), self.last)
         self.app._save_config(quiet=True)
         self.destroy()

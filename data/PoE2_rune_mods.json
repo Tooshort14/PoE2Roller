@@ -1,0 +1,6306 @@
+{
+"game": "1.0.0.5.3",
+"runes": {
+"Uhtred's Sidereus": {
+"tag": "chronomancy",
+"kind": "Chronomancy",
+"goes_in": "Boots",
+"classes": [
+"Boots"
+]
+},
+"Kolr's Hunt": {
+"tag": "marksman",
+"kind": "Marksman",
+"goes_in": "Gloves",
+"classes": [
+"Gloves"
+]
+},
+"Vorana's Carnage": {
+"tag": "berserking",
+"kind": "Berserking",
+"goes_in": "Helmets",
+"classes": [
+"Helmets"
+]
+},
+"Thrud's Might": {
+"tag": "destruction",
+"kind": "Destruction",
+"goes_in": "Weapons",
+"classes": [
+"Bows",
+"Claws",
+"Crossbows",
+"Daggers",
+"Flails",
+"One Hand Axes",
+"One Hand Maces",
+"One Hand Swords",
+"Quarterstaves",
+"Spears",
+"Talismans",
+"Traps",
+"Two Hand Axes",
+"Two Hand Maces",
+"Two Hand Swords"
+]
+},
+"Medved's Tending": {
+"tag": "soul",
+"kind": "Soul",
+"goes_in": "Body Armours",
+"classes": [
+"Body Armours"
+]
+},
+"Katla's Gloom": {
+"tag": "decay",
+"kind": "Decay",
+"goes_in": "Gloves",
+"classes": [
+"Gloves"
+]
+}
+},
+"pools": {
+"Body Armours": {
+"Medved's Tending": {
+"prefix": [
+[
+"soul:BaseLifeAndMana",
+"SoulInfluenceIncreasedLifeAndMana",
+65,
+1,
+[
+"IncreasedLife"
+],
+null
+],
+[
+"soul:MaximumLifeIncreasePercent",
+"SoulInfluenceIncreasedLifePercent",
+65,
+1,
+[
+"MaximumLifeIncreasePercent"
+],
+null
+],
+[
+"soul:MaximumManaIncreasePercent",
+"SoulInfluenceIncreasedManaPercent",
+65,
+1,
+[
+"MaximumManaIncreasePercent"
+],
+null
+],
+[
+"soul:MaximumSpiritPercentageAllowBaseSpirit",
+"SoulInfluenceIncreasedSpiritPercent",
+65,
+1,
+[
+"MaximumSpiritIncreasePercent"
+],
+null
+],
+[
+"soul:LocalIncreasedArmourAndManaNoLife",
+"SoulInfluenceManaDefencesHybridArmour",
+65,
+1,
+[
+"BaseLocalDefencesAndLife"
+],
+[
+"Abyssal Cuirass",
+"Barbarian Plate",
+"Champion Cuirass",
+"Chieftain Cuirass",
+"Colosseum Plate",
+"Conqueror Plate",
+"Elegant Plate",
+"Full Plate",
+"Fur Plate",
+"Garment",
+"Glorious Plate",
+"Golden Plate",
+"Grand Regalia",
+"Grasping Mail",
+"Heavy Plate",
+"Iron Cuirass",
+"Juggernaut Plate",
+"Maraketh Cuirass",
+"Ornate Plate",
+"Raider Plate",
+"Rugged Cuirass",
+"Runefather's Grasping Mail",
+"Runeforged Abyssal Cuirass",
+"Runeforged Champion Cuirass",
+"Runeforged Chieftain Cuirass",
+"Runeforged Colosseum Plate",
+"Runeforged Conqueror Plate",
+"Runeforged Elegant Plate",
+"Runeforged Full Plate",
+"Runeforged Fur Plate",
+"Runeforged Garment",
+"Runeforged Glorious Plate",
+"Runeforged Grand Regalia",
+"Runeforged Grasping Mail",
+"Runeforged Heavy Plate",
+"Runeforged Iron Cuirass",
+"Runeforged Juggernaut Plate",
+"Runeforged Maraketh Cuirass",
+"Runeforged Ornate Plate",
+"Runeforged Raider Plate",
+"Runeforged Rusted Cuirass",
+"Runeforged Sacrificial Regalia",
+"Runeforged Soldier Cuirass",
+"Runeforged Steel Plate",
+"Runeforged Stone Cuirass",
+"Runeforged Utzaal Cuirass",
+"Runeforged Vaal Cuirass",
+"Runeforged Warlord Cuirass",
+"Runemastered Full Plate",
+"Runemastered Garment",
+"Runemastered Grand Regalia",
+"Runemastered Grasping Mail",
+"Runemastered Iron Cuirass",
+"Runemastered Maraketh Cuirass",
+"Runemastered Raider Plate",
+"Runemastered Rusted Cuirass",
+"Runemastered Sacrificial Regalia",
+"Runemastered Steel Plate",
+"Runemastered Vaal Cuirass",
+"Rusted Cuirass",
+"Sacrificial Regalia",
+"Sandsworn Cuirass",
+"Soldier Cuirass",
+"Steel Plate",
+"Stone Cuirass",
+"Utzaal Cuirass",
+"Vaal Cuirass",
+"Warlord Cuirass"
+]
+],
+[
+"soul:LocalIncreasedArmourAndEnergyShieldAndManaNoLife",
+"SoulInfluenceManaDefencesHybridArmourEnergyShield",
+65,
+1,
+[
+"BaseLocalDefencesAndLife"
+],
+[
+"Ancient Mail",
+"Bearskin Mantle",
+"Chain Vestments",
+"Cleric Vestments",
+"Conjurer Mantle",
+"Corvus Mantle",
+"Death Mantle",
+"Garment",
+"Gilded Vestments",
+"Golden Plate",
+"Grand Regalia",
+"Grasping Mail",
+"Heartcarver Mantle",
+"Ironclad Vestments",
+"Mail Vestments",
+"Occultist Mantle",
+"Ornate Ringmail",
+"Pelt Mantle",
+"Pilgrim Vestments",
+"Plated Vestments",
+"Revered Vestments",
+"Runefather's Grasping Mail",
+"Runeforged Cleric Vestments",
+"Runeforged Conjurer Mantle",
+"Runeforged Corvus Mantle",
+"Runeforged Death Mantle",
+"Runeforged Garment",
+"Runeforged Gilded Vestments",
+"Runeforged Grand Regalia",
+"Runeforged Grasping Mail",
+"Runeforged Heartcarver Mantle",
+"Runeforged Ironclad Vestments",
+"Runeforged Mail Vestments",
+"Runeforged Occultist Mantle",
+"Runeforged Pelt Mantle",
+"Runeforged Pilgrim Vestments",
+"Runeforged Plated Vestments",
+"Runeforged Revered Vestments",
+"Runeforged Sacrificial Mantle",
+"Runeforged Sacrificial Regalia",
+"Runeforged Seastorm Mantle",
+"Runeforged Shaman Mantle",
+"Runeforged Tideseer Mantle",
+"Runeforged Venerated Mantle",
+"Runeforged Wolfskin Mantle",
+"Runeforged Zenith Vestments",
+"Runemastered Ancient Mail",
+"Runemastered Cleric Vestments",
+"Runemastered Corvus Mantle",
+"Runemastered Garment",
+"Runemastered Gilded Vestments",
+"Runemastered Grand Regalia",
+"Runemastered Grasping Mail",
+"Runemastered Ironclad Vestments",
+"Runemastered Mail Vestments",
+"Runemastered Ornate Ringmail",
+"Runemastered Pilgrim Vestments",
+"Runemastered Revered Vestments",
+"Runemastered Sacrificial Mantle",
+"Runemastered Sacrificial Regalia",
+"Runemastered Shaman Mantle",
+"Runemastered Tideseer Mantle",
+"Sacrificial Mantle",
+"Sacrificial Regalia",
+"Seastorm Mantle",
+"Shaman Mantle",
+"Templar Vestments",
+"Tideseer Mantle",
+"Venerated Mantle",
+"Wolfskin Mantle",
+"Zenith Vestments"
+]
+],
+[
+"soul:LocalIncreasedArmourAndEvasionAndManaNoLife",
+"SoulInfluenceManaDefencesHybridArmourEvasion",
+65,
+1,
+[
+"BaseLocalDefencesAndLife"
+],
+[
+"Ancestral Mail",
+"Chain Mail",
+"Cloaked Mail",
+"Dastard Armour",
+"Death Mail",
+"Explorer Armour",
+"Garment",
+"Gladiator Armour",
+"Golden Mail",
+"Golden Plate",
+"Grand Regalia",
+"Grasping Mail",
+"Heroic Armour",
+"Knight Armour",
+"Lamellar Mail",
+"Maji Platemail",
+"Mantled Mail",
+"Overclad Armour",
+"Ring Mail",
+"Rogue Armour",
+"Runefather's Grasping Mail",
+"Runeforged Ancestral Mail",
+"Runeforged Chain Mail",
+"Runeforged Cloaked Mail",
+"Runeforged Dastard Armour",
+"Runeforged Death Mail",
+"Runeforged Explorer Armour",
+"Runeforged Garment",
+"Runeforged Gladiator Armour",
+"Runeforged Golden Mail",
+"Runeforged Grand Regalia",
+"Runeforged Grasping Mail",
+"Runeforged Heroic Armour",
+"Runeforged Knight Armour",
+"Runeforged Lamellar Mail",
+"Runeforged Mantled Mail",
+"Runeforged Overclad Armour",
+"Runeforged Rogue Armour",
+"Runeforged Sacrificial Regalia",
+"Runeforged Scale Mail",
+"Runeforged Shrouded Mail",
+"Runeforged Thane Mail",
+"Runeforged Tournament Mail",
+"Runeforged Trailblazer Armour",
+"Runeforged Vagabond Armour",
+"Runemastered Ancestral Mail",
+"Runemastered Chain Mail",
+"Runemastered Cloaked Mail",
+"Runemastered Explorer Armour",
+"Runemastered Garment",
+"Runemastered Grand Regalia",
+"Runemastered Grasping Mail",
+"Runemastered Heroic Armour",
+"Runemastered Knight Armour",
+"Runemastered Rogue Armour",
+"Runemastered Sacrificial Regalia",
+"Runemastered Scale Mail",
+"Runemastered Vagabond Armour",
+"Sacrificial Regalia",
+"Scale Mail",
+"Scoundrel Armour",
+"Shrouded Mail",
+"Thane Mail",
+"Tournament Mail",
+"Trailblazer Armour",
+"Vagabond Armour",
+"Wanderer Armour"
+]
+],
+[
+"soul:LocalIncreasedEnergyShieldAndManaNoLife",
+"SoulInfluenceManaDefencesHybridEnergyShield",
+65,
+1,
+[
+"BaseLocalDefencesAndLife"
+],
+[
+"Adherent's Raiment",
+"Altar Robe",
+"Arcane Raiment",
+"Avian Robe",
+"Bone Raiment",
+"Ceremonial Robe",
+"Cursespeaker's Robe",
+"Elementalist Robe",
+"Enlightened Robe",
+"Feathered Raiment",
+"Feathered Robe",
+"Flowing Raiment",
+"Garment",
+"Golden Plate",
+"Grand Regalia",
+"Grasping Mail",
+"Havoc Raiment",
+"Hexer's Robe",
+"Imperial Robe",
+"Keth Raiment",
+"Luxurious Robe",
+"Mystic Raiment",
+"River Raiment",
+"Runefather's Grasping Mail",
+"Runeforged Adherent's Raiment",
+"Runeforged Altar Robe",
+"Runeforged Arcane Raiment",
+"Runeforged Bone Raiment",
+"Runeforged Ceremonial Robe",
+"Runeforged Elementalist Robe",
+"Runeforged Enlightened Robe",
+"Runeforged Feathered Raiment",
+"Runeforged Feathered Robe",
+"Runeforged Flowing Raiment",
+"Runeforged Garment",
+"Runeforged Grand Regalia",
+"Runeforged Grasping Mail",
+"Runeforged Havoc Raiment",
+"Runeforged Hexer's Robe",
+"Runeforged Imperial Robe",
+"Runeforged Keth Raiment",
+"Runeforged Mystic Raiment",
+"Runeforged River Raiment",
+"Runeforged Sacramental Robe",
+"Runeforged Sacrificial Regalia",
+"Runeforged Scholar's Raiment",
+"Runeforged Silk Robe",
+"Runeforged Tattered Robe",
+"Runeforged Vile Robe",
+"Runeforged Votive Raiment",
+"Runemastered Altar Robe",
+"Runemastered Arcane Raiment",
+"Runemastered Bone Raiment",
+"Runemastered Elementalist Robe",
+"Runemastered Feathered Robe",
+"Runemastered Garment",
+"Runemastered Grand Regalia",
+"Runemastered Grasping Mail",
+"Runemastered Havoc Raiment",
+"Runemastered Hexer's Robe",
+"Runemastered Keth Raiment",
+"Runemastered Sacrificial Regalia",
+"Runemastered Scholar's Raiment",
+"Runemastered Silk Robe",
+"Runemastered Tattered Robe",
+"Runemastered Votive Raiment",
+"Sacramental Robe",
+"Sacrificial Regalia",
+"Scholar's Raiment",
+"Silk Robe",
+"Tattered Robe",
+"Vile Robe",
+"Votive Raiment"
+]
+],
+[
+"soul:LocalIncreasedEvasionAndManaNoLife",
+"SoulInfluenceManaDefencesHybridEvasion",
+65,
+1,
+[
+"BaseLocalDefencesAndLife"
+],
+[
+"Adorned Coat",
+"Belted Coat",
+"Corsair Coat",
+"Corsair Vest",
+"Exquisite Vest",
+"Garment",
+"Golden Plate",
+"Grand Regalia",
+"Grasping Mail",
+"Hardleather Coat",
+"Hunting Coat",
+"Layered Vest",
+"Leather Vest",
+"Lizardscale Coat",
+"Patchwork Vest",
+"Pathfinder Coat",
+"Quilted Vest",
+"Rhoahide Coat",
+"Riding Coat",
+"Runefather's Grasping Mail",
+"Runeforged Adorned Coat",
+"Runeforged Belted Coat",
+"Runeforged Corsair Coat",
+"Runeforged Corsair Vest",
+"Runeforged Exquisite Vest",
+"Runeforged Garment",
+"Runeforged Grand Regalia",
+"Runeforged Grasping Mail",
+"Runeforged Hardleather Coat",
+"Runeforged Layered Vest",
+"Runeforged Leather Vest",
+"Runeforged Lizardscale Coat",
+"Runeforged Pathfinder Coat",
+"Runeforged Quilted Vest",
+"Runeforged Rhoahide Coat",
+"Runeforged Runner Vest",
+"Runeforged Sacrificial Regalia",
+"Runeforged Scout's Vest",
+"Runeforged Serpentscale Coat",
+"Runeforged Shrouded Vest",
+"Runeforged Slipstrike Vest",
+"Runeforged Smuggler Coat",
+"Runeforged Strider Vest",
+"Runeforged Studded Vest",
+"Runeforged Swiftstalker Coat",
+"Runeforged Wyrmscale Coat",
+"Runemastered Adorned Coat",
+"Runemastered Exquisite Vest",
+"Runemastered Garment",
+"Runemastered Grand Regalia",
+"Runemastered Grasping Mail",
+"Runemastered Leather Vest",
+"Runemastered Pathfinder Coat",
+"Runemastered Quilted Vest",
+"Runemastered Rhoahide Coat",
+"Runemastered Sacrificial Regalia",
+"Runemastered Scout's Vest",
+"Runemastered Serpentscale Coat",
+"Runemastered Shrouded Vest",
+"Runemastered Smuggler Coat",
+"Runemastered Strider Vest",
+"Runemastered Studded Vest",
+"Runner Vest",
+"Sacrificial Regalia",
+"Scout's Vest",
+"Serpentscale Coat",
+"Shrouded Vest",
+"Slipstrike Vest",
+"Smuggler Coat",
+"Strider Vest",
+"Studded Vest",
+"Swiftstalker Coat",
+"Wyrmscale Coat"
+]
+],
+[
+"soul:LocalIncreasedEvasionAndEnergyShieldAndManaNoLife",
+"SoulInfluenceManaDefencesHybridEvasionEnergyShield",
+65,
+1,
+[
+"BaseLocalDefencesAndLife"
+],
+[
+"Anchorite Garb",
+"Ascetic Garb",
+"Assassin Garb",
+"Austere Garb",
+"Clandestine Jacket",
+"Evangelist Garb",
+"Falconer's Jacket",
+"Garment",
+"Golden Plate",
+"Grand Regalia",
+"Grasping Mail",
+"Hatungo Garb",
+"Hawker's Jacket",
+"Hermit Garb",
+"Itinerant Jacket",
+"Marabout Garb",
+"Monastic Garb",
+"Oiled Jacket",
+"Primal Markings",
+"Rambler Jacket",
+"Reckoner Jacket",
+"Runefather's Grasping Mail",
+"Runeforged Anchorite Garb",
+"Runeforged Ascetic Garb",
+"Runeforged Assassin Garb",
+"Runeforged Austere Garb",
+"Runeforged Clandestine Jacket",
+"Runeforged Falconer's Jacket",
+"Runeforged Garment",
+"Runeforged Grand Regalia",
+"Runeforged Grasping Mail",
+"Runeforged Hatungo Garb",
+"Runeforged Hawker's Jacket",
+"Runeforged Hermit Garb",
+"Runeforged Itinerant Jacket",
+"Runeforged Marabout Garb",
+"Runeforged Monastic Garb",
+"Runeforged Primal Markings",
+"Runeforged Rambler Jacket",
+"Runeforged Reckoner Jacket",
+"Runeforged Sacrificial Regalia",
+"Runeforged Scalper's Jacket",
+"Runeforged Scoundrel Jacket",
+"Runeforged Sleek Jacket",
+"Runeforged Umbral Garb",
+"Runeforged Waxed Jacket",
+"Runeforged Wayfarer Jacket",
+"Runemastered Anchorite Garb",
+"Runemastered Assassin Garb",
+"Runemastered Garment",
+"Runemastered Grand Regalia",
+"Runemastered Grasping Mail",
+"Runemastered Hermit Garb",
+"Runemastered Marabout Garb",
+"Runemastered Primal Markings",
+"Runemastered Sacrificial Regalia",
+"Runemastered Scalper's Jacket",
+"Runemastered Torment Jacket",
+"Runemastered Waxed Jacket",
+"Runemastered Wayfarer Jacket",
+"Sacrificial Regalia",
+"Scalper's Jacket",
+"Scoundrel Jacket",
+"Sleek Jacket",
+"Umbral Garb",
+"Waxed Jacket",
+"Wayfarer Jacket"
+]
+],
+[
+"soul:LocalIncreasedArmourAndSpiritNoLife",
+"SoulInfluenceSpiritDefencesHybridArmour",
+65,
+1,
+[
+"BaseLocalDefencesAndLife"
+],
+[
+"Abyssal Cuirass",
+"Barbarian Plate",
+"Champion Cuirass",
+"Chieftain Cuirass",
+"Colosseum Plate",
+"Conqueror Plate",
+"Elegant Plate",
+"Full Plate",
+"Fur Plate",
+"Garment",
+"Glorious Plate",
+"Golden Plate",
+"Grand Regalia",
+"Grasping Mail",
+"Heavy Plate",
+"Iron Cuirass",
+"Juggernaut Plate",
+"Maraketh Cuirass",
+"Ornate Plate",
+"Raider Plate",
+"Rugged Cuirass",
+"Runefather's Grasping Mail",
+"Runeforged Abyssal Cuirass",
+"Runeforged Champion Cuirass",
+"Runeforged Chieftain Cuirass",
+"Runeforged Colosseum Plate",
+"Runeforged Conqueror Plate",
+"Runeforged Elegant Plate",
+"Runeforged Full Plate",
+"Runeforged Fur Plate",
+"Runeforged Garment",
+"Runeforged Glorious Plate",
+"Runeforged Grand Regalia",
+"Runeforged Grasping Mail",
+"Runeforged Heavy Plate",
+"Runeforged Iron Cuirass",
+"Runeforged Juggernaut Plate",
+"Runeforged Maraketh Cuirass",
+"Runeforged Ornate Plate",
+"Runeforged Raider Plate",
+"Runeforged Rusted Cuirass",
+"Runeforged Sacrificial Regalia",
+"Runeforged Soldier Cuirass",
+"Runeforged Steel Plate",
+"Runeforged Stone Cuirass",
+"Runeforged Utzaal Cuirass",
+"Runeforged Vaal Cuirass",
+"Runeforged Warlord Cuirass",
+"Runemastered Full Plate",
+"Runemastered Garment",
+"Runemastered Grand Regalia",
+"Runemastered Grasping Mail",
+"Runemastered Iron Cuirass",
+"Runemastered Maraketh Cuirass",
+"Runemastered Raider Plate",
+"Runemastered Rusted Cuirass",
+"Runemastered Sacrificial Regalia",
+"Runemastered Steel Plate",
+"Runemastered Vaal Cuirass",
+"Rusted Cuirass",
+"Sacrificial Regalia",
+"Sandsworn Cuirass",
+"Soldier Cuirass",
+"Steel Plate",
+"Stone Cuirass",
+"Utzaal Cuirass",
+"Vaal Cuirass",
+"Warlord Cuirass"
+]
+],
+[
+"soul:LocalIncreasedArmourAndEnergyShieldAndSpiritNoLife",
+"SoulInfluenceSpiritDefencesHybridArmourEnergyShield",
+65,
+1,
+[
+"BaseLocalDefencesAndLife"
+],
+[
+"Ancient Mail",
+"Bearskin Mantle",
+"Chain Vestments",
+"Cleric Vestments",
+"Conjurer Mantle",
+"Corvus Mantle",
+"Death Mantle",
+"Garment",
+"Gilded Vestments",
+"Golden Plate",
+"Grand Regalia",
+"Grasping Mail",
+"Heartcarver Mantle",
+"Ironclad Vestments",
+"Mail Vestments",
+"Occultist Mantle",
+"Ornate Ringmail",
+"Pelt Mantle",
+"Pilgrim Vestments",
+"Plated Vestments",
+"Revered Vestments",
+"Runefather's Grasping Mail",
+"Runeforged Cleric Vestments",
+"Runeforged Conjurer Mantle",
+"Runeforged Corvus Mantle",
+"Runeforged Death Mantle",
+"Runeforged Garment",
+"Runeforged Gilded Vestments",
+"Runeforged Grand Regalia",
+"Runeforged Grasping Mail",
+"Runeforged Heartcarver Mantle",
+"Runeforged Ironclad Vestments",
+"Runeforged Mail Vestments",
+"Runeforged Occultist Mantle",
+"Runeforged Pelt Mantle",
+"Runeforged Pilgrim Vestments",
+"Runeforged Plated Vestments",
+"Runeforged Revered Vestments",
+"Runeforged Sacrificial Mantle",
+"Runeforged Sacrificial Regalia",
+"Runeforged Seastorm Mantle",
+"Runeforged Shaman Mantle",
+"Runeforged Tideseer Mantle",
+"Runeforged Venerated Mantle",
+"Runeforged Wolfskin Mantle",
+"Runeforged Zenith Vestments",
+"Runemastered Ancient Mail",
+"Runemastered Cleric Vestments",
+"Runemastered Corvus Mantle",
+"Runemastered Garment",
+"Runemastered Gilded Vestments",
+"Runemastered Grand Regalia",
+"Runemastered Grasping Mail",
+"Runemastered Ironclad Vestments",
+"Runemastered Mail Vestments",
+"Runemastered Ornate Ringmail",
+"Runemastered Pilgrim Vestments",
+"Runemastered Revered Vestments",
+"Runemastered Sacrificial Mantle",
+"Runemastered Sacrificial Regalia",
+"Runemastered Shaman Mantle",
+"Runemastered Tideseer Mantle",
+"Sacrificial Mantle",
+"Sacrificial Regalia",
+"Seastorm Mantle",
+"Shaman Mantle",
+"Templar Vestments",
+"Tideseer Mantle",
+"Venerated Mantle",
+"Wolfskin Mantle",
+"Zenith Vestments"
+]
+],
+[
+"soul:LocalIncreasedArmourAndEvasionAndSpiritNoLife",
+"SoulInfluenceSpiritDefencesHybridArmourEvasion",
+65,
+1,
+[
+"BaseLocalDefencesAndLife"
+],
+[
+"Ancestral Mail",
+"Chain Mail",
+"Cloaked Mail",
+"Dastard Armour",
+"Death Mail",
+"Explorer Armour",
+"Garment",
+"Gladiator Armour",
+"Golden Mail",
+"Golden Plate",
+"Grand Regalia",
+"Grasping Mail",
+"Heroic Armour",
+"Knight Armour",
+"Lamellar Mail",
+"Maji Platemail",
+"Mantled Mail",
+"Overclad Armour",
+"Ring Mail",
+"Rogue Armour",
+"Runefather's Grasping Mail",
+"Runeforged Ancestral Mail",
+"Runeforged Chain Mail",
+"Runeforged Cloaked Mail",
+"Runeforged Dastard Armour",
+"Runeforged Death Mail",
+"Runeforged Explorer Armour",
+"Runeforged Garment",
+"Runeforged Gladiator Armour",
+"Runeforged Golden Mail",
+"Runeforged Grand Regalia",
+"Runeforged Grasping Mail",
+"Runeforged Heroic Armour",
+"Runeforged Knight Armour",
+"Runeforged Lamellar Mail",
+"Runeforged Mantled Mail",
+"Runeforged Overclad Armour",
+"Runeforged Rogue Armour",
+"Runeforged Sacrificial Regalia",
+"Runeforged Scale Mail",
+"Runeforged Shrouded Mail",
+"Runeforged Thane Mail",
+"Runeforged Tournament Mail",
+"Runeforged Trailblazer Armour",
+"Runeforged Vagabond Armour",
+"Runemastered Ancestral Mail",
+"Runemastered Chain Mail",
+"Runemastered Cloaked Mail",
+"Runemastered Explorer Armour",
+"Runemastered Garment",
+"Runemastered Grand Regalia",
+"Runemastered Grasping Mail",
+"Runemastered Heroic Armour",
+"Runemastered Knight Armour",
+"Runemastered Rogue Armour",
+"Runemastered Sacrificial Regalia",
+"Runemastered Scale Mail",
+"Runemastered Vagabond Armour",
+"Sacrificial Regalia",
+"Scale Mail",
+"Scoundrel Armour",
+"Shrouded Mail",
+"Thane Mail",
+"Tournament Mail",
+"Trailblazer Armour",
+"Vagabond Armour",
+"Wanderer Armour"
+]
+],
+[
+"soul:LocalIncreasedEnergyShieldAndSpiritNoLife",
+"SoulInfluenceSpiritDefencesHybridEnergyShield",
+65,
+1,
+[
+"BaseLocalDefencesAndLife"
+],
+[
+"Adherent's Raiment",
+"Altar Robe",
+"Arcane Raiment",
+"Avian Robe",
+"Bone Raiment",
+"Ceremonial Robe",
+"Cursespeaker's Robe",
+"Elementalist Robe",
+"Enlightened Robe",
+"Feathered Raiment",
+"Feathered Robe",
+"Flowing Raiment",
+"Garment",
+"Golden Plate",
+"Grand Regalia",
+"Grasping Mail",
+"Havoc Raiment",
+"Hexer's Robe",
+"Imperial Robe",
+"Keth Raiment",
+"Luxurious Robe",
+"Mystic Raiment",
+"River Raiment",
+"Runefather's Grasping Mail",
+"Runeforged Adherent's Raiment",
+"Runeforged Altar Robe",
+"Runeforged Arcane Raiment",
+"Runeforged Bone Raiment",
+"Runeforged Ceremonial Robe",
+"Runeforged Elementalist Robe",
+"Runeforged Enlightened Robe",
+"Runeforged Feathered Raiment",
+"Runeforged Feathered Robe",
+"Runeforged Flowing Raiment",
+"Runeforged Garment",
+"Runeforged Grand Regalia",
+"Runeforged Grasping Mail",
+"Runeforged Havoc Raiment",
+"Runeforged Hexer's Robe",
+"Runeforged Imperial Robe",
+"Runeforged Keth Raiment",
+"Runeforged Mystic Raiment",
+"Runeforged River Raiment",
+"Runeforged Sacramental Robe",
+"Runeforged Sacrificial Regalia",
+"Runeforged Scholar's Raiment",
+"Runeforged Silk Robe",
+"Runeforged Tattered Robe",
+"Runeforged Vile Robe",
+"Runeforged Votive Raiment",
+"Runemastered Altar Robe",
+"Runemastered Arcane Raiment",
+"Runemastered Bone Raiment",
+"Runemastered Elementalist Robe",
+"Runemastered Feathered Robe",
+"Runemastered Garment",
+"Runemastered Grand Regalia",
+"Runemastered Grasping Mail",
+"Runemastered Havoc Raiment",
+"Runemastered Hexer's Robe",
+"Runemastered Keth Raiment",
+"Runemastered Sacrificial Regalia",
+"Runemastered Scholar's Raiment",
+"Runemastered Silk Robe",
+"Runemastered Tattered Robe",
+"Runemastered Votive Raiment",
+"Sacramental Robe",
+"Sacrificial Regalia",
+"Scholar's Raiment",
+"Silk Robe",
+"Tattered Robe",
+"Vile Robe",
+"Votive Raiment"
+]
+],
+[
+"soul:LocalIncreasedEvasionAndSpiritNoLife",
+"SoulInfluenceSpiritDefencesHybridEvasion",
+65,
+1,
+[
+"BaseLocalDefencesAndLife"
+],
+[
+"Adorned Coat",
+"Belted Coat",
+"Corsair Coat",
+"Corsair Vest",
+"Exquisite Vest",
+"Garment",
+"Golden Plate",
+"Grand Regalia",
+"Grasping Mail",
+"Hardleather Coat",
+"Hunting Coat",
+"Layered Vest",
+"Leather Vest",
+"Lizardscale Coat",
+"Patchwork Vest",
+"Pathfinder Coat",
+"Quilted Vest",
+"Rhoahide Coat",
+"Riding Coat",
+"Runefather's Grasping Mail",
+"Runeforged Adorned Coat",
+"Runeforged Belted Coat",
+"Runeforged Corsair Coat",
+"Runeforged Corsair Vest",
+"Runeforged Exquisite Vest",
+"Runeforged Garment",
+"Runeforged Grand Regalia",
+"Runeforged Grasping Mail",
+"Runeforged Hardleather Coat",
+"Runeforged Layered Vest",
+"Runeforged Leather Vest",
+"Runeforged Lizardscale Coat",
+"Runeforged Pathfinder Coat",
+"Runeforged Quilted Vest",
+"Runeforged Rhoahide Coat",
+"Runeforged Runner Vest",
+"Runeforged Sacrificial Regalia",
+"Runeforged Scout's Vest",
+"Runeforged Serpentscale Coat",
+"Runeforged Shrouded Vest",
+"Runeforged Slipstrike Vest",
+"Runeforged Smuggler Coat",
+"Runeforged Strider Vest",
+"Runeforged Studded Vest",
+"Runeforged Swiftstalker Coat",
+"Runeforged Wyrmscale Coat",
+"Runemastered Adorned Coat",
+"Runemastered Exquisite Vest",
+"Runemastered Garment",
+"Runemastered Grand Regalia",
+"Runemastered Grasping Mail",
+"Runemastered Leather Vest",
+"Runemastered Pathfinder Coat",
+"Runemastered Quilted Vest",
+"Runemastered Rhoahide Coat",
+"Runemastered Sacrificial Regalia",
+"Runemastered Scout's Vest",
+"Runemastered Serpentscale Coat",
+"Runemastered Shrouded Vest",
+"Runemastered Smuggler Coat",
+"Runemastered Strider Vest",
+"Runemastered Studded Vest",
+"Runner Vest",
+"Sacrificial Regalia",
+"Scout's Vest",
+"Serpentscale Coat",
+"Shrouded Vest",
+"Slipstrike Vest",
+"Smuggler Coat",
+"Strider Vest",
+"Studded Vest",
+"Swiftstalker Coat",
+"Wyrmscale Coat"
+]
+],
+[
+"soul:LocalIncreasedEvasionAndEnergyShieldAndSpiritNoLife",
+"SoulInfluenceSpiritDefencesHybridEvasionEnergyShield",
+65,
+1,
+[
+"BaseLocalDefencesAndLife"
+],
+[
+"Anchorite Garb",
+"Ascetic Garb",
+"Assassin Garb",
+"Austere Garb",
+"Clandestine Jacket",
+"Evangelist Garb",
+"Falconer's Jacket",
+"Garment",
+"Golden Plate",
+"Grand Regalia",
+"Grasping Mail",
+"Hatungo Garb",
+"Hawker's Jacket",
+"Hermit Garb",
+"Itinerant Jacket",
+"Marabout Garb",
+"Monastic Garb",
+"Oiled Jacket",
+"Primal Markings",
+"Rambler Jacket",
+"Reckoner Jacket",
+"Runefather's Grasping Mail",
+"Runeforged Anchorite Garb",
+"Runeforged Ascetic Garb",
+"Runeforged Assassin Garb",
+"Runeforged Austere Garb",
+"Runeforged Clandestine Jacket",
+"Runeforged Falconer's Jacket",
+"Runeforged Garment",
+"Runeforged Grand Regalia",
+"Runeforged Grasping Mail",
+"Runeforged Hatungo Garb",
+"Runeforged Hawker's Jacket",
+"Runeforged Hermit Garb",
+"Runeforged Itinerant Jacket",
+"Runeforged Marabout Garb",
+"Runeforged Monastic Garb",
+"Runeforged Primal Markings",
+"Runeforged Rambler Jacket",
+"Runeforged Reckoner Jacket",
+"Runeforged Sacrificial Regalia",
+"Runeforged Scalper's Jacket",
+"Runeforged Scoundrel Jacket",
+"Runeforged Sleek Jacket",
+"Runeforged Umbral Garb",
+"Runeforged Waxed Jacket",
+"Runeforged Wayfarer Jacket",
+"Runemastered Anchorite Garb",
+"Runemastered Assassin Garb",
+"Runemastered Garment",
+"Runemastered Grand Regalia",
+"Runemastered Grasping Mail",
+"Runemastered Hermit Garb",
+"Runemastered Marabout Garb",
+"Runemastered Primal Markings",
+"Runemastered Sacrificial Regalia",
+"Runemastered Scalper's Jacket",
+"Runemastered Torment Jacket",
+"Runemastered Waxed Jacket",
+"Runemastered Wayfarer Jacket",
+"Sacrificial Regalia",
+"Scalper's Jacket",
+"Scoundrel Jacket",
+"Sleek Jacket",
+"Umbral Garb",
+"Waxed Jacket",
+"Wayfarer Jacket"
+]
+]
+],
+"suffix": [
+[
+"soul:ColdAndChaosDamageResistance",
+"SoulInfluenceColdAndChaosResistance",
+65,
+1,
+[
+"ColdAndChaosDamageResistance"
+],
+null
+],
+[
+"soul:FireAndChaosDamageResistance",
+"SoulInfluenceFireAndChaosResistance",
+65,
+1,
+[
+"FireAndChaosDamageResistance"
+],
+null
+],
+[
+"soul:LightningAndChaosDamageResistance",
+"SoulInfluenceLightningAndChaosResistance",
+65,
+1,
+[
+"LightningAndChaosDamageResistance"
+],
+null
+],
+[
+"soul:AilmentDurationOnYou",
+"SoulInfluenceReducedAilmentDurationAgainstYou",
+65,
+1,
+[
+"ReducedAilmentDuration"
+],
+null
+],
+[
+"soul:ReducedCriticalStrikeDamageTaken",
+"SoulInfluenceReducedCriticalDamageAgainstYou",
+65,
+1,
+[
+"ReducedCriticalStrikeDamageTaken"
+],
+null
+]
+]
+}
+},
+"Boots": {
+"Uhtred's Sidereus": {
+"prefix": [
+[
+"chronomancy:DodgeRollDistance",
+"TimeInfluenceDodgeRoll1",
+45,
+1,
+[
+"DodgeRoll"
+],
+null
+],
+[
+"chronomancy:DodgeRollDistance",
+"TimeInfluenceDodgeRoll2",
+78,
+1,
+[
+"DodgeRoll"
+],
+null
+],
+[
+"chronomancy:MovementVelocitySlowPotencyHybrid",
+"TimeInfluenceMovementSpeed1",
+65,
+1,
+[
+"MovementVelocity"
+],
+null
+],
+[
+"chronomancy:MovementVelocitySlowPotencyHybrid",
+"TimeInfluenceMovementSpeed2",
+70,
+1,
+[
+"MovementVelocity"
+],
+null
+],
+[
+"chronomancy:MovementVelocitySlowPotencyHybrid",
+"TimeInfluenceMovementSpeed3",
+78,
+1,
+[
+"MovementVelocity"
+],
+null
+],
+[
+"chronomancy:MovementVelocityWhileSprinting",
+"TimeInfluenceSprintSpeed1",
+45,
+1,
+[
+"MovementVelocityWhileSprinting"
+],
+null
+],
+[
+"chronomancy:MovementVelocityWhileSprinting",
+"TimeInfluenceSprintSpeed2",
+78,
+1,
+[
+"MovementVelocityWhileSprinting"
+],
+null
+]
+],
+"suffix": [
+[
+"chronomancy:ChargeChanceToNotConsume",
+"TimeInfluenceCharges1",
+45,
+1,
+[
+"ChargeChanceToNotConsume"
+],
+null
+],
+[
+"chronomancy:ChargeChanceToNotConsume",
+"TimeInfluenceCharges2",
+78,
+1,
+[
+"ChargeChanceToNotConsume"
+],
+null
+],
+[
+"chronomancy:GlobalCooldownRecovery",
+"TimeInfluenceCooldownRecovery1",
+45,
+1,
+[
+"CooldownRecovery"
+],
+null
+],
+[
+"chronomancy:GlobalCooldownRecovery",
+"TimeInfluenceCooldownRecovery2",
+55,
+1,
+[
+"CooldownRecovery"
+],
+null
+],
+[
+"chronomancy:GlobalCooldownRecovery",
+"TimeInfluenceCooldownRecovery3",
+78,
+1,
+[
+"CooldownRecovery"
+],
+null
+],
+[
+"chronomancy:DebuffTimePassed",
+"TimeInfluenceDebuffExpiry1",
+45,
+1,
+[
+"DebuffTime"
+],
+null
+],
+[
+"chronomancy:DebuffTimePassed",
+"TimeInfluenceDebuffExpiry2",
+78,
+1,
+[
+"DebuffTime"
+],
+null
+],
+[
+"chronomancy:SkillEffectDuration",
+"TimeInfluenceIncreasedDuration1",
+45,
+1,
+[
+"SkillEffectDuration"
+],
+null
+],
+[
+"chronomancy:SkillEffectDuration",
+"TimeInfluenceIncreasedDuration2",
+55,
+1,
+[
+"SkillEffectDuration"
+],
+null
+],
+[
+"chronomancy:SkillEffectDuration",
+"TimeInfluenceIncreasedDuration3",
+78,
+1,
+[
+"SkillEffectDuration"
+],
+null
+]
+]
+}
+},
+"Bows": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceManaModifierEffect",
+"DestructionInfluenceManaModifierEffect",
+65,
+1,
+[
+"ManaModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+},
+"Claws": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+},
+"Crossbows": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+},
+"Daggers": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+},
+"Flails": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+},
+"Gloves": {
+"Kolr's Hunt": {
+"prefix": [
+[
+"marksman:MarkEffect",
+"MarksmanInfluenceMarkEffect1",
+45,
+1,
+[
+"CurseEffectiveness"
+],
+null
+],
+[
+"marksman:MarkEffect",
+"MarksmanInfluenceMarkEffect2",
+65,
+1,
+[
+"CurseEffectiveness"
+],
+null
+],
+[
+"marksman:ProjectileDamage",
+"MarksmanInfluenceProjectileDamage1",
+45,
+1,
+[
+"ProjectileDamage"
+],
+null
+],
+[
+"marksman:ProjectileDamage",
+"MarksmanInfluenceProjectileDamage2",
+65,
+1,
+[
+"ProjectileDamage"
+],
+null
+],
+[
+"marksman:ProjectileDamage",
+"MarksmanInfluenceProjectileDamage3",
+75,
+1,
+[
+"ProjectileDamage"
+],
+null
+],
+[
+"marksman:ProjectileSpeed",
+"MarksmanInfluenceProjectileSpeed1",
+45,
+1,
+[
+"ProjectileSpeed"
+],
+null
+],
+[
+"marksman:ProjectileSpeed",
+"MarksmanInfluenceProjectileSpeed2",
+65,
+1,
+[
+"ProjectileSpeed"
+],
+null
+],
+[
+"marksman:ProjectileSpeed",
+"MarksmanInfluenceProjectileSpeed3",
+75,
+1,
+[
+"ProjectileSpeed"
+],
+null
+]
+],
+"suffix": [
+[
+"marksman:ChainFromTerrain",
+"MarksmanInfluenceChainToChainOffTerrain1",
+45,
+1,
+[
+"ChainFromTerrain"
+],
+null
+],
+[
+"marksman:ChainFromTerrain",
+"MarksmanInfluenceChainToChainOffTerrain2",
+75,
+1,
+[
+"ChainFromTerrain"
+],
+null
+],
+[
+"marksman:ForkingProjectiles",
+"MarksmanInfluenceChanceForAdditionalProjectileWhenForking1",
+45,
+1,
+[
+"ForkingProjectiles"
+],
+null
+],
+[
+"marksman:ForkingProjectiles",
+"MarksmanInfluenceChanceForAdditionalProjectileWhenForking2",
+75,
+1,
+[
+"ForkingProjectiles"
+],
+null
+],
+[
+"marksman:ChanceToPierce",
+"MarksmanInfluenceChanceToPierce1",
+45,
+1,
+[
+"ChanceToPierce"
+],
+null
+],
+[
+"marksman:ChanceToPierce",
+"MarksmanInfluenceChanceToPierce2",
+75,
+1,
+[
+"ChanceToPierce"
+],
+null
+],
+[
+"marksman:CriticalStrikeChance",
+"MarksmanInfluenceCriticalHitChance1",
+45,
+1,
+[
+"CriticalStrikeChanceIncrease"
+],
+null
+],
+[
+"marksman:CriticalStrikeChance",
+"MarksmanInfluenceCriticalHitChance2",
+65,
+1,
+[
+"CriticalStrikeChanceIncrease"
+],
+null
+],
+[
+"marksman:CriticalStrikeChance",
+"MarksmanInfluenceCriticalHitChance3",
+75,
+1,
+[
+"CriticalStrikeChanceIncrease"
+],
+null
+],
+[
+"marksman:MarkDuration",
+"MarksmanInfluenceIncreasedMarkDuration1",
+45,
+1,
+[
+"MarkDuration"
+],
+null
+],
+[
+"marksman:MarkDuration",
+"MarksmanInfluenceIncreasedMarkDuration2",
+75,
+1,
+[
+"MarkDuration"
+],
+null
+],
+[
+"marksman:MarkSkillGemLevels",
+"MarksmanInfluenceMarkSkillLevels1",
+45,
+1,
+[
+"IncreaseSocketedGemLevel"
+],
+null
+],
+[
+"marksman:MarkSkillGemLevels",
+"MarksmanInfluenceMarkSkillLevels2",
+65,
+1,
+[
+"IncreaseSocketedGemLevel"
+],
+null
+],
+[
+"marksman:MarkUseSpeed",
+"MarksmanInfluenceMarkSkillUseSpeed1",
+45,
+1,
+[
+"MarkUseSpeed"
+],
+null
+],
+[
+"marksman:MarkUseSpeed",
+"MarksmanInfluenceMarkSkillUseSpeed2",
+75,
+1,
+[
+"MarkUseSpeed"
+],
+null
+],
+[
+"marksman:GlobalIncreaseProjectileSkillGemLevel",
+"MarksmanInfluenceProjectileSkills1",
+45,
+1,
+[
+"IncreaseSocketedGemLevel"
+],
+null
+],
+[
+"marksman:GlobalIncreaseProjectileSkillGemLevel",
+"MarksmanInfluenceProjectileSkills2",
+65,
+1,
+[
+"IncreaseSocketedGemLevel"
+],
+null
+],
+[
+"marksman:AdditionalProjectileChance",
+"MarksmanInfluenceSurpassingChanceAdditionalProjectiles1",
+45,
+1,
+[
+"AdditionalProjectileChance"
+],
+null
+],
+[
+"marksman:AdditionalProjectileChance",
+"MarksmanInfluenceSurpassingChanceAdditionalProjectiles2",
+65,
+1,
+[
+"AdditionalProjectileChance"
+],
+null
+],
+[
+"marksman:AdditionalProjectileChance",
+"MarksmanInfluenceSurpassingChanceAdditionalProjectiles3",
+75,
+1,
+[
+"AdditionalProjectileChance"
+],
+null
+]
+]
+},
+"Katla's Gloom": {
+"prefix": [
+[
+"decay:AilmentEffect",
+"DecayInfluenceAilmentMagnitude1",
+45,
+1,
+[
+"AilmentEffect"
+],
+null
+],
+[
+"decay:AilmentEffect",
+"DecayInfluenceAilmentMagnitude2",
+75,
+1,
+[
+"AilmentEffect"
+],
+null
+],
+[
+"decay:BleedDotMultiplier",
+"DecayInfluenceBleedMagnitude1",
+45,
+1,
+[
+"BleedingDamage"
+],
+null
+],
+[
+"decay:BleedDotMultiplier",
+"DecayInfluenceBleedMagnitude2",
+75,
+1,
+[
+"BleedingDamage"
+],
+null
+],
+[
+"decay:FasterAilmentDamage",
+"DecayInfluenceFasterDamagingAilments1",
+45,
+1,
+[
+"FasterAilmentDamage"
+],
+null
+],
+[
+"decay:FasterAilmentDamage",
+"DecayInfluenceFasterDamagingAilments2",
+75,
+1,
+[
+"FasterAilmentDamage"
+],
+null
+],
+[
+"decay:IgniteEffect",
+"DecayInfluenceIgniteMagnitude1",
+45,
+1,
+[
+"IgniteEffect"
+],
+null
+],
+[
+"decay:IgniteEffect",
+"DecayInfluenceIgniteMagnitude2",
+75,
+1,
+[
+"IgniteEffect"
+],
+null
+],
+[
+"decay:PoisonEffect",
+"DecayInfluencePoisonMagnitude1",
+45,
+1,
+[
+"PoisonEffect"
+],
+null
+],
+[
+"decay:PoisonEffect",
+"DecayInfluencePoisonMagnitude2",
+75,
+1,
+[
+"PoisonEffect"
+],
+null
+]
+],
+"suffix": [
+[
+"decay:DamagingAilmentDuration",
+"DecayInfluenceAilmentDuration1",
+45,
+1,
+[
+"DamagingAilmentDuration"
+],
+null
+],
+[
+"decay:DamagingAilmentDuration",
+"DecayInfluenceAilmentDuration2",
+75,
+1,
+[
+"DamagingAilmentDuration"
+],
+null
+],
+[
+"decay:CurseEffectiveness",
+"DecayInfluenceCurseMagnitude1",
+45,
+1,
+[
+"CurseEffectiveness"
+],
+null
+],
+[
+"decay:CurseEffectiveness",
+"DecayInfluenceCurseMagnitude2",
+75,
+1,
+[
+"CurseEffectiveness"
+],
+null
+],
+[
+"decay:ElementalExposureEffect",
+"DecayInfluenceExposureEffect1",
+45,
+1,
+[
+"ExposureEffect"
+],
+null
+],
+[
+"decay:ElementalExposureEffect",
+"DecayInfluenceExposureEffect2",
+75,
+1,
+[
+"ExposureEffect"
+],
+null
+],
+[
+"decay:CurseDelay",
+"DecayInfluenceFasterCurseActivation1",
+75,
+1,
+[
+"CurseDelay"
+],
+null
+],
+[
+"decay:LeechAndLeechSpeed",
+"DecayInfluenceFasterLeech1",
+45,
+1,
+[
+"LifeLeech"
+],
+null
+],
+[
+"decay:BaseCurseDuration",
+"DecayInfluenceIncreasedCurseDuration1",
+75,
+1,
+[
+"BaseCurseDuration"
+],
+null
+],
+[
+"decay:IncreasedLifeLeechAmountGloves",
+"DecayInfluenceLeechAmount1",
+45,
+1,
+[
+"LifeLeechAmount"
+],
+null
+],
+[
+"decay:LeechAndLeechSpeed",
+"DecayInfluenceSlowerLeech1",
+45,
+1,
+[
+"LifeLeech"
+],
+null
+],
+[
+"decay:WitheredEffect",
+"DecayInfluenceWitherMagnitude1",
+45,
+1,
+[
+"WitheredEffect"
+],
+null
+],
+[
+"decay:WitheredEffect",
+"DecayInfluenceWitherMagnitude2",
+75,
+1,
+[
+"WitheredEffect"
+],
+null
+]
+]
+}
+},
+"Helmets": {
+"Vorana's Carnage": {
+"prefix": [
+[
+"berserking:ArmourBreakEffect",
+"BerserkInfluenceArmourBreakMagnitude1",
+45,
+1,
+[
+"ArmourBreakEffect"
+],
+null
+],
+[
+"berserking:ArmourBreakEffect",
+"BerserkInfluenceArmourBreakMagnitude2",
+65,
+1,
+[
+"ArmourBreakEffect"
+],
+null
+],
+[
+"berserking:ArmourBreakEffect",
+"BerserkInfluenceArmourBreakMagnitude3",
+75,
+1,
+[
+"ArmourBreakEffect"
+],
+null
+],
+[
+"berserking:WarcryDamage",
+"BerserkInfluenceDamageWithWarcries1",
+45,
+1,
+[
+"WarcryDamage"
+],
+null
+],
+[
+"berserking:WarcryDamage",
+"BerserkInfluenceDamageWithWarcries2",
+65,
+1,
+[
+"WarcryDamage"
+],
+null
+],
+[
+"berserking:WarcryDamage",
+"BerserkInfluenceDamageWithWarcries3",
+75,
+1,
+[
+"WarcryDamage"
+],
+null
+],
+[
+"berserking:GloryGeneration",
+"BerserkInfluenceGloryGeneration1",
+45,
+1,
+[
+"GloryGeneration"
+],
+null
+],
+[
+"berserking:GloryGeneration",
+"BerserkInfluenceGloryGeneration2",
+75,
+1,
+[
+"GloryGeneration"
+],
+null
+],
+[
+"berserking:MaximumRage",
+"BerserkInfluenceMaximumRage1",
+45,
+1,
+[
+"MaximumRage"
+],
+null
+],
+[
+"berserking:MaximumRage",
+"BerserkInfluenceMaximumRage2",
+75,
+1,
+[
+"MaximumRage"
+],
+null
+],
+[
+"berserking:WarcryPower",
+"BerserkInfluencePowerWithWarcries1",
+45,
+1,
+[
+"WarcryPower"
+],
+null
+],
+[
+"berserking:WarcryPower",
+"BerserkInfluencePowerWithWarcries2",
+75,
+1,
+[
+"WarcryPower"
+],
+null
+],
+[
+"berserking:RageCostEfficiency",
+"BerserkInfluenceRageCostEfficiency1",
+45,
+1,
+[
+"RageCost"
+],
+null
+],
+[
+"berserking:RageCostEfficiency",
+"BerserkInfluenceRageCostEfficiency2",
+75,
+1,
+[
+"RageCost"
+],
+null
+]
+],
+"suffix": [
+[
+"berserking:ChanceToGenerateAdditionalCombo",
+"BerserkInfluenceAdditionalCombo1",
+45,
+1,
+[
+"AdditionalComboChance"
+],
+null
+],
+[
+"berserking:ChanceToGenerateAdditionalCombo",
+"BerserkInfluenceAdditionalCombo2",
+75,
+1,
+[
+"AdditionalComboChance"
+],
+null
+],
+[
+"berserking:ArmourBreakDuration",
+"BerserkInfluenceArmourBreakDuration1",
+45,
+1,
+[
+"ArmourBreakDuration"
+],
+null
+],
+[
+"berserking:ArmourBreakDuration",
+"BerserkInfluenceArmourBreakDuration2",
+75,
+1,
+[
+"ArmourBreakDuration"
+],
+null
+],
+[
+"berserking:RageLossDelay",
+"BerserkInfluenceRageLossDelay1",
+45,
+1,
+[
+"RageLossDelay"
+],
+null
+],
+[
+"berserking:RageLossDelay",
+"BerserkInfluenceRageLossDelay2",
+75,
+1,
+[
+"RageLossDelay"
+],
+null
+],
+[
+"berserking:GainRageWhenHit",
+"BerserkInfluenceRageWhenHit1",
+45,
+1,
+[
+"GainRage"
+],
+null
+],
+[
+"berserking:GainRageWhenHit",
+"BerserkInfluenceRageWhenHit2",
+75,
+1,
+[
+"GainRage"
+],
+null
+],
+[
+"berserking:WarcryAreaOfEffect",
+"BerserkInfluenceWarcryArea1",
+45,
+1,
+[
+"AreaOfEffect"
+],
+null
+],
+[
+"berserking:WarcryAreaOfEffect",
+"BerserkInfluenceWarcryArea2",
+75,
+1,
+[
+"AreaOfEffect"
+],
+null
+],
+[
+"berserking:WarcryCooldownSpeed",
+"BerserkInfluenceWarcryCooldown1",
+45,
+1,
+[
+"WarcryCooldownSpeed"
+],
+null
+],
+[
+"berserking:WarcryCooldownSpeed",
+"BerserkInfluenceWarcryCooldown2",
+75,
+1,
+[
+"WarcryCooldownSpeed"
+],
+null
+],
+[
+"berserking:RecoverLifeOnWarcry",
+"BerserkInfluenceWarcryLifeRecovery1",
+45,
+1,
+[
+"WarcryLifeRecovery"
+],
+null
+],
+[
+"berserking:RecoverLifeOnWarcry",
+"BerserkInfluenceWarcryLifeRecovery2",
+75,
+1,
+[
+"WarcryLifeRecovery"
+],
+null
+],
+[
+"berserking:WarcrySpeed",
+"BerserkInfluenceWarcrySpeed1",
+45,
+1,
+[
+"WarcrySpeed"
+],
+null
+],
+[
+"berserking:WarcrySpeed",
+"BerserkInfluenceWarcrySpeed2",
+75,
+1,
+[
+"WarcrySpeed"
+],
+null
+]
+]
+}
+},
+"One Hand Axes": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+},
+"One Hand Maces": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+},
+"One Hand Swords": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+},
+"Quarterstaves": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+},
+"Spears": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+},
+"Talismans": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+},
+"Traps": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceManaModifierEffect",
+"DestructionInfluenceManaModifierEffect",
+65,
+1,
+[
+"ManaModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+},
+"Two Hand Axes": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+},
+"Two Hand Maces": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+},
+"Two Hand Swords": {
+"Thrud's Might": {
+"prefix": [],
+"suffix": [
+[
+"destruction:DestructionInfluenceChaosModifierEffect",
+"DestructionInfluenceChaosModifierEffect",
+65,
+1,
+[
+"ChaosModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceColdModifierEffect",
+"DestructionInfluenceColdModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceElementalModifierEffect",
+"DestructionInfluenceElementalModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceFireModifierEffect",
+"DestructionInfluenceFireModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluenceLightningModifierEffect",
+"DestructionInfluenceLightningModifierEffect",
+65,
+1,
+[
+"ElementalModifierEffect"
+],
+null
+],
+[
+"destruction:DestructionInfluencePhysicalModifierEffect",
+"DestructionInfluencePhysicalModifierEffect",
+65,
+1,
+[
+"PhysicalModifierEffect"
+],
+null
+]
+]
+}
+}
+},
+"rows": [
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "+(3-31)% to Cold and Chaos Resistances",
+"Item level": 65,
+"Mod family": "soul:ColdAndChaosDamageResistance",
+"Affix name": "of the Soul",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceColdAndChaosResistance"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "+(3-31)% to Fire and Chaos Resistances",
+"Item level": 65,
+"Mod family": "soul:FireAndChaosDamageResistance",
+"Affix name": "of the Soul",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceFireAndChaosResistance"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "+(19-189) to maximum Life / +(19-189) to maximum Mana",
+"Item level": 65,
+"Mod family": "soul:BaseLifeAndMana",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceIncreasedLifeAndMana"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(1-15)% increased maximum Life",
+"Item level": 65,
+"Mod family": "soul:MaximumLifeIncreasePercent",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceIncreasedLifePercent"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(1-15)% increased maximum Mana",
+"Item level": 65,
+"Mod family": "soul:MaximumManaIncreasePercent",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceIncreasedManaPercent"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(1-15)% increased Spirit",
+"Item level": 65,
+"Mod family": "soul:MaximumSpiritPercentageAllowBaseSpirit",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceIncreasedSpiritPercent"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "+(3-31)% to Lightning and Chaos Resistances",
+"Item level": 65,
+"Mod family": "soul:LightningAndChaosDamageResistance",
+"Affix name": "of the Soul",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceLightningAndChaosResistance"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(6-52)% increased Armour / +(7-57) to maximum Mana",
+"Item level": 65,
+"Mod family": "soul:LocalIncreasedArmourAndManaNoLife",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceManaDefencesHybridArmour"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(6-52)% increased Armour and Energy Shield / +(7-57) to maximum Mana",
+"Item level": 65,
+"Mod family": "soul:LocalIncreasedArmourAndEnergyShieldAndManaNoLife",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceManaDefencesHybridArmourEnergyShield"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(6-52)% increased Armour and Evasion / +(7-57) to maximum Mana",
+"Item level": 65,
+"Mod family": "soul:LocalIncreasedArmourAndEvasionAndManaNoLife",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceManaDefencesHybridArmourEvasion"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(6-52)% increased Energy Shield / +(7-57) to maximum Mana",
+"Item level": 65,
+"Mod family": "soul:LocalIncreasedEnergyShieldAndManaNoLife",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceManaDefencesHybridEnergyShield"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(6-52)% increased Evasion Rating / +(7-57) to maximum Mana",
+"Item level": 65,
+"Mod family": "soul:LocalIncreasedEvasionAndManaNoLife",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceManaDefencesHybridEvasion"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(6-52)% increased Evasion and Energy Shield / +(7-57) to maximum Mana",
+"Item level": 65,
+"Mod family": "soul:LocalIncreasedEvasionAndEnergyShieldAndManaNoLife",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceManaDefencesHybridEvasionEnergyShield"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(5-50)% reduced duration of Ailments on you",
+"Item level": 65,
+"Mod family": "soul:AilmentDurationOnYou",
+"Affix name": "of the Soul",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceReducedAilmentDurationAgainstYou"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "Hits against you have (10-99)% reduced Critical Damage Bonus",
+"Item level": 65,
+"Mod family": "soul:ReducedCriticalStrikeDamageTaken",
+"Affix name": "of the Soul",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceReducedCriticalDamageAgainstYou"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(6-52)% increased Armour / +(1-24) to Spirit",
+"Item level": 65,
+"Mod family": "soul:LocalIncreasedArmourAndSpiritNoLife",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceSpiritDefencesHybridArmour"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(6-52)% increased Armour and Energy Shield / +(1-24) to Spirit",
+"Item level": 65,
+"Mod family": "soul:LocalIncreasedArmourAndEnergyShieldAndSpiritNoLife",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceSpiritDefencesHybridArmourEnergyShield"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(6-52)% increased Armour and Evasion / +(1-24) to Spirit",
+"Item level": 65,
+"Mod family": "soul:LocalIncreasedArmourAndEvasionAndSpiritNoLife",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceSpiritDefencesHybridArmourEvasion"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(6-52)% increased Energy Shield / +(1-24) to Spirit",
+"Item level": 65,
+"Mod family": "soul:LocalIncreasedEnergyShieldAndSpiritNoLife",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceSpiritDefencesHybridEnergyShield"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(6-52)% increased Evasion Rating / +(1-24) to Spirit",
+"Item level": 65,
+"Mod family": "soul:LocalIncreasedEvasionAndSpiritNoLife",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceSpiritDefencesHybridEvasion"
+},
+{
+"Category": "Armour",
+"Item class": "Body Armours",
+"Applies to": "Rune: Medved's Tending",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(6-52)% increased Evasion and Energy Shield / +(1-24) to Spirit",
+"Item level": 65,
+"Mod family": "soul:LocalIncreasedEvasionAndEnergyShieldAndSpiritNoLife",
+"Affix name": "Medved's",
+"Tiers in family": 1,
+"Mod ID": "SoulInfluenceSpiritDefencesHybridEvasionEnergyShield"
+},
+{
+"Category": "Armour",
+"Item class": "Boots",
+"Applies to": "Rune: Uhtred's Sidereus",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "Skills have (11-15)% chance to not remove Charges but still count as consuming them",
+"Item level": 78,
+"Mod family": "chronomancy:ChargeChanceToNotConsume",
+"Affix name": "of Chronomancy",
+"Tiers in family": 2,
+"Mod ID": "TimeInfluenceCharges2"
+},
+{
+"Category": "Armour",
+"Item class": "Boots",
+"Applies to": "Rune: Uhtred's Sidereus",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "Skills have (7-10)% chance to not remove Charges but still count as consuming them",
+"Item level": 45,
+"Mod family": "chronomancy:ChargeChanceToNotConsume",
+"Affix name": "of Chronomancy",
+"Tiers in family": 2,
+"Mod ID": "TimeInfluenceCharges1"
+},
+{
+"Category": "Armour",
+"Item class": "Boots",
+"Applies to": "Rune: Uhtred's Sidereus",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(24-30)% increased Cooldown Recovery Rate",
+"Item level": 78,
+"Mod family": "chronomancy:GlobalCooldownRecovery",
+"Affix name": "of Chronomancy",
+"Tiers in family": 3,
+"Mod ID": "TimeInfluenceCooldownRecovery3"
+},
+{
+"Category": "Armour",
+"Item class": "Boots",
+"Applies to": "Rune: Uhtred's Sidereus",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "(18-23)% increased Cooldown Recovery Rate",
+"Item level": 55,
+"Mod family": "chronomancy:GlobalCooldownRecovery",
+"Affix name": "of Chronomancy",
+"Tiers in family": 3,
+"Mod ID": "TimeInfluenceCooldownRecovery2"
+},
+{
+"Category": "Armour",
+"Item class": "Boots",
+"Applies to": "Rune: Uhtred's Sidereus",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "Debuffs on you expire (70-89)% faster",
+"Item level": 78,
+"Mod family": "chronomancy:DebuffTimePassed",
+"Affix name": "of Chronomancy",
+"Tiers in family": 2,
+"Mod ID": "TimeInfluenceDebuffExpiry2"
+},
+{
+"Category": "Armour",
+"Item class": "Boots",
+"Applies to": "Rune: Uhtred's Sidereus",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "Debuffs on you expire (50-69)% faster",
+"Item level": 45,
+"Mod family": "chronomancy:DebuffTimePassed",
+"Affix name": "of Chronomancy",
+"Tiers in family": 2,
+"Mod ID": "TimeInfluenceDebuffExpiry1"
+},
+{
+"Category": "Armour",
+"Item class": "Boots",
+"Applies to": "Rune: Uhtred's Sidereus",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "+(0.4-0.5) metres to Dodge Roll distance",
+"Item level": 78,
+"Mod family": "chronomancy:DodgeRollDistance",
+"Affix name": "Uhtred's",
+"Tiers in family": 2,
+"Mod ID": "TimeInfluenceDodgeRoll2"
+},
+{
+"Category": "Armour",
+"Item class": "Boots",
+"Applies to": "Rune: Uhtred's Sidereus",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "+(0.3-0.4) metres to Dodge Roll distance",
+"Item level": 45,
+"Mod family": "chronomancy:DodgeRollDistance",
+"Affix name": "Uhtred's",
+"Tiers in family": 2,
+"Mod ID": "TimeInfluenceDodgeRoll1"
+},
+{
+"Category": "Armour",
+"Item class": "Boots",
+"Applies to": "Rune: Uhtred's Sidereus",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(30-40)% increased Skill Effect Duration",
+"Item level": 78,
+"Mod family": "chronomancy:SkillEffectDuration",
+"Affix name": "of Chronomancy",
+"Tiers in family": 3,
+"Mod ID": "TimeInfluenceIncreasedDuration3"
+},
+{
+"Category": "Armour",
+"Item class": "Boots",
+"Applies to": "Rune: Uhtred's Sidereus",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "(20-29)% increased Skill Effect Duration",
+"Item level": 55,
+"Mod family": "chronomancy:SkillEffectDuration",
+"Affix name": "of Chronomancy",
+"Tiers in family": 3,
+"Mod ID": "TimeInfluenceIncreasedDuration2"
+},
+{
+"Category": "Armour",
+"Item class": "Boots",
+"Applies to": "Rune: Uhtred's Sidereus",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(30-32)% increased Movement Speed / (21-25)% reduced Slowing Potency of Debuffs on You",
+"Item level": 78,
+"Mod family": "chronomancy:MovementVelocitySlowPotencyHybrid",
+"Affix name": "Uhtred's",
+"Tiers in family": 3,
+"Mod ID": "TimeInfluenceMovementSpeed3"
+},
+{
+"Category": "Armour",
+"Item class": "Boots",
+"Applies to": "Rune: Uhtred's Sidereus",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "(27-29)% increased Movement Speed / (16-20)% reduced Slowing Potency of Debuffs on You",
+"Item level": 70,
+"Mod family": "chronomancy:MovementVelocitySlowPotencyHybrid",
+"Affix name": "Uhtred's",
+"Tiers in family": 3,
+"Mod ID": "TimeInfluenceMovementSpeed2"
+},
+{
+"Category": "Armour",
+"Item class": "Boots",
+"Applies to": "Rune: Uhtred's Sidereus",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(17-23)% increased Movement Speed while Sprinting",
+"Item level": 78,
+"Mod family": "chronomancy:MovementVelocityWhileSprinting",
+"Affix name": "Uhtred's",
+"Tiers in family": 2,
+"Mod ID": "TimeInfluenceSprintSpeed2"
+},
+{
+"Category": "Armour",
+"Item class": "Boots",
+"Applies to": "Rune: Uhtred's Sidereus",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "(10-14)% increased Movement Speed while Sprinting",
+"Item level": 45,
+"Mod family": "chronomancy:MovementVelocityWhileSprinting",
+"Affix name": "Uhtred's",
+"Tiers in family": 2,
+"Mod ID": "TimeInfluenceSprintSpeed1"
+},
+{
+"Category": "Weapons",
+"Item class": "Bows",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Bows",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Bows",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Bows",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Bows",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Bows",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(25-30)% increased Explicit Mana Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceManaModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceManaModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Bows",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Claws",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Claws",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Claws",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Claws",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Claws",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Claws",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Crossbows",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Crossbows",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Crossbows",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Crossbows",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Crossbows",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Crossbows",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Daggers",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Daggers",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Daggers",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Daggers",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Daggers",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Daggers",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Flails",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Flails",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Flails",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Flails",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Flails",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Flails",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "Projectiles have (20-32)% chance to Chain an additional time from terrain",
+"Item level": 75,
+"Mod family": "marksman:ChainFromTerrain",
+"Affix name": "of the Hunt",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceChainToChainOffTerrain2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "Projectiles have (10-19)% chance to Chain an additional time from terrain",
+"Item level": 45,
+"Mod family": "marksman:ChainFromTerrain",
+"Affix name": "of the Hunt",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceChainToChainOffTerrain1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "Projectiles have (51-100)% chance for an additional Projectile when Forking",
+"Item level": 75,
+"Mod family": "marksman:ForkingProjectiles",
+"Affix name": "of the Hunt",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceChanceForAdditionalProjectileWhenForking2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "Projectiles have (25-50)% chance for an additional Projectile when Forking",
+"Item level": 45,
+"Mod family": "marksman:ForkingProjectiles",
+"Affix name": "of the Hunt",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceChanceForAdditionalProjectileWhenForking1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "+(51-100)% Surpassing chance to Pierce a target",
+"Item level": 75,
+"Mod family": "marksman:ChanceToPierce",
+"Affix name": "of the Hunt",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceChanceToPierce2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "+(25-50)% Surpassing chance to Pierce a target",
+"Item level": 45,
+"Mod family": "marksman:ChanceToPierce",
+"Affix name": "of the Hunt",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceChanceToPierce1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(28-34)% increased Critical Hit Chance",
+"Item level": 75,
+"Mod family": "marksman:CriticalStrikeChance",
+"Affix name": "of the Hunt",
+"Tiers in family": 3,
+"Mod ID": "MarksmanInfluenceCriticalHitChance3"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "(22-27)% increased Critical Hit Chance",
+"Item level": 65,
+"Mod family": "marksman:CriticalStrikeChance",
+"Affix name": "of the Hunt",
+"Tiers in family": 3,
+"Mod ID": "MarksmanInfluenceCriticalHitChance2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "Mark Skills have (75-100)% increased Skill Effect Duration",
+"Item level": 75,
+"Mod family": "marksman:MarkDuration",
+"Affix name": "of the Hunt",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceIncreasedMarkDuration2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "Mark Skills have (50-74)% increased Skill Effect Duration",
+"Item level": 45,
+"Mod family": "marksman:MarkDuration",
+"Affix name": "of the Hunt",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceIncreasedMarkDuration1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(25-39)% increased Effect of your Mark Skills",
+"Item level": 65,
+"Mod family": "marksman:MarkEffect",
+"Affix name": "Kolr's",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceMarkEffect2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "(15-24)% increased Effect of your Mark Skills",
+"Item level": 45,
+"Mod family": "marksman:MarkEffect",
+"Affix name": "Kolr's",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceMarkEffect1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "+(3-4) to Level of all Mark Skills",
+"Item level": 65,
+"Mod family": "marksman:MarkSkillGemLevels",
+"Affix name": "of the Hunt",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceMarkSkillLevels2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "+(1-2) to Level of all Mark Skills",
+"Item level": 45,
+"Mod family": "marksman:MarkSkillGemLevels",
+"Affix name": "of the Hunt",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceMarkSkillLevels1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "Mark Skills have (24-39)% increased Use Speed",
+"Item level": 75,
+"Mod family": "marksman:MarkUseSpeed",
+"Affix name": "of the Hunt",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceMarkSkillUseSpeed2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "Mark Skills have (13-23)% increased Use Speed",
+"Item level": 45,
+"Mod family": "marksman:MarkUseSpeed",
+"Affix name": "of the Hunt",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceMarkSkillUseSpeed1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(31-40)% increased Projectile Damage",
+"Item level": 75,
+"Mod family": "marksman:ProjectileDamage",
+"Affix name": "Kolr's",
+"Tiers in family": 3,
+"Mod ID": "MarksmanInfluenceProjectileDamage3"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "(21-30)% increased Projectile Damage",
+"Item level": 65,
+"Mod family": "marksman:ProjectileDamage",
+"Affix name": "Kolr's",
+"Tiers in family": 3,
+"Mod ID": "MarksmanInfluenceProjectileDamage2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "+2 to Level of all Projectile Skills",
+"Item level": 65,
+"Mod family": "marksman:GlobalIncreaseProjectileSkillGemLevel",
+"Affix name": "of the Hunt",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceProjectileSkills2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "+1 to Level of all Projectile Skills",
+"Item level": 45,
+"Mod family": "marksman:GlobalIncreaseProjectileSkillGemLevel",
+"Affix name": "of the Hunt",
+"Tiers in family": 2,
+"Mod ID": "MarksmanInfluenceProjectileSkills1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(31-40)% increased Projectile Speed",
+"Item level": 75,
+"Mod family": "marksman:ProjectileSpeed",
+"Affix name": "Kolr's",
+"Tiers in family": 3,
+"Mod ID": "MarksmanInfluenceProjectileSpeed3"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "(21-30)% increased Projectile Speed",
+"Item level": 65,
+"Mod family": "marksman:ProjectileSpeed",
+"Affix name": "Kolr's",
+"Tiers in family": 3,
+"Mod ID": "MarksmanInfluenceProjectileSpeed2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "+(51-66)% Surpassing chance to fire an additional Projectile",
+"Item level": 75,
+"Mod family": "marksman:AdditionalProjectileChance",
+"Affix name": "of the Hunt",
+"Tiers in family": 3,
+"Mod ID": "MarksmanInfluenceSurpassingChanceAdditionalProjectiles3"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Kolr's Hunt",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "+(37-50)% Surpassing chance to fire an additional Projectile",
+"Item level": 65,
+"Mod family": "marksman:AdditionalProjectileChance",
+"Affix name": "of the Hunt",
+"Tiers in family": 3,
+"Mod ID": "MarksmanInfluenceSurpassingChanceAdditionalProjectiles2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(20-30)% increased Duration of Damaging Ailments on Enemies",
+"Item level": 75,
+"Mod family": "decay:DamagingAilmentDuration",
+"Affix name": "of Decay",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceAilmentDuration2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "(10-19)% increased Duration of Damaging Ailments on Enemies",
+"Item level": 45,
+"Mod family": "decay:DamagingAilmentDuration",
+"Affix name": "of Decay",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceAilmentDuration1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(26-32)% increased Magnitude of Ailments you inflict",
+"Item level": 75,
+"Mod family": "decay:AilmentEffect",
+"Affix name": "Katla's",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceAilmentMagnitude2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "(20-25)% increased Magnitude of Ailments you inflict",
+"Item level": 45,
+"Mod family": "decay:AilmentEffect",
+"Affix name": "Katla's",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceAilmentMagnitude1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(30-42)% increased Magnitude of Bleeding you inflict",
+"Item level": 75,
+"Mod family": "decay:BleedDotMultiplier",
+"Affix name": "Katla's",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceBleedMagnitude2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "(20-29)% increased Magnitude of Bleeding you inflict",
+"Item level": 45,
+"Mod family": "decay:BleedDotMultiplier",
+"Affix name": "Katla's",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceBleedMagnitude1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(22-29)% increased Curse Magnitudes",
+"Item level": 75,
+"Mod family": "decay:CurseEffectiveness",
+"Affix name": "of Decay",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceCurseMagnitude2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "(15-21)% increased Curse Magnitudes",
+"Item level": 45,
+"Mod family": "decay:CurseEffectiveness",
+"Affix name": "of Decay",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceCurseMagnitude1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(35-50)% increased Exposure Effect",
+"Item level": 75,
+"Mod family": "decay:ElementalExposureEffect",
+"Affix name": "of Decay",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceExposureEffect2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "(20-34)% increased Exposure Effect",
+"Item level": 45,
+"Mod family": "decay:ElementalExposureEffect",
+"Affix name": "of Decay",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceExposureEffect1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(20-30)% faster Curse Activation",
+"Item level": 75,
+"Mod family": "decay:CurseDelay",
+"Affix name": "of Decay",
+"Tiers in family": 1,
+"Mod ID": "DecayInfluenceFasterCurseActivation1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "Damaging Ailments deal damage (14-20)% faster",
+"Item level": 75,
+"Mod family": "decay:FasterAilmentDamage",
+"Affix name": "Katla's",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceFasterDamagingAilments2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "Damaging Ailments deal damage (8-13)% faster",
+"Item level": 45,
+"Mod family": "decay:FasterAilmentDamage",
+"Affix name": "Katla's",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceFasterDamagingAilments1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "Leech (8-12)% of Physical Attack Damage as Life / Leech Life (15-25)% slower",
+"Item level": 45,
+"Mod family": "decay:LeechAndLeechSpeed",
+"Affix name": "of Decay",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceSlowerLeech1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "Leech (8-12)% of Physical Attack Damage as Life / Leech Life (15-25)% faster",
+"Item level": 45,
+"Mod family": "decay:LeechAndLeechSpeed",
+"Affix name": "of Decay",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceFasterLeech1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(35-50)% increased Ignite Magnitude",
+"Item level": 75,
+"Mod family": "decay:IgniteEffect",
+"Affix name": "Katla's",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceIgniteMagnitude2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "(20-34)% increased Ignite Magnitude",
+"Item level": 45,
+"Mod family": "decay:IgniteEffect",
+"Affix name": "Katla's",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceIgniteMagnitude1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(50-99)% increased Curse Duration",
+"Item level": 75,
+"Mod family": "decay:BaseCurseDuration",
+"Affix name": "of Decay",
+"Tiers in family": 1,
+"Mod ID": "DecayInfluenceIncreasedCurseDuration1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(30-40)% increased amount of Life Leeched",
+"Item level": 45,
+"Mod family": "decay:IncreasedLifeLeechAmountGloves",
+"Affix name": "of Decay",
+"Tiers in family": 1,
+"Mod ID": "DecayInfluenceLeechAmount1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(30-42)% increased Magnitude of Poison you inflict",
+"Item level": 75,
+"Mod family": "decay:PoisonEffect",
+"Affix name": "Katla's",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluencePoisonMagnitude2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "(20-29)% increased Magnitude of Poison you inflict",
+"Item level": 45,
+"Mod family": "decay:PoisonEffect",
+"Affix name": "Katla's",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluencePoisonMagnitude1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(25-35)% increased Withered Magnitude",
+"Item level": 75,
+"Mod family": "decay:WitheredEffect",
+"Affix name": "of Decay",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceWitherMagnitude2"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "(15-24)% increased Withered Magnitude",
+"Item level": 45,
+"Mod family": "decay:WitheredEffect",
+"Affix name": "of Decay",
+"Tiers in family": 2,
+"Mod ID": "DecayInfluenceWitherMagnitude1"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(40-60)% chance to build an additional Combo on Hit",
+"Item level": 75,
+"Mod family": "berserking:ChanceToGenerateAdditionalCombo",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceAdditionalCombo2"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "(20-39)% chance to build an additional Combo on Hit",
+"Item level": 45,
+"Mod family": "berserking:ChanceToGenerateAdditionalCombo",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceAdditionalCombo1"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(100-150)% increased Armour Break Duration",
+"Item level": 75,
+"Mod family": "berserking:ArmourBreakDuration",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceArmourBreakDuration2"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "(50-99)% increased Armour Break Duration",
+"Item level": 45,
+"Mod family": "berserking:ArmourBreakDuration",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceArmourBreakDuration1"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(40-60)% increased effect of Fully Broken Armour",
+"Item level": 75,
+"Mod family": "berserking:ArmourBreakEffect",
+"Affix name": "Vorana's",
+"Tiers in family": 3,
+"Mod ID": "BerserkInfluenceArmourBreakMagnitude3"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "(25-39)% increased effect of Fully Broken Armour",
+"Item level": 65,
+"Mod family": "berserking:ArmourBreakEffect",
+"Affix name": "Vorana's",
+"Tiers in family": 3,
+"Mod ID": "BerserkInfluenceArmourBreakMagnitude2"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(50-75)% increased Damage with Warcries",
+"Item level": 75,
+"Mod family": "berserking:WarcryDamage",
+"Affix name": "Vorana's",
+"Tiers in family": 3,
+"Mod ID": "BerserkInfluenceDamageWithWarcries3"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "(35-49)% increased Damage with Warcries",
+"Item level": 65,
+"Mod family": "berserking:WarcryDamage",
+"Affix name": "Vorana's",
+"Tiers in family": 3,
+"Mod ID": "BerserkInfluenceDamageWithWarcries2"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(50-85)% increased Glory generation",
+"Item level": 75,
+"Mod family": "berserking:GloryGeneration",
+"Affix name": "Vorana's",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceGloryGeneration2"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "(20-49)% increased Glory generation",
+"Item level": 45,
+"Mod family": "berserking:GloryGeneration",
+"Affix name": "Vorana's",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceGloryGeneration1"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "+(8-12) to Maximum Rage",
+"Item level": 75,
+"Mod family": "berserking:MaximumRage",
+"Affix name": "Vorana's",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceMaximumRage2"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "+(4-7) to Maximum Rage",
+"Item level": 45,
+"Mod family": "berserking:MaximumRage",
+"Affix name": "Vorana's",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceMaximumRage1"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(35-55)% increased total Power counted by Warcries",
+"Item level": 75,
+"Mod family": "berserking:WarcryPower",
+"Affix name": "Vorana's",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluencePowerWithWarcries2"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "(20-34)% increased total Power counted by Warcries",
+"Item level": 45,
+"Mod family": "berserking:WarcryPower",
+"Affix name": "Vorana's",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluencePowerWithWarcries1"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Prefix",
+"Tier": "T1",
+"Mod": "(35-60)% increased Rage Cost Efficiency",
+"Item level": 75,
+"Mod family": "berserking:RageCostEfficiency",
+"Affix name": "Vorana's",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceRageCostEfficiency2"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Prefix",
+"Tier": "T2",
+"Mod": "(20-34)% increased Rage Cost Efficiency",
+"Item level": 45,
+"Mod family": "berserking:RageCostEfficiency",
+"Affix name": "Vorana's",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceRageCostEfficiency1"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "Inherent Rage loss starts (3-5) seconds later",
+"Item level": 75,
+"Mod family": "berserking:RageLossDelay",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceRageLossDelay2"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "Inherent Rage loss starts (1-2) seconds later",
+"Item level": 45,
+"Mod family": "berserking:RageLossDelay",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceRageLossDelay1"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "Gain (6-10) Rage when Hit by an Enemy",
+"Item level": 75,
+"Mod family": "berserking:GainRageWhenHit",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceRageWhenHit2"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "Gain (4-5) Rage when Hit by an Enemy",
+"Item level": 45,
+"Mod family": "berserking:GainRageWhenHit",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceRageWhenHit1"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "Warcry Skills have (30-50)% increased Area of Effect",
+"Item level": 75,
+"Mod family": "berserking:WarcryAreaOfEffect",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceWarcryArea2"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "Warcry Skills have (15-29)% increased Area of Effect",
+"Item level": 45,
+"Mod family": "berserking:WarcryAreaOfEffect",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceWarcryArea1"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(37-50)% increased Warcry Cooldown Recovery Rate",
+"Item level": 75,
+"Mod family": "berserking:WarcryCooldownSpeed",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceWarcryCooldown2"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "(23-36)% increased Warcry Cooldown Recovery Rate",
+"Item level": 45,
+"Mod family": "berserking:WarcryCooldownSpeed",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceWarcryCooldown1"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "Recover (4-5)% of maximum Life when you use a Warcry",
+"Item level": 75,
+"Mod family": "berserking:RecoverLifeOnWarcry",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceWarcryLifeRecovery2"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "Recover (2-3)% of maximum Life when you use a Warcry",
+"Item level": 45,
+"Mod family": "berserking:RecoverLifeOnWarcry",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceWarcryLifeRecovery1"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(37-50)% increased Warcry Speed",
+"Item level": 75,
+"Mod family": "berserking:WarcrySpeed",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceWarcrySpeed2"
+},
+{
+"Category": "Armour",
+"Item class": "Helmets",
+"Applies to": "Rune: Vorana's Carnage",
+"Affix": "Suffix",
+"Tier": "T2",
+"Mod": "(23-36)% increased Warcry Speed",
+"Item level": 45,
+"Mod family": "berserking:WarcrySpeed",
+"Affix name": "of the Berserker",
+"Tiers in family": 2,
+"Mod ID": "BerserkInfluenceWarcrySpeed1"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Axes",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Axes",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Axes",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Axes",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Axes",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Axes",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Maces",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Maces",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Maces",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Maces",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Maces",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Maces",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Swords",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Swords",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Swords",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Swords",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Swords",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "One Hand Swords",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Quarterstaves",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Quarterstaves",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Quarterstaves",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Quarterstaves",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Quarterstaves",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Quarterstaves",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Spears",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Spears",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Spears",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Spears",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Spears",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Spears",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Talismans",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Talismans",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Talismans",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Talismans",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Talismans",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Talismans",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Traps",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Traps",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Traps",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Traps",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Traps",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Traps",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(25-30)% increased Explicit Mana Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceManaModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceManaModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Traps",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Axes",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Axes",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Axes",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Axes",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Axes",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Axes",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Maces",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Maces",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Maces",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Maces",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Maces",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Maces",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Swords",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Chaos Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceChaosModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceChaosModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Swords",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Cold Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceColdModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceColdModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Swords",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Elemental Damage Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceElementalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceElementalModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Swords",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Fire Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceFireModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceFireModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Swords",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(15-20)% increased Explicit Lightning Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluenceLightningModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluenceLightningModifierEffect"
+},
+{
+"Category": "Weapons",
+"Item class": "Two Hand Swords",
+"Applies to": "Rune: Thrud's Might",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "(10-15)% increased Explicit Physical Modifier magnitudes",
+"Item level": 65,
+"Mod family": "destruction:DestructionInfluencePhysicalModifierEffect",
+"Affix name": "of Destruction",
+"Tiers in family": 1,
+"Mod ID": "DestructionInfluencePhysicalModifierEffect"
+}
+],
+"names": {
+"SoulInfluenceColdAndChaosResistance": [
+"of the Soul",
+"+(3-31)% to Cold and Chaos Resistances"
+],
+"SoulInfluenceFireAndChaosResistance": [
+"of the Soul",
+"+(3-31)% to Fire and Chaos Resistances"
+],
+"SoulInfluenceIncreasedLifeAndMana": [
+"Medved's",
+"+(19-189) to maximum Life / +(19-189) to maximum Mana"
+],
+"SoulInfluenceIncreasedLifePercent": [
+"Medved's",
+"(1-15)% increased maximum Life"
+],
+"SoulInfluenceIncreasedManaPercent": [
+"Medved's",
+"(1-15)% increased maximum Mana"
+],
+"SoulInfluenceIncreasedSpiritPercent": [
+"Medved's",
+"(1-15)% increased Spirit"
+],
+"SoulInfluenceLightningAndChaosResistance": [
+"of the Soul",
+"+(3-31)% to Lightning and Chaos Resistances"
+],
+"SoulInfluenceManaDefencesHybridArmour": [
+"Medved's",
+"(6-52)% increased Armour / +(7-57) to maximum Mana"
+],
+"SoulInfluenceManaDefencesHybridArmourEnergyShield": [
+"Medved's",
+"(6-52)% increased Armour and Energy Shield / +(7-57) to maximum Mana"
+],
+"SoulInfluenceManaDefencesHybridArmourEvasion": [
+"Medved's",
+"(6-52)% increased Armour and Evasion / +(7-57) to maximum Mana"
+],
+"SoulInfluenceManaDefencesHybridEnergyShield": [
+"Medved's",
+"(6-52)% increased Energy Shield / +(7-57) to maximum Mana"
+],
+"SoulInfluenceManaDefencesHybridEvasion": [
+"Medved's",
+"(6-52)% increased Evasion Rating / +(7-57) to maximum Mana"
+],
+"SoulInfluenceManaDefencesHybridEvasionEnergyShield": [
+"Medved's",
+"(6-52)% increased Evasion and Energy Shield / +(7-57) to maximum Mana"
+],
+"SoulInfluenceReducedAilmentDurationAgainstYou": [
+"of the Soul",
+"(5-50)% reduced duration of Ailments on you"
+],
+"SoulInfluenceReducedCriticalDamageAgainstYou": [
+"of the Soul",
+"Hits against you have (10-99)% reduced Critical Damage Bonus"
+],
+"SoulInfluenceSpiritDefencesHybridArmour": [
+"Medved's",
+"(6-52)% increased Armour / +(1-24) to Spirit"
+],
+"SoulInfluenceSpiritDefencesHybridArmourEnergyShield": [
+"Medved's",
+"(6-52)% increased Armour and Energy Shield / +(1-24) to Spirit"
+],
+"SoulInfluenceSpiritDefencesHybridArmourEvasion": [
+"Medved's",
+"(6-52)% increased Armour and Evasion / +(1-24) to Spirit"
+],
+"SoulInfluenceSpiritDefencesHybridEnergyShield": [
+"Medved's",
+"(6-52)% increased Energy Shield / +(1-24) to Spirit"
+],
+"SoulInfluenceSpiritDefencesHybridEvasion": [
+"Medved's",
+"(6-52)% increased Evasion Rating / +(1-24) to Spirit"
+],
+"SoulInfluenceSpiritDefencesHybridEvasionEnergyShield": [
+"Medved's",
+"(6-52)% increased Evasion and Energy Shield / +(1-24) to Spirit"
+],
+"TimeInfluenceCharges1": [
+"of Chronomancy",
+"Skills have (7-10)% chance to not remove Charges but still count as consuming them"
+],
+"TimeInfluenceCharges2": [
+"of Chronomancy",
+"Skills have (11-15)% chance to not remove Charges but still count as consuming them"
+],
+"TimeInfluenceCooldownRecovery1": [
+"of Chronomancy",
+"(12-17)% increased Cooldown Recovery Rate"
+],
+"TimeInfluenceCooldownRecovery2": [
+"of Chronomancy",
+"(18-23)% increased Cooldown Recovery Rate"
+],
+"TimeInfluenceCooldownRecovery3": [
+"of Chronomancy",
+"(24-30)% increased Cooldown Recovery Rate"
+],
+"TimeInfluenceDebuffExpiry1": [
+"of Chronomancy",
+"Debuffs on you expire (50-69)% faster"
+],
+"TimeInfluenceDebuffExpiry2": [
+"of Chronomancy",
+"Debuffs on you expire (70-89)% faster"
+],
+"TimeInfluenceDodgeRoll1": [
+"Uhtred's",
+"+(0.3-0.4) metres to Dodge Roll distance"
+],
+"TimeInfluenceDodgeRoll2": [
+"Uhtred's",
+"+(0.4-0.5) metres to Dodge Roll distance"
+],
+"TimeInfluenceIncreasedDuration1": [
+"of Chronomancy",
+"(15-19)% increased Skill Effect Duration"
+],
+"TimeInfluenceIncreasedDuration2": [
+"of Chronomancy",
+"(20-29)% increased Skill Effect Duration"
+],
+"TimeInfluenceIncreasedDuration3": [
+"of Chronomancy",
+"(30-40)% increased Skill Effect Duration"
+],
+"TimeInfluenceMovementSpeed1": [
+"Uhtred's",
+"(24-26)% increased Movement Speed / (10-15)% reduced Slowing Potency of Debuffs on You"
+],
+"TimeInfluenceMovementSpeed2": [
+"Uhtred's",
+"(27-29)% increased Movement Speed / (16-20)% reduced Slowing Potency of Debuffs on You"
+],
+"TimeInfluenceMovementSpeed3": [
+"Uhtred's",
+"(30-32)% increased Movement Speed / (21-25)% reduced Slowing Potency of Debuffs on You"
+],
+"TimeInfluenceSprintSpeed1": [
+"Uhtred's",
+"(10-14)% increased Movement Speed while Sprinting"
+],
+"TimeInfluenceSprintSpeed2": [
+"Uhtred's",
+"(17-23)% increased Movement Speed while Sprinting"
+],
+"DestructionInfluenceChaosModifierEffect": [
+"of Destruction",
+"(15-20)% increased Explicit Chaos Modifier magnitudes"
+],
+"DestructionInfluenceColdModifierEffect": [
+"of Destruction",
+"(15-20)% increased Explicit Cold Modifier magnitudes"
+],
+"DestructionInfluenceElementalModifierEffect": [
+"of Destruction",
+"(15-20)% increased Explicit Elemental Damage Modifier magnitudes"
+],
+"DestructionInfluenceFireModifierEffect": [
+"of Destruction",
+"(15-20)% increased Explicit Fire Modifier magnitudes"
+],
+"DestructionInfluenceLightningModifierEffect": [
+"of Destruction",
+"(15-20)% increased Explicit Lightning Modifier magnitudes"
+],
+"DestructionInfluenceManaModifierEffect": [
+"of Destruction",
+"(25-30)% increased Explicit Mana Modifier magnitudes"
+],
+"DestructionInfluencePhysicalModifierEffect": [
+"of Destruction",
+"(10-15)% increased Explicit Physical Modifier magnitudes"
+],
+"MarksmanInfluenceChainToChainOffTerrain1": [
+"of the Hunt",
+"Projectiles have (10-19)% chance to Chain an additional time from terrain"
+],
+"MarksmanInfluenceChainToChainOffTerrain2": [
+"of the Hunt",
+"Projectiles have (20-32)% chance to Chain an additional time from terrain"
+],
+"MarksmanInfluenceChanceForAdditionalProjectileWhenForking1": [
+"of the Hunt",
+"Projectiles have (25-50)% chance for an additional Projectile when Forking"
+],
+"MarksmanInfluenceChanceForAdditionalProjectileWhenForking2": [
+"of the Hunt",
+"Projectiles have (51-100)% chance for an additional Projectile when Forking"
+],
+"MarksmanInfluenceChanceToPierce1": [
+"of the Hunt",
+"+(25-50)% Surpassing chance to Pierce a target"
+],
+"MarksmanInfluenceChanceToPierce2": [
+"of the Hunt",
+"+(51-100)% Surpassing chance to Pierce a target"
+],
+"MarksmanInfluenceCriticalHitChance1": [
+"of the Hunt",
+"(16-21)% increased Critical Hit Chance"
+],
+"MarksmanInfluenceCriticalHitChance2": [
+"of the Hunt",
+"(22-27)% increased Critical Hit Chance"
+],
+"MarksmanInfluenceCriticalHitChance3": [
+"of the Hunt",
+"(28-34)% increased Critical Hit Chance"
+],
+"MarksmanInfluenceIncreasedMarkDuration1": [
+"of the Hunt",
+"Mark Skills have (50-74)% increased Skill Effect Duration"
+],
+"MarksmanInfluenceIncreasedMarkDuration2": [
+"of the Hunt",
+"Mark Skills have (75-100)% increased Skill Effect Duration"
+],
+"MarksmanInfluenceMarkEffect1": [
+"Kolr's",
+"(15-24)% increased Effect of your Mark Skills"
+],
+"MarksmanInfluenceMarkEffect2": [
+"Kolr's",
+"(25-39)% increased Effect of your Mark Skills"
+],
+"MarksmanInfluenceMarkSkillLevels1": [
+"of the Hunt",
+"+(1-2) to Level of all Mark Skills"
+],
+"MarksmanInfluenceMarkSkillLevels2": [
+"of the Hunt",
+"+(3-4) to Level of all Mark Skills"
+],
+"MarksmanInfluenceMarkSkillUseSpeed1": [
+"of the Hunt",
+"Mark Skills have (13-23)% increased Use Speed"
+],
+"MarksmanInfluenceMarkSkillUseSpeed2": [
+"of the Hunt",
+"Mark Skills have (24-39)% increased Use Speed"
+],
+"MarksmanInfluenceProjectileDamage1": [
+"Kolr's",
+"(11-20)% increased Projectile Damage"
+],
+"MarksmanInfluenceProjectileDamage2": [
+"Kolr's",
+"(21-30)% increased Projectile Damage"
+],
+"MarksmanInfluenceProjectileDamage3": [
+"Kolr's",
+"(31-40)% increased Projectile Damage"
+],
+"MarksmanInfluenceProjectileSkills1": [
+"of the Hunt",
+"+1 to Level of all Projectile Skills"
+],
+"MarksmanInfluenceProjectileSkills2": [
+"of the Hunt",
+"+2 to Level of all Projectile Skills"
+],
+"MarksmanInfluenceProjectileSpeed1": [
+"Kolr's",
+"(11-20)% increased Projectile Speed"
+],
+"MarksmanInfluenceProjectileSpeed2": [
+"Kolr's",
+"(21-30)% increased Projectile Speed"
+],
+"MarksmanInfluenceProjectileSpeed3": [
+"Kolr's",
+"(31-40)% increased Projectile Speed"
+],
+"MarksmanInfluenceSurpassingChanceAdditionalProjectiles1": [
+"of the Hunt",
+"+(23-36)% Surpassing chance to fire an additional Projectile"
+],
+"MarksmanInfluenceSurpassingChanceAdditionalProjectiles2": [
+"of the Hunt",
+"+(37-50)% Surpassing chance to fire an additional Projectile"
+],
+"MarksmanInfluenceSurpassingChanceAdditionalProjectiles3": [
+"of the Hunt",
+"+(51-66)% Surpassing chance to fire an additional Projectile"
+],
+"DecayInfluenceAilmentDuration1": [
+"of Decay",
+"(10-19)% increased Duration of Damaging Ailments on Enemies"
+],
+"DecayInfluenceAilmentDuration2": [
+"of Decay",
+"(20-30)% increased Duration of Damaging Ailments on Enemies"
+],
+"DecayInfluenceAilmentMagnitude1": [
+"Katla's",
+"(20-25)% increased Magnitude of Ailments you inflict"
+],
+"DecayInfluenceAilmentMagnitude2": [
+"Katla's",
+"(26-32)% increased Magnitude of Ailments you inflict"
+],
+"DecayInfluenceBleedMagnitude1": [
+"Katla's",
+"(20-29)% increased Magnitude of Bleeding you inflict"
+],
+"DecayInfluenceBleedMagnitude2": [
+"Katla's",
+"(30-42)% increased Magnitude of Bleeding you inflict"
+],
+"DecayInfluenceCurseMagnitude1": [
+"of Decay",
+"(15-21)% increased Curse Magnitudes"
+],
+"DecayInfluenceCurseMagnitude2": [
+"of Decay",
+"(22-29)% increased Curse Magnitudes"
+],
+"DecayInfluenceExposureEffect1": [
+"of Decay",
+"(20-34)% increased Exposure Effect"
+],
+"DecayInfluenceExposureEffect2": [
+"of Decay",
+"(35-50)% increased Exposure Effect"
+],
+"DecayInfluenceFasterCurseActivation1": [
+"of Decay",
+"(20-30)% faster Curse Activation"
+],
+"DecayInfluenceFasterDamagingAilments1": [
+"Katla's",
+"Damaging Ailments deal damage (8-13)% faster"
+],
+"DecayInfluenceFasterDamagingAilments2": [
+"Katla's",
+"Damaging Ailments deal damage (14-20)% faster"
+],
+"DecayInfluenceFasterLeech1": [
+"of Decay",
+"Leech (8-12)% of Physical Attack Damage as Life / Leech Life (15-25)% faster"
+],
+"DecayInfluenceIgniteMagnitude1": [
+"Katla's",
+"(20-34)% increased Ignite Magnitude"
+],
+"DecayInfluenceIgniteMagnitude2": [
+"Katla's",
+"(35-50)% increased Ignite Magnitude"
+],
+"DecayInfluenceIncreasedCurseDuration1": [
+"of Decay",
+"(50-99)% increased Curse Duration"
+],
+"DecayInfluenceLeechAmount1": [
+"of Decay",
+"(30-40)% increased amount of Life Leeched"
+],
+"DecayInfluencePoisonMagnitude1": [
+"Katla's",
+"(20-29)% increased Magnitude of Poison you inflict"
+],
+"DecayInfluencePoisonMagnitude2": [
+"Katla's",
+"(30-42)% increased Magnitude of Poison you inflict"
+],
+"DecayInfluenceSlowerLeech1": [
+"of Decay",
+"Leech (8-12)% of Physical Attack Damage as Life / Leech Life (15-25)% slower"
+],
+"DecayInfluenceWitherMagnitude1": [
+"of Decay",
+"(15-24)% increased Withered Magnitude"
+],
+"DecayInfluenceWitherMagnitude2": [
+"of Decay",
+"(25-35)% increased Withered Magnitude"
+],
+"BerserkInfluenceAdditionalCombo1": [
+"of the Berserker",
+"(20-39)% chance to build an additional Combo on Hit"
+],
+"BerserkInfluenceAdditionalCombo2": [
+"of the Berserker",
+"(40-60)% chance to build an additional Combo on Hit"
+],
+"BerserkInfluenceArmourBreakDuration1": [
+"of the Berserker",
+"(50-99)% increased Armour Break Duration"
+],
+"BerserkInfluenceArmourBreakDuration2": [
+"of the Berserker",
+"(100-150)% increased Armour Break Duration"
+],
+"BerserkInfluenceArmourBreakMagnitude1": [
+"Vorana's",
+"(15-24)% increased effect of Fully Broken Armour"
+],
+"BerserkInfluenceArmourBreakMagnitude2": [
+"Vorana's",
+"(25-39)% increased effect of Fully Broken Armour"
+],
+"BerserkInfluenceArmourBreakMagnitude3": [
+"Vorana's",
+"(40-60)% increased effect of Fully Broken Armour"
+],
+"BerserkInfluenceDamageWithWarcries1": [
+"Vorana's",
+"(20-34)% increased Damage with Warcries"
+],
+"BerserkInfluenceDamageWithWarcries2": [
+"Vorana's",
+"(35-49)% increased Damage with Warcries"
+],
+"BerserkInfluenceDamageWithWarcries3": [
+"Vorana's",
+"(50-75)% increased Damage with Warcries"
+],
+"BerserkInfluenceGloryGeneration1": [
+"Vorana's",
+"(20-49)% increased Glory generation"
+],
+"BerserkInfluenceGloryGeneration2": [
+"Vorana's",
+"(50-85)% increased Glory generation"
+],
+"BerserkInfluenceMaximumRage1": [
+"Vorana's",
+"+(4-7) to Maximum Rage"
+],
+"BerserkInfluenceMaximumRage2": [
+"Vorana's",
+"+(8-12) to Maximum Rage"
+],
+"BerserkInfluencePowerWithWarcries1": [
+"Vorana's",
+"(20-34)% increased total Power counted by Warcries"
+],
+"BerserkInfluencePowerWithWarcries2": [
+"Vorana's",
+"(35-55)% increased total Power counted by Warcries"
+],
+"BerserkInfluenceRageCostEfficiency1": [
+"Vorana's",
+"(20-34)% increased Rage Cost Efficiency"
+],
+"BerserkInfluenceRageCostEfficiency2": [
+"Vorana's",
+"(35-60)% increased Rage Cost Efficiency"
+],
+"BerserkInfluenceRageLossDelay1": [
+"of the Berserker",
+"Inherent Rage loss starts (1-2) seconds later"
+],
+"BerserkInfluenceRageLossDelay2": [
+"of the Berserker",
+"Inherent Rage loss starts (3-5) seconds later"
+],
+"BerserkInfluenceRageWhenHit1": [
+"of the Berserker",
+"Gain (4-5) Rage when Hit by an Enemy"
+],
+"BerserkInfluenceRageWhenHit2": [
+"of the Berserker",
+"Gain (6-10) Rage when Hit by an Enemy"
+],
+"BerserkInfluenceWarcryArea1": [
+"of the Berserker",
+"Warcry Skills have (15-29)% increased Area of Effect"
+],
+"BerserkInfluenceWarcryArea2": [
+"of the Berserker",
+"Warcry Skills have (30-50)% increased Area of Effect"
+],
+"BerserkInfluenceWarcryCooldown1": [
+"of the Berserker",
+"(23-36)% increased Warcry Cooldown Recovery Rate"
+],
+"BerserkInfluenceWarcryCooldown2": [
+"of the Berserker",
+"(37-50)% increased Warcry Cooldown Recovery Rate"
+],
+"BerserkInfluenceWarcryLifeRecovery1": [
+"of the Berserker",
+"Recover (2-3)% of maximum Life when you use a Warcry"
+],
+"BerserkInfluenceWarcryLifeRecovery2": [
+"of the Berserker",
+"Recover (4-5)% of maximum Life when you use a Warcry"
+],
+"BerserkInfluenceWarcrySpeed1": [
+"of the Berserker",
+"(23-36)% increased Warcry Speed"
+],
+"BerserkInfluenceWarcrySpeed2": [
+"of the Berserker",
+"(37-50)% increased Warcry Speed"
+]
+}
+}
