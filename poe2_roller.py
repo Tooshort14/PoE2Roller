@@ -5098,8 +5098,8 @@ class App(tk.Tk):
         if m:
             self.rx_des_ck.pack(side="left", padx=(14, 0))
             if m == "Waystones":
-                cols = (("pick", "", 24), ("mod", "Mod", 300), ("waystones", "Drops", 50), ("rarity", "Rarity", 52),
-                        ("pack", "Pack", 44), ("magic_rare", "Magic", 50), ("effectiveness", "Effect", 50))
+                cols = (("pick", "", 24), ("mod", "Mod", 300), ("waystones", "Drops", 56), ("rarity", "Rarity", 58),
+                        ("pack", "Pack", 48), ("magic_rare", "Magic", 56), ("effectiveness", "Effect", 56))
             else:                        # tablet mods carry no waystone bonuses
                 cols = (("pick", "", 28), ("mod", "Mod", 520))
             (self.rx_min_frame.grid() if m == "Waystones" else self.rx_min_frame.grid_remove())
