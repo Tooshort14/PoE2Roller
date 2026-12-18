@@ -55,7 +55,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
     pyautogui = pyperclip = keyboard = None
 
 APP_NAME = "PoE2 Roller"
-APP_VERSION = "0.10.0"
+APP_VERSION = "0.11.0"
 IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform.startswith("win")
 COPY_KEYS = ("command", "alt", "c") if IS_MAC else ("ctrl", "alt", "c")   # PoE2's advanced item copy
@@ -4164,6 +4164,8 @@ class App(tk.Tk):
         self.wr_goal_lbl.grid(row=1, column=0, sticky="w")
         b = ttk.Button(f4, text="Choose mods...", style="Accent.TButton", command=self._wr_edit_goal)
         b.grid(row=1, column=1, sticky="ne", padx=(12, 0))
+        c4.bind("<Configure>", lambda e: self.wr_goal_lbl.config(
+            wraplength=max(200, e.width - 2 * c4.P - 32 - b.winfo_reqwidth() - 16)), add="+")
         Tooltip(b, "Opens the Search regex tab: the mods you want and avoid there are the goal here too.")
 
         self.wr_grid_card, gf = self._card(right, "ITEMS")

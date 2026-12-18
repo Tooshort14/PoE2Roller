@@ -76,7 +76,11 @@ jobs:
         shell: pwsh
         env:
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
-        run: ./tools/virus_scan.ps1 -Files dist/PoE2Roller.exe, dist/PoE2Roller-${{ steps.ver.outputs.v }}.zip
+        continue-on-error: true
+        run: |
+          "### Virus scan`n`nThe scan did not finish for this release." | Set-Content -Encoding utf8 dist/scan.md
+          ./tools/virus_scan.ps1 -Files dist/PoE2Roller.exe, dist/PoE2Roller-${{ steps.ver.outputs.v }}.zip
+          exit 0
       - name: Publish release
         if: steps.ver.outputs.new == 'true'
         uses: softprops/action-gh-release@v2

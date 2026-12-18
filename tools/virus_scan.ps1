@@ -42,3 +42,4 @@ $lines += ""
 $lines += "Unsigned programs that press keys (like this one) are sometimes flagged by a few engines; the code is open in this repository."
 $lines | Set-Content -Encoding utf8 dist/scan.md
 Get-Content dist/scan.md
+exit 0

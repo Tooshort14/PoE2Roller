@@ -232,4 +232,4 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   sorted differently). Live-checked on the PC: layout at 1300x940 and 1240x800, calibration, currency tab map,
   F7 price popup (unique). Not live-tested: Craft queue, Stash tools (owner's inventory is empty), Sales/Map tracker
   in real use, languages in a non-English client. Still open: the visual overhaul (task: "looks like a basic
-  Python app"). APP_VERSION still 0.10.0 (bump to 0.11.0 when the owner approves a release).
+  Python app"). APP_VERSION 0.11.0: released 2026-12-17 on the owner's go (19:15).
