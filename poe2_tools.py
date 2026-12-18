@@ -288,7 +288,7 @@ def read_code(text):
 # craft planner
 # ---------------------------------------------------------------------------------------------------------------
 STEP_KINDS = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Annulment", "Essence", "Fracturing",
-              "Desecrate", "Reforge", "Upgrade (Forgemark)")
+              "Desecrate", "Reforge", "Upgrade (Forgemark)", "Vaal")
 # 1.0 league (Conquerors of Wraeclast): Forgemark materials. Reforge marks every mod that isn't one of your stats;
 # the Reforging Bench turns each mark into a random fractured mod (same prefix/suffix kind, from the item's normal
 # pool; Greater = mod level 35+, Perfect = 50+). An Upgrading Forgemark raises one of your stats a tier and
@@ -303,7 +303,7 @@ STEP_TIERS = {"Transmutation": ("Orb", "Greater", "Perfect"), "Augmentation": ("
               "Chaos": ("Orb", "Greater", "Perfect"), "Annulment": ("Orb",),
               "Essence": ("Magic → rare", "Perfect (on a rare)"),
               "Desecrate": ("Bone (any)",),
-              "Reforge": ("Forgemark", "Greater", "Perfect"), "Upgrade (Forgemark)": ("Upgrading",), "Fracturing": ("Orb",)}
+              "Reforge": ("Forgemark", "Greater", "Perfect"), "Upgrade (Forgemark)": ("Upgrading",), "Fracturing": ("Orb",), "Vaal": ("Orb",)}
 # minimum modifier level by orb tier; Regal and Exalted use the same steps as Transmutation (55/70)
 TIER_MIN = {"Chaos": CHAOS_TIERS, "Transmutation": ORB_TIERS, "Augmentation": ORB_TIERS, "Regal": ORB_TIERS,
             "Exalted": ORB_TIERS, "Reforge": {"Forgemark": 0, "Greater": 35, "Perfect": 50}}
@@ -317,7 +317,8 @@ STEP_OMENS = {"Exalted": ("None", "Sinistral Exaltation (prefix)", "Dextral Exal
               "Annulment": ("None", "Sinistral Annulment (removes a prefix)", "Dextral Annulment (removes a suffix)"),
               "Essence": ("None", "Sinistral Crystallisation (removes a prefix)",
                           "Dextral Crystallisation (removes a suffix)"),
-              "Desecrate": ("None", "Sinistral Necromancy (prefix)", "Dextral Necromancy (suffix)")}
+              "Desecrate": ("None", "Sinistral Necromancy (prefix)", "Dextral Necromancy (suffix)"),
+              "Vaal": ("None", "Corruption (removes No change)")}
 OMEN_PRICE_NAME = {                   "Whittling (removes the lowest level mod)": "omen of whittling","Sinistral Exaltation (prefix)": "omen of sinistral exaltation",
                    "Dextral Exaltation (suffix)": "omen of dextral exaltation",
                    "Greater Exaltation (2 mods)": "omen of greater exaltation",
@@ -328,14 +329,16 @@ OMEN_PRICE_NAME = {                   "Whittling (removes the lowest level mod)"
                    "Sinistral Crystallisation (removes a prefix)": "omen of sinistral crystallisation",
                    "Dextral Crystallisation (removes a suffix)": "omen of dextral crystallisation",
                    "Sinistral Necromancy (prefix)": "omen of sinistral necromancy",
-                   "Dextral Necromancy (suffix)": "omen of dextral necromancy"}
+                   "Dextral Necromancy (suffix)": "omen of dextral necromancy",
+                   "Corruption (removes No change)": "omen of corruption"}
 REPEATS = ("Once", "Until a stat lands", "Until done")
 
 
 # ---------------------------------------------------------------------------------------------------------------
 # running a route in the game (Craft planner "Run in game")
 # ---------------------------------------------------------------------------------------------------------------
-RUN_AUTO = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Annulment", "Essence", "Fracturing")
+RUN_AUTO = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Annulment", "Essence", "Fracturing",
+            "Vaal")
 RUN_BY_HAND = ("Desecrate", "Reforge", "Upgrade (Forgemark)")   # need a bench or a choice: the run pauses
 
 
@@ -349,7 +352,7 @@ def run_slot(st, i=0):
         return f"Essence (step {i + 1})"
     name = {"Transmutation": "Orb of Transmutation", "Augmentation": "Orb of Augmentation", "Regal": "Regal Orb",
             "Exalted": "Exalted Orb", "Chaos": "Chaos Orb", "Annulment": "Orb of Annulment",
-            "Fracturing": "Fracturing Orb"}[k]
+            "Fracturing": "Fracturing Orb", "Vaal": "Vaal Orb"}[k]
     return name if tier in ("Orb", "", None) else f"{tier} {name}"
 
 
@@ -433,6 +436,8 @@ def can_use(st, item):
         if r != "rare" or n < 4:
             return False, "Fracturing needs a rare item with at least 4 mods"
         return (free == n, "the item already has a fractured mod")
+    if k == "Vaal":
+        return (r in ("normal", "magic", "rare", "unique"), "a Vaal Orb needs an item")
     return False, f"{k} is done by hand"
 
 
@@ -524,7 +529,7 @@ def orb_price_name(kind, tier):
     """Price lookup name (poe.ninja, lower case) of a step's orb."""
     base = {"Transmutation": "orb of transmutation", "Augmentation": "orb of augmentation", "Regal": "regal orb",
             "Exalted": "exalted orb", "Chaos": "chaos orb", "Annulment": "orb of annulment",
-            "Fracturing": "fracturing orb"}.get(kind)
+            "Fracturing": "fracturing orb", "Vaal": "vaal orb"}.get(kind)
     if not base:
         return None
     return base if tier in ("Orb", "", None) else f"{tier.lower()} {base}"
@@ -535,8 +540,11 @@ class Planner:
     hidden), so results are a best case. steps: [{"kind", "tier", "omen", "repeat", "max", "essence"}],
     where essence is the index of the target stat the essence guarantees."""
 
-    def __init__(self, pool_one, targets, need, ilvl=82, des_pool=None, seed=None):
+    def __init__(self, pool_one, targets, need, ilvl=82, des_pool=None, seed=None, vaal=None):
         self.rng = random.Random(seed)
+        # Vaal step: {"pool": enchantment ids this base can get, "targets": wanted ids, "socket": weapon/armour}
+        self.vaal = vaal or {}
+        self.vaal_targets = set(self.vaal.get("targets") or ())
         self.ilvl = ilvl
         self.targets = list(targets)
         self.need = max(1, min(need, len(self.targets) or 1))
@@ -561,6 +569,12 @@ class Planner:
     def hits(self, item):
         ids = {m[1] for m in item["mods"]}
         return sum(1 for w in self.want if w & ids)
+
+    def goal(self, item):
+        """The route's goal: `need` of the stats, and a wanted Vaal enchantment when some are picked."""
+        if self.hits(item) < self.need:
+            return False
+        return not self.vaal_targets or item.get("ench") in self.vaal_targets
 
     def _add(self, item, step_kind, tier, side=None, src=None):
         cap = 3 if item["rarity"] == "rare" else 1
@@ -608,6 +622,22 @@ class Planner:
         k, tier, side = st["kind"], st.get("tier", "Orb"), side_of(st.get("omen"))
         r = item["rarity"]
         n = len(item["mods"])
+        if item.get("corrupted"):
+            return False                    # nothing works on a corrupted item
+        if k == "Vaal":
+            # four equally likely outcomes (poe2wiki, 1.0); the Omen of Corruption takes away "no change"
+            item["corrupted"] = True
+            outs = ["none", "reroll", "enchant", "socket"]
+            if (st.get("omen") or "").startswith("Corruption"):
+                outs.remove("none")
+            o = self.rng.choice(outs)
+            if o == "reroll" and r in ("magic", "rare"):
+                for _ in range(self.rng.randint(1, 3)):          # up to three mods become new random mods
+                    if self._remove(item):
+                        self._add(item, "Chaos", "Orb")
+            elif o == "enchant" and self.vaal.get("pool"):
+                item["ench"] = self.rng.choice(list(self.vaal["pool"]))
+            return True
         if k == "Transmutation":
             if r != "normal":
                 return False
@@ -757,12 +787,14 @@ class Planner:
                         break
                     uses[i] += self._units
                     h = self.hits(item)
-                    if h >= self.need:
+                    if self.goal(item):
                         done = True
                         break
+                    if h >= self.need and st.get("kind") != "Vaal":
+                        break                   # stats are in: the rest (a Vaal step) is still to come
                     if rep == "Until a stat lands" and h > before:
                         break
-                if self.hits(item) >= self.need:
+                if self.goal(item):
                     done = True
                 if done:
                     reached[i] += 1

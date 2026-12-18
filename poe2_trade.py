@@ -125,6 +125,13 @@ def build_query(text, index, pct=90, category_weapon=False):
             lines += [(re.sub(r"\s*[—–-]\s*Unscalable Value$", "", l), kind) for l in b["lines"]]
     else:
         lines = [(l, "explicit") for l in _mod_lines(info)]
+    have = {l for l, _k in lines}
+    for raw in (text or "").replace("\r", "").split("\n"):        # enchantments (Vaal corruption and others)
+        s = raw.strip()
+        if re.search(r"\(enchant\)\s*$", s, re.I):
+            s = re.sub(r"\s*\(enchant\)\s*$", "", s, flags=re.I)
+            if s not in have:
+                lines.append((s, "enchant"))
     for line, kind in lines:
         if "(fractured)" in line.lower():
             kind = "fractured"

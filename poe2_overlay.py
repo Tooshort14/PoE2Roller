@@ -11,12 +11,12 @@ import urllib.request
 from poe2_affixes import eligible, ladders
 from poe2_tools import TIER_MIN, STEP_OMENS, side_of
 
-CURRENCIES = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Annulment", "Fracturing")
+CURRENCIES = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos", "Annulment", "Fracturing", "Vaal")
 HAS_TIERS = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos")
 TIERS = ("Orb", "Greater", "Perfect")
 BASE_NAME = {"Transmutation": "Orb of Transmutation", "Augmentation": "Orb of Augmentation", "Regal": "Regal Orb",
              "Exalted": "Exalted Orb", "Chaos": "Chaos Orb", "Annulment": "Orb of Annulment",
-             "Fracturing": "Fracturing Orb"}
+             "Fracturing": "Fracturing Orb", "Vaal": "Vaal Orb"}
 
 
 BLURB = {"Transmutation": "Turns a normal item magic with one modifier",
@@ -25,7 +25,8 @@ BLURB = {"Transmutation": "Turns a normal item magic with one modifier",
          "Exalted": "Adds a new random modifier to a rare item",
          "Chaos": "Removes a random modifier and adds a new one",
          "Annulment": "Removes a random modifier",
-         "Fracturing": "Fractures a random modifier on a rare with 4+"}
+         "Fracturing": "Fractures a random modifier on a rare with 4+",
+         "Vaal": "Corrupts the item: one random outcome"}
 TIER_LABEL = {"Orb": "Normal", "Greater": "Greater", "Perfect": "Perfect"}
 
 
@@ -111,7 +112,8 @@ def check(item, kind):
             "Exalted": (r == "rare" and n < 6, "Needs a rare item with an open slot"),
             "Chaos": (r == "rare" and bool(_removable(item)), "Needs a rare item"),
             "Annulment": (r in ("magic", "rare") and bool(_removable(item)), "Needs a magic or rare item"),
-            "Fracturing": (r == "rare" and n >= 4 and not item["locked"], "Needs a rare with 4+ mods, none fractured")}
+            "Fracturing": (r == "rare" and n >= 4 and not item["locked"], "Needs a rare with 4+ mods, none fractured"),
+            "Vaal": (r in ("normal", "magic", "rare", "unique"), "Can't be corrupted")}
     return need.get(kind, (False, "Not supported yet"))
 
 
@@ -187,6 +189,9 @@ def stat_label(mid, family, names):
 def outcomes(item, pool_one, ilvl, kind, tier, omen, names, targets=(), need=1, top=9):
     """Rows for the overlay and the chance to end up with `need` of the target stats (target = a set of mod ids).
     top=None: every addable mod, no "N other mods" row."""
+    if kind == "Vaal":
+        ok, why = check(item, kind)
+        return {"ok": ok, "why": why, "rows": [], "hit": None, "what": BLURB["Vaal"], "remove_p": {}, "lock_p": {}}
     out, why = branches(item, pool_one, ilvl, kind, tier, omen)
     if out is None:
         return {"ok": False, "why": why, "rows": [], "hit": None}

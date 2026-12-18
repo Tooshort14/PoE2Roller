@@ -33,6 +33,7 @@ import poe2_lang as LN
 import poe2_prices as PR
 import poe2_shop as SH
 import poe2_overlay as OV
+import poe2_vaal as VA
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -123,6 +124,8 @@ DEFAULTS = {
     "shop_layout": "Auto",           # Ange's tab: Auto / Normal / Quad (for the reprice key)
     "hk_reprice": "Off",
     "hk_odds": "f11",                # Craft odds overlay on the hovered item
+    "vaal_targets": "[]",            # wanted Vaal enchantment ids (Vaal page), JSON
+    "vaal_cls": "Rings", "vaal_base": "", "vaal_unique": "", "vaal_omen": False,
     "sale_alert": True,              # alert (sound / notification / Discord) when someone wants to buy
     "hk_hideout": "", "hk_kingsmarch": "", "hk_exit": "", "hk_invite": "", "hk_trade": "", "hk_thanks": "",
     "hk_search": "", "hk_search_name": "", "hk_custom": "", "hk_custom_text": "", "hk_quicksell": "",
@@ -395,7 +398,7 @@ NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "
              "Map tracker": "⌖", "Hotkeys": "⌨", "Stash tools": "⇅", "Settings": "⚙"}
 NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
              "Craft planner": "craft", "Craft queue": "craft",
-             "Item check": "items", "Stash scanner": "items", "Search regex": "items", "Build": "items",
+             "Item check": "items", "Vaal": "items", "Stash scanner": "items", "Search regex": "items", "Build": "items",
              "Prices": "market", "Profit finder": "market", "Net worth": "market",
              "Sales": "trade", "My shop": "trade", "Map tracker": "trade", "Hotkeys": "trade",
              "Stash tools": "auto",
@@ -639,9 +642,11 @@ OV_RARE, OV_MAGIC, OV_FRAC = "#f0d98a", "#9aa6ff", "#d4b06a"
 OV_FONT = "Segoe UI" if IS_WIN else "Helvetica"
 OV_ORB_COLORS = {"Transmutation": ("#dbe8ff", "#6f8fc9"), "Augmentation": ("#d6f0ff", "#4f9fc9"),
                  "Regal": ("#e2ecff", "#4f78c9"), "Exalted": ("#fff6da", "#c9a04a"), "Chaos": ("#ffe1b0", "#d9772a"),
-                 "Annulment": ("#ffffff", "#9aa8bb"), "Fracturing": ("#e8fbff", "#5fa7c6")}
+                 "Annulment": ("#ffffff", "#9aa8bb"), "Fracturing": ("#e8fbff", "#5fa7c6"),
+                 "Vaal": ("#ffc4b8", "#9e2a2a")}
 OV_SHORT = {"Transmutation": "Transmute", "Augmentation": "Augment", "Regal": "Regal", "Exalted": "Exalt",
-            "Chaos": "Chaos", "Annulment": "Annul", "Fracturing": "Fracture"}
+            "Chaos": "Chaos", "Annulment": "Annul", "Fracturing": "Fracture", "Vaal": "Vaal"}
+VAAL_C = "#e0605e"
 
 
 class CraftOverlay:
@@ -660,8 +665,11 @@ class CraftOverlay:
         self.targets = [AX.target_ids(t) for t in getattr(app, "targets", [])] if same else []
         self.need = app._num("need", 1, max(1, len(self.targets))) if self.targets else 1
         self.target_names = [t.family.label() for t in getattr(app, "targets", [])] if same else []
-        self.kind = next((k for k in ("Exalted", "Regal", "Augmentation", "Transmutation", "Chaos")
-                          if OV.check(self.item, k)[0]), "Exalted")
+        self.cls, self.base = res.get("item_class"), res.get("base")
+        self.unique = (res.get("rarity") or "").lower() == "unique"
+        self.vinfo = app.vaal.read(text, self.cls, self.base)
+        self.kind = next((k for k in ("Exalted", "Regal", "Augmentation", "Transmutation", "Chaos", "Vaal")
+                          if OV.check(self.item, k)[0]), "Vaal")
         self.tier, self.omen, self.pinned = "Orb", None, True
         self.expanded = set()
         w = self.win = tk.Toplevel(app)
@@ -867,7 +875,10 @@ class CraftOverlay:
         r = OV.outcomes(self.item, self.pool_one, self.ilvl, self.kind, self.tier, self.omen, self.app.extra.names,
                         self.targets, self.need, top=None)
         self._tray(r)
-        self._sides(r)
+        if self.kind == "Vaal":
+            self._vaal(r)
+        else:
+            self._sides(r)
         self._result(r)
         self._fit()
 
@@ -1037,12 +1048,112 @@ class CraftOverlay:
                 tk.Label(grid, text="empty", bg=CARD, fg=MUTED, font=(OV_FONT, 10)).grid(row=row, column=0,
                                                                                        columnspan=4, sticky="w")
 
+    def _vaal_wanted(self):
+        pool = {i for i, _t, _p in self._vaal_rows()}
+        return [i for i in getattr(self.app, "vaal_targets", []) if i in pool]
+
+    def _vaal_rows(self):
+        return self.app.vaal.enchant_chances(self.cls, self.base, self.unique, self.vinfo.get("sockets"),
+                                             bool(self.omen))
+
+    def _vaal(self, r):
+        """Vaal Orb: the outcomes, a unique's new value ranges, and every Vaal enchantment with its chance."""
+        if self.vinfo.get("corrupted") or self.vinfo.get("enchants"):
+            card = RoundCard(self.sides, padding=14)
+            card.pack(fill="x", pady=(12, 0))
+            tk.Label(card.inner, text="ALREADY ON THE ITEM", bg=CARD, fg=VAAL_C, font=(OV_FONT, 10, "bold")
+                     ).pack(anchor="w")
+            ens = self.vinfo.get("enchants") or []
+            for mid, line in ens:
+                tk.Label(card.inner, text=line, bg=CARD, fg=VAAL_C, font=(OV_FONT, 11)).pack(anchor="w", pady=(4, 0))
+            if not ens:
+                tk.Label(card.inner, text="Corrupted, no Vaal enchantment", bg=CARD, fg=MUTED,
+                         font=(OV_FONT, 10)).pack(anchor="w", pady=(4, 0))
+        if not r["ok"]:
+            return
+        outs = self.app.vaal.outcomes(self.cls, self.base, self.unique, self.vinfo.get("sockets"), bool(self.omen))
+        card = RoundCard(self.sides, padding=14)
+        card.pack(fill="x", pady=(12, 0))
+        head = tk.Frame(card.inner, bg=CARD)
+        head.pack(fill="x")
+        tk.Label(head, text="VAAL OUTCOMES", bg=CARD, fg=VAAL_C, font=(OV_FONT, 10, "bold")).pack(side="left")
+        tk.Label(head, text=f"{len(outs)} equally likely" + ("  ·  Omen of Corruption: no 'No change'" if self.omen
+                                                              else ""), bg=CARD, fg=MUTED, font=(OV_FONT, 9)
+                 ).pack(side="left", padx=(10, 0))
+        grid = tk.Frame(card.inner, bg=CARD)
+        grid.pack(fill="x", pady=(8, 0))
+        grid.columnconfigure(2, weight=1)
+        for row, o in enumerate(outs):
+            bar = tk.Canvas(grid, width=44, height=6, bg=FIELD, highlightthickness=0)
+            bar.create_rectangle(0, 0, max(2, int(44 * o["p"])), 6, outline="",
+                                 fill=VAAL_C if o["key"] in ("enchant", "socket", "values") else "#5f6570")
+            bar.grid(row=row, column=0, sticky="w", padx=(0, 6), pady=(9, 0))
+            tk.Label(grid, text=f"{o['p'] * 100:.0f}%", bg=CARD, fg=TEXT, font=(OV_FONT, 9, "bold"), width=5,
+                     anchor="e").grid(row=row, column=1, sticky="ne", padx=(0, 10), pady=2)
+            line = tk.Frame(grid, bg=CARD)
+            line.grid(row=row, column=2, sticky="w", pady=2)
+            tk.Label(line, text=o["name"], bg=CARD, fg=TEXT, font=(OV_FONT, 11)).pack(side="left")
+            tk.Label(line, text=o["detail"], bg=CARD, fg=MUTED, font=(OV_FONT, 9)).pack(side="left", padx=(8, 0))
+        if self.unique:
+            lines = [l for b in self.res.get("other", []) if (b.get("kind") or "").lower() == "unique"
+                     for l in b["lines"]]
+            if lines:
+                card = RoundCard(self.sides, padding=14)
+                card.pack(fill="x", pady=(12, 0))
+                head = tk.Frame(card.inner, bg=CARD)
+                head.pack(fill="x")
+                tk.Label(head, text="IF THE VALUES REROLL", bg=CARD, fg=VAAL_C, font=(OV_FONT, 10, "bold")
+                         ).pack(side="left")
+                tk.Label(head, text="each number ×0.78 to ×1.22", bg=CARD, fg=MUTED, font=(OV_FONT, 9)
+                         ).pack(side="left", padx=(10, 0))
+                grid = tk.Frame(card.inner, bg=CARD)
+                grid.pack(fill="x", pady=(8, 0))
+                grid.columnconfigure(0, weight=1)
+                for row, l in enumerate(lines):
+                    new, up, down = VA.value_ranges(l)
+                    tk.Label(grid, text=new, bg=CARD, fg=OV_MAGIC, font=(OV_FONT, 11), anchor="w", justify="left",
+                             wraplength=430).grid(row=row, column=0, sticky="w", pady=2)
+                    if up or down:
+                        tk.Label(grid, text=f"▲ {up * 100:.0f}%   ▼ {down * 100:.0f}%", bg=CARD, fg=MUTED,
+                                 font=(OV_FONT, 9)).grid(row=row, column=1, sticky="e", padx=(10, 0))
+        rows = self._vaal_rows()
+        want = set(getattr(self.app, "vaal_targets", []))
+        rows.sort(key=lambda x: (x[0] not in want, x[1]))
+        card = RoundCard(self.sides, padding=14)
+        card.pack(fill="x", pady=(12, 0))
+        head = tk.Frame(card.inner, bg=CARD)
+        head.pack(fill="x")
+        tk.Label(head, text="VAAL ENCHANTMENTS", bg=CARD, fg=VAAL_C, font=(OV_FONT, 10, "bold")).pack(side="left")
+        tk.Label(head, text=f"{len(rows)} possible on this {self.base or self.cls}", bg=CARD, fg=MUTED,
+                 font=(OV_FONT, 9)).pack(side="left", padx=(10, 0))
+        grid = tk.Frame(card.inner, bg=CARD)
+        grid.pack(fill="x", pady=(8, 0))
+        grid.columnconfigure(1, weight=1)
+        shown = rows if ("vaal" in self.expanded or len(rows) <= self.SHOW + 4) else rows[:self.SHOW + 4]
+        for row, (mid, text, p) in enumerate(shown):
+            tgt = mid in want
+            tk.Label(grid, text=f"{p * 100:.1f}%", bg=CARD, fg=ACCENT if tgt else TEXT, font=(OV_FONT, 9, "bold"),
+                     width=6, anchor="e").grid(row=row, column=0, sticky="ne", padx=(0, 10), pady=2)
+            tk.Label(grid, text=("★ " if tgt else "") + text, bg=CARD, fg=ACCENT if tgt else TEXT,
+                     font=(OV_FONT, 11, "bold" if tgt else "normal"), anchor="w", justify="left",
+                     wraplength=440).grid(row=row, column=1, sticky="w", pady=2)
+        if len(shown) < len(rows) or "vaal" in self.expanded:
+            more = tk.Label(grid, text=(f"+ {len(rows) - len(shown)} more" if len(shown) < len(rows) else "show fewer"),
+                            bg=CARD, fg=ACCENT, font=(OV_FONT, 9, "bold"), cursor="hand2")
+            more.grid(row=len(shown), column=1, sticky="w", pady=(4, 0))
+            more.bind("<Button-1>", lambda e: self.toggle_more("vaal"))
+
     def _result(self, r):
         hit = r.get("hit") if r["ok"] and self.kind not in ("Annulment", "Fracturing") else None
+        if self.kind == "Vaal":
+            want = set(self._vaal_wanted())
+            hit = sum(p for i, _t, p in self._vaal_rows() if i in want) if (want and r["ok"]) else None
         price, missing = self.app._pl_price_div({"kind": self.kind, "tier": self.tier, "omen": self.omen or "None"})
         cpd, epc = self.app._rates()
         each = PR.fmt_div(price, cpd, epc) if price and not missing else "—"
-        aimed = bool(self.targets) and r["ok"] and self.kind not in ("Annulment", "Fracturing")
+        aimed = bool(self.targets) and r["ok"] and self.kind not in ("Annulment", "Fracturing", "Vaal")
+        if self.kind == "Vaal":
+            aimed = bool(self._vaal_wanted()) and r["ok"]
         if hit:
             chance, uses = (f"{hit * 100:.1f}%" if hit < 0.1 else f"{hit * 100:.0f}%"), f"{1 / hit:,.0f}"
             cost = PR.fmt_div(price / hit, cpd, epc) if price and not missing else "—"
@@ -1058,6 +1169,10 @@ class CraftOverlay:
             tk.Label(c.inner, text=value, bg=CARD, fg=col, font=(OV_FONT, 15, "bold")).pack(anchor="w")
             tk.Label(c.inner, text=label, bg=CARD, fg=MUTED, font=(OV_FONT, 7, "bold")).pack(anchor="w")
         tgt = ", ".join(self.target_names) if self.target_names else "none yet: pick stats on the Chaos spam page"
+        if self.kind == "Vaal":
+            want = self._vaal_wanted()
+            tgt = (", ".join(self.app.vaal.text(i) for i in want) if want else
+                   "none yet: pick wanted enchantments on the Vaal page")
         tk.Label(self.result, text=f"Targets: {tgt}", bg=BG, fg=MUTED, font=(OV_FONT, 9), wraplength=600,
                  justify="left").pack(anchor="w", pady=(8, 0))
         weighted = self.app.pool.is_weighted(self.res.get("item_class"), self.res.get("base"))
@@ -1117,6 +1232,11 @@ class App(tk.Tk):
         self.trade_client, self._trade_index = None, None
         self.shop_state = SH.ShopState(DATA_DIR)
         self.odds_win, self.icons = None, OV.IconCache(DATA_DIR)
+        self.vaal = VA.Corruption()
+        try:
+            self.vaal_targets = [i for i in json.loads(self.vars["vaal_targets"].get() or "[]") if i in self.vaal.mods]
+        except (ValueError, TypeError):
+            self.vaal_targets = []
         self.shop_rows, self.shop_raw, self._shop_busy, self._shop_next_ts, self._shop_done = [], [], False, 0.0, set()
         self._mk_busy, self._pf_busy, self._pf_stop, self._mk_fetching = False, False, False, False
         self._log_thread, self._log_stop = None, False
@@ -1396,6 +1516,7 @@ class App(tk.Tk):
         self._build_sc_tab()
         self.check_tab_index = self.tabs.index("end")
         self._build_check_tab()
+        self._build_vaal_tab()
         self._build_build_tab()
         self._build_prices_tab()
         self._build_profit_tab()
@@ -3991,6 +4112,255 @@ class App(tk.Tk):
                 self.q.put(("log", f"Reprice failed: {e}", RED))
         threading.Thread(target=work, daemon=True).start()
 
+    # ---------- Items: Vaal ----------
+    def _build_vaal_tab(self):
+        root = self._tab("Vaal")
+        root.columnconfigure(0, weight=1)
+        root.columnconfigure(1, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
+        self._head(head, "Vaal", "What a Vaal Orb can do to an item, and every corruption enchantment it can add.")
+        c1, f1 = self._card(root, "ITEM")
+        c1.grid(row=1, column=0, sticky="nsew", padx=(0, 6), pady=(0, 12))
+        f1.columnconfigure(1, weight=1)
+        types = self.vaal.item_types()
+        if self.vars["vaal_cls"].get() not in types and types:
+            self.vars["vaal_cls"].set(types[0])
+        rows = (("Item type", "vaal_cls", types), ("Base", "vaal_base", []), ("Unique", "vaal_unique", []))
+        self.vl_boxes = {}
+        for r, (label, key, vals) in enumerate(rows, start=1):
+            ttk.Label(f1, text=label).grid(row=r, column=0, sticky="w", pady=(0 if r == 1 else 8, 0))
+            cb = ttk.Combobox(f1, textvariable=self.vars[key], values=vals, state="readonly", width=30)
+            cb.grid(row=r, column=1, sticky="w", padx=(12, 0), pady=(0 if r == 1 else 8, 0))
+            cb.bind("<<ComboboxSelected>>", lambda e, k=key: self._vaal_pick(k))
+            self.vl_boxes[key] = cb
+        tipped(f1, ttk.Checkbutton, "The Omen of Corruption takes away the 'No change' outcome, so every Vaal Orb "
+                                    "does something. It no longer drops, but some players still have one.",
+               text="Omen of Corruption", variable=self.vars["vaal_omen"],
+               command=self._vaal_refresh).grid(row=4, column=0, columnspan=2, sticky="w", pady=(12, 0))
+        bar = ttk.Frame(f1, style="Card.TFrame")
+        bar.grid(row=5, column=0, columnspan=2, sticky="w", pady=(14, 0))
+        tipped(bar, ttk.Button, "Copy an item in game (Ctrl+Alt+C) and press this: its type, base and any Vaal "
+                                "enchantment it already has fill in here.", text="Use copied item",
+               style="Accent.TButton", command=self._vaal_from_clipboard).pack(side="left")
+        tipped(bar, ttk.Button, "Opens the craft odds window for the copied item with the Vaal Orb picked.",
+               text="Craft odds", command=self._vaal_odds).pack(side="left", padx=(8, 0))
+        self.vl_note = ttk.Label(f1, text="", style="Muted.TLabel", wraplength=380, justify="left")
+        self.vl_note.grid(row=6, column=0, columnspan=2, sticky="w", pady=(10, 0))
+
+        c2, f2 = self._card(root, "OUTCOMES")
+        c2.grid(row=1, column=1, sticky="nsew", padx=(6, 0), pady=(0, 12))
+        f2.columnconfigure(0, weight=1)
+        self.vl_out = tk.Frame(f2, bg=CARD)
+        self.vl_out.grid(row=1, column=0, sticky="ew")
+
+        c3, f3 = self._card(root, "VAAL ENCHANTMENTS")
+        c3.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(0, 12))
+        f3.columnconfigure(0, weight=1)
+        self.vl_count = ttk.Label(f3, text="", style="Muted.TLabel")
+        self.vl_count.grid(row=0, column=0, sticky="e")
+        cols = (("want", "Want", 60), ("chance", "Chance", 80), ("text", "Enchantment", 520))
+        tv = ttk.Treeview(f3, columns=[c[0] for c in cols], show="headings", height=10, selectmode="none")
+        for key, title, width in cols:
+            tv.heading(key, text=title)
+            tv.column(key, width=width, stretch=key == "text", anchor="center" if key == "want" else "w")
+        tv.tag_configure("want", foreground=ACCENT)
+        tv.grid(row=1, column=0, sticky="ew")
+        sb = ttk.Scrollbar(f3, orient="vertical", command=tv.yview)
+        sb.grid(row=1, column=1, sticky="ns")
+        tv.configure(yscrollcommand=sb.set)
+        tv.bind("<Button-1>", self._vaal_click)
+        self.vl_tree = tv
+        ttk.Label(f3, text="Click a row to want it. Wanted enchantments are starred in the craft odds window and "
+                           "count for a Vaal step in the Craft planner.", style="Muted.TLabel", wraplength=760,
+                  justify="left").grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self.vl_sum = tk.Label(f3, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 12), anchor="w",
+                               justify="left")
+        self.vl_sum.grid(row=3, column=0, columnspan=2, sticky="w", pady=(10, 0))
+
+        c4, f4 = self._card(root, "STASH SEARCH")
+        c4.grid(row=3, column=0, columnspan=2, sticky="ew")
+        f4.columnconfigure(0, weight=1)
+        self.vl_rx = ttk.Entry(f4)
+        self.vl_rx.grid(row=1, column=0, sticky="ew")
+        ttk.Button(f4, text="Copy", command=self._vaal_copy_rx).grid(row=1, column=1, padx=(8, 0))
+        self.vl_rx_note = ttk.Label(f4, text="", style="Muted.TLabel", wraplength=760, justify="left")
+        self.vl_rx_note.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self._vaal_pick("vaal_cls", keep=True)
+
+    def _vaal_uniques(self, cls):
+        return sorted(u for t in self.vaal.unique_types() if cls in self.vaal.classes_of_unique_type(t)
+                      for u in self.vaal.uniques.get(t, []))
+
+    def _vaal_pick(self, key, keep=False):
+        cls = self.vars["vaal_cls"].get()
+        if key == "vaal_cls":
+            bases = self.vaal.bases(cls)
+            self.vl_boxes["vaal_base"].config(values=["Any base"] + bases)
+            if not keep or self.vars["vaal_base"].get() not in bases:
+                self.vars["vaal_base"].set("Any base")
+            uniq = self._vaal_uniques(cls)
+            self.vl_boxes["vaal_unique"].config(values=["Not a unique"] + uniq)
+            if not keep or self.vars["vaal_unique"].get() not in uniq:
+                self.vars["vaal_unique"].set("Not a unique")
+        self._vaal_refresh()
+
+    def _vaal_now(self):
+        cls = self.vars["vaal_cls"].get()
+        base = self.vars["vaal_base"].get()
+        base = None if base in ("", "Any base") else base
+        uniq = self.vars["vaal_unique"].get()
+        uniq = None if uniq in ("", "Not a unique") else uniq
+        return cls, base, uniq, bool(self.vars["vaal_omen"].get())
+
+    def _vaal_refresh(self):
+        if not hasattr(self, "vl_tree"):
+            return
+        self._save_config(quiet=True)
+        cls, base, uniq, omen = self._vaal_now()
+        for w in self.vl_out.winfo_children():
+            w.destroy()
+        outs = self.vaal.outcomes(cls, base, bool(uniq), None, omen)
+        for r, o in enumerate(outs):
+            tk.Label(self.vl_out, text=f"{o['p'] * 100:.0f}%", bg=CARD, fg=VAAL_C if o["key"] in
+                     ("enchant", "socket", "values") else TEXT, font=("Segoe UI Semibold", 13), width=5,
+                     anchor="w").grid(row=r, column=0, sticky="nw", pady=3)
+            tk.Label(self.vl_out, text=o["name"], bg=CARD, fg=TEXT, font=("Segoe UI", 11), anchor="w"
+                     ).grid(row=r, column=1, sticky="w")
+            tk.Label(self.vl_out, text=o["detail"], bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w",
+                     wraplength=260, justify="left").grid(row=r, column=2, sticky="w", padx=(10, 0))
+        rows = self.vaal.enchant_chances(cls, base, bool(uniq), None, omen)
+        pool, varies = self.vaal.pool(cls, base)
+        want = set(self.vaal_targets)
+        tv = self.vl_tree
+        tv.delete(*tv.get_children())
+        rows.sort(key=lambda x: (x[0] not in want, x[1]))
+        for mid, text, p in rows:
+            tv.insert("", "end", iid=mid, values=("★" if mid in want else "", f"{p * 100:.1f}%", text),
+                      tags=("want",) if mid in want else ())
+        self.vl_count.config(text=f"{len(rows)} possible" + ("  ·  bases differ: pick one for exact chances"
+                                                              if varies else ""))
+        got = [r for r in rows if r[0] in want]
+        if got:
+            p = sum(r[2] for r in got)
+            price, missing = self._pl_price_div({"kind": "Vaal", "tier": "Orb",
+                                                 "omen": "Corruption (removes No change)" if omen else "None"})
+            cpd, epc = self._rates()
+            cost = f"  ·  about {PR.fmt_div(price / p, cpd, epc)}" if price and not missing and p else ""
+            self.vl_sum.config(text=f"{p * 100:.1f}% per Vaal Orb to get a wanted enchantment  ·  about "
+                                    f"{1 / p:,.0f} items{cost}", fg=ACCENT)
+        else:
+            self.vl_sum.config(text="Want an enchantment to see your chance per Vaal Orb.", fg=MUTED)
+        note = []
+        if uniq:
+            note.append(f"{uniq}: a unique, so the values outcome multiplies every number by 0.78 to 1.22.")
+        if base is None and cls in VA.WEAPONS | VA.ARMOUR:
+            note.append("Pick a base to see how many sockets still fit.")
+        if not self.vl_note.cget("text").startswith("From the copied item"):
+            self.vl_note.config(text="  ".join(note))
+        self._vaal_regex(got, rows)
+        ov = getattr(self, "odds_win", None)
+        if ov is not None and ov.kind == "Vaal":
+            try:
+                ov.redraw()
+            except Exception:
+                pass
+
+    def _vaal_click(self, e):
+        mid = self.vl_tree.identify_row(e.y)
+        if not mid:
+            return
+        if mid in self.vaal_targets:
+            self.vaal_targets.remove(mid)
+        else:
+            self.vaal_targets.append(mid)
+        self.vars["vaal_targets"].set(json.dumps(self.vaal_targets))
+        self._vaal_refresh()
+
+    def _vaal_regex(self, got, rows):
+        """Stash search text for the wanted enchantments: the shortest piece of each that no other enchantment of
+        this item type has."""
+        if not got:
+            self.vl_rx.delete(0, "end")
+            self.vl_rx_note.config(text="Want an enchantment to get search text for it.")
+            return
+        def norm(t):
+            return re.sub(r"\s+", " ", re.sub(r"[^a-z ]+", " ", (t or "").lower())).strip()
+        cls = self.vars["vaal_cls"].get()
+        others_all = {norm(t) for _i, t, _p in rows}
+        others_all |= {norm(f.label()) for f in self.affixes.classes.get(cls, {}).values()}   # normal mods too
+        others_all |= {"item level", "requires level", "quality", "sockets", "corrupted", "rarity"}
+        parts = []
+        for mid, text, _p in got:
+            mine = norm(text)
+            others = [o for o in others_all if o and o != mine]
+            snip = self._word_snippet(mine, others) or mine
+            parts.append(snip.strip())
+        rx = '"' + "|".join(parts) + '"'
+        self.vl_rx.delete(0, "end")
+        self.vl_rx.insert(0, rx)
+        self.vl_rx_note.config(text=f"{len(rx)} characters. Paste it in the stash search. It also finds the same "
+                                    "stat when it isn't an enchantment, so check the red line.")
+
+    @staticmethod
+    def _word_snippet(text, others, minlen=5):
+        """Shortest piece of `text` that starts at a word and is in none of `others` ('chaos r', not 'to ch')."""
+        starts = [0] + [i + 1 for i, ch in enumerate(text) if ch == " "]
+        for L in range(minlen, len(text) + 1):
+            for i in starts:
+                piece = text[i:i + L]
+                if len(piece) < L or piece.endswith(" "):
+                    continue
+                if not any(piece in o for o in others):
+                    return piece
+        return None
+
+    def _vaal_copy_rx(self):
+        try:
+            pyperclip.copy(self.vl_rx.get())
+            self.vl_rx_note.config(text="Copied.")
+        except Exception as e:
+            self.vl_rx_note.config(text=f"Couldn't copy: {e}")
+
+    def _vaal_from_clipboard(self):
+        try:
+            text = pyperclip.paste() or ""
+        except Exception:
+            text = ""
+        if "Rarity:" not in text:
+            self.vl_note.config(text="No item in the clipboard. Copy one in game with Ctrl+Alt+C first.")
+            return
+        res = AX.analyze_item(self._tr(text), self.affixes, self.pool, self.extra)
+        cls, base = res.get("item_class"), res.get("base")
+        if cls not in self.vaal.classes:
+            self.vl_note.config(text=f"{cls or 'This item'} has no Vaal enchantments in the game data.")
+            return
+        self.vars["vaal_cls"].set(cls)
+        self._vaal_pick("vaal_cls")
+        if base in self.vaal.bases(cls):
+            self.vars["vaal_base"].set(base)
+        if (res.get("rarity") or "").lower() == "unique" and res.get("name") in self._vaal_uniques(cls):
+            self.vars["vaal_unique"].set(res["name"])
+        info = self.vaal.read(text, cls, base)
+        bits = [f"From the copied item: {res.get('name') or base}."]
+        if info["corrupted"]:
+            bits.append("It is already corrupted" + (": " + "; ".join(l for _m, l in info["enchants"])
+                                                    if info["enchants"] else ".") )
+        if info["sockets"] is not None and self.vaal.size(cls, base):
+            w, h = self.vaal.size(cls, base)
+            bits.append(f"{info['sockets']} socket(s), room for {max(0, w * h - info['sockets'])} more.")
+        self.vl_note.config(text="  ".join(bits))
+        self._vaal_refresh()
+
+    def _vaal_odds(self):
+        try:
+            text = pyperclip.paste() or ""
+        except Exception:
+            text = ""
+        self.open_odds(self._tr(text))
+        if self.odds_win is not None:
+            self.odds_win.pick("Vaal")
+
     def _build_maps_tab(self):
         root = self._tab("Map tracker")
         root.columnconfigure(0, weight=1)
@@ -4228,7 +4598,38 @@ class App(tk.Tk):
                      wraplength=620).pack(anchor="w")
             tk.Label(body, text=o["label"], bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w").pack(anchor="w")
             self.chk_lines.append(f"[{chip}] {o['kind']}: {text_line}")
-        if not mods and not other:
+        vaal = self.vaal.read(text, res["item_class"], res["base"] or None)
+        npool = len(self.vaal.pool(res["item_class"], res["base"] or None)[0])
+        for mid, line in vaal["enchants"]:
+            row = tk.Frame(self.chk_box, bg=CARD)
+            row.pack(fill="x", pady=3)
+            tk.Label(row, text="VAAL", bg="#3a1f22", fg=VAAL_C, font=("Segoe UI Semibold", 9), width=5
+                     ).pack(side="left", padx=(0, 8))
+            body = tk.Frame(row, bg=CARD)
+            body.pack(side="left", fill="x", expand=True, padx=(28, 0))
+            tk.Label(body, text=line, bg=CARD, fg=VAAL_C, font=("Segoe UI", 10), anchor="w", justify="left",
+                     wraplength=620).pack(anchor="w")
+            info = ["Vaal enchantment"]
+            m = self.vaal.mods.get(mid) if mid else None
+            if m:
+                info.append(f"range {m['text']}")
+                v = TR.line_value(line)
+                if v is not None and len(m["stats"]) == 1:
+                    lo, hi = sorted((abs(m["stats"][0][1]), abs(m["stats"][0][2])))
+                    if hi > lo:
+                        info.append(f"roll {round(100 * max(0, min(1, (abs(v) - lo) / (hi - lo))))}%")
+                if npool:
+                    info.append(f"1 of {npool} for this item type")
+            tk.Label(body, text="   ·   ".join(info), bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w"
+                     ).pack(anchor="w")
+            self.chk_lines.append(f"[VAAL] {line}")
+        if res["item_class"] in self.vaal.classes and not vaal["corrupted"] and npool:
+            pe = next((o["p"] for o in self.vaal.outcomes(res["item_class"], res["base"] or None,
+                                                          (res["rarity"] or "").lower() == "unique", vaal["sockets"])
+                       if o["key"] == "enchant"), 0)
+            self.chk_sum.config(text=self.chk_sum.cget("text") + f"   Vaal Orb: {pe * 100:.0f}% to add one of {npool} "
+                                                                  "enchantments (Vaal page).")
+        if not mods and not other and not vaal["enchants"]:
             tk.Label(self.chk_box, text="No mods to show.", bg=CARD, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w")
         self._vs_show(text, res)
         if popup and self.vars["check_popup"].get():
@@ -5986,13 +6387,14 @@ class App(tk.Tk):
         if self.vars["pl_frac"].get() and not start:
             self.pl_sum.config(text="Choose the fractured mod, or untick \"Item is fractured\".", fg=RED)
             return
+        vaal = self._pl_vaal(steps, cls, base)
         self.pl_sum.config(text="Simulating...", fg=MUTED)
         self._pl_seq = getattr(self, "_pl_seq", 0) + 1
         seq = self._pl_seq
 
         def work():
             try:
-                res = TL.Planner(pool, targets, need, ilvl, des).run(steps, trials, start=start)
+                res = TL.Planner(pool, targets, need, ilvl, des, vaal=vaal).run(steps, trials, start=start)
                 self.after(0, lambda: self._pl_show(seq, steps, res))
             except Exception as e:
                 self.after(0, lambda e=e: self.pl_sum.config(text=f"Simulation failed: {e}", fg=RED))
@@ -6091,9 +6493,21 @@ class App(tk.Tk):
         self.pl_best_lbl = ttk.Label(low, text="", style="Muted.TLabel")
         self.pl_best_lbl.pack(side="left", padx=(12, 0))
 
+    def _pl_vaal(self, steps, cls=None, base=None):
+        """What a Vaal step in the route needs: this base's Vaal enchantments and the wanted ones (Vaal page)."""
+        if not any(st.get("kind") == "Vaal" for st in steps):
+            return None
+        cls = cls or self.vars["item_class"].get()
+        base = base or self.vars["est_variant"].get()
+        if base not in self.vaal.bases(cls):
+            base = None
+        pool, _ = self.vaal.pool(cls, base)
+        return {"pool": pool, "targets": [i for i in self.vaal_targets if i in pool],
+                "socket": cls in VA.WEAPONS or cls in VA.ARMOUR}
+
     def _pl_eval(self, pool, targets, need, ilvl, des, steps, trials=1500, start=None, base_div=None):
         """Simulate a route: {"p", "try_div", "finished_div", "missing"} (costs in Divine Orbs, base included)."""
-        res = TL.Planner(pool, targets, need, ilvl, des).run(steps, trials, start=start)
+        res = TL.Planner(pool, targets, need, ilvl, des, vaal=self._pl_vaal(steps)).run(steps, trials, start=start)
         per_try, missing = 0.0, set()
         for st, uses in zip(steps, res["uses"]):
             price, miss = self._pl_price_div(st)
