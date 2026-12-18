@@ -46,7 +46,7 @@ a.vars["hk_custom_text"].set("/itemfilter"); check(a._chat_lines("custom") == ["
 # hotkeys: clashes and program keys refused
 a.vars["hk_hideout"].set("f2"); a.vars["hk_exit"].set("f2"); a.vars["hk_trade"].set("f9")
 a._hk_apply()
-check(a.chat_keys == {"f2": "hideout"}, a.chat_keys)
+check(a.chat_keys == {"f2": "hideout", "f11": "odds"}, a.chat_keys)
 a.q.queue.clear() if hasattr(a.q, "queue") else None
 class K: name = "f2"
 a._on_key(K())

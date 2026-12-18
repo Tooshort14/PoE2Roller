@@ -845,7 +845,7 @@ def analyze_item(text, data, pool, extra):
                "roll": roll_quality(b["lines"])}
         if cands:
             fam, mid, mids = cands[0]
-            row.update(tier=mids.index(mid) + 1, tiers=len(mids), family=fam)
+            row.update(tier=mids.index(mid) + 1, tiers=len(mids), family=fam, mid=mid)
         out["mods"].append(row)
     rare = (info["rarity"] or "").lower() == "rare"
     cap = 3 if rare else 1 if (info["rarity"] or "").lower() == "magic" else 0
