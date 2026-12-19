@@ -690,7 +690,12 @@ class Sim:
                 e_side = self.rng.choice(sides)
             item["mods"].append(("Unrevealed", UNREVEALED, 0, 0, (), e_side))
             item.setdefault("desmods", set()).add(UNREVEALED)
-            item["bone"] = (act.get("bone", "Preserved"), act.get("faction", ""))
+            bone = act.get("bone", "Preserved")
+            # Mark of the Abyssal Lord gives "an Unrevealed Desecrated modifier of a higher tier" (poe2db; the owner saw
+            # higher tiers offered): modelled as an Ancient bone's level 40 floor (estimate)
+            if mark is not None and bone != "Ancient":
+                bone = "Ancient"
+            item["bone"] = (bone, act.get("faction", ""))
             return True
         if k == "Reveal":            # the Well of Souls: pick one of three (Echoes: one reroll)
             u = unrevealed(item)
