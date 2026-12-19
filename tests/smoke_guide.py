@@ -284,6 +284,14 @@ a._clip_get = lambda: "+38% to Fire Resistance\n+25% to Cold Resistance"
 pk._paste_stats()
 check([f.family for f, _v in pk.chosen] == ["FireResistance", "ColdResistance"], [f.family for f, _v in pk.chosen])
 check(all(pk.group_of[f].get() == "Must have" for f, _v in pk.chosen), "pasted stats are must-haves")
+check(pk.need_var.get() == "-", ("all must-haves: the Any of count shows -", pk.need_var.get()))
+for f_, _v in pk.chosen:
+    pk.group_of[f_].set("Any of")
+pk._show_chosen()
+check(pk.need_var.get() == "1", ("Any of stats: the count is back", pk.need_var.get()))
+for f_, _v in pk.chosen:
+    pk.group_of[f_].set("Must have")
+pk._show_chosen()
 pk.search_var.set("+41% to Lightning Resistance")
 pk.tree.insert.reset_mock(); pk._fill()
 n_hit = pk.tree.insert.call_count

@@ -11365,8 +11365,15 @@ class StatPicker(tk.Toplevel):
         if self.ta:
             n = min(n, 2)
         if self.guide:
-            n = max(1, sum(1 for f, _v in self.chosen if self.group_of.get(f) and
-                           self.group_of[f].get() == "Any of"))
+            n_any = sum(1 for f, _v in self.chosen if self.group_of.get(f) and self.group_of[f].get() == "Any of")
+            if not n_any:
+                # every stat is "Must have": the count has nothing to count, so don't show a lone "1"
+                self.need_box.config(values=["-"], state="disabled")
+                self.need_var.set("-")
+                self._recalc()
+                return
+            self.need_box.config(state="readonly")
+            n = n_any
         self.need_box.config(values=[str(i) for i in range(1, n + 1)])
         try:
             need = int(self.need_var.get())
@@ -11500,7 +11507,8 @@ class StatPicker(tk.Toplevel):
         self.need_var = tk.StringVar(value=str(self.app.vars["g_any_need"].get()))
         self.need_box = ttk.Combobox(f, textvariable=self.need_var, state="readonly", width=4)
         self.need_box.grid(row=2, column=1, sticky="w")
-        tk.Label(f, text="Must have: every one of\nthese stats.\n\nAny of: the item needs\nthat many of these.\n\n"
+        tk.Label(f, text="Must have: every one of\nthese stats.\n\nAny of: the item needs\nthat many of these.\n"
+                         "(Set a stat to Any of\nto use this box.)\n\n"
                          "Tiers count from the best\nthe item level allows.",
                  bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w").grid(
             row=3, column=0, columnspan=2, sticky="w", pady=(12, 0))
