@@ -217,3 +217,32 @@ Other rules confirmed from poe2db keywords: Minimum Modifier Level currency can'
 level; desecrating a full item is allowed by the game (removes a random mod) but the owner keeps it off; Mark of
 the Abyssal Lord turns into a higher-tier unrevealed mod (owner: higher tiers offered); Sanctify multiplies every
 mod's values by 78-122% and locks the item; Omen of Homogenising Exaltation no longer drops since 0.4 (owner).
+
+## 10. Research pass 2026-12-19: rules checked, sources, confidence
+Sources read: poe2db Keywords (920 entries; crafting ones), Crafting, Omen (50), Stackable Currency (164), Essence,
+Forgemarks, Bloodmarks pages; poe2wiki Desecrated modifier; Craft of Exile's emulator code (poe2.js/package.js);
+ConquestCapped (crafting, mod weights, fractured reforging, 1.0 patch notes), Mythras 1.0 crafting guide,
+Mobalytics (SSF crafting, abyss crafting), guides-factory 1.0 amulet craft, owner's in-game answers and Reddit posts.
+
+Confirmed (two or more sources agree, or the owner saw it in game):
+- Orb tiers and minimum modifier levels; such currency can't be used below that item level; a mod whose best tier is
+  under the floor still rolls its best tier. Side chosen by total side weight; Greater Exaltation = two draws in a row.
+- One crafted mod per item (essences, Alloys, Abyss Mark); desecrated mods are not crafted. Use a Regal, not an essence,
+  when a Perfect essence comes later.
+- Desecration: three options; at least one Well-only mod on item level 65+ when the type has one for that side
+  (poe2wiki), more possible (Craft of Exile: 1/2/3 = 80/15/5%); the rest are normal mods at normal weights; armour has
+  no Well-only prefixes. Echoes: one reroll, new set replaces the old (owner). One desecrated mod per item. Faction
+  omens: weapons and jewellery only. Bones don't work on corrupted or sanctified items. Abyss Mark: never fracturable;
+  the bone that replaces it gives higher tiers (owner; modelled as a level 40 floor).
+- Whittling removes the lowest MODIFIER LEVEL mod (not tier): a junk mod of a higher level than your stat protects
+  the junk and hits your stat.
+- Forgemarks: you choose the lines, the result is random and fractured; one reforge per item; one material covers all
+  marked lines (owner; ConquestCapped says one per line). Bloodmarks: one suffix, one per item, item level 65+.
+- Fluxes: Blazing/Chilling/Crackling/Void turn one random other-element resistance into theirs (same tier).
+- Sanctify (Omen of Sanctification + Divine): every mod x0.78-1.22, item locked. Divine first.
+- Quality cap 50%; Catalysts boost matching jewellery mods; Essence of the Breach gives +20% max quality as a
+  fractured crafted mod (blocks Forgemarks and the one crafted slot).
+Estimates the planner still relies on: Craft of Exile weights; Well of Souls split 80/15/5; equal odds among
+Bloodforged mods; Abyss Mark floor 40; Flux tier mapping by rank.
+Open: Altered Collarbone's Otherworldly odds; Catalysing Exaltation's exact boost; Greater Annulment and Alchemy
+omens not yet modelled (rarely the cheapest).
