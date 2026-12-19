@@ -180,3 +180,21 @@ hardest mods already on it, fill with Greater/Perfect Exalts, then finish with d
   techniques as 2.5, 2.8, 2.11.
 Planner change from this: routes now also try Ancient bone + Echoes together, and desecration followed by a Perfect
 Forgemark. On a boots goal (T1 MS, T1 life, two T1-T2 res) these came out about 3x and 4x cheaper than Exalts alone.
+
+## 8. Audit: every crafting item on poe2db vs the planner (2026-12-19)
+Source: poe2db Stackable Currency (164), Omen (50), Essence (95), Forgemarks, Bloodmarks pages.
+In the planner: Transmute/Augment/Regal/Exalted/Chaos (+Greater/Perfect), Annulment, Divine (optional finish),
+Hinekora's Lock, Fracturing Orb, all essences incl. Perfect, corrupted (Hysteria, Delirium, Horror, Insanity),
+Abyss, Breach and the Alloys; bones (Gnawed/Preserved/Ancient), Well of Souls; omens: side Exaltation, Greater
+Exaltation, side Annulment, side Erasure (Chaos), Whittling, side Coronation (Regal), side Crystallisation,
+side Necromancy, Abyssal Echoes, Light, Liege/Sovereign/Blackblooded; Forgemarks (all tiers), Upgrading
+Forgemarks, Bloodmarks (Bloodforged mods).
+Not in the planner yet (crafting-relevant):
+- Omen of Greater Annulment (Annulment removes two mods).
+- Omen of Homogenising Exaltation / Coronation (adds a mod of the same type as one already on the item).
+- Omen of Catalysing Exaltation (uses up Catalyst quality on jewellery to favour that mod type) + Catalysts.
+- Orb of Alchemy with Sinistral/Dextral Alchemy (rare with the most prefixes or suffixes).
+- Omen of Sanctification (Divine Orb sanctifies a rare).
+- Vaal/corruption finishes (Vaal Orb, Architect's Orb, Crystallised Corruption, Orbs of Sacrifice, Vaal Infusers):
+  the app has a separate Vaal page; the planner stops before corruption.
+- Excluded by the owner: Omen of Putrefaction.
