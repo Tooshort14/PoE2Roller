@@ -2220,8 +2220,9 @@ def guide(res, base_name, ilvl):
                 lines.append(("miss", f"{', '.join(w.label for w in pol.dw)} not offered: this item can't get it "
                                       f"any more (only Omen of Light could take the desecrated mod off, and this route "
                                       f"doesn't pay for it). Keep the item as it is and start a new base."))
-            lines.append(("note", "Odds are estimates: the game doesn't publish the Well of Souls rules "
-                                  "(item level 65+: one option is a lich mod when the base has one)."))
+            lines.append(("note", "Odds are estimates: the game doesn't publish the Well of Souls rules. Known: on "
+                                  "item level 65+ at least one option is a Well-only mod when the item type has one "
+                                  "for that side (sometimes two or three); the others are the item's normal mods."))
         elif s == "fracture":
             lines.append(("note", "When: the item has 4 or more lines (the desecrated one doesn't count) and at "
                                   "least half of them are your stats."))
