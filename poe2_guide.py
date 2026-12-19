@@ -71,6 +71,26 @@ UNREVEALED = "~unrevealed"
 
 
 FRACTURE = "Fracturing Orb"
+# Arcane Fluxes: turn a random Fire/Cold/Lightning resistance mod into the same tier of their element (poe2db)
+FLUX = {"FireResistance": "Blazing Flux", "ColdResistance": "Chilling Flux", "LightningResistance": "Crackling Flux",
+        "ChaosResistance": "Void Flux"}
+_ELE_RES = ("FireResistance", "ColdResistance", "LightningResistance")
+
+
+def flux_sources(target):
+    """The resistance families a Flux for `target` can transform."""
+    return [f for f in _ELE_RES if f != target]
+
+
+def flux_result(pool, mod, target):
+    """The `target` resistance mod a Flux turns `mod` into: the same rank from the top of its ladder."""
+    side = "suffix"
+    lad_from = sorted((m for m in pool.base[side] if m[0] == mod[0]), key=lambda m: -m[2])
+    lad_to = sorted((m for m in pool.base[side] if m[0] == target), key=lambda m: -m[2])
+    ids = [m[1] for m in lad_from]
+    if mod[1] not in ids or not lad_to:
+        return None
+    return lad_to[min(ids.index(mod[1]), len(lad_to) - 1)]
 FORGE_MIN = {"Forgemark": 0, "Greater": 35, "Perfect": 50}
 _FORGE = {"Jawbone": ("Crimson Iron", "Sanguine Iron", "Sovereign Iron"),
           "Rib": ("Scarlet Hide", "Incurable Hide", "Undying Hide"),
@@ -758,6 +778,19 @@ class Sim:
             item["mods"].append(tuple(b[:5]) + ("suffix",))
             item["locked"].add(b[1])
             return True
+        if k == "Flux":              # Arcane Flux: a random resistance of the other elements becomes the target's
+            if r not in ("magic", "rare"):
+                return False
+            tgt = act["target"]
+            cands = [m for m in item["mods"] if m[0] in flux_sources(tgt) and m[1] not in item["locked"]]
+            if not cands or any(m[0] == tgt for m in item["mods"]):
+                return False
+            m = self.rng.choice(cands)
+            new = flux_result(self.pool, m, tgt)
+            if new is None:
+                return False
+            item["mods"][item["mods"].index(m)] = tuple(new[:5]) + (m[5],)
+            return True
         if k == "Upgrade":           # Upgrading Forgemarks: each marked mod goes up one tier, then it's fractured
             if r not in ("magic", "rare") or item["locked"] or self.pool.ilvl > UPGRADE_MAX_ILVL:
                 return False
@@ -774,7 +807,7 @@ class Sim:
             return done
         if k == "Fracture":          # Fracturing Orb: one random fracturable mod is locked (4 needed, none locked)
             dm = item.get("desmods") or set()
-            frac = [m for m in item["mods"] if m[1] not in dm and m[1] != UNREVEALED]
+            frac = [m for m in item["mods"] if m[1] not in dm and m[1] not in (UNREVEALED, "AbyssMark")]
             if r != "rare" or item["locked"] or len(frac) < 4:
                 return False
             item["locked"].add(self.rng.choice(frac)[1])
@@ -790,7 +823,7 @@ class Sim:
 STEP_ORDER = ("buy", "trans", "aug", "magic_annul", "essence", "regal", "room_suffix", "room_prefix", "room",
               "eo_suffix", "eo_prefix", "exalt_suffix", "annul_suffix",
               "exalt_prefix", "annul_prefix", "exalt", "abyss_suffix", "abyss_prefix", "des_suffix", "des_prefix",
-              "des", "reveal", "light", "blood", "fracture", "forge", "upgrade", "annul", "whittle", "pess_prefix", "pess_suffix",
+              "des", "reveal", "light", "blood", "flux", "fracture", "forge", "upgrade", "annul", "whittle", "pess_prefix", "pess_suffix",
               "chaos_prefix", "chaos_suffix", "chaos", "lock", "done")
 
 
@@ -814,7 +847,7 @@ class Policy:
         self.pool = pool
         self.o = dict(mtier="Orb", rtier="Orb", omens=False, fix="annul", magic="new", essence="", perfect="",
                       lock=False, seed="any", des="", bone="Preserved", echoes=False, light=False, abyss=False,
-                      forge="", fracture=False, upgrade=False, bfirst=False)
+                      forge="", fracture=False, upgrade=False, bfirst=False, flux=False)
         self.o.update(opts or {})
         # currency with a Minimum Modifier Level can't be used below that item level: use the best tier allowed
         for key, mins in (("mtier", TRANS_MIN), ("rtier", RARE_MIN)):
@@ -1125,7 +1158,7 @@ class Policy:
         # F. Fracturing Orb: lock a wanted mod once 4 regular mods are on and most of them are wanted
         if self.o["fracture"] and not item["locked"]:
             dm = item.get("desmods") or set()
-            frac = [m for m in mods if m[1] not in dm and m[1] != UNREVEALED]
+            frac = [m for m in mods if m[1] not in dm and m[1] not in (UNREVEALED, "AbyssMark")]
             if len(frac) >= 4 and sum(1 for m in frac if g.good(m)) * 2 >= len(frac) and not g.met(mods):
                 return "fracture", {"use": "Fracture"}, "lock a wanted mod in place"
         # U. Upgrading Forgemarks (item level 35 or less): every wanted stat is on and some are one tier short
@@ -1144,6 +1177,16 @@ class Policy:
                 if g.met(trial):
                     return "upgrade", {"use": "Upgrade", "marks": [m[1] for m in short]}, \
                         "upgrade the stats that are one tier short"
+        # X. Arcane Flux: a resistance you want is missing and the only other-element resistances on the item are junk
+        if self.o["flux"]:
+            for w in g.missing(mods, "suffix"):
+                if w.family not in FLUX or any(m[0] == w.family for m in mods):
+                    continue
+                src = [m for m in mods if m[0] in flux_sources(w.family) and m[1] not in item["locked"]]
+                if src and not any(g.good(m) for m in src) and \
+                        all((flux_result(self.pool, m, w.family) or (None, None))[1] in w.ids for m in src):
+                    return "flux", {"use": "Flux", "target": w.family}, \
+                        f"turn the junk resistance into {w.label}"
         # R. Forgemarks: a full item with junk and nothing fractured yet: mark every junk line, reforge once
         if self.o["forge"] and not item["locked"] and len(mods) >= 6:
             junk = [m for m in mods if not g.good(m) and m[1] != UNREVEALED]
@@ -1256,6 +1299,8 @@ class Policy:
             return [upgrade_material(self.cls)]
         elif k == "Bloodmark":
             return [act["vial"]]
+        elif k == "Flux":
+            return [FLUX[act["target"]]]
         elif k == "Fracture":
             return [FRACTURE]
         elif k == "AbyssEssence":
@@ -1695,6 +1740,8 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
         variants.append(dict(forge="Forgemark"))
     if pool.ilvl <= UPGRADE_MAX_ILVL and upgrade_material(cls):
         variants.append(dict(upgrade=True))
+    if any(w.family in FLUX for w in goal.wants):
+        variants.append(dict(flux=True))
     if variants:
         top = sorted([r for r in seen.values() if r.done], key=Result.mean_cost)[:3]
         for r in top:
@@ -1822,6 +1869,8 @@ def _act_text(policy, step):
     if step == "blood":
         return (f"Put a Bloodmark on a junk suffix with {policy.vial[1] if policy.vial else 'a Bloodvial'}, then "
                 f"reforge at the Reforging Bench")
+    if step == "flux":
+        return "Use an Arcane Flux to turn a junk resistance into the one you want"
     if step in ("abyss_prefix", "abyss_suffix"):
         sd = step.split("_")[1]
         return f"Activate {OMEN['cryst_' + sd]}, then use {a(ABYSS_ESSENCE)}"
@@ -1873,6 +1922,8 @@ def summary(res):
         bits.append("Fracturing Orb")
     if "forge" in used:
         bits.append(f"{forge_material(res.policy.cls, o['forge'])} at the Reforging Bench")
+    if "flux" in used:
+        bits.append("Arcane Flux")
     if "blood" in used and res.policy.vial:
         bits.append(f"{res.policy.vial[1]} (Bloodmark) at the Reforging Bench")
     if "upgrade" in used:
@@ -1968,6 +2019,8 @@ def guide(res, base_name, ilvl):
             return "the item is full and some lines are junk"
         if b == "fracture":
             return "4 or more lines are on and at least half are your stats"
+        if b == "flux":
+            return "a resistance you want is missing and the item has a junk resistance of another element"
         if b == "blood":
             return "a junk suffix is on and nothing is fractured yet"
         if b == "upgrade":
@@ -2177,6 +2230,13 @@ def guide(res, base_name, ilvl):
             lines.append(("keep", "Mark every junk line at once: each becomes a new random line"
                                   + (f" of level {mn}+" if mn else "") + ", and every new line is fractured (locked for "
                                   "good, even if it's junk). An item can be reforged only once."))
+        elif s == "flux":
+            fams = sorted({w.family for w in pol.goal.wants if w.family in FLUX})
+            names = ", ".join(f"{FLUX[f]} for {f.replace('Resistance', ' Resistance')}" for f in fams)
+            lines.append(("note", "When: a resistance you want is missing, and every resistance of another element on "
+                                  "the item is one you don't need."))
+            lines.append(("keep", f"{names}: it turns one of those junk resistances into yours, at the same tier. "
+                                  "If the item has two junk resistances, it picks one at random (both work)."))
         elif s == "blood":
             v = pol.vial
             w = pol.bw[0] if pol.bw else None
@@ -2285,6 +2345,12 @@ def guide(res, base_name, ilvl):
         done_lines = [("keep", "The item has the stats you asked for (for an 'Any of' group: as many as you set).")]
     done_lines.append(("note", "Other slots can hold anything. A Divine Orb rerolls the numbers if they're low; stop "
                                "here otherwise (a Vaal Orb corrupts the item and stops all crafting)."))
+    if pol.cls in ("Rings", "Amulets"):
+        done_lines.append(("note", "Rings and amulets: Catalysts (Breach) add quality that boosts one kind of mod "
+                                   "(life, a damage type, defences...). Use the kind that matches your stats."))
+    done_lines.append(("note", "Last of all, optionally: Omen of Sanctification + a Divine Orb multiplies every mod's "
+                               "numbers by a random 78% to 122% and locks the item for good. Divine first, then "
+                               "sanctify; never before you're done crafting."))
     steps.append({"id": "done", "title": "Done. Optional: a Divine Orb for better numbers", "lines": done_lines,
                   "uses": {}})
     k = 0
@@ -2350,6 +2416,9 @@ def howto(pol, step):
         return (f"Right-click the {mat}, then left-click the item and select every junk line (they get Forgemarks; one "
                 f"{mat} covers them all). Then open the Reforging Bench next to Varric, put the item in and press "
                 f"Reforge.")
+    if step == "flux":
+        return ("Right-click the Flux (Blazing = fire, Chilling = cold, Crackling = lightning, Void = chaos), then "
+                "left-click the item.")
     if step == "blood":
         v = pol.vial[1] if pol.vial else "Bloodvial"
         return (f"Right-click the {v}, then left-click the item and select the junk suffix (it gets a Bloodmark). "
@@ -2573,6 +2642,9 @@ def _sample_act(pol, step):
         return {"use": "Upgrade", "marks": [1]}
     if step == "blood":
         return {"use": "Bloodmark", "mark": 1, "faction": "", "vial": pol.vial[1] if pol.vial else "Bloodvial"}
+    if step == "flux":
+        fam = next((w.family for w in pol.goal.wants if w.family in FLUX), "FireResistance")
+        return {"use": "Flux", "target": fam}
     if step.startswith("abyss_"):
         return {"use": "AbyssEssence", "side": step.split("_")[1]}
     if step.startswith("room"):

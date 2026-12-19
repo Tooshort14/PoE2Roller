@@ -638,6 +638,14 @@ check(pB.next_action(bi2)[0] in ("exalt", "exalt_suffix"), "no suffix yet: add o
 a.affixes.add_blood_families(a.extra)
 bf_ = [f for f in a.affixes.families("One Hand Swords", True) if getattr(f, "bloodforged", False)]
 check(any("Flesh Chunks" in f.text("T1") for f in bf_), "Bloodforged stats in the planner's stat list")
+# Arcane Flux: a junk resistance becomes the one you want, same tier
+fw_ = G.make_want(rpool, "suffix", "FireResistance", 2, "Fire")
+pFx = G.Policy(G.Goal([(1, [fw_])]), rpool, {"flux": True}, None, "Rings")
+cold_t1 = sorted([m_ for m_ in rpool.base["suffix"] if m_[0] == "ColdResistance"], key=lambda m_: -m_[2])[0]
+fx_i = G.new_item(); fx_i["rarity"] = "rare"; fx_i["mods"] = [tuple(cold_t1) + ("suffix",)]
+st_f, act_f, _w = pFx.next_action(fx_i)
+check(st_f == "flux" and act_f["target"] == "FireResistance" and pFx.cost_names(act_f) == ["Blazing Flux"], (st_f, act_f))
+check(G.Sim(rpool, random.Random(1)).apply(fx_i, act_f) and fx_i["mods"][0][1] in fw_.ids, "cold T1 -> fire T1")
 # one essence (crafted) mod per item: a second essence can't be used
 ci_ = G.new_item(); ci_["rarity"] = "magic"
 pf_ = [m_ for m_ in rpool.base["prefix"]][0]
