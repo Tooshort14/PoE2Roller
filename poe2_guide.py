@@ -1383,7 +1383,7 @@ def _rank(step):
 
 
 def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, max_actions=250, max_bases=400,
-             record=True, budget=None, start_repeat=False, work=None):
+             record=True, budget=None, start_repeat=False, work=None, prune=None):
     """Craft `runs` finished items the way a player would: a base that goes wrong (stuck, or more than
     max_actions uses) is put aside and a new one started, and everything spent counts toward the item that finally
     makes it. A run fails only after max_bases bases. price(name) -> cost in exalted orbs or None.
@@ -1391,7 +1391,9 @@ def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, m
     budget: give a run up once it has spent this much (the search uses it to skip hopeless routes fast).
     start_repeat: `start` is a base you buy (a part-done magic base at base_price): a dead end means buying
     another one, not failing.
-    work: stop after about this many currency uses in total (a very hard goal then reports fewer runs)."""
+    work: stop after about this many currency uses in total (a very hard goal then reports fewer runs).
+    prune: (runs, cost): after that many runs, stop if the average cost per finished item is already over cost
+    (the search uses it to drop a route that is clearly too dear without playing all its runs)."""
     rng = random.Random(seed)
     sim = Sim(policy.pool, rng)
     res = Result(policy)
@@ -1411,7 +1413,11 @@ def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, m
     goal = policy.goal
     total = 0
     for _ in range(runs):
-        if work and total > work and res.runs >= 30:
+        # the work cap: enough runs to judge a route, or a route this hard isn't worth more time (it used to wait
+        # for 30 runs, and a 6-stat goal could spend millions of uses getting there)
+        if work and total > work and (res.runs >= 30 or res.done < 3):
+            break
+        if prune and res.runs >= prune[0] and res.spent > prune[1] * max(1, res.done):
             break
         res.runs += 1
         spent = 0.0
@@ -1437,6 +1443,8 @@ def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, m
                 break
             if budget is not None and spent > budget:
                 break
+            if work and total > 2 * work:
+                break                   # one run alone has used twice the whole cap: give it up
             if step in ("stuck", "restart") or acts >= max_actions:
                 if (start and not start_repeat) or bases >= max_bases:
                     break
@@ -1662,8 +1670,10 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
         if k in seen and seen[k].runs >= n:
             return seen[k]
         cap = 12 * best[0] if best[0] < float("inf") else None
+        # a route already 3x dearer than the best after 12 runs can't win any card: stop it there
+        pr = (12, 3 * best[0]) if cap else None
         r = simulate(pol, runs=n, seed=seed, price=price, base_price=base_price, start=start, budget=cap,
-                     max_actions=250, max_bases=60, start_repeat=start_repeat, work=40000)
+                     max_actions=250, max_bases=60, start_repeat=start_repeat, work=40000, prune=pr)
         if allowed and any(c and not allowed(nm) for nm, c in r.uses.items() if nm != BASE):
             r.done = 0
         seen[k] = r
@@ -1758,9 +1768,13 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
                 o.update(v)
                 run(_pol(goal, pool, cls, essences, **o), screen_runs)
                 tick()
-    pool_r = [r for r in seen.values() if r.done]
-    shortlist = (sorted(pool_r, key=Result.mean_cost)[:6] + sorted(pool_r, key=Result.pct_cost)[:4] +
-                 sorted(pool_r, key=lambda r: (len(r.kinds()), r.mean_cost()))[:4])
+    pool_r = [r for r in seen.values() if r.done and r.runs >= min(screen_runs, 20)]
+    pool_r = pool_r or [r for r in seen.values() if r.done]
+    # "simplest" is only ever shown within 2.5x of the cheapest: don't spend final runs on dearer ones
+    lo = min((r.mean_cost() for r in pool_r), default=float("inf"))
+    simple_r = [r for r in pool_r if r.mean_cost() <= 3 * lo]
+    shortlist = (sorted(pool_r, key=Result.mean_cost)[:4] + sorted(pool_r, key=Result.pct_cost)[:3] +
+                 sorted(simple_r, key=lambda r: (len(r.kinds()), r.mean_cost()))[:3])
     finals = {}
     for r in shortlist:
         k = r.policy.key()
@@ -2539,7 +2553,7 @@ def perfect_options(pol, side):
 
 
 def essence_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omens_ok=True, allowed=None,
-                   start=None, runs=250, progress=None):
+                   start=None, runs=250, progress=None, budget=None):
     """Plans that turn the item rare with an essence instead of a Regal Orb: one for each essence that adds one
     of your stats (at your tier, or at its own lower tier, which that plan then accepts) or a similar stat as a
     guaranteed extra. Returns [{"name", "kind": "counts"|"lower"|"bonus", "note", "res", "goal"}], cheapest
@@ -2576,7 +2590,7 @@ def essence_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, o
             if kind == "bonus" and pol.bonus is None:
                 break
             r = simulate(pol, runs=30, seed=11, price=price, base_price=base_price, max_actions=250,
-                         max_bases=60, work=30000)
+                         max_bases=60, work=30000, budget=budget)
             k += 1
             if progress:
                 progress(k, total)

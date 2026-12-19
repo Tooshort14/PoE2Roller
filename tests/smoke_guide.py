@@ -749,4 +749,17 @@ _src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "poe2
 _mods = set(_re.findall(r"^\s*import (poe2_\w+)", _src, _re.M))
 _zip = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "make_release_zip.py"), encoding="utf-8").read()
 check(all(f'"{m}.py"' in _zip for m in _mods), sorted(m for m in _mods if f'"{m}.py"' not in _zip))
+# the work cap holds even before 30 runs (a 6-stat goal used to hang "Trying essence plans" for many minutes)
+import time as _time
+_ap = AX.ModPool(); _vb = next(b_ for b_ in _ap.data["Body Armours"] if "Vile Robe" in b_)
+_vp = G.Pool(_ap.data["Body Armours"][_vb], 82)
+_vw = [G.make_want(_vp, "prefix", f_, 1, f_) for f_ in ("LocalEnergyShieldPercent", "LocalIncreasedEnergyShieldAndBase",
+                                                       "LocalIncreasedEnergyShieldAndLife")]
+_vw += [G.make_want(_vp, "suffix", f_, 1, f_) for f_ in ("FireResistance", "ColdResistance", "LightningResistance")]
+_t0 = _time.time()
+_vr = G.simulate(G.Policy(G.Goal([(6, _vw)]), _vp, {"mtier": "Orb", "rtier": "Orb"}, None, "Body Armours"),
+                 runs=30, max_actions=250, max_bases=400, work=3000)
+check(_time.time() - _t0 < 20 and _vr.runs < 30, ("work cap", round(_time.time() - _t0, 1), _vr.runs, _vr.done))
+_pr = G.simulate(G.Policy(G.Goal([(1, [_vw[0]])]), _vp, {}, None, "Body Armours"), runs=40, prune=(5, 1e-9), price=lambda n_: 1.0)
+check(_pr.runs == 5, ("prune stops a too-dear route", _pr.runs))
 print(f"{ok} checks passed")

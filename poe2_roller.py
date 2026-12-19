@@ -314,6 +314,17 @@ def fit_window(win, width, height, min_w=720, min_h=520):
     win.minsize(min(min_w, w), min(min_h, h))
 
 
+def low_priority_thread():
+    """Run the calling thread below normal priority (Windows): a long route search then doesn't slow the PC."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            k = ctypes.windll.kernel32
+            k.SetThreadPriority(k.GetCurrentThread(), -2)     # THREAD_PRIORITY_LOWEST
+    except Exception:
+        pass
+
+
 class Tooltip:
     """Small dark popup that appears when the mouse rests on a widget."""
 
@@ -6428,6 +6439,7 @@ class App(tk.Tk):
 
         def work():
             nonlocal base_div, part
+            low_priority_thread()     # the search uses a whole CPU core: let the game and the PC go first
             notes = []
             if look_base or look_part:
                 self.after(0, lambda: seq == self._g_seq and self.g_status.config(
@@ -6452,8 +6464,10 @@ class App(tk.Tk):
                                    allowed=allowed, progress=prog)
                 self.after(0, lambda: seq == self._g_seq and self.g_status.config(
                     text="Trying essence plans...", fg=MUTED))
+                # an essence plan far dearer than the best route is never shown: stop trying it early
+                cap = 12 * R["cheapest"].mean_cost() if R.get("cheapest") else None
                 R["essence"] = GD.essence_routes(goal, pool, cls, price=price, base_price=base_div, essences=ess,
-                                                 allowed=allowed, start=start)
+                                                 allowed=allowed, start=start, budget=cap)
                 if part:
                     P = GD.best_routes(goal, pool, cls, price=price, base_price=part[1], essences=ess,
                                        start=part[0], start_repeat=True, allowed=allowed, screen_runs=30,
