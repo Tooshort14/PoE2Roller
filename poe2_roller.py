@@ -6525,7 +6525,7 @@ class App(tk.Tk):
         hd.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         tk.Label(hd, text="STEPS", bg=BG, fg=ACCENT, font=("Segoe UI Semibold", 9)).pack(side="left")
         ttk.Button(hd, text="Start live helper", style="Accent.TButton", command=self._g_helper).pack(side="right")
-        colors = {"keep": GREEN, "miss": ORANGE, "note": MUTED}
+        colors = {"keep": GREEN, "miss": ORANGE, "note": MUTED, "option": BLUE}
         for i, st in enumerate(steps):
             fix = st["title"].startswith("After a miss")
             card = tk.Frame(left, bg=CARD, highlightthickness=1, highlightbackground=BORDER)

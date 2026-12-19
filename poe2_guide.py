@@ -946,7 +946,7 @@ def signature(res):
 
 def guide(res, base_name, ilvl):
     """The written steps for a route: [{"n", "id", "title", "lines": [(kind, text)], "uses": {name: n}}].
-    kind: "keep" (green), "miss" (orange) or "note" (grey)."""
+    kind: "keep" (green), "miss" (orange), "option" (blue: another way, e.g. an essence) or "note" (grey)."""
     pol = res.policy
     used = sorted((s for s in res.steps if res.steps[s][0]), key=_rank)
     steps = []
@@ -1008,7 +1008,7 @@ def guide(res, base_name, ilvl):
             lines.append(("note", "The item becomes rare. Keep it whatever it adds."))
             for name, text, w, tier in near_essences(pol.goal, pol.pool, pol.cls, pol.essences):
                 asked = "T1 only" if len(w.ids) == 1 else f"T1 to T{len(w.ids)}"
-                lines.append(("note", f"Option: {article(name)} instead of the Regal Orb guarantees {text.replace('—', '-')} "
+                lines.append(("option", f"Option: {article(name)} instead of the Regal Orb guarantees {text.replace('—', '-')} "
                                       f"(T{tier} here; you asked for {asked}). Use it if T{tier} is enough: set "
                                       f"{w.label} to '{'T1 to T3' if tier <= 3 else 'Any tier'}' and the planner "
                                       f"counts it."))
