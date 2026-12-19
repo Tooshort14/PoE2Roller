@@ -642,6 +642,9 @@ MOD.threading.Thread = real
 MOD.GD.best_routes = orig
 check(a.g_routes.get("lowil") and a.g_routes["lowil"].policy.pool.ilvl == lo8 and
       f"Item level {lo8}+ bases" in a.g_status.kw.get("text", ""), a.g_status.kw.get("text"))
+bk_ = a._g_best_key(a.g_routes)
+check(a.vars["g_route"].get() == bk_ and a.g_routes[bk_].mean_cost() <= a.g_routes["cheapest"].mean_cost(),
+      ("a new search shows the cheapest route first", bk_))
 st_l = G.guide(a.g_routes["lowil"], b8, il8)
 check(any(f"item level {lo8} or higher" in x_["title"] for x_ in st_l), "card L's guide buys the lower level bases")
 a._g_trade = FakeTrade()

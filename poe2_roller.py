@@ -6605,10 +6605,16 @@ class App(tk.Tk):
             if unk:
                 msg += "  No price for: " + ", ".join(sorted(unk)) + " (counted as free)."
             self.g_status.config(text=msg, fg=GREEN if not unk else ORANGE)
-            if self.vars["g_route"].get() not in ("cheapest", "safest", "simplest", "part", "lowil") or \
-                    not R.get(self.vars["g_route"].get()):
-                self.vars["g_route"].set("cheapest")
+            # a new search shows the cheapest route first
+            self.vars["g_route"].set(self._g_best_key(R))
         self._g_show_routes()
+
+    @staticmethod
+    def _g_best_key(R):
+        """The cheapest route that makes exactly the item you asked for (the essence card may accept a lower
+        tier, so it isn't counted)."""
+        keys = [k for k in ("cheapest", "part", "lowil") if R.get(k)]
+        return min(keys, key=lambda k: R[k].mean_cost()) if keys else "cheapest"
 
     def _g_show_routes(self):
         if not hasattr(self, "g_cards"):
@@ -6625,7 +6631,9 @@ class App(tk.Tk):
             self.after(50, lambda: self._refit_page(self.g_cards))
             return
         same = R.get("same", {})
-        a_title = "A · Cheapest" + (" and safest" if same.get("safest") else "") + \
+        best = self._g_best_key(R)
+        a_title = ("A · Cheapest" if best == "cheapest" else "A · Cheapest from white bases") + \
+            (" and safest" if same.get("safest") else "") + \
             (" and simplest" if same.get("simplest") and R["simplest"] is R["cheapest"] else "")
         cards = [("cheapest", a_title)]
         if not same.get("safest"):
@@ -6634,9 +6642,10 @@ class App(tk.Tk):
         if not same.get("simplest"):
             cards.append(("simplest", "C · Simplest"))
         if R.get("part"):
-            cards.append(("part", "D · Part-done base"))
+            cards.append(("part", "D · Part-done base" + (" · cheapest" if best == "part" else "")))
         if R.get("lowil"):
-            cards.append(("lowil", f"L · Item level {R['lowil_info'][0]}+ bases"))
+            cards.append(("lowil", f"L · Item level {R['lowil_info'][0]}+ bases" +
+                          (" · cheapest" if best == "lowil" else "")))
         if R.get("essence"):
             cards.append(("essence", "E · With an essence"))
         picked = self.vars["g_route"].get()
@@ -6658,9 +6667,12 @@ class App(tk.Tk):
             inner.pack(fill="both", expand=True)
             top = tk.Frame(inner, bg=CARD)
             top.pack(fill="x")
-            tk.Label(top, text=title, bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11)).pack(side="left")
             if on:
-                tk.Label(top, text="picked", bg=CARD, fg=ACCENT, font=("Segoe UI", 9)).pack(side="right")
+                tk.Label(top, text="picked", bg=CARD, fg=ACCENT, font=("Segoe UI", 9)).pack(side="right", anchor="n")
+            tl = tk.Label(top, text=title, bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11), justify="left",
+                          anchor="w")
+            tl.pack(side="left", fill="x", expand=True)
+            self._fit_wrap(tl, pad=60 if on else 4)
             tk.Label(inner, text=self._g_money(res.mean_cost()), bg=CARD, fg=ACCENT if on else TEXT,
                      font=("Segoe UI Semibold", 18)).pack(anchor="w", pady=(4, 6))
             grid = tk.Frame(inner, bg=CARD)
