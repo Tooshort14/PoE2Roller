@@ -6541,11 +6541,12 @@ class App(tk.Tk):
             t.grid(row=0, column=1, sticky="w", pady=(10, 2))
             self._fit_wrap(t)
             lines = tk.Frame(card, bg=CARD)
-            lines.grid(row=1, column=1, sticky="w", pady=(0, 10))
+            lines.grid(row=1, column=1, sticky="ew", pady=(0, 10))
             for kind, text in st["lines"]:
-                ll = tk.Label(lines, text=text, bg=CARD, fg=colors.get(kind, MUTED), font=("Segoe UI", 9),
-                              anchor="w", justify="left", wraplength=560)
-                ll.pack(anchor="w")
+                ll = tk.Label(lines, text=text.strip(), bg=CARD, fg=colors.get(kind, MUTED), font=("Segoe UI", 9),
+                              anchor="w", justify="left", wraplength=520)
+                ll.pack(anchor="w", fill="x", padx=(14 if text.startswith("   ") else 0, 0))
+                self._fit_wrap(ll, pad=18 if text.startswith("   ") else 4)
             uses = [(n, v) for n, v in st["uses"].items() if v >= 0.05]
             ut = "\n".join(f"≈ {v:,.1f} {self._g_short(n)}" if v < 10 else f"≈ {v:,.0f} {self._g_short(n)}"
                            for n, v in uses)
@@ -6566,7 +6567,7 @@ class App(tk.Tk):
         aside.grid(row=0, column=1, sticky="nw", padx=(14, 0))
         c, f = self._card(aside, "SHOPPING LIST")
         c.pack(fill="x")
-        rows = GD.shopping_list(res)
+        rows = [(n, v) for n, v in GD.shopping_list(res) if v >= 0.05]
         for j, (n, v) in enumerate(rows):
             col = SUFFIX_C if "Dextral" in n else PREFIX_C if "Sinistral" in n else TEXT
             tk.Label(f, text=self._g_short(n, long=True), bg=CARD, fg=col, font=("Segoe UI", 9), anchor="w").grid(

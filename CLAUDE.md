@@ -265,3 +265,21 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   second monitor (above the main one: work area x -828..4292, y -1440..0). claude_test\mon.py prints the spot
   (-798,-1410); run_shots.bat sets POE2ROLLER_SHOTS_AT from it (run_shots and the shot scripts use R.SHOTS_AT) and
   starts its console minimized. Never open test windows at +40+40.
+
+## Craft planner rebuilt as a step-by-step guide (2026-12-18, v0.14 work, local until the owner says push)
+- `poe2_guide.py` (no GUI): Goal = groups (must have / any K) of Want (side, family, accepted mod ids = the N best
+  tiers the item level allows, `make_want`). `Policy.next_action(item)` decides the next step from the item
+  (orb tiers, side omens, fix annul/chaos/whittle, magic miss = new base or annul, essence, perfect essence/alloy,
+  Hinekora's Lock, seed "hard" = the hardest must-have stat on the magic base first). `simulate` plays it like a
+  player (bad bases put aside, cost counts everything; work caps), `best_routes` = cheapest / safest (90% cost,
+  give-ups count as endless) / simplest (fewest currency kinds); `same` flags when one route wins twice.
+  `guide()` writes the steps (hit/miss branches, step 2 says where each stat goes), `advise()` = live helper.
+- Data: `data/PoE2_essences.json` (`tools/build_essences.py`, poe2db tables in `data/PoE2_essences_raw.json` + RePoE
+  mods.json). Mechanics reference with sources: `docs/crafting_mechanics.md`.
+- App: page "Craft planner" (`_build_guide_tab`, `_g_*`), the old planner is "Custom route" (Run in game kept).
+  StatPicker mode "guide" (up to 10 stats, Must have / Any of, depth T1/T1-T2/T1-T3/any). Paste item (copied item or
+  stat lines -> goal), Paste stats + number-proof search in the picker (`AffixData.families_from_text`).
+  `GuideHelper` window polls the clipboard (Safe-edition friendly). Omens only used when poe.ninja prices them
+  (setting g_all_omens). `_refit_page`: ScrollFrame doesn't resize when a page grows after build; call it.
+- Fixed with it: Greater/Perfect minimum modifier levels (Transmute/Augment 44/70, Regal/Exalted/Chaos 35/50).
+- Tests: `tests/smoke_guide.py` (75). PC check script: claude_test\guide_shot.py + guide.bat.
