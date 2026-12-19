@@ -638,6 +638,15 @@ check(pB.next_action(bi2)[0] in ("exalt", "exalt_suffix"), "no suffix yet: add o
 a.affixes.add_blood_families(a.extra)
 bf_ = [f for f in a.affixes.families("One Hand Swords", True) if getattr(f, "bloodforged", False)]
 check(any("Flesh Chunks" in f.text("T1") for f in bf_), "Bloodforged stats in the planner's stat list")
+# one essence (crafted) mod per item: a second essence can't be used
+ci_ = G.new_item(); ci_["rarity"] = "magic"
+pf_ = [m_ for m_ in rpool.base["prefix"]][0]
+ess_act = {"use": "Essence", "essence": ("prefix", pf_), "name": "x"}
+SC = G.Sim(rpool, random.Random(4))
+check(SC.apply(ci_, ess_act) and G.crafted_on(ci_), "an essence mod is crafted")
+sf_ = rpool.base["suffix"][0]
+check(not SC.apply(ci_, {"use": "PerfectEssence", "essence": ("suffix", sf_), "name": "y"}), "no second essence mod")
+check(not SC.apply(G.clone(ci_), {"use": "AbyssEssence"}), "Essence of the Abyss is an essence too")
 # ---- live base prices: white base and a magic base with the hardest stat (fake trade site)
 class FakeTrade:
     def __init__(self): self.q = []

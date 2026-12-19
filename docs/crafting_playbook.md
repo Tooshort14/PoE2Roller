@@ -117,7 +117,7 @@ Fractured. An item that already has a Fractured modifier can't be Forgemarked, s
 | Item | Seed | Rare | Fill | Finish |
 |---|---|---|---|---|
 | ES chest (Vile Robe 82) | T1 flat/% ES + res (2.1/2.2) | Perfect Regal or Greater Enhancement | Exalts, Dextral + Greater for res | Desecrate prefix (Sinistral Necromancy) for hybrid %ES or Spirit (2.7); blocker loop (2.8) |
-| Life/armour chest | flat life or Essence of the Body | Essence of the Body | Exalts | Perfect Essence of the Body for % max Life (2.6) |
+| Life/armour chest | flat life | Regal (or Essence of the Body if % max Life isn't wanted) | Exalts | Perfect Essence of the Body for % max Life (2.6); only one essence mod per item |
 | Boots (Drakeskin 82) | 35% MS on Transmute (2.1) | Essence of the Body / Perfect Regal | Exalts, Greater for last two | Desecrate suffix (Dextral Necromancy) for a resistance |
 | Phys bow/spear | phys prefix on Transmute | Perfect Regal | Perfect Exalts, Greater for two | Erasure + Chaos on a bad line; Jawbone + Liege for Amanamu |
 | Caster staff/wand | +levels (restricted base) | Perfect Regal / Sorcery | Exalts | Desecrate; Perfect Essence of Sorcery (+2 levels on wands) |
@@ -207,3 +207,13 @@ Not in the planner yet (crafting-relevant):
 Not rare-mod crafting (left out on purpose): quality currencies and Vaal Infusers, Artificer's Orb, Jeweller's
 Orbs, gem Fluxes, Orb of Extraction, Starlit Ores (Verisium Anvil uniques), Liquid emotions, Core Destabiliser,
 Ancient Infuser, Chance/Vaal Cultivation, Rogue's Marker, Expedition artifacts and coinage.
+
+## 9. Crafted modifiers: one per item (poe2db keyword + owner, 2026-12-19)
+Every essence mod (normal, Greater, Perfect, corrupted, Alloys, Essence of the Abyss's Mark) is a Crafted modifier,
+and an item can have only one, unless a socketed augment says it allows two. So: one essence per item. Plan the
+essence for the stat only an essence gives; everything else comes from orbs, the Well of Souls or Forgemarks.
+Two essence-only stats on one item can't be made (without that augment).
+Other rules confirmed from poe2db keywords: Minimum Modifier Level currency can't be used on items below that item
+level; desecrating a full item is allowed by the game (removes a random mod) but the owner keeps it off; Mark of
+the Abyssal Lord turns into a higher-tier unrevealed mod (owner: higher tiers offered); Sanctify multiplies every
+mod's values by 78-122% and locks the item; Omen of Homogenising Exaltation no longer drops since 0.4 (owner).

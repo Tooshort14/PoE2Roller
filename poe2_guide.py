@@ -389,8 +389,12 @@ def essence_only_problem(goal, pool, cls, essences):
     """Why no route can make this goal, when its essence-only stats can't all be had (else None): a stat no
     essence gives on this item type, or more than one that needs the essence that turns a magic item rare (only
     one of those fits on an item)."""
+    eo = essence_only(goal, pool)
+    if len(eo) > 1:
+        return (f"{eo[0].label} and {eo[1].label} both come only from essences, and an item takes only one essence "
+                f"(crafted) mod. Pick one of them.")
     magic_only = []
-    for w in essence_only(goal, pool):
+    for w in eo:
         mag, rare = essence_sources(goal, pool, cls, essences, w)
         if not mag and not rare:
             return f"No essence gives {w.label} on this item type."
@@ -474,7 +478,14 @@ class Pool:
 
 
 def new_item():
-    return {"rarity": "normal", "mods": [], "locked": set(), "corrupted": False, "desmods": set()}
+    return {"rarity": "normal", "mods": [], "locked": set(), "corrupted": False, "desmods": set(), "crafted": set()}
+
+
+def crafted_on(item):
+    """An essence (crafted) mod is on the item. An item takes only one crafted mod (poe2db keyword "Crafted
+    Modifiers"; the owner: unless a socketed augment allows two), so no second essence can be used."""
+    cr = item.get("crafted") or ()
+    return any(m[1] in cr for m in item["mods"])
 
 
 def has_desecrated(item):
@@ -591,6 +602,13 @@ class Sim:
         side = act.get("side")
         if item.get("corrupted"):
             return False
+        # currency with a Minimum Modifier Level can't be used on items below that item level (poe2db keyword)
+        mn = (TRANS_MIN.get(act.get("tier", "Orb"), 0) if k in ("Transmutation", "Augmentation") else
+              RARE_MIN.get(act.get("tier", "Orb"), 0) if k in ("Regal", "Exalted", "Chaos") else
+              FORGE_MIN.get(act.get("tier", "Forgemark"), 0) if k == "Reforge" else
+              40 if k == "Desecrate" and act.get("bone") == "Ancient" else 0)
+        if mn > self.pool.ilvl:
+            return False
         if k == "Transmutation":
             if r != "normal":
                 return False
@@ -674,7 +692,7 @@ class Sim:
             item.get("desmods").discard(UNREVEALED)
             return True
         if k == "AbyssEssence":      # Essence of the Abyss: a random mod (omen: that side) becomes the Mark
-            if r != "rare":
+            if r != "rare" or crafted_on(item):
                 return False
             rem_side = side
             if self.remove(item, rem_side) is None:
@@ -684,17 +702,19 @@ class Sim:
                 return False
             m_side = self.rng.choice(room)
             item["mods"].append(("AbyssTargetMod", "AbyssMark", 0, 0, ("AbyssMark",), m_side))
+            item.setdefault("crafted", set()).add("AbyssMark")
             return True
         if k == "Essence":          # lesser / normal / greater: magic -> rare with the essence's mod
             e_side, m = act["essence"]
-            if r != "magic" or (set(m[4]) & groups_on(item)):
+            if r != "magic" or (set(m[4]) & groups_on(item)) or crafted_on(item):
                 return False
             item["rarity"] = "rare"
             item["mods"].append(tuple(m[:5]) + (e_side,))
+            item.setdefault("crafted", set()).add(m[1])
             return True
         if k == "PerfectEssence":   # rare: remove one (that side if it is full, or the omen's side), add the mod
             e_side, m = act["essence"]
-            if r != "rare" or (set(m[4]) & groups_on(item)):
+            if r != "rare" or (set(m[4]) & groups_on(item)) or crafted_on(item):
                 return False
             full = sum(1 for x in item["mods"] if x[5] == e_side) >= 3
             rem_side = side or (e_side if full else None)
@@ -703,6 +723,7 @@ class Sim:
             if sum(1 for x in item["mods"] if x[5] == e_side) >= 3:
                 return True             # removed the other side: no room (counted as a wasted try)
             item["mods"].append(tuple(m[:5]) + (e_side,))
+            item.setdefault("crafted", set()).add(m[1])
             return True
         if k == "Reforge":           # Forgemarks on every junk line, then the Reforging Bench
             if r != "rare" or item["locked"]:
@@ -795,6 +816,14 @@ class Policy:
                       lock=False, seed="any", des="", bone="Preserved", echoes=False, light=False, abyss=False,
                       forge="", fracture=False, upgrade=False, bfirst=False)
         self.o.update(opts or {})
+        # currency with a Minimum Modifier Level can't be used below that item level: use the best tier allowed
+        for key, mins in (("mtier", TRANS_MIN), ("rtier", RARE_MIN)):
+            while self.o[key] != "Orb" and mins[self.o[key]] > pool.ilvl:
+                self.o[key] = TIERS[TIERS.index(self.o[key]) - 1]
+        if self.o.get("bone") == "Ancient" and pool.ilvl < 40:
+            self.o["bone"] = "Preserved"
+        if self.o.get("forge") in ("Greater", "Perfect") and FORGE_MIN[self.o["forge"]] > pool.ilvl:
+            self.o["forge"] = "Greater" if pool.ilvl >= FORGE_MIN["Greater"] else "Forgemark"
         self.cls = cls
         self.essences = essences or {}
         # desecration: stats only the Well of Souls offers need it; the bone's tier must fit the item level
@@ -1062,7 +1091,7 @@ class Policy:
                     if need[s] and s not in opened and any(m[1] in dm and not g.good(m) and m[5] == s for m in mods):
                         return "light", {"use": "Annulment", "light": True}, "take the desecrated mod off, try again"
             # the last stat's side is full of others: Essence of the Abyss puts the Mark there for the bone
-            if self.o["abyss"] and not des_on and sum(need.values()) == 1:
+            if self.o["abyss"] and not des_on and sum(need.values()) == 1 and not crafted_on(item):
                 for w in missing:
                     s = w.side
                     other = "suffix" if s == "prefix" else "prefix"
@@ -1079,6 +1108,8 @@ class Policy:
         # 0. a stat only a rare-item essence gives: put it over an unwanted mod on its side (the side omen makes
         # the essence take a mod of that side only)
         eo_wait = []
+        if crafted_on(item) and any(w in g.missing(mods) for w in self.eo_pess):
+            return "restart", None, "an item takes only one essence mod, and another one is on"
         for w, pe in self.eo_pess.items():
             if w not in g.missing(mods) or set(pe[1][4]) & groups_on(item):
                 continue
@@ -1172,7 +1203,7 @@ class Policy:
             bad_s = [m for m in bad if m[5] == s]
             if not bad_s:
                 continue
-            if self.pess and self.pess[0] == s and self.pess[2] in could[s] \
+            if self.pess and self.pess[0] == s and self.pess[2] in could[s] and not crafted_on(item) \
                     and not (set(self.pess[1][4]) & groups_on(item)):
                 act = {"use": "PerfectEssence", "essence": self.pess[:2], "name": self.o["perfect"]}
                 if self.o["omens"]:
@@ -1428,7 +1459,8 @@ def _removable(item, act):
 
 def clone(item):
     out = {"rarity": item["rarity"], "mods": list(item["mods"]), "locked": set(item.get("locked", ())),
-           "corrupted": item.get("corrupted", False), "desmods": set(item.get("desmods", ()))}
+           "corrupted": item.get("corrupted", False), "desmods": set(item.get("desmods", ())),
+           "crafted": set(item.get("crafted", ()))}
     if "bone" in item:
         out["bone"] = item["bone"]
     return out
@@ -2012,6 +2044,8 @@ def guide(res, base_name, ilvl):
         elif s == "essence" and pol.ess:
             lines.append(("keep", f"Guaranteed: that's your {pol.ess[2].label}, no luck needed. It goes on the "
                                   f"{pol.ess[0]} side."))
+            lines.append(("note", "Essence mods are crafted mods, and an item takes only one: no second essence can "
+                                  "go on this item later (unless a socketed augment allows two crafted mods)."))
         elif s == "essence" and pol.bonus:
             like = next((w for _n, _r, _e, w in similar_essences(pol.goal, pol.pool, pol.cls, pol.essences)
                          if _n == pol.o.get("bonus")), None)
