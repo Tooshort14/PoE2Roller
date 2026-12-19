@@ -70,6 +70,37 @@ check(S.apply(mg, {"use": "Essence", "essence": ("prefix", tuple(row[2:3]) and (
 check(not S.apply(mg, {"use": "Essence", "essence": ("prefix", (row[2], row[1], row[3], 0, tuple(row[4])))}),
       "essence needs a magic item")
 
+# essences count as the tier they amount to (Greater Essence of Enhancement on an ES base = T4 % increased ES)
+vp = G.Pool(Pm.data["Body Armours"]["Vile Robe"], 82)
+row_e = ess["Greater Essence of Enhancement"]["classes"]["Body Armours"][0]
+eqm = G.essence_equivalent(vp, row_e)
+check(eqm and eqm[0] == "LocalEnergyShieldPercent" and eqm[2] == row_e[3], eqm)
+es_hi = G.make_want(vp, "prefix", "LocalEnergyShieldPercent", 2, "% ES")
+es_any = G.make_want(vp, "prefix", "LocalEnergyShieldPercent", 99, "% ES")
+g_hi, g_any = G.Goal([(1, [es_hi])]), G.Goal([(1, [es_any])])
+check("Greater Essence of Enhancement" not in G.essence_options(g_hi, "Body Armours", ess, vp)[0], "T4 doesn't count for T1-T2")
+check(G.essence_options(g_any, "Body Armours", ess, vp)[0][0] == "Greater Essence of Enhancement", "counts for any tier, best first")
+near = G.near_essences(g_hi, vp, "Body Armours", ess)
+check(near and near[0][0] == "Greater Essence of Enhancement" and near[0][3] == 4, near)
+check(G.near_essences(g_any, vp, "Body Armours", ess) == [], "nothing to suggest when an essence counts")
+gl = G.Goal([(2, [G.make_want(pool, "prefix", "IncreasedLife", 3, "Life"), G.make_want(pool, "suffix", "FireResistance", 2, "Fire")])])
+pe = G.Policy(gl, pool, dict(mtier="Greater", essence="Greater Essence of the Body"), ess, cls)
+mgf = {"rarity": "magic", "mods": [tuple(pool.by_id[sorted(gl.wants[1].ids)[0]][1]) + ("suffix",)], "locked": set(),
+       "corrupted": False}
+st, act, _ = pe.next_action(mgf)
+check(st == "essence" and act["name"] == "Greater Essence of the Body", (st, act))
+S2 = G.Sim(pool, random.Random(2)); S2.apply(mgf, act)
+check(gl.met(mgf["mods"]), "essence + resistance = done")
+re_ = G.simulate(pe, runs=40, price=lambda n: 0.01)
+txt = [s for s in G.guide(re_, base, ilvl) if s["id"] == "essence"][0]
+check("maximum Life" in txt["title"] and "Guaranteed" in txt["lines"][0][1], txt)
+pr = G.Policy(G.Goal([(3, [G.make_want(pool, "prefix", "IncreasedLife", 2, "Life"), G.make_want(pool, "suffix", "FireResistance", 2, "Fire"),
+                            G.make_want(pool, "suffix", "ColdResistance", 2, "Cold")])]),
+              pool, dict(mtier="Greater"), ess, cls)
+rr = G.simulate(pr, runs=40, price=lambda n: 0.01)
+reg = [s for s in G.guide(rr, base, ilvl) if s["id"] == "regal"]
+check(reg and any("Greater Essence of the Body" in t and "T3 here" in t for _k, t in reg[0]["lines"]), reg)
+
 # policies decide from the item
 pol = G.Policy(goal, pool, dict(mtier="Perfect", rtier="Perfect", omens=True), ess, cls)
 check(pol.next_action(G.new_item())[0] == "trans", "white -> transmute")

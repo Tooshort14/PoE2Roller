@@ -34,6 +34,9 @@ def a(name):
     return ("an " if name[:1].lower() in "aeiou" else "a ") + name
 
 
+article = a
+
+
 def orb(kind, tier="Orb"):
     base = {"Transmutation": "Orb of Transmutation", "Augmentation": "Orb of Augmentation", "Regal": "Regal Orb",
             "Exalted": "Exalted Orb", "Chaos": "Chaos Orb"}[kind]
@@ -161,6 +164,33 @@ class Goal:
             if self.need_count(mods, side) > free:
                 return False
         return True
+
+
+def essence_equivalent(pool, row):
+    """The base-pool mod an essence row amounts to: the same mod if the pool has it, else the pool mod of the same
+    side, mod group and level (Greater Essence of Enhancement's '(68-79)% increased Armour, Evasion and Energy
+    Shield' on an Energy Shield base = T4 '% increased Energy Shield'). None if nothing matches."""
+    side, mid, fam, lvl, groups = row[:5]
+    if mid in pool.by_id and pool.by_id[mid][0] == side:
+        return pool.by_id[mid][1]
+    gs = set(groups)
+    same = [m for m in pool.base.get(side, []) if m[2] == lvl and gs & set(m[4])]
+    return same[0] if len(same) == 1 else None
+
+
+def essence_matches(goal, pool, cls, essences, name):
+    """[(row, pool mod, want or None)] for an essence on this item type: what it adds (as a base-pool mod) and the
+    wanted stat it fills (None when it adds a tier lower than the one you asked for, or a stat you didn't pick)."""
+    out = []
+    for row in (essences or {}).get(name, {}).get("classes", {}).get(cls, []):
+        if len(row) > 7:
+            continue                    # "one of 3": not guaranteed
+        eq = essence_equivalent(pool, row)
+        want = None
+        if eq is not None:
+            want = next((w for w in goal.wants if w.side == row[0] and eq[1] in w.ids), None)
+        out.append((row, eq, want))
+    return out
 
 
 def make_want(pool, side, family, depth, label=""):
@@ -363,6 +393,7 @@ class Policy:
                       lock=False, seed="any")
         self.o.update(opts or {})
         self.cls = cls
+        self.essences = essences or {}
         self.ess = self._essence_mod(essences, self.o["essence"])
         self.pess = self._essence_mod(essences, self.o["perfect"])
         self.hard = self._hardest()
@@ -376,16 +407,13 @@ class Policy:
         return min(must, key=lambda w: self.pool.chance(w.side, mn, w.ids))
 
     def _essence_mod(self, essences, name):
-        """(side, pool tuple, want) for an essence whose mod is one of the goal's stats on this item type."""
+        """(side, pool tuple, want) for an essence whose mod is one of the goal's stats on this item type. The mod is
+        the base-pool mod it amounts to, so the goal counts it like that tier."""
         if not name or not essences or name not in essences:
             return None
-        for row in essences[name]["classes"].get(self.cls, []):
-            if len(row) > 7:
-                continue                # "one of 3": not guaranteed
-            side, mid, fam, lvl, groups = row[:5]
-            for w in self.goal.wants:
-                if mid in w.ids and w.side == side:
-                    return side, (fam, mid, lvl, 0, tuple(groups)), w
+        for row, eq, want in essence_matches(self.goal, self.pool, self.cls, essences, name):
+            if want is not None:
+                return row[0], tuple(eq[:5]), want, row[5]
         return None
 
     # -- names
@@ -700,18 +728,41 @@ def item_score(goal, item):
 # ---------------------------------------------------------------------------------------------------------------
 # finding routes
 # ---------------------------------------------------------------------------------------------------------------
-def essence_options(goal, cls, essences):
+def essence_options(goal, cls, essences, pool=None):
     """Essences whose guaranteed mod is a wanted stat on this item type: (normal ones, perfect ones/alloys)."""
     norm, perf = [], []
     for name, e in (essences or {}).items():
-        for row in e["classes"].get(cls, []):
-            if len(row) > 7:
+        hits = [eq for row, eq, want in essence_matches(goal, pool, cls, essences, name) if want is not None]
+        if hits:
+            (norm if e["on"] == "magic" else perf).append((-max(m[2] for m in hits), name))
+    # best tier first, so the search tries the strongest essences for each stat
+    return [n for _l, n in sorted(norm)], [n for _l, n in sorted(perf)]
+
+
+def near_essences(goal, pool, cls, essences):
+    """Lesser/normal/greater essences that add one of your stats, but below the tier you asked for:
+    [(essence, text it adds, want, its tier on this base)], best tier first."""
+    out = []
+    covered = set()
+    for name, e in (essences or {}).items():
+        if e["on"] == "magic":
+            covered |= {w for _r, _eq, w in essence_matches(goal, pool, cls, essences, name) if w is not None}
+    for name, e in (essences or {}).items():
+        if e["on"] != "magic":
+            continue
+        for row, eq, want in essence_matches(goal, pool, cls, essences, name):
+            if want is not None or eq is None:
                 continue
-            side, mid = row[0], row[1]
-            if any(mid in w.ids and w.side == side for w in goal.wants):
-                (norm if e["on"] == "magic" else perf).append(name)
-                break
-    return norm, perf
+            for w in goal.wants:
+                if w.side == row[0] and w.family == eq[0] and w not in covered:
+                    lad = sorted([m for m in pool.base[w.side] if m[0] == w.family], key=lambda m: -m[2])
+                    tier = next((i + 1 for i, m in enumerate(lad) if m[1] == eq[1]), None)
+                    if tier:
+                        out.append((name, row[5], w, tier))
+    best = {}
+    for name, text, w, tier in sorted(out, key=lambda x: x[3]):
+        best.setdefault(w, (name, text, w, tier))
+    return list(best.values())
 
 
 def _pol(goal, pool, cls, essences, **o):
@@ -725,7 +776,7 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
     routes. Two rounds: orb tiers first, then the other choices on the two best tier pairs.
     allowed(name) -> False drops routes that would use that currency (an omen with no market price, say).
     Returns {"cheapest", "safest", "simplest": Result or None, "all": [Result]}."""
-    norm, perf = essence_options(goal, cls, essences)
+    norm, perf = essence_options(goal, cls, essences, pool)
     seen = {}
     best = [float("inf")]
 
@@ -829,7 +880,8 @@ def _act_text(policy, step):
     if step == "magic_annul":
         return f"After a miss: use {a(ANNUL)}"
     if step == "essence":
-        return f"Use {a(o['essence'])}: it makes the item rare and adds its stat"
+        what = policy.ess[3].replace("—", "-") if policy.ess else "its stat"
+        return f"Use {a(o['essence'])}: it makes the item rare and adds {what}"
     if step == "regal":
         return f"Use {a(orb('Regal', rt))}"
     if step in ("exalt_prefix", "exalt_suffix"):
@@ -949,8 +1001,17 @@ def guide(res, base_name, ilvl):
         elif s == "magic_annul":
             lines.append(("note", "Half the time it removes the bad mod: do the Augmentation again. "
                                   "If it removes your good mod, start a new base."))
-        elif s in ("essence", "regal"):
+        elif s == "essence":
+            lines.append(("keep", f"Guaranteed: that's your {pol.ess[2].label if pol.ess else 'stat'}, no luck needed. "
+                                  f"It goes on the {pol.ess[0] if pol.ess else 'free'} side."))
+        elif s == "regal":
             lines.append(("note", "The item becomes rare. Keep it whatever it adds."))
+            for name, text, w, tier in near_essences(pol.goal, pol.pool, pol.cls, pol.essences):
+                asked = "T1 only" if len(w.ids) == 1 else f"T1 to T{len(w.ids)}"
+                lines.append(("note", f"Option: {article(name)} instead of the Regal Orb guarantees {text.replace('—', '-')} "
+                                      f"(T{tier} here; you asked for {asked}). Use it if T{tier} is enough: set "
+                                      f"{w.label} to '{'T1 to T3' if tier <= 3 else 'Any tier'}' and the planner "
+                                      f"counts it."))
         elif s.startswith("exalt") or s == "lock":
             if s == "lock":
                 lines.append(("keep", f"Good preview ({one_in(hit)}): use that Exalted Orb, you're done"))
