@@ -5976,7 +5976,7 @@ class App(tk.Tk):
         out = []
         for r in rows:
             try:
-                fam = self.affixes.family(cls, r["affix"], r["family"])
+                fam = self.affixes.family(cls, r["affix"], r["family"], essence=True)
             except Exception:
                 fam = None
             if fam is not None:
@@ -6010,7 +6010,11 @@ class App(tk.Tk):
     def _g_goal(self, pool):
         must, anyof = [], []
         for fam, depth, group in self.guide_chosen():
-            w = GD.make_want(pool, fam.affix.lower(), fam.family, depth, fam.label())
+            if fam.essence:
+                w = GD.make_essence_want([fam.tiers[t][0] for t in fam.tier_names() if fam.tiers.get(t)],
+                                         fam.affix.lower(), fam.family, depth, fam.label(), fam.groups)
+            else:
+                w = GD.make_want(pool, fam.affix.lower(), fam.family, depth, fam.label())
             if w is None:
                 continue
             (anyof if group == "Any of" else must).append(w)
@@ -6219,13 +6223,13 @@ class App(tk.Tk):
                 fam = None
                 if kind in ("Prefix", "Suffix") and r.get("family") and "desecrated" not in (r.get("flags") or "").lower():
                     try:
-                        fam = self.affixes.family(cls, kind, r["family"])
+                        fam = self.affixes.family(cls, kind, r["family"], essence=True)
                     except Exception:
                         fam = None
                 if fam is None and kind in ("Prefix", "Suffix") and "desecrated" not in (r.get("flags") or "").lower():
                     # the affix name wasn't known (an item from someone's post, another patch...): match its text
-                    alts = [f for f in self.affixes.families_from_text(cls, "\n".join(r.get("lines") or []))
-                            if f.affix == kind]
+                    alts = [f for f in self.affixes.families_from_text(cls, "\n".join(r.get("lines") or []),
+                                                                        essence=True) if f.affix == kind]
                     fam = alts[0] if alts else None
                     if fam is not None and not r.get("tier"):
                         gt = r.get("game_tier")
@@ -6242,7 +6246,7 @@ class App(tk.Tk):
                 t = r.get("tier") or 99
                 rows.append((fam, t if t <= 3 else 99, "Must have"))
         else:
-            for fam in self.affixes.families_from_text(cls, text):
+            for fam in self.affixes.families_from_text(cls, text, essence=True):
                 if (fam.affix, fam.family) not in seen:
                     seen.add((fam.affix, fam.family))
                     rows.append((fam, 2, "Must have"))
@@ -6330,6 +6334,10 @@ class App(tk.Tk):
             if n_must > 3:
                 self.g_status.config(text=f"More than 3 must-have {side}es: a rare item holds 3.", fg=RED)
                 return
+        why = GD.essence_only_problem(goal, pool, cls, self._g_essences())
+        if why:
+            self.g_status.config(text=why, fg=RED)
+            return
         if not self._g_prices():
             self.g_status.config(text="Loading prices first...", fg=MUTED)
             self._g_load_prices()
@@ -6374,7 +6382,7 @@ class App(tk.Tk):
                              "corrupted": False}, self._g_ex_to_div(ppx), hard.label)
         ess = getattr(self, "_g_ess", None)
         if ess is None:
-            ess = self._g_ess = GD.load_essences(os.path.join(os.path.dirname(self.pool.path), GD.ESSENCE_FILE))
+            ess = self._g_essences()
         self.g_find_btn.state(["disabled"])
         self.g_status.config(text="Working out routes...", fg=MUTED)
         self._g_seq = getattr(self, "_g_seq", 0) + 1
@@ -6403,6 +6411,12 @@ class App(tk.Tk):
             except Exception as e:
                 self.after(0, lambda e=e: self._g_failed(seq, e))
         threading.Thread(target=work, daemon=True).start()
+
+    def _g_essences(self):
+        """The essence data (read once)."""
+        if getattr(self, "_g_ess", None) is None:
+            self._g_ess = GD.load_essences(os.path.join(os.path.dirname(self.pool.path), GD.ESSENCE_FILE))
+        return self._g_ess
 
     def _g_find_retry(self):
         if self._g_prices():
@@ -10705,6 +10719,7 @@ class StatPicker(tk.Toplevel):
         self.tree.tag_configure("gap", background=FIELD)
         self.tree.tag_configure("chosen", foreground=ACCENT, font=("Segoe UI Semibold", 10))
         self.tree.tag_configure("rune", foreground=PURPLE)
+        self.tree.tag_configure("essence", foreground=BLUE)
         vsb = ttk.Scrollbar(tree_outer, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=vsb.set)
         self.tree.pack(side="left", fill="both", expand=True, padx=(1, 0), pady=1)
@@ -10807,6 +10822,15 @@ class StatPicker(tk.Toplevel):
         ids = self._pool_ids() if ids is None else ids
         return bool(ids & {r["Mod ID"] for r in fam.rows(AX.TIERS)})
 
+    @staticmethod
+    def _ess_on_base(fam, pool):
+        """An essence stat this base rolls as one of its own tiers: it's listed as that normal stat."""
+        r = fam.tiers[fam.tier_names()[0]][0]
+        try:
+            return GD.essence_row_on_base(pool, fam.affix.lower(), int(r["Item level"]), r.get("Groups") or ())
+        except (TypeError, ValueError):
+            return False
+
     def _show_base(self):
         b = self.variant_var.get()
         g = self.pool.group(self.cls, b)
@@ -10902,16 +10926,19 @@ class StatPicker(tk.Toplevel):
         # a pasted stat line ("+38% to Fire Resistance"): match by its text with the numbers left out
         line_hits = None
         if any(ch.isdigit() for ch in raw):
-            line_hits = {id(f) for f in self.data.families_from_text(self.cls, raw)}
-        for fam in self.data.families(self.cls):
-            if ids and not self._on_base(fam, ids):
+            line_hits = {id(f) for f in self.data.families_from_text(self.cls, raw, essence=self.guide)}
+        for fam in self.data.families(self.cls, essence=self.guide):
+            if ids and not fam.essence and not self._on_base(fam, ids):
+                continue
+            if fam.essence and self._ess_on_base(fam, pool):
                 continue
             if line_hits is not None:
                 if id(fam) in line_hits:
                     groups.setdefault(fam.affix, []).append(fam)
                 continue
             hay = " ".join([fam.affix, fam.label(), fam.text("T1"), fam.text("T2"), fam.family,
-                            " ".join(fam.all_names())]).lower()
+                            " ".join(fam.all_names()), " ".join(fam.essences),
+                            "essence" if fam.essence else ""]).lower()
             if words and not all(w in hay for w in words):
                 continue
             groups.setdefault(fam.affix, []).append(fam)
@@ -10927,9 +10954,17 @@ class StatPicker(tk.Toplevel):
             self.tree.insert("", "end", values=(f"{head}   ({len(fams)})", "", "", "", ""),
                              tags=("prefix_head" if affix == "Prefix" else "suffix_head",))
             for fam in fams:
+                mark = "✓  " if id(fam) in chosen else "    "
+                if fam.essence:
+                    vals = (mark + fam.label() + "  ·  essence only", range_text(fam.text("T1")) or fam.text("T1"),
+                            (range_text(fam.text("T2")) or fam.text("T2")) if fam.text("T2") else "-",
+                            "essence", "essence")
+                    iid = self.tree.insert("", "end", values=vals, tags=("chosen",) if id(fam) in chosen else
+                                           ("essence",))
+                    self.rows[iid] = fam
+                    continue
                 o1 = self._row_odds(pool, fam, ("T1",), ilvl)
                 o2 = self._row_odds(pool, fam, ("T1", "T2"), ilvl)
-                mark = "✓  " if id(fam) in chosen else "    "
                 vals = (mark + fam.label() + (f"  ·  {self.pool.runes.get(fam.rune, {}).get('kind', '')}"
                                               if fam.rune else ""), range_text(fam.text("T1")),
                         range_text(fam.text("T2")) if fam.text("T2") else "-",
@@ -10956,6 +10991,12 @@ class StatPicker(tk.Toplevel):
                                + ("Weights: Craft of Exile's community estimates." if self._weighted() else
                                   "Best case: every allowed tier counts as equally likely, but top tiers are much "
                                   "rarer in the game (often 10 to 50 times)."))
+            return
+        if fam.essence:
+            parts = [f"T{i + 1} {fam.tiers[t][0]['Affix name']}" for i, t in enumerate(fam.tier_names())
+                     if fam.tiers.get(t)]
+            self.detail.config(text=f"{fam.affix}   ·   only an essence gives this stat (an orb never rolls it): "
+                                    + ", ".join(parts) + ". The planner adds the essence step for you.")
             return
         t1 = ", ".join(sorted(fam.names(("T1",))))
         t2 = ", ".join(sorted(fam.names(("T2",))))
@@ -11003,9 +11044,11 @@ class StatPicker(tk.Toplevel):
         m = re.search(r"Item Class:\s*(.+)", text)
         if m and m.group(1).strip() != self.cls and m.group(1).strip() in self.data.classes:
             self._select_class(m.group(1).strip())
-        fams = self.data.families_from_text(self.cls, text)
+        fams = self.data.families_from_text(self.cls, text, essence=self.guide)
         ids = self._pool_ids()
-        on = [f for f in fams if not ids or self._on_base(f, ids)]
+        pool = self._pool()
+        on = [f for f in fams if not (f.essence and self._ess_on_base(f, pool)) and
+              (not ids or f.essence or self._on_base(f, ids))]
         off = len(fams) - len(on)
         added = 0
         for fam in on:

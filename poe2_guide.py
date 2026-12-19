@@ -242,8 +242,59 @@ def essence_matches(goal, pool, cls, essences, name):
         want = None
         if eq is not None:
             want = next((w for w in goal.wants if w.side == row[0] and eq[1] in w.ids), None)
+        if want is None:
+            # a stat only essences give (not in the base's pool): it counts as its own mod
+            w2 = next((w for w in goal.wants if w.side == row[0] and row[1] in w.ids), None)
+            if w2 is not None:
+                want, eq = w2, (row[2], row[1], row[3], 0, tuple(row[4]))
         out.append((row, eq, want))
     return out
+
+
+def essence_only(goal, pool):
+    """The wanted stats no orb can roll on this base (only an essence gives them)."""
+    return [w for w in goal.wants if not any(i in pool.by_id for i in w.ids)]
+
+
+def essence_sources(goal, pool, cls, essences, want):
+    """(magic essences, rare essences) that give this wanted stat, best tier first."""
+    mag, rare = [], []
+    for name, e in (essences or {}).items():
+        for row, eq, w in essence_matches(goal, pool, cls, essences, name):
+            if w is want:
+                (mag if e["on"] == "magic" else rare).append((-row[3], name))
+                break
+    return [n for _l, n in sorted(mag)], [n for _l, n in sorted(rare)]
+
+
+def essence_only_problem(goal, pool, cls, essences):
+    """Why no route can make this goal, when its essence-only stats can't all be had (else None): a stat no
+    essence gives on this item type, or more than one that needs the essence that turns a magic item rare (only
+    one of those fits on an item)."""
+    magic_only = []
+    for w in essence_only(goal, pool):
+        mag, rare = essence_sources(goal, pool, cls, essences, w)
+        if not mag and not rare:
+            return f"No essence gives {w.label} on this item type."
+        if not rare:
+            magic_only.append(w)
+    if len(magic_only) > 1:
+        return (f"{magic_only[0].label} and {magic_only[1].label} both need the essence that turns a magic item "
+                f"rare, and only one of those can be used on an item. Pick one of them.")
+    return None
+
+
+def essence_row_on_base(pool_one, side, level, groups):
+    """Does the base already roll this essence mod as one of its own tiers (same side, level and mod group)?
+    Then it isn't an essence-only stat there."""
+    gs = set(groups)
+    return any(m[2] == level and gs & set(m[4]) for m in (pool_one or {}).get(side, []))
+
+
+def make_essence_want(rows, side, family, depth, label="", groups=()):
+    """A wanted stat that only essences give. rows: its tiers best first, as dicts with "Mod ID"."""
+    ids = [r["Mod ID"] for r in rows[:max(1, int(depth))]]
+    return Want(side, family, ids, label or family, groups) if ids else None
 
 
 def make_want(pool, side, family, depth, label=""):
@@ -419,7 +470,8 @@ class Sim:
 # ---------------------------------------------------------------------------------------------------------------
 # policies: how to craft
 # ---------------------------------------------------------------------------------------------------------------
-STEP_ORDER = ("buy", "trans", "aug", "magic_annul", "essence", "regal", "exalt_suffix", "annul_suffix",
+STEP_ORDER = ("buy", "trans", "aug", "magic_annul", "essence", "regal", "room_suffix", "room_prefix", "room",
+              "eo_suffix", "eo_prefix", "exalt_suffix", "annul_suffix",
               "exalt_prefix", "annul_prefix", "exalt", "annul", "whittle", "pess_prefix", "pess_suffix",
               "chaos_prefix", "chaos_suffix", "lock", "done")
 
@@ -447,6 +499,18 @@ class Policy:
         self.o.update(opts or {})
         self.cls = cls
         self.essences = essences or {}
+        # stats only an essence gives: a rare-item essence each (Perfect, alloy, special), used when that side has
+        # a mod to spare; one that only a magic-item essence gives makes that the essence of the route
+        self.eo = set(essence_only(goal, pool))
+        self.eo_pess = {}
+        for w in self.eo:
+            mag, rare = essence_sources(goal, pool, cls, self.essences, w)
+            if rare:
+                m = self._essence_mod(essences, rare[0], w)
+                if m:
+                    self.eo_pess[w] = m + (rare[0],)
+            elif mag and not self._essence_mod(essences, self.o["essence"], w):
+                self.o["essence"] = mag[0]
         self.ess = self._essence_mod(essences, self.o["essence"])
         self.pess = self._essence_mod(essences, self.o["perfect"])
         self.bonus = self._bonus_mod(essences, self.o.get("bonus", ""))
@@ -472,21 +536,25 @@ class Policy:
 
     def _hardest(self):
         """The must-have stat least likely to land with this route's Exalted Orbs (None if every group is "any")."""
-        must = [w for n, ws in self.goal.groups if n == len(ws) for w in ws]
+        must = [w for n, ws in self.goal.groups if n == len(ws) for w in ws if w not in self.eo]
         if not must:
             return None
         mn = RARE_MIN[self.o["rtier"]]
         return min(must, key=lambda w: self.pool.chance(w.side, mn, w.ids))
 
-    def _essence_mod(self, essences, name):
+    def _essence_mod(self, essences, name, only=None):
         """(side, pool tuple, want) for an essence whose mod is one of the goal's stats on this item type. The mod is
-        the base-pool mod it amounts to, so the goal counts it like that tier."""
+        the base-pool mod it amounts to, so the goal counts it like that tier. only: that wanted stat."""
         if not name or not essences or name not in essences:
             return None
         for row, eq, want in essence_matches(self.goal, self.pool, self.cls, essences, name):
-            if want is not None:
+            if want is not None and (only is None or want is only):
                 return row[0], tuple(eq[:5]), want, row[5]
         return None
+
+    def _rollable(self, ws):
+        """The wanted stats an orb can roll (not the essence-only ones)."""
+        return [w for w in ws if w not in self.eo]
 
     # -- names
     def label(self):
@@ -500,6 +568,7 @@ class Policy:
             bits.append("side omens")
         if self.o["perfect"]:
             bits.append(self.o["perfect"])
+        bits += [pe[4] for pe in self.eo_pess.values() if pe[4] not in bits]
         if self.o["lock"]:
             bits.append("Hinekora's Lock")
         return ", ".join(bits)
@@ -522,7 +591,17 @@ class Policy:
         bad = [m for m in mods if not g.good(m) and m[1] not in item["locked"]]
         if r == "normal":
             return "trans", {"use": "Transmutation", "tier": self.o["mtier"]}, "make it magic"
+        ess_only = bool(self.ess and self.ess[2] in self.eo and self.ess[2] in g.missing(mods)
+                        and not (set(self.ess[1][4]) & groups_on(item)))
         if r == "magic":
+            if not good and ess_only and (self.o["seed"] == "any" or not self._rollable(g.missing(mods))):
+                # nothing you want yet, but the essence gives a stat nothing else can: make it rare with it and fix
+                # the rest on the rare (the "hard" seed starts a new base instead while orb stats are missing)
+                return "essence", {"use": "Essence", "essence": self.ess[:2], "name": self.o["essence"]}, \
+                    "make it rare with the stat only this essence gives"
+            if not good and not self._rollable(g.missing(mods)):
+                # every stat left comes from an essence used on the rare: any magic item will do
+                return "regal", {"use": "Regal", "tier": self.o["rtier"]}, "make it rare"
             if not good:
                 return "restart", None, "no stat you want"
             if self.o["seed"] == "hard" and self.hard and not (self.hard.ids & {m[1] for m in mods}):
@@ -532,10 +611,13 @@ class Policy:
             if bad:
                 if self.o["magic"] == "annul":
                     return "magic_annul", {"use": "Annulment"}, "remove the bad mod"
+                if ess_only:
+                    return "essence", {"use": "Essence", "essence": self.ess[:2], "name": self.o["essence"]}, \
+                        "make it rare with the stat only this essence gives"
                 return "restart", None, "bad mod on the magic item"
             # one good mod, other side open: Augment if that side has a stat we want and the essence won't fill it
             sides = open_sides(item)
-            want_side = [s for s in sides if g.missing(mods, s)]
+            want_side = [s for s in sides if self._rollable(g.missing(mods, s))]
             if self.ess and self.ess[0] in sides and self.ess[2] in g.missing(mods, self.ess[0]):
                 want_side = [s for s in want_side if s != self.ess[0]]
             if want_side and len(mods) < 2:
@@ -548,7 +630,21 @@ class Policy:
             return "regal", {"use": "Regal", "tier": self.o["rtier"]}, "make it rare"
         # rare
         need = {s: g.need_count(mods, s) for s in ("prefix", "suffix")}
-        miss = {s: g.missing(mods, s) for s in ("prefix", "suffix")}
+        # 0. a stat only a rare-item essence gives: put it over an unwanted mod on its side (the side omen makes
+        # the essence take a mod of that side only)
+        eo_wait = []
+        for w, pe in self.eo_pess.items():
+            if w not in g.missing(mods) or set(pe[1][4]) & groups_on(item):
+                continue
+            s = w.side
+            bad_s = [m for m in bad if m[5] == s]
+            if bad_s and (self.o["omens"] or not good):
+                act = {"use": "PerfectEssence", "essence": pe[:2], "name": pe[4]}
+                if self.o["omens"]:
+                    act["side"] = s
+                return f"eo_{s}", act, "replace an unwanted mod with the stat only this essence gives"
+            eo_wait.append(w)
+        miss = {s: self._rollable(g.missing(mods, s)) for s in ("prefix", "suffix")}
         # wanted stats that only an unwanted mod blocks (same mod group, e.g. a too-low tier of it)
         could = {s: g.missing(mods, s, ignore=bad) for s in ("prefix", "suffix")}
         blockers = []
@@ -578,6 +674,19 @@ class Policy:
                 act["lock"] = True
                 return "lock", act, "last stat: preview it"
             return "exalt", act, "add a mod"
+        # 1b. an essence-only stat waits for an unwanted mod on its side to replace: add one there
+        for w in eo_wait:
+            s = w.side
+            if s in opened:
+                act = {"use": "Exalted", "tier": "Orb"}
+                if self.o["omens"]:
+                    act["side"] = s
+                return (f"room_{s}" if self.o["omens"] else "room"), act, f"add a {s} for the essence to replace"
+            bad_s = [m for m in bad if m[5] == s]
+            if bad_s:
+                pe = self.eo_pess[w]
+                return f"eo_{s}", {"use": "PerfectEssence", "essence": pe[:2], "name": pe[4]}, \
+                    "replace a mod with the stat only this essence gives"
         # 2. a side that needs stats is full, or a wanted stat is blocked: a bad mod has to go
         full = [s for s in ("prefix", "suffix") if could[s] and s not in opened]
         for b in blockers:
@@ -983,6 +1092,16 @@ def _act_text(policy, step):
         return f"After a miss: {lead}use {a(o['perfect'])}"
     if step == "lock":
         return f"Last stat: use {LOCK} on the item, then hover {a(orb('Exalted', rt))} over it to see the result"
+    if step in ("room_prefix", "room_suffix"):
+        sd = step.split("_")[1]
+        return f"Activate {OMEN['exalt_' + sd]}, then use {a(orb('Exalted'))} to add a {sd}"
+    if step == "room":
+        return f"Use {a(orb('Exalted'))} to add a mod"
+    if step in ("eo_prefix", "eo_suffix"):
+        sd = step.split("_")[1]
+        names = " or ".join(dict.fromkeys(pe[4] for w, pe in policy.eo_pess.items() if w.side == sd)) or "the essence"
+        lead = f"Activate {OMEN['cryst_' + sd]}, then use" if o["omens"] else "Use"
+        return f"{lead} {a(names)}"
     return step
 
 
@@ -1058,7 +1177,9 @@ def guide(res, base_name, ilvl):
         nx, tot = nexts(s)
         fwd = [b for b in nx if _rank(b) > _rank(s) and b not in fixes]
         back = [b for b in nx if b in fixes or _rank(b) <= _rank(s)]
-        if s == "trans":
+        if s == "trans" and not pol._rollable(pol.goal.wants):
+            lines.append(("keep", "Any result is fine: every stat you want comes from an essence later."))
+        elif s == "trans":
             lines.append(("keep", f"Keep a base that shows a stat you want ({one_in(hit)}):"))
             if pol.o.get("seed") == "hard" and pol.hard:
                 hs = pol.hard.side
@@ -1118,6 +1239,9 @@ def guide(res, base_name, ilvl):
                           if w is not None)
                 lines.append(("option", f"Or: {article(counting[0])} guarantees your {w0.label} here instead of "
                                         f"the Regal Orb's random mod. The 'With an essence' route shows that plan."))
+            elif pol.eo_pess:
+                eo = " and ".join(f"{pe[4]} ({w.label})" for w, pe in pol.eo_pess.items())
+                lines.append(("note", f"The stat only an essence gives comes later: {eo}."))
             else:
                 lines.append(("note", "Nothing can guarantee one of your stats at this step: a Regal Orb adds a "
                                       "random mod." + (" The essence options above are the only way to make it "
@@ -1139,6 +1263,27 @@ def guide(res, base_name, ilvl):
                     lines.append(("miss", f"Miss: go to {go(min(fx, key=_rank))}"))
                 else:
                     lines.append(("miss", "Miss: do this step again"))
+        elif s.startswith("eo_"):
+            sd = s.split("_")[1]
+            for w, pe in pol.eo_pess.items():
+                if w.side != sd:
+                    continue
+                what = pe[3].replace("—", "-")
+                if pol.o["omens"]:
+                    lines.append(("keep", f"Guaranteed: {pe[4]} puts {what} (your {w.label}) on the item in place of "
+                                          f"a {sd}. With the omen it only takes a {sd}: use it while a {sd} you don't "
+                                          f"want is there."))
+                else:
+                    lines.append(("keep", f"Guaranteed: {pe[4]} puts {what} (your {w.label}) on the item in place of "
+                                          f"a random mod. Use it while no mod you want is on the item, or be ready to "
+                                          f"add one again."))
+            lines.append(("note", "No orb can roll this stat: only this essence gives it. Then go on with the next "
+                                  "step."))
+        elif s.startswith("room"):
+            sd = s.split("_")[1] if "_" in s else "mod"
+            eo = ", ".join(w.label for w in pol.eo_pess if sd == "mod" or w.side == sd)
+            lines.append(("note", f"Only when the essence for {eo} has nothing to replace: any {sd} will do, the "
+                                  f"essence replaces it next. A plain Exalted Orb is enough here."))
         elif s == "whittle":
             lines.append(("note", "Use it only when the lowest-level mod is one you don't want: it is swapped for "
                                   "a new random mod. Then go back to the step you came from."))
@@ -1180,8 +1325,9 @@ def perfect_options(pol, side):
     your stats (any tier) or the same kind, used with the Crystallisation omen for that side."""
     out = []
     used = pol.o.get("perfect")
+    eo_names = {pe[4] for pe in pol.eo_pess.values()}
     for name, e in (pol.essences or {}).items():
-        if e["on"] != "rare" or name == used:
+        if e["on"] != "rare" or name == used or name in eo_names:
             continue
         for row, eq, want in essence_matches(pol.goal, pol.pool, pol.cls, pol.essences, name):
             if row[0] != side:
@@ -1218,6 +1364,9 @@ def essence_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, o
     first."""
     if start is not None:
         return []
+    for w in essence_only(goal, pool):
+        if not essence_sources(goal, pool, cls, essences, w)[1]:
+            return []           # the route's magic-item essence is fixed: it gives a stat nothing else does
     jobs = []
     norm, _perf = essence_options(goal, cls, essences, pool)
     for name in norm[:3]:
@@ -1310,6 +1459,18 @@ def _sample_act(pol, step):
         a = {"use": "PerfectEssence", "name": o["perfect"], "essence": None}
         if o["omens"]:
             a["side"] = step.split("_")[1]
+        return a
+    if step.startswith("room"):
+        a = {"use": "Exalted", "tier": "Orb"}
+        if "_" in step:
+            a["side"] = step.split("_")[1]
+        return a
+    if step.startswith("eo_"):
+        sd = step.split("_")[1]
+        name = next((pe[4] for w, pe in pol.eo_pess.items() if w.side == sd), "")
+        a = {"use": "PerfectEssence", "name": name, "essence": None}
+        if o["omens"]:
+            a["side"] = sd
         return a
     return {"use": step}
 

@@ -307,6 +307,109 @@ check([f.family for f, _d, _g in a.guide_chosen()] == ["IncreasedLife"], "stat l
 a._clip_get = lambda: ""
 a._g_paste_item()
 check("empty" in a.g_status.kw.get("text", ""), "empty clipboard message")
+# ---- essence-only stats (Perfect essences, alloys, Hysteria...): pickable in the planner only
+E_ = G.load_essences()
+hys = D.family("Gloves", "Suffix", "CriticalStrikeMultiplier", essence=True)
+check(hys is not None and hys.essence and "Essence of Hysteria" in hys.essences, "Hysteria's stat loads")
+check(D.family("Gloves", "Suffix", "CriticalStrikeMultiplier") is None, "other pages never see essence stats")
+check(not any(f.essence for f in D.families("Gloves")) and any(f.essence for f in D.families("Gloves", True)),
+      "families(essence=True) adds them")
+check(all(f.essence is False for c in D.classes for f in D.families(c)), "normal lists stay normal")
+hyb = [f for f in D.families("Bows", True) if f.essence and " / " in f.text("T1")]
+check(hyb and "Accuracy Rating / " in hyb[0].text("T1"), "two-line essence stats split into lines")
+check([f.family for f in D.families_from_text("Gloves", "(25-29)% increased Critical Damage Bonus", essence=True)]
+      == ["CriticalStrikeMultiplier"], "pasted essence line found")
+check(D.families_from_text("Gloves", "27% increased Critical Damage Bonus") == [], "not without essence=True")
+gb = Pm.best_variant("Gloves", [], "")
+gpool = G.Pool(Pm.data["Gloves"][gb], 82)
+def ewant(fam, depth=1):
+    return G.make_essence_want([fam.tiers[t][0] for t in fam.tier_names()], fam.affix.lower(), fam.family, depth,
+                               fam.label(), fam.groups)
+w_h = ewant(hys)
+w_l = G.make_want(gpool, "prefix", "IncreasedLife", 2, "Life")
+g1 = G.Goal([(1, [w_h])])
+check(G.essence_only(g1, gpool) == [w_h], "essence-only detected from the base pool")
+check(G.essence_sources(g1, gpool, "Gloves", E_, w_h)[1][:1] == ["Essence of Hysteria"], "Hysteria is its source")
+check(G.essence_only_problem(g1, gpool, "Gloves", E_) is None, "a reachable goal")
+p1 = G.Policy(g1, gpool, {}, E_, "Gloves")
+check(w_h in p1.eo_pess and p1.eo_pess[w_h][4] == "Essence of Hysteria", "the route uses Hysteria")
+check("Essence of Hysteria" in p1.label(), "the route's name says so")
+r1 = G.simulate(p1, runs=80, seed=3, price=lambda n: 1.0)
+check(r1.done == 80 and ("eo_suffix" in r1.steps or "eo_prefix" in r1.steps), ("hysteria route works", r1.done, dict(r1.steps)))
+st1 = G.guide(r1, gb, 82)
+tt = " ".join(s_["title"] for s_ in st1)
+check("Essence of Hysteria" in tt and "Any result is fine" in str(st1), "written steps name the essence")
+check(all("use an " != s_["title"][-7:] for s_ in st1), "no step title without its item")
+# with an orb stat too: still reaches it, Exalted Orbs never chase the essence stat
+g2 = G.Goal([(2, [w_h, w_l])])
+p2 = G.Policy(g2, gpool, {"omens": True}, E_, "Gloves")
+r2 = G.simulate(p2, runs=80, seed=4, price=lambda n: 1.0)
+check(r2.done >= 60, ("hysteria + life", r2.done))
+it2 = {"rarity": "rare", "mods": [tuple(gpool.by_id[w_l.ids and sorted(w_l.ids)[0]][1]) + ("prefix",)],
+       "locked": set(), "corrupted": False}
+sfx = next(m_ for m_ in gpool.base["suffix"] if m_[1] not in w_h.ids)
+it2["mods"].append(tuple(sfx) + ("suffix",))
+st_, act_, _w = p2.next_action(it2)
+check(st_ == "eo_suffix" and act_["side"] == "suffix" and act_["name"] == "Essence of Hysteria", (st_, act_))
+# % maximum Life on a chest only comes from Perfect Essence of the Body
+bb = Pm.best_variant("Body Armours", [], "")
+bpool = G.Pool(Pm.data["Body Armours"][bb], 82)
+pl = D.family("Body Armours", "Prefix", "MaximumLifeIncreasePercent", essence=True)
+check(pl and pl.essences[:1] == ("Perfect Essence of the Body",), "perfect body")
+g3 = G.Goal([(2, [ewant(pl), G.make_want(bpool, "suffix", "FireResistance", 2, "Fire")])])
+R3 = G.best_routes(g3, bpool, "Body Armours", price=lambda n: 1.0, essences=E_, screen_runs=12, final_runs=40)
+check(R3["cheapest"] and R3["cheapest"].done, "routes for % max life")
+check(G.essence_routes(g3, bpool, "Body Armours", price=lambda n: 1.0, essences=E_, runs=20) is not None, "essence plans run")
+# a stat only a magic-item essence gives sets the route's essence; two of them can't fit
+fb = "Foci"
+fbase = Pm.best_variant(fb, [], "")
+fpool = G.Pool(Pm.data[fb][fbase], 82)
+fl_ = D.family(fb, "Prefix", "IncreasedLife", essence=True)
+if fl_ is not None and not G.essence_row_on_base(Pm.data[fb][fbase], "prefix",
+                                                  int(fl_.tiers["T1"][0]["Item level"]), fl_.tiers["T1"][0]["Groups"]):
+    g4 = G.Goal([(1, [ewant(fl_, 99)])])
+    p4 = G.Policy(g4, fpool, {}, E_, fb)
+    check(p4.o["essence"] == "Lesser Essence of the Body" and p4.ess, ("magic essence set", p4.o["essence"]))
+    r4 = G.simulate(p4, runs=40, seed=5, price=lambda n: 1.0)
+    check(r4.done == 40 and "essence" in r4.steps, ("magic essence route", r4.done, dict(r4.steps)))
+    check(G.essence_routes(g4, fpool, fb, price=lambda n: 1.0, essences=E_, runs=10) == [], "no extra essence plans")
+fake = G.Want("prefix", "Nope", ["NoSuchMod"], "nothing")
+check("No essence gives" in (G.essence_only_problem(G.Goal([(1, [fake])]), gpool, "Gloves", E_) or ""),
+      "unreachable stat explained")
+# the picker lists them in the planner only, saved stats come back, the goal builds
+a.vars["g_class"].set("Gloves"); a.vars["g_base"].set(gb)
+def listed(pk):
+    """Stat labels the picker put in its (stubbed) list."""
+    pk.tree.insert.reset_mock(); pk._fill()
+    return [c.kwargs.get("values", c.args[2] if len(c.args) > 2 else ("",))[0].strip()
+            for c in pk.tree.insert.call_args_list]
+hys_a = a.affixes.family("Gloves", "Suffix", "CriticalStrikeMultiplier", essence=True)
+pk2 = m.StatPicker(a, "guide")
+pk2._select_class("Gloves")
+L2 = listed(pk2)
+check(any("Critical Damage Bonus  ·  essence only" in x for x in L2), "Hysteria's stat in the planner's list")
+pk3 = m.StatPicker(a, "chaos")
+pk3._select_class("Gloves")
+check(not any("essence only" in x for x in listed(pk3)), "not in Chaos spam's list")
+pk2.search_var.set("hysteria")
+check([x for x in listed(pk2) if "#" in x] == ["#% increased Critical Damage Bonus  ·  essence only"], listed(pk2))
+pk2.search_var.set("")
+a.guide_set("Gloves", [(hys_a, 1, "Must have")], gb, "", 1)
+check([f for f, _d, _g in a.guide_chosen()] == [hys_a], "essence stat saved and loaded")
+c_, b_, gp_, _il = a._g_pool()
+gg_ = a._g_goal(gp_)
+check(len(gg_.wants) == 1 and G.essence_only(gg_, gp_), "page goal has the essence stat")
+check(a._g_essences() and a._g_essences() is a._g_essences(), "essence data read once")
+# shield: Enhancement's mod is the base's own % armour tier there, so it isn't listed as essence-only
+sh = Pm.best_variant("Tower Shields", [], "")
+fs_ = D.family("Tower Shields", "Prefix", "LocalArmourAndEvasionAndEnergyShield", essence=True)
+if fs_ is not None:
+    r0 = fs_.tiers["T1"][0]
+    on = G.essence_row_on_base(Pm.data["Tower Shields"][sh], "prefix", int(r0["Item level"]), r0["Groups"])
+    a.vars["g_class"].set("Tower Shields"); a.vars["g_base"].set(sh)
+    pk4 = m.StatPicker(a, "guide"); pk4._select_class("Tower Shields")
+    shown = any(fs_.label() + "  ·  essence only" in x for x in listed(pk4))
+    check(shown == (not on), ("shield essence stat hidden when the base rolls it", shown, on))
 # the release zip carries every module the app imports (a missing one breaks the script edition)
 import re as _re
 _src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "poe2_roller.py"), encoding="utf-8").read()

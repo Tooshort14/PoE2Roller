@@ -12,6 +12,7 @@ Without those headers (plain Ctrl+C) it falls back to the mod text and checks ea
 T1/T2 value ranges.
 """
 import csv
+import json
 import os
 import re
 import sys
@@ -96,6 +97,9 @@ class AffixData:
             if fam is None:
                 fam = self.classes[r["Item class"]][key] = Family(r["Item class"], r["Affix"], r["Mod family"])
             fam.add(r)
+        # stats only an essence gives (Perfect essences, alloys, Hysteria...): kept apart, only the Craft planner
+        # lists them (an orb can never roll them)
+        self.essence = load_essence_families(os.path.join(os.path.dirname(self.path), ESSENCE_FILE), self.classes)
         # names that more than one family of the same affix kind uses on an item class
         self.shared = defaultdict(set)
         for cls, fams in self.classes.items():
@@ -129,10 +133,14 @@ class AffixData:
         order = list(self.CATEGORY_ORDER) + sorted(k for k in out if k not in self.CATEGORY_ORDER)
         return [(k, out[k]) for k in order if out.get(k)]
 
-    def families(self, cls):
-        return sorted(self.classes.get(cls, {}).values(), key=lambda f: (f.affix, bool(f.rune), f.label().lower()))
+    def families(self, cls, essence=False):
+        """The stats of an item type. essence=True adds the ones only an essence gives (after the others)."""
+        out = sorted(self.classes.get(cls, {}).values(), key=lambda f: (f.affix, bool(f.rune), f.label().lower()))
+        if essence:
+            out += sorted(self.essence.get(cls, {}).values(), key=lambda f: (f.affix, f.label().lower()))
+        return out
 
-    def families_from_text(self, cls, text, ids=None):
+    def families_from_text(self, cls, text, ids=None, essence=False):
         """The stats of this item type that pasted text names, numbers ignored: one line ('+38% to Fire
         Resistance'), several lines, or a whole copied item (its header lines are skipped). A two-line stat
         matches when all its lines are there. ids: only families with a mod in this set (the base's pool).
@@ -146,33 +154,36 @@ class AffixData:
                 lines.append(template(part))
         have = set(lines)
         found = []
-        for fam in self.families(cls):
-            if ids is not None and not any(r["Mod ID"] in ids for r in fam.rows(TIERS)):
+        for fam in self.families(cls, essence):
+            if ids is not None and not fam.essence and not any(r["Mod ID"] in ids for r in fam.rows(TIERS)):
                 continue
-            sets = fam.template_sets()
+            sets = fam.template_sets(fam.tier_names())
             hits = [s for s in sets if s and s <= have]
             if hits:
                 first = min(lines.index(t) for t in max(hits, key=len))
-                found.append((first, -max(len(h) for h in hits), fam))
+                found.append((first, -max(len(h) for h in hits), fam, max(hits, key=len)))
         found.sort(key=lambda x: (x[0], x[1]))
+        multi = [h for _f, n, _fm, h in found if n < -1]
         out, used = [], set()
-        for first, neg, fam in found:
+        for first, neg, fam, hit in found:
             key = (fam.affix, fam.family)
             if key in used:
                 continue
             # a one-line stat that is only part of a two-line stat already matched on the same lines: skip it
-            if neg == -1 and any(f2 is not fam and first == f1 and n2 < -1 for f1, n2, f2 in found):
+            if neg == -1 and any(hit <= h for h in multi):
                 continue
             used.add(key)
             out.append(fam)
         return out
 
-    def family(self, cls, affix, family):
+    def family(self, cls, affix, family, essence=False):
         if cls not in self.classes:                       # a saved stat of a class a patch renamed or split
             for new in CLASS_RENAMES.get(cls, ()):
-                found = self.family(new, affix, family)
+                found = self.family(new, affix, family, essence)
                 if found:
                     return found
+        if essence and (affix, family) in self.essence.get(cls, {}) and (affix, family) not in self.classes.get(cls, {}):
+            return self.essence[cls][(affix, family)]
         fams = self.classes.get(cls, {})
         if not any(k[1] == family for k in fams):
             family = next((f for f in FAMILY_RENAMES.get(family, ()) if any(k[1] == f for k in fams)), family)
@@ -181,6 +192,13 @@ class AffixData:
 
 
 class Family:
+    essence = False                           # True: only an essence gives this stat (see load_essence_families)
+    essences = ()                             # those essences, best first
+    groups = ()                               # its mod groups (essence stats: from the essence data)
+
+    def tier_names(self):
+        return tuple(self.tiers) if self.essence else TIERS
+
     def __init__(self, cls, affix, family):
         self.cls, self.affix, self.family = cls, affix, family
         self.tiers = {t: [] for t in TIERS}   # tier -> rows (one per base variant)
@@ -394,6 +412,54 @@ def check_item(targets, text, data=None):
 # ---- roll cost estimate ----
 RUNE_FILE = "PoE2_rune_mods.json"
 _RUNE_CACHE = {}
+
+
+ESSENCE_FILE = "PoE2_essences.json"
+# essence mods that are not stats you would aim for
+_ESSENCE_SKIP = {"AbyssTargetMod"}
+
+
+def load_essence_families(path, classes):
+    """{item class: {(affix, family): Family}} for the stats only an essence gives on that item type: Perfect
+    essences, alloys and specials (Hysteria, Horror...), and lesser/normal/greater ones whose stat can't roll on
+    that type. Tiers T1, T2... go from the strongest essence down; "Affix name" is the essence."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            ess = json.load(f).get("essences", {})
+    except (OSError, ValueError):
+        return {}
+    found = defaultdict(lambda: defaultdict(dict))     # cls -> (affix, family) -> mod id -> (row, essence)
+    for name, e in ess.items():
+        for cls, rows in (e.get("classes") or {}).items():
+            for row in rows:
+                if len(row) > 7 or row[2] in _ESSENCE_SKIP:
+                    continue                            # "one of 3" isn't guaranteed
+                affix = "Prefix" if row[0] == "prefix" else "Suffix"
+                if (affix, row[2]) in classes.get(cls, {}):
+                    continue                            # an orb can roll it too: a normal stat
+                found[cls][(affix, row[2])].setdefault(row[1], []).append((row, name, e.get("tier", "")))
+    out = defaultdict(dict)
+    order = {"Perfect": 0, "Special": 0, "Alloy": 0, "Greater": 1, "Normal": 2, "Lesser": 3}
+    for cls, fams in found.items():
+        for (affix, family), by_id in fams.items():
+            fam = Family(cls, affix, family)
+            fam.essence = True
+            tiers = sorted(by_id.values(), key=lambda v: (-v[0][0][3], min(order.get(t, 4) for _r, _n, t in v)))
+            fam.tiers = {}
+            names = []
+            for i, rows in enumerate(tiers):
+                row = rows[0][0]
+                ess_names = sorted({n for _r, n, _t in rows}, key=lambda n: (order.get(
+                    next(t for _r, nn, t in rows if nn == n), 4), n))
+                names += [n for n in ess_names if n not in names]
+                text = re.sub(r"(?<=[a-z])(?=[+(]\d|\(\d)", " / ", row[5].replace("\u2014", "-"))
+                fam.add({"Tier": f"T{i + 1}", "Mod": text,
+                         "Item level": str(row[3]), "Affix name": ess_names[0], "Mod ID": row[1],
+                         "Applies to": "Essence", "Tiers in family": str(len(tiers)), "Groups": list(row[4])})
+                fam.groups = tuple(sorted(set(fam.groups) | set(row[4])))
+            fam.essences = tuple(names)
+            out[cls][(affix, family)] = fam
+    return out
 
 
 def load_runes(path):
