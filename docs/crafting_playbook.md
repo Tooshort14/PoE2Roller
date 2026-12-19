@@ -112,4 +112,20 @@ Perfect: 50. Bloodvials mark one suffix into an exclusive Bloodforged mod.
 - Essence-only stats (Perfect essences, alloys, specials): done.
 - Desecration: last-slot finisher (2.7), lich-only stats pickable, blocker (2.8), Light retry and Echoes when the
   math says so, Necromancy and faction omens, Abyss Mark (2.10). Never on a full item otherwise. Putrefaction: no.
-- Asked, not yet decided: Forgemarks (2.12), fracture step (2.11), buying a magic base (2.1 trade shortcut).
+- Forgemarks (2.12) and the fracture step (2.11): done, only when they price out cheapest.
+- Buying instead of rolling: the planner reads live trade prices (instant-buyout listings) for the white base and
+  for a magic base that already has the rarest stat (card D), and says which is cheaper.
+
+## 5. Base item level is a cost lever (live check, 2026-12-18)
+High item level white bases are priced on their level, not their type: white Gold Rings were ~100-170 ex at item
+level 82+ and ~1 ex at 75+. Two rules the planner now uses:
+- **Needed item level** = the highest mod level among every tier you accept. At that level every accepted tier can
+  still roll and the odds are the same or better (fewer high-level junk mods), so it's always safe to buy there.
+  Example: life T1-T2 on a ring needs 54, but fire res T1 needs 82, so a T1-T2 fire res ring still needs 82.
+- **Lowest item level** = the level where every stat still has at least one accepted tier (its top tier is out of
+  reach). The odds get worse (fire res T2-only on a 71+ ring: ~1.6x rarer), but the base can be 100x cheaper. The
+  planner works out a full route on those bases (card L) and lets the cost decide.
+- A Well of Souls (lich) stat needs item level 65+ whatever the other stats are.
+
+Takeaway for any craft: loosening the stat whose T1 needs the highest item level often pays twice: likelier hits
+and much cheaper bases. The planner's "Money saver" tip names the rarest stat.

@@ -283,3 +283,20 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   (setting g_all_omens). `_refit_page`: ScrollFrame doesn't resize when a page grows after build; call it.
 - Fixed with it: Greater/Perfect minimum modifier levels (Transmute/Augment 44/70, Regal/Exalted/Chaos 35/50).
 - Tests: `tests/smoke_guide.py` (75). PC check script: claude_test\guide_shot.py + guide.bat.
+
+## Planner: desecration, Forgemarks, live base prices (2026-12-18 night, local until the owner says push)
+- Desecration model, Forgemarks (Reforge step), Fracturing Orb, essence-only stats: see docs/crafting_playbook.md
+  section 4 and poe2_guide.py docstrings. Policy._hardest ignores stats Exalts can't roll (a Well of Souls stat was
+  picked as "hardest": KeyError in the base lookup and restart loops with seed "hard").
+- Live base prices (`App._g_trade_bases`): trade queries use status "securable" (instant buyout; "online" finds
+  almost nothing because merchant tabs are offline). Lookups: white at the chosen item level, white at
+  `GD.needed_ilvl` (same odds, cheaper wins), white at `GD.lowest_ilvl` (worse odds; if under half the price a full
+  route is worked out on those bases = card L, `R["lowil"]`), magic base with the hardest stat (card D). The value
+  the lookup fills in is kept in setting g_base_auto so it is refreshed, never treated as typed.
+  `_g_best_key` = cheapest of A/D/L (essence card excluded: it may accept a lower tier); picked first, marked.
+- Careful with the trade site: a diagnostic that ran ~15 searches got the IP rate-limited for several minutes.
+  The app makes at most 4 searches per Find routes.
+- Picker: base menu picks on press; the stat table now needs press+release on the same row (was a click-through).
+  `_keeps` keeps Well/essence stats on a base change. Tooltips don't show when something covers their widget.
+- PC restart script (claude_test\restart_live.ps1) posts WM_CLOSE to every visible app window, dialogs first, then
+  "PoE2 Roller*" (CloseMainWindow hit the open picker and the app had to be forced).
