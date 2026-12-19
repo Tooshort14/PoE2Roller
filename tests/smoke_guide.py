@@ -464,6 +464,11 @@ check(S2.apply(ab, {"use": "AbyssEssence", "side": "prefix"}) and any(m[0] == "A
       "Essence of the Abyss puts the Mark on")
 check(S2.apply(ab, {"use": "Desecrate"}) and not any(m[0] == "AbyssTargetMod" for m in ab["mods"]) and
       G.unrevealed(ab) is not None and len(ab["mods"]) == 6, "the bone replaces the Mark")
+# Craft of Exile's split: 1, 2 or 3 of the three options are lich mods 80% / 15% / 5% of the time
+_rng = random.Random(3); _it = G.new_item(); _it["rarity"] = "rare"
+_c = [sum(1 for m_ in G.reveal_options(rpool, _it, "suffix", rng=_rng) if m_[1] in rpool.des_by_id) for _ in range(4000)]
+check(abs(_c.count(1) / 4000 - 0.80) < 0.03 and abs(_c.count(2) / 4000 - 0.15) < 0.03 and 0 not in _c,
+      ("lich options per reveal", {k_: _c.count(k_) for k_ in (0, 1, 2, 3)}))
 # the Well picks: a stat you need, else (Echoes) reroll, else the heaviest blocker
 lw = G.make_des_want(rpool, "suffix", rpool.des["suffix"][0][0], "lich")
 lifew = G.make_want(rpool, "prefix", "IncreasedLife", 2, "Life")

@@ -61,7 +61,9 @@ OMEN = {"exalt_prefix": "Omen of Sinistral Exaltation", "exalt_suffix": "Omen of
 FACTION_OMEN = {"Amanamu": "Omen of the Liege", "Ulaman": "Omen of the Sovereign", "Kurgal": "Omen of the Blackblooded"}
 ABYSS_ESSENCE = "Essence of the Abyss"
 LICH_LEVEL = 65            # lich-only options show from item level 65 (poe2wiki)
-LICH_EXTRA = 1 / 6         # estimate: each other option is a lich mod 1 time in 6 (community testing)
+# how many of the three Well of Souls options are lich (desecrated-only) mods: 1, 2 or 3 (Craft of Exile's
+# emulator, poe2.js desecrationModSpawnRate, read 2026-12-19); the rest are the item's normal mods at their weights
+LICH_COUNT = (0.80, 0.15, 0.05)
 ARMOUR_CLASSES = {"Helmets", "Body Armours", "Gloves", "Boots", "Tower Shields", "Crest Shields", "Targes",
                   "Bucklers", "Foci", "Shields"}
 JEWELLERY_CLASSES = {"Amulets", "Rings", "Belts"}
@@ -439,10 +441,10 @@ def groups_on(item):
 
 
 def reveal_options(pool, item, side, bone="Preserved", faction="", rng=None):
-    """Three Well of Souls options for an unrevealed mod on `side` (estimate of the game's rules: on item level
-    65+ the first is a lich-only mod when the base has one for that side, the others are normal mods of that side
-    at their usual weights, each a lich mod 1 time in 6; never two of one mod group or a group already on the
-    item; an Ancient bone leaves out mods below level 40; a faction omen makes the lich option that lich's)."""
+    """Three Well of Souls options for an unrevealed mod on `side`, as Craft of Exile's emulator models them: on
+    item level 65+ one, two or three of them (80% / 15% / 5%) are lich-only mods (equally likely each), the rest
+    normal mods of that side at their usual weights; never two of one mod group or a group already on the item;
+    an Ancient bone leaves out normal mods below level 40; a faction omen makes the first lich option that lich's."""
     rng = rng or random
     blocked = set()
     for m in item["mods"]:
@@ -464,12 +466,18 @@ def reveal_options(pool, item, side, bone="Preserved", faction="", rng=None):
         used.update(m[4])
         return m
 
-    if lich_f:
-        pick(lich_f)
+    if lich:
+        r, n_lich = rng.random(), len(LICH_COUNT)
+        for i, share in enumerate(LICH_COUNT):
+            if r < share:
+                n_lich = i + 1
+                break
+            r -= share
+        if pick(lich_f or lich) is not None:
+            for _ in range(n_lich - 1):
+                if pick(lich) is None:
+                    break
     while len(out) < 3:
-        if lich and rng.random() < LICH_EXTRA:
-            if pick(lich) is not None:
-                continue
         if pick(normal) is None and pick(lich) is None:
             break
     return [tuple(m) + (side,) for m in out]

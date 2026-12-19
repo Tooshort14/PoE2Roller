@@ -129,3 +129,16 @@ level 82+ and ~1 ex at 75+. Two rules the planner now uses:
 
 Takeaway for any craft: loosening the stat whose T1 needs the highest item level often pays twice: likelier hits
 and much cheaper bases. The planner's "Money saver" tip names the rarest stat.
+
+## 6. Confirmed details (2026-12-19)
+- Well of Souls options (Craft of Exile's emulator): of the three options, 1 is a lich mod 80% of the time, 2 are
+  15%, 3 are 5%; lich mods are equally likely (no weight data); the rest are the item's normal mods at their
+  weights, an Ancient bone leaving out normal tiers below level 40. A faction omen fixes the first lich pick's
+  faction. Lich mods only exist from item level 65.
+- Bones: Rib for all armour, shields and foci; Jawbone for weapons and quivers; Collarbone for amulets, rings and
+  belts; Cranium for jewels; Spine for waystones. Faction omens (Liege, Sovereign, Blackblooded) work on weapons
+  and jewellery only, not on armour or foci (owner's search; matches the planner).
+- Forgemarks (owner, in game): one Forgemark = one attempt, marking as many lines as that Forgemark allows (up to
+  six); a fractured item can't be marked.
+- Craft of Exile has no weight estimates for desecrated mods yet: every one is listed at 1 (main site 1.0 data,
+  248 desecrated mods).
