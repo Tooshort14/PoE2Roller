@@ -652,6 +652,7 @@ a._g_find()
 MOD.threading.Thread = real
 MOD.GD.best_routes = orig
 check(a.vars["g_base_price"].get() == "2", ("white base price filled in", a.vars["g_base_price"].get()))
+check(a.vars["g_base_auto"].get() == "2", "remembered as looked up (refreshed next time, kept after a restart)")
 check(a.g_routes and a.g_routes.get("part") and "Buying a magic base" in a.g_status.kw.get("text", ""),
       a.g_status.kw.get("text"))
 # the release zip carries every module the app imports (a missing one breaks the script edition)

@@ -144,6 +144,7 @@ DEFAULTS = {
     "g_item_text": "",               # that item's copied text
     "g_part": False,                 # also price a part-done magic base
     "g_base_price": "",              # white base price (Exalted Orbs)
+    "g_base_auto": "",               # the price the trade lookup filled in last (looked up again each time)
     "g_part_price": "",              # part-done base price (Exalted Orbs)
     "g_all_omens": False,            # use omens even without a market price
     "g_route": "cheapest",
@@ -6383,9 +6384,13 @@ class App(tk.Tk):
             bpx = float(str(self.vars["g_base_price"].get() or 0).replace(",", ""))
         except Exception:
             bpx = 0.0
-        # a price we filled in earlier for another base or item level is out of date: look it up again
-        auto = getattr(self, "_g_base_auto", None)
-        if auto and auto[0] != (base, ilvl) and bpx == auto[1]:
+        # a price the trade lookup filled in (not one you typed) is looked up again: prices move, and the base or
+        # item level may have changed
+        try:
+            auto = float(self.vars["g_base_auto"].get() or -1)
+        except ValueError:
+            auto = -1.0
+        if bpx > 0 and bpx == auto:
             bpx = 0.0
         look_base = bpx <= 0 and start is None
         base_div = self._g_ex_to_div(bpx)
@@ -6429,8 +6434,8 @@ class App(tk.Tk):
                     notes.append(note)
                 if look_base and bx is not None:
                     base_div = self._g_ex_to_div(bx)
-                    self._g_base_auto = ((base, ilvl), round(bx, 1))
-                    self.after(0, lambda: self.vars["g_base_price"].set(f"{round(bx, 1):g}"))
+                    self.after(0, lambda: (self.vars["g_base_price"].set(f"{round(bx, 1):g}"),
+                                           self.vars["g_base_auto"].set(f"{round(bx, 1):g}")))
                 if px is not None and hard0 is not None:
                     ids = [i for i in hard0.ids if i in pool.by_id]
                     m = pool.by_id.get(sorted(ids, key=lambda i: -pool.by_id[i][1][2])[0]) if ids else None
