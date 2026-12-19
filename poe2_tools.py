@@ -304,9 +304,9 @@ STEP_TIERS = {"Transmutation": ("Orb", "Greater", "Perfect"), "Augmentation": ("
               "Essence": ("Magic → rare", "Perfect (on a rare)"),
               "Desecrate": ("Bone (any)",),
               "Reforge": ("Forgemark", "Greater", "Perfect"), "Upgrade (Forgemark)": ("Upgrading",), "Fracturing": ("Orb",), "Vaal": ("Orb",)}
-# minimum modifier level by orb tier; Regal and Exalted use the same steps as Transmutation (55/70)
-TIER_MIN = {"Chaos": CHAOS_TIERS, "Transmutation": ORB_TIERS, "Augmentation": ORB_TIERS, "Regal": ORB_TIERS,
-            "Exalted": ORB_TIERS, "Reforge": {"Forgemark": 0, "Greater": 35, "Perfect": 50}}
+# minimum modifier level by orb tier: Transmutation/Augmentation 44/70, Regal/Exalted/Chaos 35/50
+TIER_MIN = {"Chaos": CHAOS_TIERS, "Transmutation": ORB_TIERS, "Augmentation": ORB_TIERS, "Regal": CHAOS_TIERS,
+            "Exalted": CHAOS_TIERS, "Reforge": {"Forgemark": 0, "Greater": 35, "Perfect": 50}}
 TYPED_PRICE_STEPS = ("Essence", "Desecrate", "Reforge", "Upgrade (Forgemark)")   # prices typed by the user
 # only omens that can still be obtained in the current league (Coronation, Alchemy and Greater Annulment omens
 # stopped dropping in 0.3.0; Homogenising omens are Standard-only since 0.5.0)

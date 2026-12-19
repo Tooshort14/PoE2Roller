@@ -737,7 +737,9 @@ def fetch_rates(league):
 
 
 # ---- Transmute & Augment odds ----
-ORB_TIERS = {"Orb": 0, "Greater": 55, "Perfect": 70}   # minimum modifier level
+# minimum modifier level, as the orbs say in game (checked on poe2db, 1.0):
+# Transmutation and Augmentation 44 / 70; Regal, Exalted and Chaos 35 / 50 (CHAOS_TIERS).
+ORB_TIERS = {"Orb": 0, "Greater": 44, "Perfect": 70}
 
 
 def eligible(pool_kind, ilvl, min_level=0):

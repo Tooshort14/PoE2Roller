@@ -160,7 +160,7 @@ DEFAULTS = {
     "inventory_x1": 0, "inventory_y1": 0, "inventory_x2": 0, "inventory_y2": 0,
     "stash_x1": 0, "stash_y1": 0, "stash_x2": 0, "stash_y2": 0,
     "quad_x1": 0, "quad_y1": 0, "quad_x2": 0, "quad_y2": 0,
-    "ta_trans_tier": "Orb",          # Orb, Greater (mods level 55+), Perfect (70+)
+    "ta_trans_tier": "Orb",          # Orb, Greater (mods level 44+), Perfect (70+)
     "ta_aug_tier": "Orb",
     "ta_use_aug": True,
     "ta_on_hit": "Stop",             # Stop, or Keep going (mark hits and carry on)
@@ -7541,9 +7541,9 @@ class App(tk.Tk):
         c2.pack(fill="x", pady=(0, 12))
         tiers = ["Orb", "Greater", "Perfect"]
         for r, (label, key, tip) in enumerate((
-                ("Transmutation", "ta_trans_tier", "Greater = mods of level 55 or higher, Perfect = 70 or higher "
+                ("Transmutation", "ta_trans_tier", "Greater = mods of level 44 or higher, Perfect = 70 or higher "
                                                    "(a mod type's top tier always counts)."),
-                ("Augmentation", "ta_aug_tier", "Greater = mods of level 55 or higher, Perfect = 70 or higher."))):
+                ("Augmentation", "ta_aug_tier", "Greater = mods of level 44 or higher, Perfect = 70 or higher."))):
             ttk.Label(f2, text=label).grid(row=1 + r, column=0, sticky="w", pady=3)
             cb = ttk.Combobox(f2, textvariable=self.vars[key], values=tiers, state="readonly", width=9)
             cb.grid(row=1 + r, column=1, sticky="w", padx=(12, 0))
@@ -10144,7 +10144,7 @@ class StatPicker(tk.Toplevel):
                            "counts. Changes the odds and the price.")
             elif label in ("Transmute", "Augment"):
                 w.bind("<<ComboboxSelected>>", lambda e: (self.app.ta_update_estimate(), self._fill(), self._recalc()))
-                Tooltip(w, "Greater = mods of level 55+, Perfect = 70+ (a mod type's top tier always counts).")
+                Tooltip(w, "Greater = mods of level 44+, Perfect = 70+ (a mod type's top tier always counts).")
             else:
                 w.bind("<<ComboboxSelected>>", lambda e: self._recalc())
             r += 1

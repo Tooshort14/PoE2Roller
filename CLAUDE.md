@@ -26,7 +26,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
     Bases: one item, inventory (12x5), stash tab (12x12) or quad tab (24x24), with a cell grid to pick cells.
     Stash and quad modes have 4 Transmutation + 4 Augmentation stacks (blank = unused); when an orb does not
     apply, the next stack is tried on the same base, and the run stops only when all are empty
-    (top-left/bottom-right cell centres picked once). Orb tiers Orb/Greater/Perfect = min mod level 0/55/70,
+    (top-left/bottom-right cell centres picked once). Orb tiers Orb/Greater/Perfect = min mod level 0/44/70 (Transmute, Augment) and 0/35/50 (Regal, Exalted, Chaos),
     a mod type's top tier never excluded. Stop on hit or keep going (hits marked green). Exact odds per base
     (`transaug_odds`), cost from poe.ninja orb prices. Empty cells are read once, quickly.
   - **Craft planner**: a route of steps (Transmutation, Augmentation, Regal, Exalted, Chaos, Annulment, Essence,
