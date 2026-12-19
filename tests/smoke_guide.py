@@ -770,4 +770,13 @@ _st = {"rarity": "magic", "mods": [tuple(_cm) + ("suffix",)], "locked": set(), "
 _rc = G.recheck(_rr, _rg, _vp, "Body Armours", price=lambda n_: 0.01, base_price=0.1, start=_st, start_repeat=True, runs=60)
 check(_rc is not None and _rc.mean_cost() <= _rr["cheapest"].mean_cost() * 1.5, ("recheck from a part-done base", _rc and _rc.mean_cost()))
 check(G.recheck({"all": []}, _rg, _vp, "Body Armours") is None, "recheck with no routes: none")
+# Arcane Flux also gambles when a wanted resistance of another element is on the item (it may be picked; the next
+# Flux for that element gets it back from the junk one)
+_lw = G.make_want(rpool, "suffix", "LightningResistance", 2, "Lightning")
+_pF2 = G.Policy(G.Goal([(2, [fw_, _lw])]), rpool, {"flux": True}, None, "Rings")
+_lt1 = sorted([m_ for m_ in rpool.base["suffix"] if m_[0] == "LightningResistance"], key=lambda m_: -m_[2])[0]
+_fx2 = G.new_item(); _fx2["rarity"] = "rare"; _fx2["mods"] = [tuple(cold_t1) + ("suffix",), tuple(_lt1) + ("suffix",)]
+check(_pF2.next_action(_fx2)[0] == "flux", ("flux with a wanted lightning res beside the junk cold", _pF2.next_action(_fx2)[:2]))
+_only_good = G.new_item(); _only_good["rarity"] = "rare"; _only_good["mods"] = [tuple(_lt1) + ("suffix",)]
+check(_pF2.next_action(_only_good)[0] != "flux", "no Flux when every other-element resistance is wanted")
 print(f"{ok} checks passed")

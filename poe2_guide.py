@@ -1188,7 +1188,9 @@ class Policy:
                 if w.family not in FLUX or any(m[0] == w.family for m in mods):
                     continue
                 src = [m for m in mods if m[0] in flux_sources(w.family) and m[1] not in item["locked"]]
-                if src and not any(g.good(m) for m in src) and \
+                # the Flux picks one of these at random: at least one must be junk. If one you want is there too,
+                # it may be picked (then that stat is missing, and the next Flux for it gets it back from the junk)
+                if src and any(not g.good(m) for m in src) and \
                         all((flux_result(self.pool, m, w.family) or (None, None))[1] in w.ids for m in src):
                     return "flux", {"use": "Flux", "target": w.family}, \
                         f"turn the junk resistance into {w.label}"
@@ -2143,8 +2145,13 @@ def guide(res, base_name, ilvl, start_label=None):
                 hs = pol.hard.side
                 lines.append(("note", f"   On the {hs} side only {pol.hard.label} counts: it's the hardest stat, so "
                                       f"it has to come first"))
-            for target, labels in trans_branches(pol).items():
-                if target in num and len(labels) < len(pol.goal.wants):
+            br = {t: lb for t, lb in trans_branches(pol).items() if t in num}
+            for target, labels in br.items():
+                if len(br) == 1:
+                    # every stat leads to the same step: still say which stats and where (no hanging colon)
+                    shown = ", ".join(labels[:4]) + (" or another" if len(labels) > 4 else "")
+                    lines.append(("keep", f"   {shown}: go to {go(target)}"))
+                elif len(labels) < len(pol.goal.wants):
                     shown = ", ".join(labels[:3]) + (" or another" if len(labels) > 3 else "")
                     lines.append(("keep", f"   {shown}: go to {go(target)}"))
             lines.append(("miss", "Otherwise put it aside and do the next base"))
@@ -2178,7 +2185,8 @@ def guide(res, base_name, ilvl, start_label=None):
                 lines.append(("option", f"Choice: use {article(name)} to get {text.replace('—', '-')} for sure (T{tier} "
                                         f"here), or gamble the {regal} for a better roll ({asked}: {one_in(p_hit)} "
                                         f"when the {w.side} side is the open one). Going with the essence? Set "
-                                        f"{w.label} to '{'T1 to T3' if tier <= 3 else 'Any tier'}' and the planner "
+                                        f"{w.label} to '{ {2: 'T1 or T2', 3: 'T1 to T3'}.get(tier, 'Any tier') }' and "
+                                        f"the planner "
                                         f"builds the route around it."))
                 n_opts += 1
             for name, row, eq, like in similar_essences(pol.goal, pol.pool, pol.cls, pol.essences):
@@ -2303,10 +2311,12 @@ def guide(res, base_name, ilvl, start_label=None):
         elif s == "flux":
             fams = sorted({w.family for w in pol.goal.wants if w.family in FLUX})
             names = ", ".join(f"{FLUX[f]} for {f.replace('Resistance', ' Resistance')}" for f in fams)
-            lines.append(("note", "When: a resistance you want is missing, and every resistance of another element on "
-                                  "the item is one you don't need."))
-            lines.append(("keep", f"{names}: it turns one of those junk resistances into yours, at the same tier. "
-                                  "If the item has two junk resistances, it picks one at random (both work)."))
+            lines.append(("note", "When: a resistance you want is missing, and the item has a resistance of another "
+                                  "element that you don't need."))
+            lines.append(("keep", f"{names}: it turns a resistance of another element into yours, at the same tier."))
+            lines.append(("note", "It picks one of the other-element resistances at random. If it takes one you "
+                                  "wanted, that one is now missing: use the Flux for that element next (it can take "
+                                  "the junk one). The odds and cost count this."))
         elif s == "blood":
             v = pol.vial
             w = pol.bw[0] if pol.bw else None
