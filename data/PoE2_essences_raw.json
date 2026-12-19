@@ -1,0 +1,6377 @@
+{
+"ess": [
+{
+"n": "Lesser_Essence_of_the_Body",
+"d": "",
+"r": [
+[
+"Helmets",
+"+(30—39) to maximum Life",
+"Prefix",
+"12"
+],
+[
+"Body Armours",
+"+(30—39) to maximum Life",
+"Prefix",
+"12"
+],
+[
+"Gloves",
+"+(30—39) to maximum Life",
+"Prefix",
+"12"
+],
+[
+"Boots",
+"+(30—39) to maximum Life",
+"Prefix",
+"12"
+],
+[
+"Tower Shields",
+"+(30—39) to maximum Life",
+"Prefix",
+"12"
+],
+[
+"Belts",
+"+(30—39) to maximum Life",
+"Prefix",
+"12"
+],
+[
+"Bucklers",
+"+(30—39) to maximum Life",
+"Prefix",
+"12"
+],
+[
+"Foci",
+"+(30—39) to maximum Life",
+"Prefix",
+"12"
+],
+[
+"Targes",
+"+(30—39) to maximum Life",
+"Prefix",
+"12"
+],
+[
+"Crest Shields",
+"+(30—39) to maximum Life",
+"Prefix",
+"12"
+],
+[
+"Rings",
+"+(20—29) to maximum Life",
+"Prefix",
+"4"
+],
+[
+"Amulets",
+"+(20—29) to maximum Life",
+"Prefix",
+"4"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_the_Mind",
+"d": "",
+"r": [
+[
+"Belts",
+"+(25—34) to maximum Mana",
+"Prefix",
+"12"
+],
+[
+"Boots",
+"+(25—34) to maximum Mana",
+"Prefix",
+"12"
+],
+[
+"Gloves",
+"+(25—34) to maximum Mana",
+"Prefix",
+"12"
+],
+[
+"Helmets",
+"+(25—34) to maximum Mana",
+"Prefix",
+"12"
+],
+[
+"Amulets",
+"+(25—34) to maximum Mana",
+"Prefix",
+"12"
+],
+[
+"Rings",
+"+(25—34) to maximum Mana",
+"Prefix",
+"12"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Enhancement",
+"d": "",
+"r": [
+[
+"Helmets",
+"(27—42)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"12"
+],
+[
+"Body Armours",
+"(27—42)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"12"
+],
+[
+"Gloves",
+"(27—42)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"12"
+],
+[
+"Boots",
+"(27—42)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"12"
+],
+[
+"Tower Shields",
+"(27—42)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"12"
+],
+[
+"Bucklers",
+"(27—42)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"12"
+],
+[
+"Foci",
+"(27—42)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"12"
+],
+[
+"Targes",
+"(27—42)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"12"
+],
+[
+"Crest Shields",
+"(27—42)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"12"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Abrasion",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"Adds (4—6) to (7—11) Physical Damage",
+"Prefix",
+"6"
+],
+[
+"One Hand Axes",
+"Adds (4—6) to (7—11) Physical Damage",
+"Prefix",
+"6"
+],
+[
+"One Hand Maces",
+"Adds (4—6) to (7—11) Physical Damage",
+"Prefix",
+"6"
+],
+[
+"Spears",
+"Adds (4—6) to (7—11) Physical Damage",
+"Prefix",
+"6"
+],
+[
+"Daggers",
+"Adds (4—6) to (7—11) Physical Damage",
+"Prefix",
+"6"
+],
+[
+"Bows",
+"Adds (4—6) to (7—11) Physical Damage",
+"Prefix",
+"6"
+],
+[
+"Flails",
+"Adds (4—6) to (7—11) Physical Damage",
+"Prefix",
+"6"
+],
+[
+"Two Hand Swords",
+"Adds (5—8) to (9—14) Physical Damage",
+"Prefix",
+"6"
+],
+[
+"Two Hand Axes",
+"Adds (5—8) to (9—14) Physical Damage",
+"Prefix",
+"6"
+],
+[
+"Two Hand Maces",
+"Adds (5—8) to (9—14) Physical Damage",
+"Prefix",
+"6"
+],
+[
+"Quarterstaves",
+"Adds (5—8) to (9—14) Physical Damage",
+"Prefix",
+"6"
+],
+[
+"Crossbows",
+"Adds (5—8) to (9—14) Physical Damage",
+"Prefix",
+"6"
+],
+[
+"Talismans",
+"Adds (5—8) to (9—14) Physical Damage",
+"Prefix",
+"6"
+],
+[
+"Traps",
+"Adds (5—8) to (9—14) Physical Damage",
+"Prefix",
+"6"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Flames",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"Adds (4—6) to (7—10) Fire Damage",
+"Prefix",
+"6"
+],
+[
+"One Hand Axes",
+"Adds (4—6) to (7—10) Fire Damage",
+"Prefix",
+"6"
+],
+[
+"One Hand Maces",
+"Adds (4—6) to (7—10) Fire Damage",
+"Prefix",
+"6"
+],
+[
+"Spears",
+"Adds (4—6) to (7—10) Fire Damage",
+"Prefix",
+"6"
+],
+[
+"Daggers",
+"Adds (4—6) to (7—10) Fire Damage",
+"Prefix",
+"6"
+],
+[
+"Bows",
+"Adds (4—6) to (7—10) Fire Damage",
+"Prefix",
+"6"
+],
+[
+"Flails",
+"Adds (4—6) to (7—10) Fire Damage",
+"Prefix",
+"6"
+],
+[
+"Two Hand Swords",
+"Adds (5—9) to (9—15) Fire Damage",
+"Prefix",
+"6"
+],
+[
+"Two Hand Axes",
+"Adds (5—9) to (9—15) Fire Damage",
+"Prefix",
+"6"
+],
+[
+"Two Hand Maces",
+"Adds (5—9) to (9—15) Fire Damage",
+"Prefix",
+"6"
+],
+[
+"Quarterstaves",
+"Adds (5—9) to (9—15) Fire Damage",
+"Prefix",
+"6"
+],
+[
+"Crossbows",
+"Adds (5—9) to (9—15) Fire Damage",
+"Prefix",
+"6"
+],
+[
+"Talismans",
+"Adds (5—9) to (9—15) Fire Damage",
+"Prefix",
+"6"
+],
+[
+"Traps",
+"Adds (5—9) to (9—15) Fire Damage",
+"Prefix",
+"6"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Ice",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"Adds (3—5) to (6—9) Cold Damage",
+"Prefix",
+"6"
+],
+[
+"One Hand Axes",
+"Adds (3—5) to (6—9) Cold Damage",
+"Prefix",
+"6"
+],
+[
+"One Hand Maces",
+"Adds (3—5) to (6—9) Cold Damage",
+"Prefix",
+"6"
+],
+[
+"Spears",
+"Adds (3—5) to (6—9) Cold Damage",
+"Prefix",
+"6"
+],
+[
+"Daggers",
+"Adds (3—5) to (6—9) Cold Damage",
+"Prefix",
+"6"
+],
+[
+"Bows",
+"Adds (3—5) to (6—9) Cold Damage",
+"Prefix",
+"6"
+],
+[
+"Flails",
+"Adds (3—5) to (6—9) Cold Damage",
+"Prefix",
+"6"
+],
+[
+"Two Hand Swords",
+"Adds (5—8) to (8—13) Cold Damage",
+"Prefix",
+"6"
+],
+[
+"Two Hand Axes",
+"Adds (5—8) to (8—13) Cold Damage",
+"Prefix",
+"6"
+],
+[
+"Two Hand Maces",
+"Adds (5—8) to (8—13) Cold Damage",
+"Prefix",
+"6"
+],
+[
+"Quarterstaves",
+"Adds (5—8) to (8—13) Cold Damage",
+"Prefix",
+"6"
+],
+[
+"Crossbows",
+"Adds (5—8) to (8—13) Cold Damage",
+"Prefix",
+"6"
+],
+[
+"Talismans",
+"Adds (5—8) to (8—13) Cold Damage",
+"Prefix",
+"6"
+],
+[
+"Traps",
+"Adds (5—8) to (8—13) Cold Damage",
+"Prefix",
+"6"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Electricity",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"Adds 1 to (13—19) Lightning Damage",
+"Prefix",
+"6"
+],
+[
+"One Hand Axes",
+"Adds 1 to (13—19) Lightning Damage",
+"Prefix",
+"6"
+],
+[
+"One Hand Maces",
+"Adds 1 to (13—19) Lightning Damage",
+"Prefix",
+"6"
+],
+[
+"Spears",
+"Adds 1 to (13—19) Lightning Damage",
+"Prefix",
+"6"
+],
+[
+"Daggers",
+"Adds 1 to (13—19) Lightning Damage",
+"Prefix",
+"6"
+],
+[
+"Bows",
+"Adds 1 to (13—19) Lightning Damage",
+"Prefix",
+"6"
+],
+[
+"Flails",
+"Adds 1 to (13—19) Lightning Damage",
+"Prefix",
+"6"
+],
+[
+"Two Hand Swords",
+"Adds (1—2) to (17—25) Lightning Damage",
+"Prefix",
+"6"
+],
+[
+"Two Hand Axes",
+"Adds (1—2) to (17—25) Lightning Damage",
+"Prefix",
+"6"
+],
+[
+"Two Hand Maces",
+"Adds (1—2) to (17—25) Lightning Damage",
+"Prefix",
+"6"
+],
+[
+"Quarterstaves",
+"Adds (1—2) to (17—25) Lightning Damage",
+"Prefix",
+"6"
+],
+[
+"Crossbows",
+"Adds (1—2) to (17—25) Lightning Damage",
+"Prefix",
+"6"
+],
+[
+"Talismans",
+"Adds (1—2) to (17—25) Lightning Damage",
+"Prefix",
+"6"
+],
+[
+"Traps",
+"Adds (1—2) to (17—25) Lightning Damage",
+"Prefix",
+"6"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Ruin",
+"d": "",
+"r": [
+[
+"Helmets",
+"+(4—7)% to Chaos Resistance",
+"Suffix",
+"12"
+],
+[
+"Body Armours",
+"+(4—7)% to Chaos Resistance",
+"Suffix",
+"12"
+],
+[
+"Gloves",
+"+(4—7)% to Chaos Resistance",
+"Suffix",
+"12"
+],
+[
+"Boots",
+"+(4—7)% to Chaos Resistance",
+"Suffix",
+"12"
+],
+[
+"Tower Shields",
+"+(4—7)% to Chaos Resistance",
+"Suffix",
+"12"
+],
+[
+"Rings",
+"+(4—7)% to Chaos Resistance",
+"Suffix",
+"12"
+],
+[
+"Amulets",
+"+(4—7)% to Chaos Resistance",
+"Suffix",
+"12"
+],
+[
+"Belts",
+"+(4—7)% to Chaos Resistance",
+"Suffix",
+"12"
+],
+[
+"Bucklers",
+"+(4—7)% to Chaos Resistance",
+"Suffix",
+"12"
+],
+[
+"Foci",
+"+(4—7)% to Chaos Resistance",
+"Suffix",
+"12"
+],
+[
+"Targes",
+"+(4—7)% to Chaos Resistance",
+"Suffix",
+"12"
+],
+[
+"Crest Shields",
+"+(4—7)% to Chaos Resistance",
+"Suffix",
+"12"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Battle",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"+(61—84) to Accuracy Rating",
+"Prefix",
+"14"
+],
+[
+"One Hand Axes",
+"+(61—84) to Accuracy Rating",
+"Prefix",
+"14"
+],
+[
+"One Hand Maces",
+"+(61—84) to Accuracy Rating",
+"Prefix",
+"14"
+],
+[
+"Two Hand Swords",
+"+(61—84) to Accuracy Rating",
+"Prefix",
+"14"
+],
+[
+"Two Hand Axes",
+"+(61—84) to Accuracy Rating",
+"Prefix",
+"14"
+],
+[
+"Two Hand Maces",
+"+(61—84) to Accuracy Rating",
+"Prefix",
+"14"
+],
+[
+"Spears",
+"+(61—84) to Accuracy Rating",
+"Prefix",
+"14"
+],
+[
+"Bows",
+"+(61—84) to Accuracy Rating",
+"Prefix",
+"14"
+],
+[
+"Quarterstaves",
+"+(61—84) to Accuracy Rating",
+"Prefix",
+"14"
+],
+[
+"Daggers",
+"+(61—84) to Accuracy Rating",
+"Prefix",
+"14"
+],
+[
+"Crossbows",
+"+(61—84) to Accuracy Rating",
+"Prefix",
+"14"
+],
+[
+"Flails",
+"+(61—84) to Accuracy Rating",
+"Prefix",
+"14"
+],
+[
+"Talismans",
+"+(61—84) to Accuracy Rating",
+"Prefix",
+"14"
+],
+[
+"Traps",
+"+(61—84) to Accuracy Rating",
+"Prefix",
+"14"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Sorcery",
+"d": "",
+"r": [
+[
+"Wands",
+"(24—26)% more Spell Damage",
+"Prefix",
+"6"
+],
+[
+"Foci",
+"(13—15)% more Spell Damage",
+"Prefix",
+"9"
+],
+[
+"Staves",
+"(38—43)% more Spell Damage",
+"Prefix",
+"6"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Haste",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"(11—13)% increased Attack Speed",
+"Suffix",
+"17"
+],
+[
+"One Hand Axes",
+"(11—13)% increased Attack Speed",
+"Suffix",
+"17"
+],
+[
+"One Hand Maces",
+"(11—13)% increased Attack Speed",
+"Suffix",
+"17"
+],
+[
+"Two Hand Swords",
+"(11—13)% increased Attack Speed",
+"Suffix",
+"17"
+],
+[
+"Two Hand Axes",
+"(11—13)% increased Attack Speed",
+"Suffix",
+"17"
+],
+[
+"Two Hand Maces",
+"(11—13)% increased Attack Speed",
+"Suffix",
+"17"
+],
+[
+"Spears",
+"(11—13)% increased Attack Speed",
+"Suffix",
+"17"
+],
+[
+"Quarterstaves",
+"(11—13)% increased Attack Speed",
+"Suffix",
+"17"
+],
+[
+"Daggers",
+"(11—13)% increased Attack Speed",
+"Suffix",
+"17"
+],
+[
+"Flails",
+"(11—13)% increased Attack Speed",
+"Suffix",
+"17"
+],
+[
+"Talismans",
+"(11—13)% increased Attack Speed",
+"Suffix",
+"17"
+],
+[
+"Bows",
+"(8—10)% increased Attack Speed",
+"Suffix",
+"8"
+],
+[
+"Crossbows",
+"(8—10)% increased Attack Speed",
+"Suffix",
+"8"
+],
+[
+"Traps",
+"(8—10)% increased Attack Speed",
+"Suffix",
+"8"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_the_Infinite",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"One Hand Axes",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"One Hand Maces",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Two Hand Swords",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Two Hand Axes",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Two Hand Maces",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Spears",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Bows",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Quarterstaves",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Daggers",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Helmets",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Body Armours",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Gloves",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Boots",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Tower Shields",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Staves",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Wands",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Sceptres",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Rings",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Amulets",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Belts",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Quivers",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Crossbows",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Flails",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Talismans",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Foci",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Bucklers",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Targes",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+],
+[
+"Crest Shields",
+"+(9—12) to Strength, Dexterity or Intelligence",
+"Suffix",
+"8"
+]
+]
+},
+{
+"n": "Essence_of_the_Body",
+"d": "",
+"r": [
+[
+"Belts",
+"+(100—119) to maximum Life",
+"Prefix",
+"36"
+],
+[
+"Body Armours",
+"+(100—119) to maximum Life",
+"Prefix",
+"36"
+],
+[
+"Helmets",
+"+(100—119) to maximum Life",
+"Prefix",
+"36"
+],
+[
+"Tower Shields",
+"+(100—119) to maximum Life",
+"Prefix",
+"36"
+],
+[
+"Bucklers",
+"+(100—119) to maximum Life",
+"Prefix",
+"36"
+],
+[
+"Targes",
+"+(100—119) to maximum Life",
+"Prefix",
+"36"
+],
+[
+"Crest Shields",
+"+(100—119) to maximum Life",
+"Prefix",
+"36"
+],
+[
+"Amulets",
+"+(80—99) to maximum Life",
+"Prefix",
+"30"
+],
+[
+"Boots",
+"+(80—99) to maximum Life",
+"Prefix",
+"30"
+],
+[
+"Gloves",
+"+(80—99) to maximum Life",
+"Prefix",
+"30"
+],
+[
+"Rings",
+"+(80—99) to maximum Life",
+"Prefix",
+"30"
+]
+]
+},
+{
+"n": "Essence_of_the_Mind",
+"d": "",
+"r": [
+[
+"Boots",
+"+(65—79) to maximum Mana",
+"Prefix",
+"30"
+],
+[
+"Gloves",
+"+(65—79) to maximum Mana",
+"Prefix",
+"30"
+],
+[
+"Helmets",
+"+(65—79) to maximum Mana",
+"Prefix",
+"30"
+],
+[
+"Belts",
+"+(65—79) to maximum Mana",
+"Prefix",
+"30"
+],
+[
+"Rings",
+"+(80—89) to maximum Mana",
+"Prefix",
+"36"
+],
+[
+"Amulets",
+"+(80—89) to maximum Mana",
+"Prefix",
+"36"
+]
+]
+},
+{
+"n": "Essence_of_Enhancement",
+"d": "",
+"r": [
+[
+"Helmets",
+"(56—67)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"36"
+],
+[
+"Body Armours",
+"(56—67)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"36"
+],
+[
+"Gloves",
+"(56—67)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"36"
+],
+[
+"Boots",
+"(56—67)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"36"
+],
+[
+"Tower Shields",
+"(56—67)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"36"
+],
+[
+"Bucklers",
+"(56—67)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"36"
+],
+[
+"Foci",
+"(56—67)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"36"
+],
+[
+"Targes",
+"(56—67)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"36"
+],
+[
+"Crest Shields",
+"(56—67)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"36"
+]
+]
+},
+{
+"n": "Essence_of_Abrasion",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"Adds (10—15) to (18—26) Physical Damage",
+"Prefix",
+"36"
+],
+[
+"One Hand Axes",
+"Adds (10—15) to (18—26) Physical Damage",
+"Prefix",
+"36"
+],
+[
+"One Hand Maces",
+"Adds (10—15) to (18—26) Physical Damage",
+"Prefix",
+"36"
+],
+[
+"Spears",
+"Adds (10—15) to (18—26) Physical Damage",
+"Prefix",
+"36"
+],
+[
+"Daggers",
+"Adds (10—15) to (18—26) Physical Damage",
+"Prefix",
+"36"
+],
+[
+"Bows",
+"Adds (10—15) to (18—26) Physical Damage",
+"Prefix",
+"36"
+],
+[
+"Flails",
+"Adds (10—15) to (18—26) Physical Damage",
+"Prefix",
+"36"
+],
+[
+"Two Hand Swords",
+"Adds (13—20) to (23—34) Physical Damage",
+"Prefix",
+"36"
+],
+[
+"Two Hand Axes",
+"Adds (13—20) to (23—34) Physical Damage",
+"Prefix",
+"36"
+],
+[
+"Two Hand Maces",
+"Adds (13—20) to (23—34) Physical Damage",
+"Prefix",
+"36"
+],
+[
+"Quarterstaves",
+"Adds (13—20) to (23—34) Physical Damage",
+"Prefix",
+"36"
+],
+[
+"Crossbows",
+"Adds (13—20) to (23—34) Physical Damage",
+"Prefix",
+"36"
+],
+[
+"Talismans",
+"Adds (13—20) to (23—34) Physical Damage",
+"Prefix",
+"36"
+],
+[
+"Traps",
+"Adds (13—20) to (23—34) Physical Damage",
+"Prefix",
+"36"
+]
+]
+},
+{
+"n": "Essence_of_Flames",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"Adds (20—24) to (32—37) Fire Damage",
+"Prefix",
+"36"
+],
+[
+"One Hand Axes",
+"Adds (20—24) to (32—37) Fire Damage",
+"Prefix",
+"36"
+],
+[
+"One Hand Maces",
+"Adds (20—24) to (32—37) Fire Damage",
+"Prefix",
+"36"
+],
+[
+"Spears",
+"Adds (20—24) to (32—37) Fire Damage",
+"Prefix",
+"36"
+],
+[
+"Daggers",
+"Adds (20—24) to (32—37) Fire Damage",
+"Prefix",
+"36"
+],
+[
+"Bows",
+"Adds (20—24) to (32—37) Fire Damage",
+"Prefix",
+"36"
+],
+[
+"Flails",
+"Adds (20—24) to (32—37) Fire Damage",
+"Prefix",
+"36"
+],
+[
+"Two Hand Swords",
+"Adds (27—34) to (41—52) Fire Damage",
+"Prefix",
+"36"
+],
+[
+"Two Hand Axes",
+"Adds (27—34) to (41—52) Fire Damage",
+"Prefix",
+"36"
+],
+[
+"Two Hand Maces",
+"Adds (27—34) to (41—52) Fire Damage",
+"Prefix",
+"36"
+],
+[
+"Quarterstaves",
+"Adds (27—34) to (41—52) Fire Damage",
+"Prefix",
+"36"
+],
+[
+"Crossbows",
+"Adds (27—34) to (41—52) Fire Damage",
+"Prefix",
+"36"
+],
+[
+"Talismans",
+"Adds (27—34) to (41—52) Fire Damage",
+"Prefix",
+"36"
+],
+[
+"Traps",
+"Adds (27—34) to (41—52) Fire Damage",
+"Prefix",
+"36"
+]
+]
+},
+{
+"n": "Essence_of_Ice",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"Adds (17—20) to (26—32) Cold Damage",
+"Prefix",
+"36"
+],
+[
+"One Hand Axes",
+"Adds (17—20) to (26—32) Cold Damage",
+"Prefix",
+"36"
+],
+[
+"One Hand Maces",
+"Adds (17—20) to (26—32) Cold Damage",
+"Prefix",
+"36"
+],
+[
+"Spears",
+"Adds (17—20) to (26—32) Cold Damage",
+"Prefix",
+"36"
+],
+[
+"Daggers",
+"Adds (17—20) to (26—32) Cold Damage",
+"Prefix",
+"36"
+],
+[
+"Bows",
+"Adds (17—20) to (26—32) Cold Damage",
+"Prefix",
+"36"
+],
+[
+"Flails",
+"Adds (17—20) to (26—32) Cold Damage",
+"Prefix",
+"36"
+],
+[
+"Two Hand Swords",
+"Adds (23—28) to (35—43) Cold Damage",
+"Prefix",
+"36"
+],
+[
+"Two Hand Axes",
+"Adds (23—28) to (35—43) Cold Damage",
+"Prefix",
+"36"
+],
+[
+"Two Hand Maces",
+"Adds (23—28) to (35—43) Cold Damage",
+"Prefix",
+"36"
+],
+[
+"Quarterstaves",
+"Adds (23—28) to (35—43) Cold Damage",
+"Prefix",
+"36"
+],
+[
+"Crossbows",
+"Adds (23—28) to (35—43) Cold Damage",
+"Prefix",
+"36"
+],
+[
+"Talismans",
+"Adds (23—28) to (35—43) Cold Damage",
+"Prefix",
+"36"
+],
+[
+"Traps",
+"Adds (23—28) to (35—43) Cold Damage",
+"Prefix",
+"36"
+]
+]
+},
+{
+"n": "Essence_of_Electricity",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"Adds (1—3) to (55—60) Lightning Damage",
+"Prefix",
+"36"
+],
+[
+"One Hand Axes",
+"Adds (1—3) to (55—60) Lightning Damage",
+"Prefix",
+"36"
+],
+[
+"One Hand Maces",
+"Adds (1—3) to (55—60) Lightning Damage",
+"Prefix",
+"36"
+],
+[
+"Spears",
+"Adds (1—3) to (55—60) Lightning Damage",
+"Prefix",
+"36"
+],
+[
+"Daggers",
+"Adds (1—3) to (55—60) Lightning Damage",
+"Prefix",
+"36"
+],
+[
+"Bows",
+"Adds (1—3) to (55—60) Lightning Damage",
+"Prefix",
+"36"
+],
+[
+"Flails",
+"Adds (1—3) to (55—60) Lightning Damage",
+"Prefix",
+"36"
+],
+[
+"Two Hand Swords",
+"Adds (1—4) to (73—81) Lightning Damage",
+"Prefix",
+"36"
+],
+[
+"Two Hand Axes",
+"Adds (1—4) to (73—81) Lightning Damage",
+"Prefix",
+"36"
+],
+[
+"Two Hand Maces",
+"Adds (1—4) to (73—81) Lightning Damage",
+"Prefix",
+"36"
+],
+[
+"Quarterstaves",
+"Adds (1—4) to (73—81) Lightning Damage",
+"Prefix",
+"36"
+],
+[
+"Crossbows",
+"Adds (1—4) to (73—81) Lightning Damage",
+"Prefix",
+"36"
+],
+[
+"Talismans",
+"Adds (1—4) to (73—81) Lightning Damage",
+"Prefix",
+"36"
+],
+[
+"Traps",
+"Adds (1—4) to (73—81) Lightning Damage",
+"Prefix",
+"36"
+]
+]
+},
+{
+"n": "Essence_of_Ruin",
+"d": "",
+"r": [
+[
+"Helmets",
+"+(8—11)% to Chaos Resistance",
+"Suffix",
+"24"
+],
+[
+"Body Armours",
+"+(8—11)% to Chaos Resistance",
+"Suffix",
+"24"
+],
+[
+"Gloves",
+"+(8—11)% to Chaos Resistance",
+"Suffix",
+"24"
+],
+[
+"Boots",
+"+(8—11)% to Chaos Resistance",
+"Suffix",
+"24"
+],
+[
+"Tower Shields",
+"+(8—11)% to Chaos Resistance",
+"Suffix",
+"24"
+],
+[
+"Rings",
+"+(8—11)% to Chaos Resistance",
+"Suffix",
+"24"
+],
+[
+"Amulets",
+"+(8—11)% to Chaos Resistance",
+"Suffix",
+"24"
+],
+[
+"Belts",
+"+(8—11)% to Chaos Resistance",
+"Suffix",
+"24"
+],
+[
+"Bucklers",
+"+(8—11)% to Chaos Resistance",
+"Suffix",
+"24"
+],
+[
+"Foci",
+"+(8—11)% to Chaos Resistance",
+"Suffix",
+"24"
+],
+[
+"Targes",
+"+(8—11)% to Chaos Resistance",
+"Suffix",
+"24"
+],
+[
+"Crest Shields",
+"+(8—11)% to Chaos Resistance",
+"Suffix",
+"24"
+]
+]
+},
+{
+"n": "Essence_of_Battle",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"+(124—167) to Accuracy Rating",
+"Prefix",
+"28"
+],
+[
+"One Hand Axes",
+"+(124—167) to Accuracy Rating",
+"Prefix",
+"28"
+],
+[
+"One Hand Maces",
+"+(124—167) to Accuracy Rating",
+"Prefix",
+"28"
+],
+[
+"Two Hand Swords",
+"+(124—167) to Accuracy Rating",
+"Prefix",
+"28"
+],
+[
+"Two Hand Axes",
+"+(124—167) to Accuracy Rating",
+"Prefix",
+"28"
+],
+[
+"Two Hand Maces",
+"+(124—167) to Accuracy Rating",
+"Prefix",
+"28"
+],
+[
+"Spears",
+"+(124—167) to Accuracy Rating",
+"Prefix",
+"28"
+],
+[
+"Bows",
+"+(124—167) to Accuracy Rating",
+"Prefix",
+"28"
+],
+[
+"Quarterstaves",
+"+(124—167) to Accuracy Rating",
+"Prefix",
+"28"
+],
+[
+"Daggers",
+"+(124—167) to Accuracy Rating",
+"Prefix",
+"28"
+],
+[
+"Crossbows",
+"+(124—167) to Accuracy Rating",
+"Prefix",
+"28"
+],
+[
+"Flails",
+"+(124—167) to Accuracy Rating",
+"Prefix",
+"28"
+],
+[
+"Talismans",
+"+(124—167) to Accuracy Rating",
+"Prefix",
+"28"
+],
+[
+"Traps",
+"+(124—167) to Accuracy Rating",
+"Prefix",
+"28"
+]
+]
+},
+{
+"n": "Essence_of_Sorcery",
+"d": "",
+"r": [
+[
+"Wands",
+"(32—36)% more Spell Damage",
+"Prefix",
+"26"
+],
+[
+"Foci",
+"(16—17)% more Spell Damage",
+"Prefix",
+"20"
+],
+[
+"Staves",
+"(51—57)% more Spell Damage",
+"Prefix",
+"26"
+]
+]
+},
+{
+"n": "Essence_of_Haste",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"(17—19)% increased Attack Speed",
+"Suffix",
+"29"
+],
+[
+"One Hand Axes",
+"(17—19)% increased Attack Speed",
+"Suffix",
+"29"
+],
+[
+"One Hand Maces",
+"(17—19)% increased Attack Speed",
+"Suffix",
+"29"
+],
+[
+"Two Hand Swords",
+"(17—19)% increased Attack Speed",
+"Suffix",
+"29"
+],
+[
+"Two Hand Axes",
+"(17—19)% increased Attack Speed",
+"Suffix",
+"29"
+],
+[
+"Two Hand Maces",
+"(17—19)% increased Attack Speed",
+"Suffix",
+"29"
+],
+[
+"Spears",
+"(17—19)% increased Attack Speed",
+"Suffix",
+"29"
+],
+[
+"Quarterstaves",
+"(17—19)% increased Attack Speed",
+"Suffix",
+"29"
+],
+[
+"Daggers",
+"(17—19)% increased Attack Speed",
+"Suffix",
+"29"
+],
+[
+"Flails",
+"(17—19)% increased Attack Speed",
+"Suffix",
+"29"
+],
+[
+"Talismans",
+"(17—19)% increased Attack Speed",
+"Suffix",
+"29"
+],
+[
+"Bows",
+"(11—13)% increased Attack Speed",
+"Suffix",
+"17"
+],
+[
+"Crossbows",
+"(11—13)% increased Attack Speed",
+"Suffix",
+"17"
+],
+[
+"Traps",
+"(11—13)% increased Attack Speed",
+"Suffix",
+"17"
+]
+]
+},
+{
+"n": "Essence_of_the_Infinite",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"One Hand Axes",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"One Hand Maces",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Two Hand Swords",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Two Hand Axes",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Two Hand Maces",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Spears",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Bows",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Quarterstaves",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Daggers",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Helmets",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Body Armours",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Gloves",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Boots",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Tower Shields",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Staves",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Wands",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Sceptres",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Rings",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Amulets",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Belts",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Quivers",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Crossbows",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Flails",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Talismans",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Foci",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Bucklers",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Targes",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+],
+[
+"Crest Shields",
+"+(17—20) to Strength, Dexterity or Intelligence",
+"Suffix",
+"26"
+]
+]
+},
+{
+"n": "Greater_Essence_of_the_Body",
+"d": "",
+"r": [
+[
+"Belts",
+"+(120—139) to maximum Life",
+"Prefix",
+"43"
+],
+[
+"Body Armours",
+"+(120—139) to maximum Life",
+"Prefix",
+"43"
+],
+[
+"Helmets",
+"+(120—139) to maximum Life",
+"Prefix",
+"43"
+],
+[
+"Tower Shields",
+"+(120—139) to maximum Life",
+"Prefix",
+"43"
+],
+[
+"Bucklers",
+"+(120—139) to maximum Life",
+"Prefix",
+"43"
+],
+[
+"Targes",
+"+(120—139) to maximum Life",
+"Prefix",
+"43"
+],
+[
+"Crest Shields",
+"+(120—139) to maximum Life",
+"Prefix",
+"43"
+],
+[
+"Amulets",
+"+(100—119) to maximum Life",
+"Prefix",
+"36"
+],
+[
+"Boots",
+"+(100—119) to maximum Life",
+"Prefix",
+"36"
+],
+[
+"Gloves",
+"+(100—119) to maximum Life",
+"Prefix",
+"36"
+]
+]
+},
+{
+"n": "Greater_Essence_of_the_Mind",
+"d": "",
+"r": [
+[
+"Boots",
+"+(80—89) to maximum Mana",
+"Prefix",
+"36"
+],
+[
+"Gloves",
+"+(80—89) to maximum Mana",
+"Prefix",
+"36"
+],
+[
+"Helmets",
+"+(80—89) to maximum Mana",
+"Prefix",
+"36"
+],
+[
+"Belts",
+"+(80—89) to maximum Mana",
+"Prefix",
+"36"
+],
+[
+"Rings",
+"+(90—104) to maximum Mana",
+"Prefix",
+"43"
+],
+[
+"Amulets",
+"+(90—104) to maximum Mana",
+"Prefix",
+"43"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Enhancement",
+"d": "",
+"r": [
+[
+"Helmets",
+"(68—79)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"43"
+],
+[
+"Body Armours",
+"(68—79)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"43"
+],
+[
+"Gloves",
+"(68—79)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"43"
+],
+[
+"Boots",
+"(68—79)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"43"
+],
+[
+"Tower Shields",
+"(68—79)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"43"
+],
+[
+"Bucklers",
+"(68—79)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"43"
+],
+[
+"Foci",
+"(68—79)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"43"
+],
+[
+"Targes",
+"(68—79)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"43"
+],
+[
+"Crest Shields",
+"(68—79)% increased Armour, Evasion and Energy Shield",
+"Prefix",
+"43"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Abrasion",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"Adds (16—24) to (28—42) Physical Damage",
+"Prefix",
+"48"
+],
+[
+"One Hand Axes",
+"Adds (16—24) to (28—42) Physical Damage",
+"Prefix",
+"48"
+],
+[
+"One Hand Maces",
+"Adds (16—24) to (28—42) Physical Damage",
+"Prefix",
+"48"
+],
+[
+"Spears",
+"Adds (16—24) to (28—42) Physical Damage",
+"Prefix",
+"48"
+],
+[
+"Daggers",
+"Adds (16—24) to (28—42) Physical Damage",
+"Prefix",
+"48"
+],
+[
+"Bows",
+"Adds (16—24) to (28—42) Physical Damage",
+"Prefix",
+"48"
+],
+[
+"Flails",
+"Adds (16—24) to (28—42) Physical Damage",
+"Prefix",
+"48"
+],
+[
+"Two Hand Swords",
+"Adds (21—32) to (36—54) Physical Damage",
+"Prefix",
+"48"
+],
+[
+"Two Hand Axes",
+"Adds (21—32) to (36—54) Physical Damage",
+"Prefix",
+"48"
+],
+[
+"Two Hand Maces",
+"Adds (21—32) to (36—54) Physical Damage",
+"Prefix",
+"48"
+],
+[
+"Quarterstaves",
+"Adds (21—32) to (36—54) Physical Damage",
+"Prefix",
+"48"
+],
+[
+"Crossbows",
+"Adds (21—32) to (36—54) Physical Damage",
+"Prefix",
+"48"
+],
+[
+"Talismans",
+"Adds (21—32) to (36—54) Physical Damage",
+"Prefix",
+"48"
+],
+[
+"Traps",
+"Adds (21—32) to (36—54) Physical Damage",
+"Prefix",
+"48"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Flames",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"Adds (35—44) to (56—71) Fire Damage",
+"Prefix",
+"48"
+],
+[
+"One Hand Axes",
+"Adds (35—44) to (56—71) Fire Damage",
+"Prefix",
+"48"
+],
+[
+"One Hand Maces",
+"Adds (35—44) to (56—71) Fire Damage",
+"Prefix",
+"48"
+],
+[
+"Spears",
+"Adds (35—44) to (56—71) Fire Damage",
+"Prefix",
+"48"
+],
+[
+"Daggers",
+"Adds (35—44) to (56—71) Fire Damage",
+"Prefix",
+"48"
+],
+[
+"Bows",
+"Adds (35—44) to (56—71) Fire Damage",
+"Prefix",
+"48"
+],
+[
+"Flails",
+"Adds (35—44) to (56—71) Fire Damage",
+"Prefix",
+"48"
+],
+[
+"Two Hand Swords",
+"Adds (51—64) to (77—98) Fire Damage",
+"Prefix",
+"48"
+],
+[
+"Two Hand Axes",
+"Adds (51—64) to (77—98) Fire Damage",
+"Prefix",
+"48"
+],
+[
+"Two Hand Maces",
+"Adds (51—64) to (77—98) Fire Damage",
+"Prefix",
+"48"
+],
+[
+"Quarterstaves",
+"Adds (51—64) to (77—98) Fire Damage",
+"Prefix",
+"48"
+],
+[
+"Crossbows",
+"Adds (51—64) to (77—98) Fire Damage",
+"Prefix",
+"48"
+],
+[
+"Talismans",
+"Adds (51—64) to (77—98) Fire Damage",
+"Prefix",
+"48"
+],
+[
+"Traps",
+"Adds (51—64) to (77—98) Fire Damage",
+"Prefix",
+"48"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Ice",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"Adds (31—38) to (47—59) Cold Damage",
+"Prefix",
+"48"
+],
+[
+"One Hand Axes",
+"Adds (31—38) to (47—59) Cold Damage",
+"Prefix",
+"48"
+],
+[
+"One Hand Maces",
+"Adds (31—38) to (47—59) Cold Damage",
+"Prefix",
+"48"
+],
+[
+"Spears",
+"Adds (31—38) to (47—59) Cold Damage",
+"Prefix",
+"48"
+],
+[
+"Daggers",
+"Adds (31—38) to (47—59) Cold Damage",
+"Prefix",
+"48"
+],
+[
+"Bows",
+"Adds (31—38) to (47—59) Cold Damage",
+"Prefix",
+"48"
+],
+[
+"Flails",
+"Adds (31—38) to (47—59) Cold Damage",
+"Prefix",
+"48"
+],
+[
+"Two Hand Swords",
+"Adds (42—53) to (64—81) Cold Damage",
+"Prefix",
+"48"
+],
+[
+"Two Hand Axes",
+"Adds (42—53) to (64—81) Cold Damage",
+"Prefix",
+"48"
+],
+[
+"Two Hand Maces",
+"Adds (42—53) to (64—81) Cold Damage",
+"Prefix",
+"48"
+],
+[
+"Quarterstaves",
+"Adds (42—53) to (64—81) Cold Damage",
+"Prefix",
+"48"
+],
+[
+"Crossbows",
+"Adds (42—53) to (64—81) Cold Damage",
+"Prefix",
+"48"
+],
+[
+"Talismans",
+"Adds (42—53) to (64—81) Cold Damage",
+"Prefix",
+"48"
+],
+[
+"Traps",
+"Adds (42—53) to (64—81) Cold Damage",
+"Prefix",
+"48"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Electricity",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"Adds (1—6) to (85—107) Lightning Damage",
+"Prefix",
+"48"
+],
+[
+"One Hand Axes",
+"Adds (1—6) to (85—107) Lightning Damage",
+"Prefix",
+"48"
+],
+[
+"One Hand Maces",
+"Adds (1—6) to (85—107) Lightning Damage",
+"Prefix",
+"48"
+],
+[
+"Spears",
+"Adds (1—6) to (85—107) Lightning Damage",
+"Prefix",
+"48"
+],
+[
+"Daggers",
+"Adds (1—6) to (85—107) Lightning Damage",
+"Prefix",
+"48"
+],
+[
+"Bows",
+"Adds (1—6) to (85—107) Lightning Damage",
+"Prefix",
+"48"
+],
+[
+"Flails",
+"Adds (1—6) to (85—107) Lightning Damage",
+"Prefix",
+"48"
+],
+[
+"Two Hand Swords",
+"Adds (1—8) to (117—149) Lightning Damage",
+"Prefix",
+"48"
+],
+[
+"Two Hand Axes",
+"Adds (1—8) to (117—149) Lightning Damage",
+"Prefix",
+"48"
+],
+[
+"Two Hand Maces",
+"Adds (1—8) to (117—149) Lightning Damage",
+"Prefix",
+"48"
+],
+[
+"Quarterstaves",
+"Adds (1—8) to (117—149) Lightning Damage",
+"Prefix",
+"48"
+],
+[
+"Crossbows",
+"Adds (1—8) to (117—149) Lightning Damage",
+"Prefix",
+"48"
+],
+[
+"Talismans",
+"Adds (1—8) to (117—149) Lightning Damage",
+"Prefix",
+"48"
+],
+[
+"Traps",
+"Adds (1—8) to (117—149) Lightning Damage",
+"Prefix",
+"48"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Ruin",
+"d": "",
+"r": [
+[
+"Helmets",
+"+(16—19)% to Chaos Resistance",
+"Suffix",
+"44"
+],
+[
+"Body Armours",
+"+(16—19)% to Chaos Resistance",
+"Suffix",
+"44"
+],
+[
+"Gloves",
+"+(16—19)% to Chaos Resistance",
+"Suffix",
+"44"
+],
+[
+"Boots",
+"+(16—19)% to Chaos Resistance",
+"Suffix",
+"44"
+],
+[
+"Tower Shields",
+"+(16—19)% to Chaos Resistance",
+"Suffix",
+"44"
+],
+[
+"Rings",
+"+(16—19)% to Chaos Resistance",
+"Suffix",
+"44"
+],
+[
+"Amulets",
+"+(16—19)% to Chaos Resistance",
+"Suffix",
+"44"
+],
+[
+"Belts",
+"+(16—19)% to Chaos Resistance",
+"Suffix",
+"44"
+],
+[
+"Bucklers",
+"+(16—19)% to Chaos Resistance",
+"Suffix",
+"44"
+],
+[
+"Foci",
+"+(16—19)% to Chaos Resistance",
+"Suffix",
+"44"
+],
+[
+"Targes",
+"+(16—19)% to Chaos Resistance",
+"Suffix",
+"44"
+],
+[
+"Crest Shields",
+"+(16—19)% to Chaos Resistance",
+"Suffix",
+"44"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Battle",
+"d": "",
+"r": [
+[
+"Gloves",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"Quivers",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"One Hand Swords",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"One Hand Axes",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"One Hand Maces",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"Two Hand Swords",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"Two Hand Axes",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"Two Hand Maces",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"Spears",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"Bows",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"Quarterstaves",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"Daggers",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"Crossbows",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"Flails",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"Talismans",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+],
+[
+"Traps",
+"+(237—346) to Accuracy Rating",
+"Prefix",
+"46"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Sorcery",
+"d": "",
+"r": [
+[
+"Wands",
+"(42—46)% more Spell Damage",
+"Prefix",
+"48"
+],
+[
+"Foci",
+"(18—19)% more Spell Damage",
+"Prefix",
+"32"
+],
+[
+"Staves",
+"(67—76)% more Spell Damage",
+"Prefix",
+"48"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Haste",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"(23—25)% increased Attack Speed",
+"Suffix",
+"48"
+],
+[
+"One Hand Axes",
+"(23—25)% increased Attack Speed",
+"Suffix",
+"48"
+],
+[
+"One Hand Maces",
+"(23—25)% increased Attack Speed",
+"Suffix",
+"48"
+],
+[
+"Two Hand Swords",
+"(23—25)% increased Attack Speed",
+"Suffix",
+"48"
+],
+[
+"Two Hand Axes",
+"(23—25)% increased Attack Speed",
+"Suffix",
+"48"
+],
+[
+"Two Hand Maces",
+"(23—25)% increased Attack Speed",
+"Suffix",
+"48"
+],
+[
+"Spears",
+"(23—25)% increased Attack Speed",
+"Suffix",
+"48"
+],
+[
+"Quarterstaves",
+"(23—25)% increased Attack Speed",
+"Suffix",
+"48"
+],
+[
+"Daggers",
+"(23—25)% increased Attack Speed",
+"Suffix",
+"48"
+],
+[
+"Flails",
+"(23—25)% increased Attack Speed",
+"Suffix",
+"48"
+],
+[
+"Talismans",
+"(23—25)% increased Attack Speed",
+"Suffix",
+"48"
+],
+[
+"Bows",
+"(14—16)% increased Attack Speed",
+"Suffix",
+"24"
+],
+[
+"Crossbows",
+"(14—16)% increased Attack Speed",
+"Suffix",
+"24"
+],
+[
+"Traps",
+"(14—16)% increased Attack Speed",
+"Suffix",
+"24"
+]
+]
+},
+{
+"n": "Greater_Essence_of_the_Infinite",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"One Hand Axes",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"One Hand Maces",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Two Hand Swords",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Two Hand Axes",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Two Hand Maces",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Spears",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Bows",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Quarterstaves",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Daggers",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Helmets",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Body Armours",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Gloves",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Boots",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Tower Shields",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Staves",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Wands",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Sceptres",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Rings",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Amulets",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Belts",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Quivers",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Crossbows",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Flails",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Talismans",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Foci",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Bucklers",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Targes",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+],
+[
+"Crest Shields",
+"+(25—27) to Strength, Dexterity or Intelligence",
+"Suffix",
+"44"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_the_Body",
+"d": "Removes a random modifier",
+"r": [
+[
+"Body Armours",
+"(8—10)% increased maximum Life",
+"Prefix",
+"57"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_the_Mind",
+"d": "Removes a random modifier",
+"r": [
+[
+"Rings",
+"(4—6)% increased maximum Mana",
+"Prefix",
+"57"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Enhancement",
+"d": "Removes a random modifier",
+"r": [
+[
+"Amulets",
+"(20—30)% increased Global Armour, Evasion and Energy Shield",
+"Prefix",
+"57"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Abrasion",
+"d": "Removes a random modifier",
+"r": [
+[
+"One Hand Swords",
+"Gain (15—20)% of Damage as Extra Physical Damage",
+"Prefix",
+"57"
+],
+[
+"One Hand Axes",
+"Gain (15—20)% of Damage as Extra Physical Damage",
+"Prefix",
+"57"
+],
+[
+"One Hand Maces",
+"Gain (15—20)% of Damage as Extra Physical Damage",
+"Prefix",
+"57"
+],
+[
+"Spears",
+"Gain (15—20)% of Damage as Extra Physical Damage",
+"Prefix",
+"57"
+],
+[
+"Daggers",
+"Gain (15—20)% of Damage as Extra Physical Damage",
+"Prefix",
+"57"
+],
+[
+"Bows",
+"Gain (15—20)% of Damage as Extra Physical Damage",
+"Prefix",
+"57"
+],
+[
+"Flails",
+"Gain (15—20)% of Damage as Extra Physical Damage",
+"Prefix",
+"57"
+],
+[
+"Two Hand Swords",
+"Gain (25—33)% of Damage as Extra Physical Damage",
+"Prefix",
+"57"
+],
+[
+"Two Hand Axes",
+"Gain (25—33)% of Damage as Extra Physical Damage",
+"Prefix",
+"57"
+],
+[
+"Two Hand Maces",
+"Gain (25—33)% of Damage as Extra Physical Damage",
+"Prefix",
+"57"
+],
+[
+"Quarterstaves",
+"Gain (25—33)% of Damage as Extra Physical Damage",
+"Prefix",
+"57"
+],
+[
+"Crossbows",
+"Gain (25—33)% of Damage as Extra Physical Damage",
+"Prefix",
+"57"
+],
+[
+"Talismans",
+"Gain (25—33)% of Damage as Extra Physical Damage",
+"Prefix",
+"57"
+],
+[
+"Traps",
+"Gain (25—33)% of Damage as Extra Physical Damage",
+"Prefix",
+"57"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Flames",
+"d": "Removes a random modifier",
+"r": [
+[
+"One Hand Swords",
+"Gain (15—20)% of Damage as Extra Fire Damage",
+"Prefix",
+"57"
+],
+[
+"One Hand Axes",
+"Gain (15—20)% of Damage as Extra Fire Damage",
+"Prefix",
+"57"
+],
+[
+"One Hand Maces",
+"Gain (15—20)% of Damage as Extra Fire Damage",
+"Prefix",
+"57"
+],
+[
+"Spears",
+"Gain (15—20)% of Damage as Extra Fire Damage",
+"Prefix",
+"57"
+],
+[
+"Daggers",
+"Gain (15—20)% of Damage as Extra Fire Damage",
+"Prefix",
+"57"
+],
+[
+"Bows",
+"Gain (15—20)% of Damage as Extra Fire Damage",
+"Prefix",
+"57"
+],
+[
+"Flails",
+"Gain (15—20)% of Damage as Extra Fire Damage",
+"Prefix",
+"57"
+],
+[
+"Two Hand Swords",
+"Gain (25—33)% of Damage as Extra Fire Damage",
+"Prefix",
+"57"
+],
+[
+"Two Hand Axes",
+"Gain (25—33)% of Damage as Extra Fire Damage",
+"Prefix",
+"57"
+],
+[
+"Two Hand Maces",
+"Gain (25—33)% of Damage as Extra Fire Damage",
+"Prefix",
+"57"
+],
+[
+"Quarterstaves",
+"Gain (25—33)% of Damage as Extra Fire Damage",
+"Prefix",
+"57"
+],
+[
+"Crossbows",
+"Gain (25—33)% of Damage as Extra Fire Damage",
+"Prefix",
+"57"
+],
+[
+"Talismans",
+"Gain (25—33)% of Damage as Extra Fire Damage",
+"Prefix",
+"57"
+],
+[
+"Traps",
+"Gain (25—33)% of Damage as Extra Fire Damage",
+"Prefix",
+"57"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Ice",
+"d": "Removes a random modifier",
+"r": [
+[
+"One Hand Swords",
+"Gain (15—20)% of Damage as Extra Cold Damage",
+"Prefix",
+"57"
+],
+[
+"One Hand Axes",
+"Gain (15—20)% of Damage as Extra Cold Damage",
+"Prefix",
+"57"
+],
+[
+"One Hand Maces",
+"Gain (15—20)% of Damage as Extra Cold Damage",
+"Prefix",
+"57"
+],
+[
+"Spears",
+"Gain (15—20)% of Damage as Extra Cold Damage",
+"Prefix",
+"57"
+],
+[
+"Daggers",
+"Gain (15—20)% of Damage as Extra Cold Damage",
+"Prefix",
+"57"
+],
+[
+"Bows",
+"Gain (15—20)% of Damage as Extra Cold Damage",
+"Prefix",
+"57"
+],
+[
+"Flails",
+"Gain (15—20)% of Damage as Extra Cold Damage",
+"Prefix",
+"57"
+],
+[
+"Two Hand Swords",
+"Gain (25—33)% of Damage as Extra Cold Damage",
+"Prefix",
+"57"
+],
+[
+"Two Hand Axes",
+"Gain (25—33)% of Damage as Extra Cold Damage",
+"Prefix",
+"57"
+],
+[
+"Two Hand Maces",
+"Gain (25—33)% of Damage as Extra Cold Damage",
+"Prefix",
+"57"
+],
+[
+"Quarterstaves",
+"Gain (25—33)% of Damage as Extra Cold Damage",
+"Prefix",
+"57"
+],
+[
+"Crossbows",
+"Gain (25—33)% of Damage as Extra Cold Damage",
+"Prefix",
+"57"
+],
+[
+"Talismans",
+"Gain (25—33)% of Damage as Extra Cold Damage",
+"Prefix",
+"57"
+],
+[
+"Traps",
+"Gain (25—33)% of Damage as Extra Cold Damage",
+"Prefix",
+"57"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Electricity",
+"d": "Removes a random modifier",
+"r": [
+[
+"One Hand Swords",
+"Gain (15—20)% of Damage as Extra Lightning Damage",
+"Prefix",
+"57"
+],
+[
+"One Hand Axes",
+"Gain (15—20)% of Damage as Extra Lightning Damage",
+"Prefix",
+"57"
+],
+[
+"One Hand Maces",
+"Gain (15—20)% of Damage as Extra Lightning Damage",
+"Prefix",
+"57"
+],
+[
+"Spears",
+"Gain (15—20)% of Damage as Extra Lightning Damage",
+"Prefix",
+"57"
+],
+[
+"Daggers",
+"Gain (15—20)% of Damage as Extra Lightning Damage",
+"Prefix",
+"57"
+],
+[
+"Bows",
+"Gain (15—20)% of Damage as Extra Lightning Damage",
+"Prefix",
+"57"
+],
+[
+"Flails",
+"Gain (15—20)% of Damage as Extra Lightning Damage",
+"Prefix",
+"57"
+],
+[
+"Two Hand Swords",
+"Gain (25—33)% of Damage as Extra Lightning Damage",
+"Prefix",
+"57"
+],
+[
+"Two Hand Axes",
+"Gain (25—33)% of Damage as Extra Lightning Damage",
+"Prefix",
+"57"
+],
+[
+"Two Hand Maces",
+"Gain (25—33)% of Damage as Extra Lightning Damage",
+"Prefix",
+"57"
+],
+[
+"Quarterstaves",
+"Gain (25—33)% of Damage as Extra Lightning Damage",
+"Prefix",
+"57"
+],
+[
+"Crossbows",
+"Gain (25—33)% of Damage as Extra Lightning Damage",
+"Prefix",
+"57"
+],
+[
+"Talismans",
+"Gain (25—33)% of Damage as Extra Lightning Damage",
+"Prefix",
+"57"
+],
+[
+"Traps",
+"Gain (25—33)% of Damage as Extra Lightning Damage",
+"Prefix",
+"57"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Ruin",
+"d": "Removes a random modifier",
+"r": [
+[
+"Body Armours",
+"(10—15)% of Physical Damage from Hits taken as Chaos Damage",
+"Prefix",
+"57"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Battle",
+"d": "Removes a random modifier",
+"r": [
+[
+"One Hand Swords",
+"+2 to Level of all Attack Skills",
+"Suffix",
+"57"
+],
+[
+"One Hand Axes",
+"+2 to Level of all Attack Skills",
+"Suffix",
+"57"
+],
+[
+"One Hand Maces",
+"+2 to Level of all Attack Skills",
+"Suffix",
+"57"
+],
+[
+"Spears",
+"+2 to Level of all Attack Skills",
+"Suffix",
+"57"
+],
+[
+"Daggers",
+"+2 to Level of all Attack Skills",
+"Suffix",
+"57"
+],
+[
+"Bows",
+"+2 to Level of all Attack Skills",
+"Suffix",
+"57"
+],
+[
+"Flails",
+"+2 to Level of all Attack Skills",
+"Suffix",
+"57"
+],
+[
+"Two Hand Swords",
+"+3 to Level of all Attack Skills",
+"Suffix",
+"57"
+],
+[
+"Two Hand Axes",
+"+3 to Level of all Attack Skills",
+"Suffix",
+"57"
+],
+[
+"Two Hand Maces",
+"+3 to Level of all Attack Skills",
+"Suffix",
+"57"
+],
+[
+"Quarterstaves",
+"+3 to Level of all Attack Skills",
+"Suffix",
+"57"
+],
+[
+"Crossbows",
+"+3 to Level of all Attack Skills",
+"Suffix",
+"57"
+],
+[
+"Talismans",
+"+3 to Level of all Attack Skills",
+"Suffix",
+"57"
+],
+[
+"Traps",
+"+3 to Level of all Attack Skills",
+"Suffix",
+"57"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Sorcery",
+"d": "Removes a random modifier",
+"r": [
+[
+"Wands",
+"+2 to Level of all Spell Skills",
+"Prefix",
+"57"
+],
+[
+"Staves",
+"+3 to Level of all Spell Skills",
+"Prefix",
+"57"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Haste",
+"d": "Removes a random modifier",
+"r": [
+[
+"One Hand Swords",
+"(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"Suffix",
+"57"
+],
+[
+"One Hand Axes",
+"(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"Suffix",
+"57"
+],
+[
+"One Hand Maces",
+"(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"Suffix",
+"57"
+],
+[
+"Two Hand Swords",
+"(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"Suffix",
+"57"
+],
+[
+"Two Hand Axes",
+"(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"Suffix",
+"57"
+],
+[
+"Two Hand Maces",
+"(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"Suffix",
+"57"
+],
+[
+"Spears",
+"(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"Suffix",
+"57"
+],
+[
+"Bows",
+"(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"Suffix",
+"57"
+],
+[
+"Quarterstaves",
+"(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"Suffix",
+"57"
+],
+[
+"Daggers",
+"(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"Suffix",
+"57"
+],
+[
+"Crossbows",
+"(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"Suffix",
+"57"
+],
+[
+"Flails",
+"(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"Suffix",
+"57"
+],
+[
+"Talismans",
+"(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"Suffix",
+"57"
+],
+[
+"Traps",
+"(20—25)% chance to gain Onslaught on Killing Hits with this Weapon",
+"Suffix",
+"57"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_the_Infinite",
+"d": "Removes a random modifier",
+"r": [
+[
+"Amulets",
+"(7—10)% increased Strength, Dexterity or Intelligence",
+"Suffix",
+"57"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Seeking",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"(17—26)% increased Critical Hit Chance",
+"Suffix",
+"16"
+],
+[
+"One Hand Axes",
+"(17—26)% increased Critical Hit Chance",
+"Suffix",
+"16"
+],
+[
+"One Hand Maces",
+"(17—26)% increased Critical Hit Chance",
+"Suffix",
+"16"
+],
+[
+"Two Hand Swords",
+"(17—26)% increased Critical Hit Chance",
+"Suffix",
+"16"
+],
+[
+"Two Hand Axes",
+"(17—26)% increased Critical Hit Chance",
+"Suffix",
+"16"
+],
+[
+"Two Hand Maces",
+"(17—26)% increased Critical Hit Chance",
+"Suffix",
+"16"
+],
+[
+"Spears",
+"(17—26)% increased Critical Hit Chance",
+"Suffix",
+"16"
+],
+[
+"Bows",
+"(17—26)% increased Critical Hit Chance",
+"Suffix",
+"16"
+],
+[
+"Quarterstaves",
+"(17—26)% increased Critical Hit Chance",
+"Suffix",
+"16"
+],
+[
+"Daggers",
+"(17—26)% increased Critical Hit Chance",
+"Suffix",
+"16"
+],
+[
+"Crossbows",
+"(17—26)% increased Critical Hit Chance",
+"Suffix",
+"16"
+],
+[
+"Flails",
+"(17—26)% increased Critical Hit Chance",
+"Suffix",
+"16"
+],
+[
+"Talismans",
+"(17—26)% increased Critical Hit Chance",
+"Suffix",
+"16"
+],
+[
+"Traps",
+"(17—26)% increased Critical Hit Chance",
+"Suffix",
+"16"
+],
+[
+"Foci",
+"(34—39)% increased Critical Hit Chance for Spells",
+"Suffix",
+"16"
+],
+[
+"Wands",
+"(34—39)% increased Critical Hit Chance for Spells",
+"Suffix",
+"16"
+],
+[
+"Staves",
+"(50—59)% increased Critical Hit Chance for Spells",
+"Suffix",
+"16"
+]
+]
+},
+{
+"n": "Essence_of_Seeking",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"(27—36)% increased Critical Hit Chance",
+"Suffix",
+"24"
+],
+[
+"One Hand Axes",
+"(27—36)% increased Critical Hit Chance",
+"Suffix",
+"24"
+],
+[
+"One Hand Maces",
+"(27—36)% increased Critical Hit Chance",
+"Suffix",
+"24"
+],
+[
+"Two Hand Swords",
+"(27—36)% increased Critical Hit Chance",
+"Suffix",
+"24"
+],
+[
+"Two Hand Axes",
+"(27—36)% increased Critical Hit Chance",
+"Suffix",
+"24"
+],
+[
+"Two Hand Maces",
+"(27—36)% increased Critical Hit Chance",
+"Suffix",
+"24"
+],
+[
+"Spears",
+"(27—36)% increased Critical Hit Chance",
+"Suffix",
+"24"
+],
+[
+"Bows",
+"(27—36)% increased Critical Hit Chance",
+"Suffix",
+"24"
+],
+[
+"Quarterstaves",
+"(27—36)% increased Critical Hit Chance",
+"Suffix",
+"24"
+],
+[
+"Daggers",
+"(27—36)% increased Critical Hit Chance",
+"Suffix",
+"24"
+],
+[
+"Crossbows",
+"(27—36)% increased Critical Hit Chance",
+"Suffix",
+"24"
+],
+[
+"Flails",
+"(27—36)% increased Critical Hit Chance",
+"Suffix",
+"24"
+],
+[
+"Talismans",
+"(27—36)% increased Critical Hit Chance",
+"Suffix",
+"24"
+],
+[
+"Traps",
+"(27—36)% increased Critical Hit Chance",
+"Suffix",
+"24"
+],
+[
+"Foci",
+"(40—46)% increased Critical Hit Chance for Spells",
+"Suffix",
+"22"
+],
+[
+"Wands",
+"(40—46)% increased Critical Hit Chance for Spells",
+"Suffix",
+"22"
+],
+[
+"Staves",
+"(60—69)% increased Critical Hit Chance for Spells",
+"Suffix",
+"22"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Seeking",
+"d": "",
+"r": [
+[
+"One Hand Swords",
+"(37—46)% increased Critical Hit Chance",
+"Suffix",
+"35"
+],
+[
+"One Hand Axes",
+"(37—46)% increased Critical Hit Chance",
+"Suffix",
+"35"
+],
+[
+"One Hand Maces",
+"(37—46)% increased Critical Hit Chance",
+"Suffix",
+"35"
+],
+[
+"Two Hand Swords",
+"(37—46)% increased Critical Hit Chance",
+"Suffix",
+"35"
+],
+[
+"Two Hand Axes",
+"(37—46)% increased Critical Hit Chance",
+"Suffix",
+"35"
+],
+[
+"Two Hand Maces",
+"(37—46)% increased Critical Hit Chance",
+"Suffix",
+"35"
+],
+[
+"Spears",
+"(37—46)% increased Critical Hit Chance",
+"Suffix",
+"35"
+],
+[
+"Bows",
+"(37—46)% increased Critical Hit Chance",
+"Suffix",
+"35"
+],
+[
+"Quarterstaves",
+"(37—46)% increased Critical Hit Chance",
+"Suffix",
+"35"
+],
+[
+"Daggers",
+"(37—46)% increased Critical Hit Chance",
+"Suffix",
+"35"
+],
+[
+"Crossbows",
+"(37—46)% increased Critical Hit Chance",
+"Suffix",
+"35"
+],
+[
+"Flails",
+"(37—46)% increased Critical Hit Chance",
+"Suffix",
+"35"
+],
+[
+"Talismans",
+"(37—46)% increased Critical Hit Chance",
+"Suffix",
+"35"
+],
+[
+"Traps",
+"(37—46)% increased Critical Hit Chance",
+"Suffix",
+"35"
+],
+[
+"Foci",
+"(47—53)% increased Critical Hit Chance for Spells",
+"Suffix",
+"32"
+],
+[
+"Wands",
+"(47—53)% increased Critical Hit Chance for Spells",
+"Suffix",
+"32"
+],
+[
+"Staves",
+"(70—79)% increased Critical Hit Chance for Spells",
+"Suffix",
+"32"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Seeking",
+"d": "Removes a random modifier",
+"r": [
+[
+"Body Armours",
+"Hits against you have (40—50)% reduced Critical Damage Bonus",
+"Suffix",
+"57"
+]
+]
+},
+{
+"n": "Essence_of_Hysteria",
+"d": "Removes a random modifier",
+"r": [
+[
+"Helmets",
+"+1 to Level of all Minion Skills",
+"Suffix",
+"4"
+],
+[
+"Body Armours",
+"(64—97) to (98—145) Physical Thorns damage",
+"Prefix",
+"50"
+],
+[
+"Gloves",
+"(25—29)% increased Critical Damage Bonus",
+"Suffix",
+"36"
+],
+[
+"Boots",
+"30% increased Movement Speed",
+"Prefix",
+"52"
+],
+[
+"Rings",
+"(50—59)% increased Mana Regeneration Rate",
+"Suffix",
+"44"
+],
+[
+"Amulets",
+"(19—21)% of Damage taken Recouped as Life",
+"Suffix",
+"54"
+],
+[
+"Belts",
+"+(254—304) to Stun Threshold",
+"Suffix",
+"57"
+],
+[
+"Tower Shields",
+"(20—24)% increased Block chance",
+"Prefix",
+"26"
+],
+[
+"Bucklers",
+"(20—24)% increased Block chance",
+"Prefix",
+"26"
+],
+[
+"Targes",
+"(20—24)% increased Block chance",
+"Prefix",
+"26"
+],
+[
+"Crest Shields",
+"(20—24)% increased Block chance",
+"Prefix",
+"26"
+],
+[
+"Quivers",
+"(36—40)% increased Damage with Bow Skills",
+"Prefix",
+"48"
+],
+[
+"Foci",
+"(20—23)% increased Energy Shield Recharge Rate",
+"Suffix",
+"52"
+]
+]
+},
+{
+"n": "Essence_of_Delirium",
+"d": "Removes a random modifier",
+"r": [
+[
+"Body Armours",
+"Allocates a random Notable Passive Skill",
+"Prefix",
+"0"
+]
+]
+},
+{
+"n": "Essence_of_Horror",
+"d": "Removes a random modifier",
+"r": [
+[
+"Gloves",
+"60% increased effect of Socketed Augment Items",
+"Suffix",
+"0"
+],
+[
+"Boots",
+"60% increased effect of Socketed Augment Items",
+"Suffix",
+"0"
+]
+]
+},
+{
+"n": "Essence_of_Insanity",
+"d": "Removes a random modifier",
+"r": [
+[
+"Belts",
+"On Corruption, Item gains two Enchantments",
+"Suffix",
+"0"
+]
+]
+},
+{
+"n": "Essence_of_the_Abyss",
+"d": "Removes a random modifier",
+"r": [
+[
+"One Hand Swords",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"One Hand Swords",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"One Hand Axes",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"One Hand Axes",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"One Hand Maces",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"One Hand Maces",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Two Hand Swords",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Two Hand Swords",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Two Hand Axes",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Two Hand Axes",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Two Hand Maces",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Two Hand Maces",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Spears",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Spears",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Bows",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Bows",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Quarterstaves",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Quarterstaves",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Daggers",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Daggers",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Helmets",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Helmets",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Body Armours",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Body Armours",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Gloves",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Gloves",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Boots",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Boots",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Tower Shields",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Tower Shields",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Staves",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Staves",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Wands",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Wands",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Sceptres",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Sceptres",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Rings",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Rings",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Amulets",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Amulets",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Belts",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Belts",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Quivers",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Quivers",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Crossbows",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Crossbows",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Flails",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Flails",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Talismans",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Talismans",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Foci",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Foci",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Bucklers",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Bucklers",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Targes",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Targes",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+],
+[
+"Crest Shields",
+"Mark of the Abyssal Lord",
+"Prefix",
+"0"
+],
+[
+"Crest Shields",
+"Mark of the Abyssal Lord",
+"Suffix",
+"0"
+]
+]
+},
+{
+"n": "Essence_of_the_Breach",
+"d": "Removes a random modifier",
+"r": [
+[
+"Rings",
+"+20% to Maximum Quality",
+"Prefix",
+"57"
+],
+[
+"Amulets",
+"+20% to Maximum Quality",
+"Prefix",
+"57"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Insulation",
+"d": "",
+"r": [
+[
+"Helmets",
+"+(11—15)% to Fire Resistance",
+"Suffix",
+"9"
+],
+[
+"Body Armours",
+"+(11—15)% to Fire Resistance",
+"Suffix",
+"9"
+],
+[
+"Gloves",
+"+(11—15)% to Fire Resistance",
+"Suffix",
+"9"
+],
+[
+"Boots",
+"+(11—15)% to Fire Resistance",
+"Suffix",
+"9"
+],
+[
+"Tower Shields",
+"+(11—15)% to Fire Resistance",
+"Suffix",
+"9"
+],
+[
+"Rings",
+"+(11—15)% to Fire Resistance",
+"Suffix",
+"9"
+],
+[
+"Amulets",
+"+(11—15)% to Fire Resistance",
+"Suffix",
+"9"
+],
+[
+"Belts",
+"+(11—15)% to Fire Resistance",
+"Suffix",
+"9"
+],
+[
+"Bucklers",
+"+(11—15)% to Fire Resistance",
+"Suffix",
+"9"
+],
+[
+"Foci",
+"+(11—15)% to Fire Resistance",
+"Suffix",
+"9"
+],
+[
+"Targes",
+"+(11—15)% to Fire Resistance",
+"Suffix",
+"9"
+],
+[
+"Crest Shields",
+"+(11—15)% to Fire Resistance",
+"Suffix",
+"9"
+]
+]
+},
+{
+"n": "Essence_of_Insulation",
+"d": "",
+"r": [
+[
+"Helmets",
+"+(21—25)% to Fire Resistance",
+"Suffix",
+"28"
+],
+[
+"Body Armours",
+"+(21—25)% to Fire Resistance",
+"Suffix",
+"28"
+],
+[
+"Gloves",
+"+(21—25)% to Fire Resistance",
+"Suffix",
+"28"
+],
+[
+"Boots",
+"+(21—25)% to Fire Resistance",
+"Suffix",
+"28"
+],
+[
+"Tower Shields",
+"+(21—25)% to Fire Resistance",
+"Suffix",
+"28"
+],
+[
+"Rings",
+"+(21—25)% to Fire Resistance",
+"Suffix",
+"28"
+],
+[
+"Amulets",
+"+(21—25)% to Fire Resistance",
+"Suffix",
+"28"
+],
+[
+"Belts",
+"+(21—25)% to Fire Resistance",
+"Suffix",
+"28"
+],
+[
+"Bucklers",
+"+(21—25)% to Fire Resistance",
+"Suffix",
+"28"
+],
+[
+"Foci",
+"+(21—25)% to Fire Resistance",
+"Suffix",
+"28"
+],
+[
+"Targes",
+"+(21—25)% to Fire Resistance",
+"Suffix",
+"28"
+],
+[
+"Crest Shields",
+"+(21—25)% to Fire Resistance",
+"Suffix",
+"28"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Insulation",
+"d": "",
+"r": [
+[
+"Helmets",
+"+(31—35)% to Fire Resistance",
+"Suffix",
+"48"
+],
+[
+"Body Armours",
+"+(31—35)% to Fire Resistance",
+"Suffix",
+"48"
+],
+[
+"Gloves",
+"+(31—35)% to Fire Resistance",
+"Suffix",
+"48"
+],
+[
+"Boots",
+"+(31—35)% to Fire Resistance",
+"Suffix",
+"48"
+],
+[
+"Tower Shields",
+"+(31—35)% to Fire Resistance",
+"Suffix",
+"48"
+],
+[
+"Rings",
+"+(31—35)% to Fire Resistance",
+"Suffix",
+"48"
+],
+[
+"Amulets",
+"+(31—35)% to Fire Resistance",
+"Suffix",
+"48"
+],
+[
+"Belts",
+"+(31—35)% to Fire Resistance",
+"Suffix",
+"48"
+],
+[
+"Bucklers",
+"+(31—35)% to Fire Resistance",
+"Suffix",
+"48"
+],
+[
+"Foci",
+"+(31—35)% to Fire Resistance",
+"Suffix",
+"48"
+],
+[
+"Targes",
+"+(31—35)% to Fire Resistance",
+"Suffix",
+"48"
+],
+[
+"Crest Shields",
+"+(31—35)% to Fire Resistance",
+"Suffix",
+"48"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Insulation",
+"d": "Removes a random modifier",
+"r": [
+[
+"Belts",
+"(26—30)% of Fire Damage taken Recouped as Life",
+"Suffix",
+"57"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Thawing",
+"d": "",
+"r": [
+[
+"Helmets",
+"+(11—15)% to Cold Resistance",
+"Suffix",
+"11"
+],
+[
+"Body Armours",
+"+(11—15)% to Cold Resistance",
+"Suffix",
+"11"
+],
+[
+"Gloves",
+"+(11—15)% to Cold Resistance",
+"Suffix",
+"11"
+],
+[
+"Boots",
+"+(11—15)% to Cold Resistance",
+"Suffix",
+"11"
+],
+[
+"Tower Shields",
+"+(11—15)% to Cold Resistance",
+"Suffix",
+"11"
+],
+[
+"Rings",
+"+(11—15)% to Cold Resistance",
+"Suffix",
+"11"
+],
+[
+"Amulets",
+"+(11—15)% to Cold Resistance",
+"Suffix",
+"11"
+],
+[
+"Belts",
+"+(11—15)% to Cold Resistance",
+"Suffix",
+"11"
+],
+[
+"Bucklers",
+"+(11—15)% to Cold Resistance",
+"Suffix",
+"11"
+],
+[
+"Foci",
+"+(11—15)% to Cold Resistance",
+"Suffix",
+"11"
+],
+[
+"Targes",
+"+(11—15)% to Cold Resistance",
+"Suffix",
+"11"
+],
+[
+"Crest Shields",
+"+(11—15)% to Cold Resistance",
+"Suffix",
+"11"
+]
+]
+},
+{
+"n": "Essence_of_Thawing",
+"d": "",
+"r": [
+[
+"Helmets",
+"+(21—25)% to Cold Resistance",
+"Suffix",
+"30"
+],
+[
+"Body Armours",
+"+(21—25)% to Cold Resistance",
+"Suffix",
+"30"
+],
+[
+"Gloves",
+"+(21—25)% to Cold Resistance",
+"Suffix",
+"30"
+],
+[
+"Boots",
+"+(21—25)% to Cold Resistance",
+"Suffix",
+"30"
+],
+[
+"Tower Shields",
+"+(21—25)% to Cold Resistance",
+"Suffix",
+"30"
+],
+[
+"Rings",
+"+(21—25)% to Cold Resistance",
+"Suffix",
+"30"
+],
+[
+"Amulets",
+"+(21—25)% to Cold Resistance",
+"Suffix",
+"30"
+],
+[
+"Belts",
+"+(21—25)% to Cold Resistance",
+"Suffix",
+"30"
+],
+[
+"Bucklers",
+"+(21—25)% to Cold Resistance",
+"Suffix",
+"30"
+],
+[
+"Foci",
+"+(21—25)% to Cold Resistance",
+"Suffix",
+"30"
+],
+[
+"Targes",
+"+(21—25)% to Cold Resistance",
+"Suffix",
+"30"
+],
+[
+"Crest Shields",
+"+(21—25)% to Cold Resistance",
+"Suffix",
+"30"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Thawing",
+"d": "",
+"r": [
+[
+"Helmets",
+"+(31—35)% to Cold Resistance",
+"Suffix",
+"48"
+],
+[
+"Body Armours",
+"+(31—35)% to Cold Resistance",
+"Suffix",
+"48"
+],
+[
+"Gloves",
+"+(31—35)% to Cold Resistance",
+"Suffix",
+"48"
+],
+[
+"Boots",
+"+(31—35)% to Cold Resistance",
+"Suffix",
+"48"
+],
+[
+"Tower Shields",
+"+(31—35)% to Cold Resistance",
+"Suffix",
+"48"
+],
+[
+"Rings",
+"+(31—35)% to Cold Resistance",
+"Suffix",
+"48"
+],
+[
+"Amulets",
+"+(31—35)% to Cold Resistance",
+"Suffix",
+"48"
+],
+[
+"Belts",
+"+(31—35)% to Cold Resistance",
+"Suffix",
+"48"
+],
+[
+"Bucklers",
+"+(31—35)% to Cold Resistance",
+"Suffix",
+"48"
+],
+[
+"Foci",
+"+(31—35)% to Cold Resistance",
+"Suffix",
+"48"
+],
+[
+"Targes",
+"+(31—35)% to Cold Resistance",
+"Suffix",
+"48"
+],
+[
+"Crest Shields",
+"+(31—35)% to Cold Resistance",
+"Suffix",
+"48"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Thawing",
+"d": "Removes a random modifier",
+"r": [
+[
+"Helmets",
+"(26—30)% of Cold Damage taken Recouped as Life",
+"Suffix",
+"57"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Grounding",
+"d": "",
+"r": [
+[
+"Helmets",
+"+(11—15)% to Lightning Resistance",
+"Suffix",
+"10"
+],
+[
+"Body Armours",
+"+(11—15)% to Lightning Resistance",
+"Suffix",
+"10"
+],
+[
+"Gloves",
+"+(11—15)% to Lightning Resistance",
+"Suffix",
+"10"
+],
+[
+"Boots",
+"+(11—15)% to Lightning Resistance",
+"Suffix",
+"10"
+],
+[
+"Tower Shields",
+"+(11—15)% to Lightning Resistance",
+"Suffix",
+"10"
+],
+[
+"Rings",
+"+(11—15)% to Lightning Resistance",
+"Suffix",
+"10"
+],
+[
+"Amulets",
+"+(11—15)% to Lightning Resistance",
+"Suffix",
+"10"
+],
+[
+"Belts",
+"+(11—15)% to Lightning Resistance",
+"Suffix",
+"10"
+],
+[
+"Bucklers",
+"+(11—15)% to Lightning Resistance",
+"Suffix",
+"10"
+],
+[
+"Foci",
+"+(11—15)% to Lightning Resistance",
+"Suffix",
+"10"
+],
+[
+"Targes",
+"+(11—15)% to Lightning Resistance",
+"Suffix",
+"10"
+],
+[
+"Crest Shields",
+"+(11—15)% to Lightning Resistance",
+"Suffix",
+"10"
+]
+]
+},
+{
+"n": "Essence_of_Grounding",
+"d": "",
+"r": [
+[
+"Helmets",
+"+(21—25)% to Lightning Resistance",
+"Suffix",
+"29"
+],
+[
+"Body Armours",
+"+(21—25)% to Lightning Resistance",
+"Suffix",
+"29"
+],
+[
+"Gloves",
+"+(21—25)% to Lightning Resistance",
+"Suffix",
+"29"
+],
+[
+"Boots",
+"+(21—25)% to Lightning Resistance",
+"Suffix",
+"29"
+],
+[
+"Tower Shields",
+"+(21—25)% to Lightning Resistance",
+"Suffix",
+"29"
+],
+[
+"Rings",
+"+(21—25)% to Lightning Resistance",
+"Suffix",
+"29"
+],
+[
+"Amulets",
+"+(21—25)% to Lightning Resistance",
+"Suffix",
+"29"
+],
+[
+"Belts",
+"+(21—25)% to Lightning Resistance",
+"Suffix",
+"29"
+],
+[
+"Bucklers",
+"+(21—25)% to Lightning Resistance",
+"Suffix",
+"29"
+],
+[
+"Foci",
+"+(21—25)% to Lightning Resistance",
+"Suffix",
+"29"
+],
+[
+"Targes",
+"+(21—25)% to Lightning Resistance",
+"Suffix",
+"29"
+],
+[
+"Crest Shields",
+"+(21—25)% to Lightning Resistance",
+"Suffix",
+"29"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Grounding",
+"d": "",
+"r": [
+[
+"Helmets",
+"+(31—35)% to Lightning Resistance",
+"Suffix",
+"48"
+],
+[
+"Body Armours",
+"+(31—35)% to Lightning Resistance",
+"Suffix",
+"48"
+],
+[
+"Gloves",
+"+(31—35)% to Lightning Resistance",
+"Suffix",
+"48"
+],
+[
+"Boots",
+"+(31—35)% to Lightning Resistance",
+"Suffix",
+"48"
+],
+[
+"Tower Shields",
+"+(31—35)% to Lightning Resistance",
+"Suffix",
+"48"
+],
+[
+"Rings",
+"+(31—35)% to Lightning Resistance",
+"Suffix",
+"48"
+],
+[
+"Amulets",
+"+(31—35)% to Lightning Resistance",
+"Suffix",
+"48"
+],
+[
+"Belts",
+"+(31—35)% to Lightning Resistance",
+"Suffix",
+"48"
+],
+[
+"Bucklers",
+"+(31—35)% to Lightning Resistance",
+"Suffix",
+"48"
+],
+[
+"Foci",
+"+(31—35)% to Lightning Resistance",
+"Suffix",
+"48"
+],
+[
+"Targes",
+"+(31—35)% to Lightning Resistance",
+"Suffix",
+"48"
+],
+[
+"Crest Shields",
+"+(31—35)% to Lightning Resistance",
+"Suffix",
+"48"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Grounding",
+"d": "Removes a random modifier",
+"r": [
+[
+"Gloves",
+"(26—30)% of Lightning Damage taken Recouped as Life",
+"Suffix",
+"57"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Alacrity",
+"d": "",
+"r": [
+[
+"Foci",
+"(13—15)% increased Cast Speed",
+"Suffix",
+"12"
+],
+[
+"Wands",
+"(13—15)% increased Cast Speed",
+"Suffix",
+"12"
+],
+[
+"Staves",
+"(19—23)% increased Cast Speed",
+"Suffix",
+"12"
+]
+]
+},
+{
+"n": "Essence_of_Alacrity",
+"d": "",
+"r": [
+[
+"Foci",
+"(16—18)% increased Cast Speed",
+"Suffix",
+"24"
+],
+[
+"Wands",
+"(16—18)% increased Cast Speed",
+"Suffix",
+"24"
+],
+[
+"Staves",
+"(24—28)% increased Cast Speed",
+"Suffix",
+"24"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Alacrity",
+"d": "",
+"r": [
+[
+"Foci",
+"(22—24)% increased Cast Speed",
+"Suffix",
+"48"
+],
+[
+"Wands",
+"(22—24)% increased Cast Speed",
+"Suffix",
+"48"
+],
+[
+"Staves",
+"(34—37)% increased Cast Speed",
+"Suffix",
+"48"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Alacrity",
+"d": "Removes a random modifier",
+"r": [
+[
+"Foci",
+"(18—20)% increased Mana Cost Efficiency",
+"Suffix",
+"57"
+],
+[
+"Wands",
+"(18—20)% increased Mana Cost Efficiency",
+"Suffix",
+"57"
+],
+[
+"Staves",
+"(28—32)% increased Mana Cost Efficiency",
+"Suffix",
+"57"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Opulence",
+"d": "",
+"r": [
+[
+"Helmets",
+"(6—10)% increased Rarity of Items found",
+"Suffix",
+"2"
+],
+[
+"Rings",
+"(6—10)% increased Rarity of Items found",
+"Suffix",
+"2"
+],
+[
+"Amulets",
+"(6—10)% increased Rarity of Items found",
+"Suffix",
+"2"
+],
+[
+"Boots",
+"(6—10)% increased Rarity of Items found",
+"Suffix",
+"2"
+],
+[
+"Gloves",
+"(6—10)% increased Rarity of Items found",
+"Suffix",
+"2"
+]
+]
+},
+{
+"n": "Essence_of_Opulence",
+"d": "",
+"r": [
+[
+"Helmets",
+"(11—14)% increased Rarity of Items found",
+"Suffix",
+"19"
+],
+[
+"Rings",
+"(11—14)% increased Rarity of Items found",
+"Suffix",
+"19"
+],
+[
+"Amulets",
+"(11—14)% increased Rarity of Items found",
+"Suffix",
+"19"
+],
+[
+"Boots",
+"(11—14)% increased Rarity of Items found",
+"Suffix",
+"19"
+],
+[
+"Gloves",
+"(11—14)% increased Rarity of Items found",
+"Suffix",
+"19"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Opulence",
+"d": "",
+"r": [
+[
+"Helmets",
+"(15—18)% increased Rarity of Items found",
+"Suffix",
+"32"
+],
+[
+"Rings",
+"(15—18)% increased Rarity of Items found",
+"Suffix",
+"32"
+],
+[
+"Amulets",
+"(15—18)% increased Rarity of Items found",
+"Suffix",
+"32"
+],
+[
+"Boots",
+"(15—18)% increased Rarity of Items found",
+"Suffix",
+"32"
+],
+[
+"Gloves",
+"(15—18)% increased Rarity of Items found",
+"Suffix",
+"32"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Opulence",
+"d": "Removes a random modifier",
+"r": [
+[
+"Gloves",
+"(10—15)% increased Quantity of Gold Dropped by Slain Enemies",
+"Suffix",
+"57"
+]
+]
+},
+{
+"n": "Lesser_Essence_of_Command",
+"d": "",
+"r": [
+[
+"Sceptres",
+"Allies in your Presence deal (35—44)% increased Damage",
+"Prefix",
+"6"
+]
+]
+},
+{
+"n": "Essence_of_Command",
+"d": "",
+"r": [
+[
+"Sceptres",
+"Allies in your Presence deal (55—64)% increased Damage",
+"Prefix",
+"26"
+]
+]
+},
+{
+"n": "Greater_Essence_of_Command",
+"d": "",
+"r": [
+[
+"Sceptres",
+"Allies in your Presence deal (75—89)% increased Damage",
+"Prefix",
+"48"
+]
+]
+},
+{
+"n": "Perfect_Essence_of_Command",
+"d": "Removes a random modifier",
+"r": [
+[
+"Sceptres",
+"Aura Skills have (15—20)% increased Magnitudes",
+"Suffix",
+"57"
+]
+]
+}
+],
+"alloy": [
+{
+"n": "Runic_Alloy",
+"rows": [
+[
+"Rings",
+"+(37—49) to maximum Runic Ward",
+"Prefix",
+"10"
+],
+[
+"Amulets",
+"(6—10)% increased maximum Runic Ward",
+"Prefix",
+"10"
+],
+[
+"Belts",
+"(15—20)% increased Runic Ward Regeneration Rate",
+"Prefix",
+"10"
+]
+]
+},
+{
+"n": "Adaptive_Alloy",
+"rows": [
+[
+"Staves",
+"Gain (42—52)% of Damage as Extra Fire Damage while you are missing Runic Ward",
+"Prefix",
+"20"
+],
+[
+"Wands",
+"Gain (21—26)% of Damage as Extra Fire Damage while you are missing Runic Ward",
+"Prefix",
+"20"
+],
+[
+"Sceptres",
+"(30—50)% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill",
+"Prefix",
+"20"
+],
+[
+"Gloves",
+"(10—15)% increased Attack Speed while missing Runic Ward",
+"Suffix",
+"20"
+]
+]
+},
+{
+"n": "Protective_Alloy",
+"rows": [
+[
+"Belts",
+"Recover (32—45) Runic Ward when a Charm is used",
+"Prefix",
+"20"
+],
+[
+"One Hand Swords",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"One Hand Axes",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"One Hand Maces",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Two Hand Swords",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Two Hand Axes",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Two Hand Maces",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Spears",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Bows",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Quarterstaves",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Daggers",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Crossbows",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Flails",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Talismans",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Sceptres",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Staves",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Wands",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Traps",
+"+(51—74) to maximum Runic Ward",
+"Suffix",
+"20"
+],
+[
+"Tower Shields",
+"Recover (10—15) Runic Ward when you Block",
+"Suffix",
+"10"
+],
+[
+"Bucklers",
+"Recover (10—15) Runic Ward when you Block",
+"Suffix",
+"10"
+],
+[
+"Targes",
+"Recover (10—15) Runic Ward when you Block",
+"Suffix",
+"10"
+],
+[
+"Crest Shields",
+"Recover (10—15) Runic Ward when you Block",
+"Suffix",
+"10"
+]
+]
+},
+{
+"n": "Expansive_Alloy",
+"rows": [
+[
+"Gloves",
+"Remnants can be collected from (35—50)% further away",
+"Suffix",
+"20"
+],
+[
+"Body Armours",
+"(35—50)% increased Presence Area of Effect",
+"Suffix",
+"20"
+],
+[
+"Helmets",
+"(18—29)% increased Mana Cost Efficiency",
+"Prefix",
+"20"
+],
+[
+"Boots",
+"Temporary Minion Skills have +(1—2) to Limit of Minions summoned",
+"Suffix",
+"20"
+]
+]
+},
+{
+"n": "Swift_Alloy",
+"rows": [
+[
+"Gloves",
+"(9—12)% increased Cast Speed",
+"Suffix",
+"36"
+],
+[
+"Rings",
+"(7—9)% increased Attack Speed",
+"Suffix",
+"36"
+],
+[
+"Tower Shields",
+"(30—49)% increased Totem Placement speed",
+"Suffix",
+"36"
+],
+[
+"Bucklers",
+"(30—49)% increased Totem Placement speed",
+"Suffix",
+"36"
+],
+[
+"Targes",
+"(30—49)% increased Totem Placement speed",
+"Suffix",
+"36"
+],
+[
+"Crest Shields",
+"(30—49)% increased Totem Placement speed",
+"Suffix",
+"36"
+],
+[
+"Foci",
+"(30—49)% increased Totem Placement speed",
+"Suffix",
+"36"
+]
+]
+},
+{
+"n": "Cyclonic_Alloy",
+"rows": [
+[
+"Body Armours",
+"(30—15)% reduced Slowing Potency of Debuffs on You",
+"Suffix",
+"36"
+],
+[
+"Boots",
+"(15—19)% increased Skill Effect Duration",
+"Suffix",
+"36"
+],
+[
+"Gloves",
+"(20—25)% increased Duration of Damaging Ailments on Enemies",
+"Suffix",
+"36"
+],
+[
+"Helmets",
+"(35—42)% increased Archon Buff duration",
+"Suffix",
+"36"
+]
+]
+},
+{
+"n": "Prismatic_Alloy",
+"rows": [
+[
+"Gloves",
+"Damage Penetrates (9—15)% Elemental Resistances",
+"Prefix",
+"36"
+],
+[
+"One Hand Swords",
+"(20—30)% increased Magnitude of Ailments you inflict",
+"Suffix",
+"36"
+],
+[
+"One Hand Axes",
+"(20—30)% increased Magnitude of Ailments you inflict",
+"Suffix",
+"36"
+],
+[
+"One Hand Maces",
+"(20—30)% increased Magnitude of Ailments you inflict",
+"Suffix",
+"36"
+],
+[
+"Two Hand Swords",
+"(20—30)% increased Magnitude of Ailments you inflict",
+"Suffix",
+"36"
+],
+[
+"Two Hand Axes",
+"(20—30)% increased Magnitude of Ailments you inflict",
+"Suffix",
+"36"
+],
+[
+"Two Hand Maces",
+"(20—30)% increased Magnitude of Ailments you inflict",
+"Suffix",
+"36"
+],
+[
+"Spears",
+"(20—30)% increased Magnitude of Ailments you inflict",
+"Suffix",
+"36"
+],
+[
+"Bows",
+"(20—30)% increased Magnitude of Ailments you inflict",
+"Suffix",
+"36"
+],
+[
+"Quarterstaves",
+"(20—30)% increased Magnitude of Ailments you inflict",
+"Suffix",
+"36"
+],
+[
+"Daggers",
+"(20—30)% increased Magnitude of Ailments you inflict",
+"Suffix",
+"36"
+],
+[
+"Crossbows",
+"(20—30)% increased Magnitude of Ailments you inflict",
+"Suffix",
+"36"
+],
+[
+"Flails",
+"(20—30)% increased Magnitude of Ailments you inflict",
+"Suffix",
+"36"
+],
+[
+"Talismans",
+"(20—30)% increased Magnitude of Ailments you inflict",
+"Suffix",
+"36"
+],
+[
+"Traps",
+"(20—30)% increased Magnitude of Ailments you inflict",
+"Suffix",
+"36"
+],
+[
+"Staves",
+"(40—50)% increased Exposure Effect",
+"Suffix",
+"36"
+],
+[
+"Wands",
+"(40—50)% increased Exposure Effect",
+"Suffix",
+"36"
+],
+[
+"Foci",
+"(40—50)% increased Exposure Effect",
+"Suffix",
+"36"
+],
+[
+"Sceptres",
+"Minions have (40—49)% increased Magnitude of Damaging Ailments",
+"Suffix",
+"36"
+]
+]
+},
+{
+"n": "Mystic_Alloy",
+"rows": [
+[
+"Helmets",
+"Spell Skills have (10—15)% increased Area of Effect",
+"Suffix",
+"36"
+],
+[
+"Gloves",
+"(10—15)% increased Area of Effect for Attacks",
+"Suffix",
+"36"
+],
+[
+"Boots",
+"+(10—15) to Spirit",
+"Suffix",
+"36"
+],
+[
+"Quivers",
+"Projectile Attacks have (25—35)% chance to Chain",
+"Suffix",
+"36"
+],
+[
+"Staves",
+"+1 to maximum number of Elemental Infusions",
+"Suffix",
+"36"
+],
+[
+"Wands",
+"+1 to maximum number of Elemental Infusions",
+"Suffix",
+"36"
+],
+[
+"Sceptres",
+"+1 to maximum number of Elemental Infusions",
+"Suffix",
+"36"
+]
+]
+},
+{
+"n": "Sovereign_Alloy",
+"rows": [
+[
+"One Hand Swords",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"One Hand Axes",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"One Hand Maces",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Two Hand Swords",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Two Hand Axes",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Two Hand Maces",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Spears",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Bows",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Quarterstaves",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Daggers",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Crossbows",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Flails",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Talismans",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Sceptres",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Staves",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Wands",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Traps",
+"(20—30)% increased effect of Socketed Augment Items",
+"Suffix",
+"52"
+],
+[
+"Helmets",
+"(24—30)% increased Runic Ward",
+"Prefix",
+"20"
+],
+[
+"Body Armours",
+"(24—30)% increased Runic Ward",
+"Prefix",
+"20"
+],
+[
+"Gloves",
+"(24—30)% increased Runic Ward",
+"Prefix",
+"20"
+],
+[
+"Boots",
+"(24—30)% increased Runic Ward",
+"Prefix",
+"20"
+],
+[
+"Tower Shields",
+"(24—30)% increased Runic Ward",
+"Prefix",
+"20"
+],
+[
+"Bucklers",
+"(24—30)% increased Runic Ward",
+"Prefix",
+"20"
+],
+[
+"Foci",
+"(24—30)% increased Runic Ward",
+"Prefix",
+"20"
+],
+[
+"Targes",
+"(24—30)% increased Runic Ward",
+"Prefix",
+"20"
+],
+[
+"Crest Shields",
+"(24—30)% increased Runic Ward",
+"Prefix",
+"20"
+],
+[
+"Rings",
+"(20—30)% increased Explicit Resistance Modifier magnitudes",
+"Prefix",
+"52"
+],
+[
+"Amulets",
+"(20—30)% increased Explicit Resistance Modifier magnitudes",
+"Prefix",
+"52"
+],
+[
+"Belts",
+"(20—30)% increased Explicit Resistance Modifier magnitudes",
+"Prefix",
+"52"
+]
+]
+},
+{
+"n": "Celestial_Alloy",
+"rows": [
+[
+"Staves",
+"+(142—188) to maximum Mana+1 to Level of all Spell Skills",
+"Prefix",
+"52"
+],
+[
+"Wands",
+"+(142—188) to maximum Mana+1 to Level of all Spell Skills",
+"Prefix",
+"52"
+],
+[
+"One Hand Swords",
+"+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"Prefix",
+"52"
+],
+[
+"One Hand Axes",
+"+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"Prefix",
+"52"
+],
+[
+"One Hand Maces",
+"+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"Prefix",
+"52"
+],
+[
+"Two Hand Swords",
+"+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"Prefix",
+"52"
+],
+[
+"Two Hand Axes",
+"+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"Prefix",
+"52"
+],
+[
+"Two Hand Maces",
+"+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"Prefix",
+"52"
+],
+[
+"Spears",
+"+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"Prefix",
+"52"
+],
+[
+"Bows",
+"+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"Prefix",
+"52"
+],
+[
+"Quarterstaves",
+"+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"Prefix",
+"52"
+],
+[
+"Daggers",
+"+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"Prefix",
+"52"
+],
+[
+"Crossbows",
+"+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"Prefix",
+"52"
+],
+[
+"Flails",
+"+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"Prefix",
+"52"
+],
+[
+"Talismans",
+"+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"Prefix",
+"52"
+],
+[
+"Traps",
+"+(327—427) to Accuracy Rating(5—8)% increased Critical Hit Chance",
+"Prefix",
+"52"
+]
+]
+},
+{
+"n": "Transcendent_Alloy",
+"rows": [
+[
+"Staves",
+"Gain (11—16)% of Elemental Damage as Extra Cold Damage(39—47)% increased Cast Speed",
+"Suffix",
+"52"
+],
+[
+"Foci",
+"Gain (7—11)% of Elemental Damage as Extra Cold Damage(26—31)% increased Cast Speed",
+"Suffix",
+"52"
+],
+[
+"Wands",
+"Gain (7—11)% of Elemental Damage as Extra Cold Damage(26—31)% increased Cast Speed",
+"Suffix",
+"52"
+],
+[
+"One Hand Swords",
+"(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"Suffix",
+"52"
+],
+[
+"One Hand Axes",
+"(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"Suffix",
+"52"
+],
+[
+"One Hand Maces",
+"(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"Suffix",
+"52"
+],
+[
+"Two Hand Swords",
+"(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"Suffix",
+"52"
+],
+[
+"Two Hand Axes",
+"(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"Suffix",
+"52"
+],
+[
+"Two Hand Maces",
+"(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"Suffix",
+"52"
+],
+[
+"Spears",
+"(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"Suffix",
+"52"
+],
+[
+"Bows",
+"(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"Suffix",
+"52"
+],
+[
+"Quarterstaves",
+"(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"Suffix",
+"52"
+],
+[
+"Daggers",
+"(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"Suffix",
+"52"
+],
+[
+"Crossbows",
+"(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"Suffix",
+"52"
+],
+[
+"Flails",
+"(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"Suffix",
+"52"
+],
+[
+"Talismans",
+"(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"Suffix",
+"52"
+],
+[
+"Traps",
+"(15—20)% increased Physical Damage+(7—10) to all Attributes",
+"Suffix",
+"52"
+]
+]
+},
+{
+"n": "The_Runebinders_Alloy",
+"rows": [
+[
+"Staves",
+"(25—50)% chance to gain Nature's Archon when your Plants Overgrow",
+"Suffix",
+"52"
+],
+[
+"Wands",
+"+1 to Limit for Elemental Skills",
+"Suffix",
+"52"
+],
+[
+"Sceptres",
+"+(3—4) maximum stacks of Puppet Master",
+"Suffix",
+"52"
+],
+[
+"Crossbows",
+"+2 to Ballista Totem Limit",
+"Suffix",
+"52"
+],
+[
+"Bows",
+"(40—50)% increased Effect of your Mark Skills",
+"Suffix",
+"52"
+]
+]
+},
+{
+"n": "The_Runefathers_Alloy",
+"rows": [
+[
+"One Hand Maces",
+"(60—75)% chance for Skills to retain 40% of Glory on use",
+"Suffix",
+"52"
+],
+[
+"Two Hand Maces",
+"(60—75)% chance for Skills to retain 40% of Glory on use",
+"Suffix",
+"52"
+],
+[
+"Quarterstaves",
+"Tempest Bells are destroyed after an additional (4—5) Hits",
+"Suffix",
+"52"
+],
+[
+"Spears",
+"+(8—10) to Weapon Range",
+"Suffix",
+"52"
+],
+[
+"Talismans",
+"Lightning Damage from Hits also Contributes to Flammability and Ignite Magnitudes",
+"Suffix",
+"52"
+]
+]
+}
+]
+}
