@@ -570,6 +570,10 @@ check(pW.hard is None, "Well stat alone: no hardest stat")
 nl_ = G.needed_ilvl(G.Goal([(1, [lifew])]), rpool)
 check(nl_ == max(rpool.by_id[i][1][2] for i in lifew.ids) and nl_ <= rpool.ilvl, ("needed item level", nl_))
 check(G.needed_ilvl(gR, rpool) >= G.LICH_LEVEL, "a Well of Souls stat needs item level 65+")
+g_l = G.Goal([(2, [G.make_want(rpool, "prefix", "IncreasedLife", 1, "Life"), G.make_want(rpool, "suffix", "FireResistance", 2, "Fire")])])
+tip_ = G.loosen_tip(g_l, rpool, 50)
+check(tip_ and "Money saver" in tip_ and "x as likely" in tip_, tip_)
+check(G.loosen_tip(g_l, rpool, 2) is None, "no tip for a cheap craft")
 pX = G.Policy(G.Goal([(3, [lifew, G.make_want(rpool, "suffix", "FireResistance", 3, "Fire"),
                           G.make_want(rpool, "suffix", "ColdResistance", 3, "Cold")])]), rpool, {"fracture": True}, E_, "Rings")
 fx_ = G.new_item(); fx_["rarity"] = "rare"

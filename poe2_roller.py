@@ -6564,6 +6564,10 @@ class App(tk.Tk):
                         + ("Buying is cheaper (route D)." if buy < roll else "Rolling it yourself is cheaper."))
             for n in R.get("notes") or []:
                 msg += "  " + n
+            if ch and R.get("goal") is not None:
+                tip = GD.loosen_tip(R["goal"], R["pool"], ch.mean_cost())
+                if tip:
+                    msg += "  " + tip
             if unk:
                 msg += "  No price for: " + ", ".join(sorted(unk)) + " (counted as free)."
             self.g_status.config(text=msg, fg=GREEN if not unk else ORANGE)

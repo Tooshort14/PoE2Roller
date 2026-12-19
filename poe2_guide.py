@@ -1353,6 +1353,25 @@ def needed_ilvl(goal, pool):
     return min(pool.ilvl, need)
 
 
+def loosen_tip(goal, pool, cost_div, min_div=10.0):
+    """A money saver for a costly goal: accepting one more tier of the rarest stat, and how much likelier that
+    makes it. None when the craft is cheap or no stat gets much likelier."""
+    if cost_div < min_div:
+        return None
+    for w, p in hardest_stats(goal, pool, 3):
+        lad = sorted([m for m in pool.base.get(w.side, []) if m[0] == w.family], key=lambda m: -m[2])
+        depth = sum(1 for m in lad if m[1] in w.ids)
+        if depth >= len(lad) or depth != len(w.ids):
+            continue
+        wider = make_want(pool, w.side, w.family, depth + 1, w.label)
+        p2 = pool.chance(w.side, RARE_MIN["Perfect"], wider.ids)
+        if p > 0 and p2 / p >= 1.5:
+            tiers = "T1 only" if depth == 1 else f"T1 to T{depth}"
+            return (f"Money saver: {w.label} is the rarest stat ({tiers}: {one_in(p)} per Perfect Exalted Orb). "
+                    f"Accepting T{depth + 1} too makes it about {p2 / p:.1f}x as likely.")
+    return None
+
+
 def hardest_stats(goal, pool, n=3):
     """The rarest stats of a goal: [(want, chance per Perfect Exalted Orb on its side)], rarest first."""
     out = []

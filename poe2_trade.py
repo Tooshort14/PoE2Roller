@@ -326,10 +326,13 @@ class TradeClient:
             self._limits(e.headers or {})
             if e.code == 429:
                 try:
-                    self.wait_until = self.clock() + int((e.headers or {}).get("Retry-After", 60))
+                    secs = int((e.headers or {}).get("Retry-After", 60))
                 except ValueError:
-                    self.wait_until = self.clock() + 60
-                raise RateLimited("too many requests: try again in a minute")
+                    secs = 60
+                self.wait_until = max(self.wait_until, self.clock() + secs)
+                left = int(self.wait_until - self.clock())
+                raise RateLimited("too many requests: try again in "
+                                  + (f"{left // 60 + (left % 60 > 0)} minutes" if left > 90 else "a minute"))
             raise
 
     def prices(self, query, league, n=10):
