@@ -100,9 +100,14 @@ class Goal:
         return cls([(g["need"], [Want.from_json(w) for w in g["wants"]]) for g in data])
 
     def satisfied(self, mods):
-        """The wants met by these mods (a mod meets at most one want)."""
-        ids = {m[1] for m in mods}
-        return {w for w in self.wants if w.ids & ids}
+        """The wants met by these mods. Remembers the last answer: a decision asks it many times for one item."""
+        key = tuple(m[1] for m in mods)
+        if key == getattr(self, "_sat_key", None):
+            return self._sat
+        ids = set(key)
+        got = {w for w in self.wants if w.ids & ids}
+        self._sat_key, self._sat = key, got
+        return got
 
     def progress(self, mods):
         got = self.satisfied(mods)
@@ -439,9 +444,6 @@ class Policy:
                 return "essence", {"use": "Essence", "essence": self.ess[:2], "name": self.o["essence"]}, "make it rare"
             return "regal", {"use": "Regal", "tier": self.o["rtier"]}, "make it rare"
         # rare
-        if not g.can_finish(mods):
-            # a side is full of what we need? then a good mod has to go: only worth it if a bad mod can go first
-            pass
         need = {s: g.need_count(mods, s) for s in ("prefix", "suffix")}
         miss = {s: g.missing(mods, s) for s in ("prefix", "suffix")}
         # wanted stats that only an unwanted mod blocks (same mod group, e.g. a too-low tier of it)
@@ -581,15 +583,16 @@ def _rank(step):
     return STEP_ORDER.index(step) if step in STEP_ORDER else len(STEP_ORDER)
 
 
-def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, max_actions=250, max_bases=80,
-             record=True, budget=None, start_repeat=False):
+def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, max_actions=250, max_bases=400,
+             record=True, budget=None, start_repeat=False, work=None):
     """Craft `runs` finished items the way a player would: a base that goes wrong (stuck, or more than
     max_actions uses) is put aside and a new one started, and everything spent counts toward the item that finally
     makes it. A run fails only after max_bases bases. price(name) -> cost in exalted orbs or None.
     start: an item to begin from (your own item: no new bases, a dead end fails the run).
     budget: give a run up once it has spent this much (the search uses it to skip hopeless routes fast).
     start_repeat: `start` is a base you buy (a part-done magic base at base_price): a dead end means buying
-    another one, not failing."""
+    another one, not failing.
+    work: stop after about this many currency uses in total (a very hard goal then reports fewer runs)."""
     rng = random.Random(seed)
     sim = Sim(policy.pool, rng)
     res = Result(policy)
@@ -607,7 +610,10 @@ def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, m
         return pc[name]
 
     goal = policy.goal
+    total = 0
     for _ in range(runs):
+        if work and total > work and res.runs >= 30:
+            break
         res.runs += 1
         spent = 0.0
         bases = 0
@@ -642,6 +648,7 @@ def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, m
                 uses[BASE] = uses.get(BASE, 0) + 1
                 continue
             acts += 1
+            total += 1
             names = policy.cost_names(act)
             before = item_score(goal, item)
             if act.get("lock"):
@@ -728,7 +735,7 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
             return seen[k]
         cap = 12 * best[0] if best[0] < float("inf") else None
         r = simulate(pol, runs=n, seed=seed, price=price, base_price=base_price, start=start, budget=cap,
-                     max_actions=250, max_bases=40, start_repeat=start_repeat)
+                     max_actions=250, max_bases=60, start_repeat=start_repeat, work=40000)
         if allowed and any(c and not allowed(nm) for nm, c in r.uses.items() if nm != BASE):
             r.done = 0
         seen[k] = r
@@ -774,7 +781,8 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
         k = r.policy.key()
         if k not in finals:
             finals[k] = simulate(r.policy, runs=final_runs, seed=seed + 1, price=price, base_price=base_price,
-                                 start=start, max_actions=250, max_bases=40, start_repeat=start_repeat)
+                                 start=start, max_actions=250, max_bases=400, start_repeat=start_repeat,
+                                 work=250000)
         tick()
     allr = [r for r in finals.values() if r.done]
     if not allr:
@@ -922,10 +930,15 @@ def guide(res, base_name, ilvl):
         fwd = [b for b in nx if _rank(b) > _rank(s) and b not in fixes]
         back = [b for b in nx if b in fixes or _rank(b) <= _rank(s)]
         if s == "trans":
+            lines.append(("keep", f"Keep a base that shows a stat you want ({one_in(hit)}):"))
             if pol.o.get("seed") == "hard" and pol.hard:
-                lines.append(("keep", f"Keep a base only if it shows {pol.hard.label} ({one_in(hit)})"))
-            else:
-                lines.append(("keep", f"Keep a base that shows a stat you want ({one_in(hit)})"))
+                hs = pol.hard.side
+                lines.append(("note", f"   On the {hs} side only {pol.hard.label} counts: it's the hardest stat, so "
+                                      f"it has to come first"))
+            for target, labels in trans_branches(pol).items():
+                if target in num and len(labels) < len(pol.goal.wants):
+                    shown = ", ".join(labels[:3]) + (" or another" if len(labels) > 3 else "")
+                    lines.append(("keep", f"   {shown}: go to {go(target)}"))
             lines.append(("miss", "Otherwise put it aside and do the next base"))
         elif s == "aug":
             lines.append(("keep", f"Hit ({one_in(hit)}): go to {go(min(fwd, key=_rank)) if fwd else 'the next step'}"))
@@ -986,6 +999,21 @@ def guide(res, base_name, ilvl):
     for i, st in enumerate(steps):
         st["n"] = i + 1
     return steps
+
+
+def trans_branches(pol):
+    """{next step: [labels]}: where a fresh magic item with one wanted stat (its best tier) goes next."""
+    out = {}
+    for w in pol.goal.wants:
+        ms = [pol.pool.by_id[i][1] for i in w.ids if i in pol.pool.by_id]
+        if not ms:
+            continue
+        m = max(ms, key=lambda x: x[2])
+        item = {"rarity": "magic", "mods": [tuple(m) + (w.side,)], "locked": set(), "corrupted": False}
+        nxt = pol.next_action(item)[0]
+        if nxt not in ("restart", "stuck"):
+            out.setdefault(nxt, []).append(w.label)
+    return out
 
 
 def _sample_act(pol, step):

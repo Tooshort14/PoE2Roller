@@ -6222,6 +6222,17 @@ class App(tk.Tk):
                         fam = self.affixes.family(cls, kind, r["family"])
                     except Exception:
                         fam = None
+                if fam is None and kind in ("Prefix", "Suffix") and "desecrated" not in (r.get("flags") or "").lower():
+                    # the affix name wasn't known (an item from someone's post, another patch...): match its text
+                    alts = [f for f in self.affixes.families_from_text(cls, "\n".join(r.get("lines") or []))
+                            if f.affix == kind]
+                    fam = alts[0] if alts else None
+                    if fam is not None and not r.get("tier"):
+                        gt = r.get("game_tier")
+                        try:
+                            r = dict(r, tier=int(gt)) if gt else r
+                        except (TypeError, ValueError):
+                            pass
                 if fam is None:
                     skipped += 1
                     continue
@@ -6454,8 +6465,9 @@ class App(tk.Tk):
         if picked not in [k for k, _t in cards]:
             picked = "cheapest"
             self.vars["g_route"].set(picked)
+        ncol = max(3, len(cards))
         for i in range(4):
-            self.g_cards.columnconfigure(i, weight=1 if i < len(cards) else 0, uniform="gcard" if i < len(cards) else "")
+            self.g_cards.columnconfigure(i, weight=1 if i < ncol else 0, uniform="gcard" if i < ncol else "")
         for i, (key, title) in enumerate(cards):
             res = R.get(key)
             if not res:
@@ -6478,7 +6490,7 @@ class App(tk.Tk):
             n_steps = len([s for s in res.steps if res.steps[s][0]]) + 2
             bases = res.per_item(GD.BASE)
             p90 = res.pct_cost()
-            facts = [("Bad run (9 in 10 cost less)", self._g_money(p90) if p90 != float("inf") else "often gives up"),
+            facts = [("Bad run (9 in 10 cost less)", self._g_money(p90) if p90 != float("inf") else "very swingy"),
                      ("Bases per finished item", f"≈ {bases:,.1f}" if bases < 10 else f"≈ {bases:,.0f}"),
                      ("Steps", str(n_steps)), ("Kinds of currency", str(len(res.kinds())))]
             if key == "part":
@@ -6569,7 +6581,7 @@ class App(tk.Tk):
             row=n + 1, column=1, sticky="e")
         p90 = res.pct_cost()
         tk.Label(f, text=(f"For a bad run (9 in 10 cost less) bring {self._g_money(p90)}." if p90 != float("inf")
-                          else "This route often gives up before it finishes: bring spare currency."), bg=CARD,
+                          else "Very swingy: some tries take hundreds of bases. Bring spare currency."), bg=CARD,
                  fg=MUTED, font=("Segoe UI", 8), wraplength=230, justify="left").grid(
             row=n + 2, column=0, columnspan=2, sticky="w", pady=(4, 0))
         c2, f2 = self._card(aside, "LIVE HELPER")
@@ -10631,7 +10643,7 @@ class StatPicker(tk.Toplevel):
         ttk.Label(top, text="Search").grid(row=0, column=3, padx=(0, 8))
         sw = ttk.Frame(top, style="Card.TFrame")
         sw.grid(row=0, column=4, sticky="w")
-        e = ttk.Entry(sw, textvariable=self.search_var, width=22)
+        e = ttk.Entry(sw, textvariable=self.search_var, width=30)
         e.pack(side="left")
         self.search_var.trace_add("write", lambda *a: self._fill())
         pb = ttk.Button(sw, text="Paste stats", command=self._paste_stats)
