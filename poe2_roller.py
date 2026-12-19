@@ -1274,6 +1274,7 @@ class App(tk.Tk):
         self.pool = AX.ModPool()
         self.extra = AX.ModExtra()
         self.affixes.add_des_families(self.extra)
+        self.affixes.add_blood_families(self.extra)
         for mid, nm in getattr(self.pool, "rune_names", {}).items():     # rune mods get names like the rest
             self.extra.names.setdefault(mid, nm)
         self.targets = []                 # Chaos spam stats: AX.Target, at most 3
@@ -6013,13 +6014,16 @@ class App(tk.Tk):
             base = self.pool.best_variant(cls, [], "") or next(iter(self.pool.data[cls]))
         rune = self.vars["g_rune"].get()
         one = self.pool.with_rune(cls, base, rune) if rune else self.pool.data[cls][base]
-        return cls, base, GD.Pool(one, ilvl, self.extra.desecrated_pool(cls, base), self.extra.names), ilvl
+        return cls, base, GD.Pool(one, ilvl, self.extra.desecrated_pool(cls, base), self.extra.names,
+                                  self.extra.blood_pool(cls, base)), ilvl
 
     def _g_goal(self, pool):
         must, anyof = [], []
         for fam, depth, group in self.guide_chosen():
             if fam.desecrated:
                 w = GD.make_des_want(pool, fam.affix.lower(), fam.family, fam.label())
+            elif fam.bloodforged:
+                w = GD.make_blood_want(pool, fam.family, fam.label())
             elif fam.essence:
                 w = GD.make_essence_want([fam.tiers[t][0] for t in fam.tier_names() if fam.tiers.get(t)],
                                          fam.affix.lower(), fam.family, depth, fam.label(), fam.groups)
@@ -6210,9 +6214,10 @@ class App(tk.Tk):
                 affix_tag(self.g_goal_box, fam.affix).grid(row=r, column=0, sticky="w")
                 tk.Label(self.g_goal_box, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 9), anchor="w").grid(
                     row=r, column=1, sticky="w", padx=(4, 10))
-                tag = ("Well of Souls" if fam.desecrated else "Essence" if fam.essence and
-                       len(fam.tier_names()) == 1 else GUIDE_DEPTHS.get(depth, "T1 or T2"))
-                tk.Label(self.g_goal_box, text=tag, bg=FIELD, fg=BLUE if tag in ("Well of Souls", "Essence") else TEXT,
+                tag = ("Well of Souls" if fam.desecrated else "Bloodmark" if fam.bloodforged else "Essence"
+                       if fam.essence and len(fam.tier_names()) == 1 else GUIDE_DEPTHS.get(depth, "T1 or T2"))
+                tk.Label(self.g_goal_box, text=tag, bg=FIELD,
+                         fg=BLUE if tag in ("Well of Souls", "Essence", "Bloodmark") else TEXT,
                          font=("Segoe UI", 9), padx=8, pady=1).grid(row=r, column=2, sticky="e", pady=1)
                 r += 1
 
@@ -11009,6 +11014,19 @@ class StatPicker(tk.Toplevel):
         ids = {m[1] for k in ("prefix", "suffix") for m in one.get(k, [])}
         return any(r["Mod ID"] in ids for r in fam.rows(fam.tier_names()))
 
+    def _blood_on_base(self, fam):
+        """A Bloodforged stat a Bloodmark can give on this base."""
+        ids = {r[1] for r in self.app.extra.blood_pool(self.cls, self.variant_var.get())}
+        return any(r["Mod ID"] in ids for r in fam.rows(fam.tier_names()))
+
+    def _special_ok(self, fam):
+        """Well of Souls / Bloodforged stats: only those this base can get."""
+        if fam.desecrated:
+            return self._des_on_base(fam)
+        if getattr(fam, "bloodforged", False):
+            return self._blood_on_base(fam)
+        return True
+
     @staticmethod
     def _ess_on_base(fam, pool):
         """An essence stat this base rolls as one of its own tiers: it's listed as that normal stat."""
@@ -11038,8 +11056,8 @@ class StatPicker(tk.Toplevel):
         """A chosen stat the new base can still get: its own pool, the Well of Souls, or an essence."""
         if self._on_base(fam, ids):
             return True
-        if getattr(fam, "desecrated", False):
-            return self._des_on_base(fam)
+        if getattr(fam, "desecrated", False) or getattr(fam, "bloodforged", False):
+            return self._special_ok(fam)
         return bool(getattr(fam, "essence", False))
 
     def _base_changed(self):
@@ -11123,11 +11141,11 @@ class StatPicker(tk.Toplevel):
         if any(ch.isdigit() for ch in raw):
             line_hits = {id(f) for f in self.data.families_from_text(self.cls, raw, essence=self.guide)}
         for fam in self.data.families(self.cls, essence=self.guide):
-            if ids and not (fam.essence or fam.desecrated) and not self._on_base(fam, ids):
+            if ids and not (fam.essence or fam.desecrated or fam.bloodforged) and not self._on_base(fam, ids):
                 continue
             if fam.essence and self._ess_on_base(fam, pool):
                 continue
-            if fam.desecrated and not self._des_on_base(fam):
+            if not self._special_ok(fam):
                 continue
             if line_hits is not None:
                 if id(fam) in line_hits:
@@ -11135,7 +11153,8 @@ class StatPicker(tk.Toplevel):
                 continue
             hay = " ".join([fam.affix, fam.label(), fam.text("T1"), fam.text("T2"), fam.family,
                             " ".join(fam.all_names()), " ".join(fam.essences),
-                            "essence" if fam.essence else "", "well of souls desecrated" if fam.desecrated else ""]).lower()
+                            "essence" if fam.essence else "", "well of souls desecrated" if fam.desecrated else "",
+                            "bloodmark bloodforged bloodvial" if fam.bloodforged else ""]).lower()
             if words and not all(w in hay for w in words):
                 continue
             groups.setdefault(fam.affix, []).append(fam)
@@ -11152,8 +11171,8 @@ class StatPicker(tk.Toplevel):
                              tags=("prefix_head" if affix == "Prefix" else "suffix_head",))
             for fam in fams:
                 mark = "✓  " if id(fam) in chosen else "    "
-                if fam.essence or fam.desecrated:
-                    kind = "essence" if fam.essence else "Well of Souls"
+                if fam.essence or fam.desecrated or fam.bloodforged:
+                    kind = "essence" if fam.essence else "Bloodmark" if fam.bloodforged else "Well of Souls"
                     vals = (mark + fam.label() + f"  ·  {kind} only", range_text(fam.text("T1")) or fam.text("T1"),
                             (range_text(fam.text("T2")) or fam.text("T2")) if fam.text("T2") else "-",
                             kind, kind)
@@ -11189,6 +11208,11 @@ class StatPicker(tk.Toplevel):
                                + ("Weights: Craft of Exile's community estimates." if self._weighted() else
                                   "Best case: every allowed tier counts as equally likely, but top tiers are much "
                                   "rarer in the game (often 10 to 50 times)."))
+            return
+        if fam.bloodforged:
+            self.detail.config(text="Suffix   ·   Bloodforged: only a Bloodmark (Bloodvial) at the Reforging Bench "
+                                    "gives this, picked at random from this item type's list. The planner adds the "
+                                    "Bloodvial step for you.")
             return
         if fam.desecrated:
             nm = fam.tiers[fam.tier_names()[0]][0]["Affix name"]
@@ -11254,8 +11278,8 @@ class StatPicker(tk.Toplevel):
         ids = self._pool_ids()
         pool = self._pool()
         on = [f for f in fams if not (f.essence and self._ess_on_base(f, pool)) and
-              not (f.desecrated and not self._des_on_base(f)) and
-              (not ids or f.essence or f.desecrated or self._on_base(f, ids))]
+              self._special_ok(f) and
+              (not ids or f.essence or f.desecrated or f.bloodforged or self._on_base(f, ids))]
         off = len(fams) - len(on)
         added = 0
         for fam in on:
@@ -11318,8 +11342,9 @@ class StatPicker(tk.Toplevel):
                 gb = ttk.Combobox(row, textvariable=gv, values=list(GUIDE_GROUPS), state="readonly", width=10)
                 gb.pack(side="left", padx=(0, 6))
                 gb.bind("<<ComboboxSelected>>", lambda e: self._show_chosen())
-            if self.guide and (fam.desecrated or fam.essence and len(fam.tier_names()) == 1):
-                tk.Label(row, text="Well of Souls" if fam.desecrated else "Essence", bg=FIELD, fg=BLUE,
+            if self.guide and (fam.desecrated or fam.bloodforged or fam.essence and len(fam.tier_names()) == 1):
+                tk.Label(row, text="Well of Souls" if fam.desecrated else "Bloodmark" if fam.bloodforged else
+                         "Essence", bg=FIELD, fg=BLUE,
                          font=("Segoe UI", 9), width=12, pady=2).pack(side="left")
             else:
                 cb = ttk.Combobox(row, textvariable=var, state="readonly", width=9,

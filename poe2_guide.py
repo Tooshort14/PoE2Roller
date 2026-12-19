@@ -322,7 +322,41 @@ def essence_matches(goal, pool, cls, essences, name):
 
 def essence_only(goal, pool):
     """The wanted stats no orb can roll on this base (only an essence gives them)."""
-    return [w for w in goal.wants if not any(i in pool.by_id or i in pool.des_by_id for i in w.ids)]
+    bl = getattr(pool, "blood_by_id", {})
+    return [w for w in goal.wants if not any(i in pool.by_id or i in pool.des_by_id or i in bl for i in w.ids)]
+
+
+def blood_only(goal, pool):
+    """The wanted Bloodforged stats (only a Bloodmark at the Reforging Bench gives them)."""
+    bl = getattr(pool, "blood_by_id", {})
+    return [w for w in goal.wants if w.ids and all(i in bl for i in w.ids)]
+
+
+def make_blood_want(pool, family, label=""):
+    """A wanted Bloodforged suffix (one tier)."""
+    ids = [m[1] for m in pool.blood if m[0] == family]
+    groups = set()
+    for m in pool.blood:
+        if m[0] == family:
+            groups |= set(m[4])
+    return Want("suffix", family, ids, label or family, groups) if ids else None
+
+
+# Bloodvial per faction tag of the Bloodforged mods (estimate from the item types each vial names)
+BLOODVIAL = {"conquerors_karui_mod": "Bloodvial of Komaki", "conquerors_ezomyte_mod": "Bloodvial of Eldra",
+             "conquerors_maraketh_mod": "Bloodvial of Rithva", "conquerors_vampire_mod": "Bloodvial of Sevira"}
+
+
+def blood_vial(pool, want):
+    """(faction tag, vial name, chance) for the Bloodvial with the best odds of giving this stat on this base."""
+    best = None
+    for mid in want.ids:
+        for f in pool.blood_fac.get(mid, []):
+            n = sum(1 for m in pool.blood if f in pool.blood_fac.get(m[1], []))
+            c = sum(1 for i in want.ids if f in pool.blood_fac.get(i, [])) / n if n else 0
+            if f in BLOODVIAL and (best is None or c > best[2]):
+                best = (f, BLOODVIAL[f], c)
+    return best
 
 
 def des_only(goal, pool):
@@ -397,7 +431,7 @@ def make_want(pool, side, family, depth, label=""):
 class Pool:
     """One base's mods with fast weighted draws. Entries are pool tuples (family, id, level, weight, groups)."""
 
-    def __init__(self, pool_one, ilvl, des_one=None, texts=None):
+    def __init__(self, pool_one, ilvl, des_one=None, texts=None, blood=None):
         self.ilvl = ilvl
         self.base = {k: [m for m in pool_one.get(k, []) if m[2] <= ilvl and m[3] > 0] for k in ("prefix", "suffix")}
         self._cache = {}
@@ -406,6 +440,11 @@ class Pool:
         self.des = {k: [tuple(m) for m in (des_one or {}).get(k, []) if m[2] <= ilvl] for k in ("prefix", "suffix")}
         self.des_by_id = {m[1]: (k, m) for k in ("prefix", "suffix") for m in self.des[k]}
         self.texts = texts or {}          # mod id -> text, for the written steps
+        # Bloodforged suffixes a Bloodmark can become (level 65): (family, id, level, weight, groups); factions
+        rows = [r for r in (blood or []) if r[2] <= ilvl]
+        self.blood = [tuple(r[:4]) + (tuple(r[4]),) for r in rows]
+        self.blood_by_id = {m[1]: m for m in self.blood}
+        self.blood_fac = {r[1]: list(r[5]) if len(r) > 5 else [] for r in rows}
 
     def text(self, mod):
         """Readable text of a pool mod (its game text when known, else its family)."""
@@ -681,6 +720,23 @@ class Sim:
                 if len(item["mods"]) > n0:
                     item["locked"].add(item["mods"][-1][1])
             return True
+        if k == "Bloodmark":         # Bloodvial on a suffix: at the bench it becomes a random Bloodforged mod
+            if r != "rare" or item["locked"]:
+                return False
+            m = next((x for x in item["mods"] if x[1] == act["mark"] and x[5] == "suffix"), None)
+            if m is None:
+                return False
+            item["mods"].remove(m)
+            blocked = groups_on(item)
+            cands = [b for b in self.pool.blood if act["faction"] in self.pool.blood_fac.get(b[1], [])
+                     and not (set(b[4]) & blocked)]
+            if not cands:
+                item["mods"].append(m)
+                return False
+            b = self.rng.choice(cands)
+            item["mods"].append(tuple(b[:5]) + ("suffix",))
+            item["locked"].add(b[1])
+            return True
         if k == "Upgrade":           # Upgrading Forgemarks: each marked mod goes up one tier, then it's fractured
             if r not in ("magic", "rare") or item["locked"] or self.pool.ilvl > UPGRADE_MAX_ILVL:
                 return False
@@ -713,7 +769,7 @@ class Sim:
 STEP_ORDER = ("buy", "trans", "aug", "magic_annul", "essence", "regal", "room_suffix", "room_prefix", "room",
               "eo_suffix", "eo_prefix", "exalt_suffix", "annul_suffix",
               "exalt_prefix", "annul_prefix", "exalt", "abyss_suffix", "abyss_prefix", "des_suffix", "des_prefix",
-              "des", "reveal", "light", "fracture", "forge", "upgrade", "annul", "whittle", "pess_prefix", "pess_suffix",
+              "des", "reveal", "light", "blood", "fracture", "forge", "upgrade", "annul", "whittle", "pess_prefix", "pess_suffix",
               "chaos_prefix", "chaos_suffix", "chaos", "lock", "done")
 
 
@@ -737,12 +793,14 @@ class Policy:
         self.pool = pool
         self.o = dict(mtier="Orb", rtier="Orb", omens=False, fix="annul", magic="new", essence="", perfect="",
                       lock=False, seed="any", des="", bone="Preserved", echoes=False, light=False, abyss=False,
-                      forge="", fracture=False, upgrade=False)
+                      forge="", fracture=False, upgrade=False, bfirst=False)
         self.o.update(opts or {})
         self.cls = cls
         self.essences = essences or {}
         # desecration: stats only the Well of Souls offers need it; the bone's tier must fit the item level
         self.dw = set(des_only(goal, pool))
+        self.bw = blood_only(goal, pool)          # Bloodforged stats: a Bloodmark (one per item)
+        self.vial = blood_vial(pool, self.bw[0]) if self.bw else None
         self.bone_kind = bone_kind(cls)
         if self.dw and not self.o["des"]:
             self.o["des"] = "last"
@@ -808,7 +866,7 @@ class Policy:
 
     def _rollable(self, ws):
         """The wanted stats an orb can roll (not the essence-only or Well-of-Souls-only ones)."""
-        return [w for w in ws if w not in self.eo and w not in self.dw]
+        return [w for w in ws if w not in self.eo and w not in self.dw and w not in self.bw]
 
     # -- desecration
     def reveal_ids(self, side):
@@ -907,6 +965,9 @@ class Policy:
         ess_only = bool(self.ess and self.ess[2] in self.eo and self.ess[2] in g.missing(mods)
                         and not (set(self.ess[1][4]) & groups_on(item)))
         if r == "magic":
+            # Bloodmark first: any cheap rare takes the 1-in-N gamble before money goes into the rest
+            if self.bw and self.o["bfirst"] and not any(m[1] in self.pool.blood_by_id for m in mods):
+                return "regal", {"use": "Regal", "tier": "Orb"}, "make it rare for the Bloodmark"
             if not good and ess_only and (self.o["seed"] == "any" or not self._rollable(g.missing(mods))):
                 # nothing you want yet, but the essence gives a stat nothing else can: make it rare with it and fix
                 # the rest on the rare (the "hard" seed starts a new base instead while orb stats are missing)
@@ -947,6 +1008,29 @@ class Policy:
         if unrevealed(item) is not None:
             return "reveal", {"use": "Reveal", "echoes": self.o["echoes"], "choose": self.choose_reveal}, \
                 "reveal it at the Well of Souls"
+        # B. a Bloodforged stat: Bloodmark a junk suffix early, while the item is cheap (a miss can't be undone)
+        if self.bw:
+            dmb = item.get("desmods") or set()
+            on = [m for m in mods if m[1] in self.pool.blood_by_id]
+            if on and not any(g.good(m) for m in on):
+                return "restart", None, "the Bloodforged mod missed"
+            if not on:
+                if len(self.bw) > 1 or not self.vial:
+                    return "stuck", None, "only one Bloodmark fits on an item"
+                if item["locked"]:
+                    return "restart", None, "a fractured item can't take a Bloodmark"
+                junk = [m for m in mods if m[5] == "suffix" and not g.good(m) and m[1] != UNREVEALED
+                        and m[1] not in dmb]
+                if junk:
+                    return "blood", {"use": "Bloodmark", "mark": junk[0][1], "faction": self.vial[0],
+                                     "vial": self.vial[1]}, "Bloodmark a junk suffix and reforge"
+                if "suffix" in open_sides(item):
+                    act = {"use": "Exalted", "tier": "Orb"}
+                    if self.o["omens"]:
+                        act["side"] = "suffix"
+                    return ("exalt_suffix" if self.o["omens"] else "exalt"), act, \
+                        "add a suffix for the Bloodmark to replace"
+                return "stuck", None, "no suffix left for the Bloodmark"
         opened = open_sides(item)
         des_on = has_desecrated(item)
         dm = item.get("desmods") or set()
@@ -1139,6 +1223,8 @@ class Policy:
             return [forge_material(self.cls, act.get("tier", "Forgemark"))]
         elif k == "Upgrade":
             return [upgrade_material(self.cls)]
+        elif k == "Bloodmark":
+            return [act["vial"]]
         elif k == "Fracture":
             return [FRACTURE]
         elif k == "AbyssEssence":
@@ -1311,7 +1397,7 @@ def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, m
             if record:
                 st = res.steps.setdefault(step, [0, 0])
                 st[0] += 1
-                if act["use"] in ("Fracture", "Reforge", "Upgrade"):
+                if act["use"] in ("Fracture", "Reforge", "Upgrade", "Bloodmark"):
                     # a hit = a wanted mod got locked (fracture) / the reforge locked one of your stats
                     if any(goal.good(m) and m[1] in item["locked"] for m in item["mods"]):
                         st[1] += 1
@@ -1564,6 +1650,8 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
             variants.append(dict(des="last", bone="Gnawed"))
     else:
         variants = []
+    if blood_only(goal, pool):
+        variants += [dict(bfirst=True), dict(bfirst=True, omens=True, rtier="Perfect")]
     # round 3 also tries the Fracturing Orb and Forgemarks (the league's Reforging Bench)
     variants += [dict(fracture=True)]
     if forge_material(cls, "Perfect"):
@@ -1699,6 +1787,9 @@ def _act_text(policy, step):
     if step == "upgrade":
         return (f"Mark each stat that's one tier short with {upgrade_material(policy.cls)}, then reforge at the "
                 f"Reforging Bench")
+    if step == "blood":
+        return (f"Put a Bloodmark on a junk suffix with {policy.vial[1] if policy.vial else 'a Bloodvial'}, then "
+                f"reforge at the Reforging Bench")
     if step in ("abyss_prefix", "abyss_suffix"):
         sd = step.split("_")[1]
         return f"Activate {OMEN['cryst_' + sd]}, then use {a(ABYSS_ESSENCE)}"
@@ -1750,6 +1841,8 @@ def summary(res):
         bits.append("Fracturing Orb")
     if "forge" in used:
         bits.append(f"{forge_material(res.policy.cls, o['forge'])} at the Reforging Bench")
+    if "blood" in used and res.policy.vial:
+        bits.append(f"{res.policy.vial[1]} (Bloodmark) at the Reforging Bench")
     if "upgrade" in used:
         bits.append(f"{upgrade_material(res.policy.cls)} (Upgrading Forgemarks) at the Reforging Bench")
     line = ", ".join(bits)
@@ -1843,6 +1936,8 @@ def guide(res, base_name, ilvl):
             return "the item is full and some lines are junk"
         if b == "fracture":
             return "4 or more lines are on and at least half are your stats"
+        if b == "blood":
+            return "a junk suffix is on and nothing is fractured yet"
         if b == "upgrade":
             return "every stat is on and some are one tier short"
         return "that's where the item is"
@@ -2048,6 +2143,17 @@ def guide(res, base_name, ilvl):
             lines.append(("keep", "Mark every junk line at once: each becomes a new random line"
                                   + (f" of level {mn}+" if mn else "") + ", and every new line is fractured (locked for "
                                   "good, even if it's junk). An item can be reforged only once."))
+        elif s == "blood":
+            v = pol.vial
+            w = pol.bw[0] if pol.bw else None
+            lines.append(("note", "When: the item is rare, has a suffix you don't want, and nothing on it is "
+                                  "fractured yet. Do it early, while the item is cheap."))
+            if v and w:
+                lines.append(("keep", f"The junk suffix becomes a random Bloodforged mod from {v[1]}'s list for "
+                                      f"this item type: {w.label} {one_in(v[2])} (they're equally likely). The new mod "
+                                      f"is fractured."))
+            lines.append(("miss", "Another Bloodforged mod: it's fractured and can't be removed, so this item can't "
+                                  "finish. Start a new base."))
         elif s == "upgrade":
             lines.append(("note", "When: every stat you want is on the item, but some are one tier below what you "
                                   "accept (items up to item level 35, Acts 1 and 2)."))
@@ -2210,6 +2316,10 @@ def howto(pol, step):
         return (f"Right-click the {mat}, then left-click the item and select every junk line (they get Forgemarks; one "
                 f"{mat} covers them all). Then open the Reforging Bench next to Varric, put the item in and press "
                 f"Reforge.")
+    if step == "blood":
+        v = pol.vial[1] if pol.vial else "Bloodvial"
+        return (f"Right-click the {v}, then left-click the item and select the junk suffix (it gets a Bloodmark). "
+                f"Then put the item in the Reforging Bench and press Reforge.")
     if step == "upgrade":
         mat = upgrade_material(pol.cls)
         return (f"Right-click the {mat}, then left-click a stat that's one tier short (it gets an Upgrading "
@@ -2427,6 +2537,8 @@ def _sample_act(pol, step):
         return {"use": "Reforge", "tier": o["forge"], "marks": [1]}
     if step == "upgrade":
         return {"use": "Upgrade", "marks": [1]}
+    if step == "blood":
+        return {"use": "Bloodmark", "mark": 1, "faction": "", "vial": pol.vial[1] if pol.vial else "Bloodvial"}
     if step.startswith("abyss_"):
         return {"use": "AbyssEssence", "side": step.split("_")[1]}
     if step.startswith("room"):

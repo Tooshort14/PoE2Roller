@@ -605,6 +605,39 @@ check(pU.cost_names(act_[1]) == ["Sanguar Oil"], pU.cost_names(act_[1]))
 hp = G.Pool(MOD.AX.ModPool().data["Rings"][rb], 82)
 ui2 = G.new_item(); ui2["rarity"] = "rare"; ui2["mods"] = [tuple(lad_[1]) + ("prefix",)]
 check(not G.Sim(hp, random.Random(1)).apply(ui2, {"use": "Upgrade", "marks": [lad_[1][1]]}), "not above item level 35")
+# Bloodforged stats (Bloodmark at the Reforging Bench): data, pickable, goal, the gamble, restart on a miss
+_bx = MOD.AX.ModExtra()
+sw_b = next(b_ for b_ in MOD.AX.ModPool().data["One Hand Swords"] if _bx.blood_pool("One Hand Swords", b_))
+spool = G.Pool(MOD.AX.ModPool().data["One Hand Swords"][sw_b], 82, None, _bx.names, _bx.blood_pool("One Hand Swords", sw_b))
+fc_fam = next(m_[0] for m_ in spool.blood if "Flesh Chunks" in _bx.names[m_[1]][1])
+bwant = G.make_blood_want(spool, fc_fam, "Flesh Chunks")
+check(bwant and bwant.side == "suffix" and G.blood_only(G.Goal([(1, [bwant])]), spool) == [bwant] and
+      G.essence_only(G.Goal([(1, [bwant])]), spool) == [], "a Bloodforged stat is its own kind")
+v_ = G.blood_vial(spool, bwant)
+check(v_ and v_[1] == "Bloodvial of Komaki" and abs(v_[2] - 1 / len(spool.blood)) < 1e-9, v_)
+check(not G.Pool(MOD.AX.ModPool().data["One Hand Swords"][sw_b], 60, None, None,
+                 _bx.blood_pool("One Hand Swords", sw_b)).blood, "Bloodforged mods need item level 65")
+pB = G.Policy(G.Goal([(1, [bwant])]), spool, {}, None, "One Hand Swords")
+bi_ = G.new_item(); bi_["rarity"] = "rare"
+junk_s = next(m_ for m_ in spool.base["suffix"])
+bi_["mods"] = [tuple(junk_s) + ("suffix",)]
+st_b, act_b, _w = pB.next_action(bi_)
+check(st_b == "blood" and act_b["mark"] == junk_s[1] and pB.cost_names(act_b) == ["Bloodvial of Komaki"], (st_b, act_b))
+hits_ = 0
+for k_ in range(300):
+    t_ = G.clone(bi_)
+    G.Sim(spool, random.Random(k_)).apply(t_, act_b)
+    bm_ = [m_ for m_ in t_["mods"] if m_[1] in spool.blood_by_id]
+    assert len(bm_) == 1 and bm_[0][1] in t_["locked"]
+    hits_ += bm_[0][1] in bwant.ids
+    if k_ == 0 and bm_[0][1] not in bwant.ids:
+        check(pB.next_action(t_)[0] == "restart", "a wrong Bloodforged mod: new base")
+check(abs(hits_ / 300 - v_[2]) < 0.08, ("Bloodmark odds", hits_ / 300, v_[2]))
+bi2 = G.new_item(); bi2["rarity"] = "rare"; bi2["mods"] = [tuple(spool.base["prefix"][0]) + ("prefix",)]
+check(pB.next_action(bi2)[0] in ("exalt", "exalt_suffix"), "no suffix yet: add one to mark")
+a.affixes.add_blood_families(a.extra)
+bf_ = [f for f in a.affixes.families("One Hand Swords", True) if getattr(f, "bloodforged", False)]
+check(any("Flesh Chunks" in f.text("T1") for f in bf_), "Bloodforged stats in the planner's stat list")
 # ---- live base prices: white base and a magic base with the hardest stat (fake trade site)
 class FakeTrade:
     def __init__(self): self.q = []

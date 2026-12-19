@@ -140,6 +140,7 @@ class AffixData:
         if essence:
             out += sorted(self.essence.get(cls, {}).values(), key=lambda f: (f.affix, f.label().lower()))
             out += sorted(self.desecr.get(cls, {}).values(), key=lambda f: (f.affix, f.label().lower()))
+            out += sorted(getattr(self, "blood", {}).get(cls, {}).values(), key=lambda f: f.label().lower())
         return out
 
     def add_des_families(self, extra):
@@ -169,6 +170,27 @@ class AffixData:
             if fams:
                 self.desecr[cls] = fams
 
+    def add_blood_families(self, extra):
+        """Bloodforged stats (a Bloodmark turns a suffix into one at the Reforging Bench), per item type: listed by
+        the Craft planner only."""
+        self.blood = {}
+        for cls, per in (getattr(extra, "blood_bases", None) or {}).items():
+            fams = {}
+            for key in set(per.values()):
+                for fam_name, mid, lvl, _w, groups, facs in extra.blood_pools.get(key, []):
+                    k = ("Suffix", fam_name)
+                    if k in fams:
+                        continue
+                    nm, text = (extra.names.get(mid) or ["", fam_name])[:2]
+                    fam = fams[k] = Family(cls, "Suffix", fam_name)
+                    fam.bloodforged = True
+                    fam.tiers = {}
+                    fam.add({"Tier": "T1", "Mod": text, "Item level": str(lvl), "Affix name": nm, "Mod ID": mid,
+                             "Applies to": "Bloodmark", "Tiers in family": "1", "Groups": list(groups)})
+                    fam.groups = tuple(sorted(groups))
+            if fams:
+                self.blood[cls] = fams
+
     def families_from_text(self, cls, text, ids=None, essence=False):
         """The stats of this item type that pasted text names, numbers ignored: one line ('+38% to Fire
         Resistance'), several lines, or a whole copied item (its header lines are skipped). A two-line stat
@@ -184,7 +206,7 @@ class AffixData:
         have = set(lines)
         found = []
         for fam in self.families(cls, essence):
-            if ids is not None and not (fam.essence or fam.desecrated) and \
+            if ids is not None and not (fam.essence or fam.desecrated or fam.bloodforged) and \
                     not any(r["Mod ID"] in ids for r in fam.rows(TIERS)):
                 continue
             sets = fam.template_sets(fam.tier_names())
@@ -216,6 +238,9 @@ class AffixData:
             return self.essence[cls][(affix, family)]
         if essence and (affix, family) in self.desecr.get(cls, {}) and (affix, family) not in self.classes.get(cls, {}):
             return self.desecr[cls][(affix, family)]
+        bl = getattr(self, "blood", {}).get(cls, {})
+        if essence and (affix, family) in bl and (affix, family) not in self.classes.get(cls, {}):
+            return bl[(affix, family)]
         fams = self.classes.get(cls, {})
         if not any(k[1] == family for k in fams):
             family = next((f for f in FAMILY_RENAMES.get(family, ()) if any(k[1] == f for k in fams)), family)
@@ -226,11 +251,12 @@ class AffixData:
 class Family:
     essence = False                           # True: only an essence gives this stat (see load_essence_families)
     desecrated = False                        # True: only the Well of Souls offers it (AffixData.add_des_families)
+    bloodforged = False                       # True: only a Bloodmark gives it (AffixData.add_blood_families)
     essences = ()                             # those essences, best first
     groups = ()                               # its mod groups (essence stats: from the essence data)
 
     def tier_names(self):
-        return tuple(self.tiers) if (self.essence or self.desecrated) else TIERS
+        return tuple(self.tiers) if (self.essence or self.desecrated or self.bloodforged) else TIERS
 
     def __init__(self, cls, affix, family):
         self.cls, self.affix, self.family = cls, affix, family
@@ -448,6 +474,7 @@ _RUNE_CACHE = {}
 
 
 ESSENCE_FILE = "PoE2_essences.json"
+BLOOD_FILE = "PoE2_bloodforged.json"
 # essence mods that are not stats you would aim for
 _ESSENCE_SKIP = {"AbyssTargetMod"}
 
@@ -997,10 +1024,27 @@ class ModExtra:
             self.maps = raw.get("maps", {})
         except Exception as e:
             self.error = f"Could not read the extra mod data: {e}"
+        # Bloodforged mods (Bloodmarks at the Reforging Bench), data/PoE2_bloodforged.json
+        self.blood_pools, self.blood_bases = {}, {}
+        try:
+            import json
+            bp = os.path.join(os.path.dirname(path or extra_path()), BLOOD_FILE)
+            with open(bp, "r", encoding="utf-8") as f:
+                braw = json.load(f)
+            self.blood_pools, self.blood_bases = braw.get("pools", {}), braw.get("bases", {})
+            for mid, nt in braw.get("names", {}).items():
+                self.names.setdefault(mid, nt)
+        except Exception:
+            pass
 
     def desecrated_pool(self, cls, base):
         key = self.des_bases.get(cls, {}).get(base)
         return self.des_pools.get(cls, {}).get(key) or {"prefix": [], "suffix": []}
+
+    def blood_pool(self, cls, base):
+        """Bloodforged suffixes for this base: [family, id, level, weight, groups, factions]."""
+        key = self.blood_bases.get(cls, {}).get(base)
+        return self.blood_pools.get(key) or []
 
 
 def find_base(text, info, pool):
