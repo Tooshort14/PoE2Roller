@@ -40,6 +40,10 @@ def tier_of(name):
     return "Special"
 
 
+UPGRADE = "Upgrades a Magic item to a Rare item, adding a guaranteed modifier"
+REPLACE = "Removes a random modifier and augments a Rare item with a new guaranteed modifier"
+BREACH = "Removes a random modifier and augments a Rare item with a new guaranteed Fractured Crafted modifier"
+
 SPECIAL = {"Essence of Hysteria", "Essence of Delirium", "Essence of Horror", "Essence of Insanity",
            "Essence of the Abyss", "Essence of the Breach"}
 
@@ -63,7 +67,10 @@ def main():
         name = page.replace("_", " ").replace("Runebinders", "Runebinder's").replace("Runefathers", "Runefather's")
         tier = "Special" if name in SPECIAL else tier_of(name)
         on = "rare" if tier in ("Perfect", "Special", "Alloy") else "magic"
-        entry = out.setdefault(name, {"tier": tier, "on": on, "classes": {}})
+        # the item's own effect line (checked on poe2db for all 95 essences and alloys, 2026-12-18)
+        effect = (UPGRADE if on == "magic" else
+                  BREACH if name == "Essence of the Breach" else REPLACE)
+        entry = out.setdefault(name, {"tier": tier, "on": on, "effect": effect, "classes": {}})
         for cls, text0, side, lvl in rs:
           side = side.lower()
           alts = [text0]

@@ -6388,6 +6388,10 @@ class App(tk.Tk):
             try:
                 R = GD.best_routes(goal, pool, cls, price=price, base_price=base_div, essences=ess, start=start,
                                    allowed=allowed, progress=prog)
+                self.after(0, lambda: seq == self._g_seq and self.g_status.config(
+                    text="Trying essence plans...", fg=MUTED))
+                R["essence"] = GD.essence_routes(goal, pool, cls, price=price, base_price=base_div, essences=ess,
+                                                 allowed=allowed, start=start)
                 if part:
                     P = GD.best_routes(goal, pool, cls, price=price, base_price=part[1], essences=ess,
                                        start=part[0], start_repeat=True, allowed=allowed, screen_runs=30,
@@ -6461,15 +6465,17 @@ class App(tk.Tk):
             cards.append(("simplest", "C · Simplest"))
         if R.get("part"):
             cards.append(("part", "D · Part-done base"))
+        if R.get("essence"):
+            cards.append(("essence", "E · With an essence"))
         picked = self.vars["g_route"].get()
         if picked not in [k for k, _t in cards]:
             picked = "cheapest"
             self.vars["g_route"].set(picked)
         ncol = max(3, len(cards))
-        for i in range(4):
+        for i in range(6):
             self.g_cards.columnconfigure(i, weight=1 if i < ncol else 0, uniform="gcard" if i < ncol else "")
         for i, (key, title) in enumerate(cards):
-            res = R.get(key)
+            res = R["essence"][0]["res"] if key == "essence" else R.get(key)
             if not res:
                 continue
             on = key == picked
@@ -6503,6 +6509,11 @@ class App(tk.Tk):
             summ = GD.summary(res)
             if key == "part":
                 summ = f"Start from a magic base with {R.get('part_label', 'the hardest stat')}. " + summ
+            if key == "essence":
+                summ = R["essence"][0]["note"] + " " + summ
+                others = [f"{e['name']} {self._g_money(e['res'].mean_cost())}" for e in R["essence"][1:4]]
+                if others:
+                    summ += "\nOther essences: " + ", ".join(others) + "."
             lbl = tk.Label(inner, text=summ, bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w",
                            wraplength=220)
             lbl.pack(fill="x", pady=(8, 8))
@@ -6510,7 +6521,7 @@ class App(tk.Tk):
             ttk.Button(inner, text="Showing steps" if on else "Show steps",
                        style="Hero.TButton" if on else "TButton",
                        command=lambda k=key: (self.vars["g_route"].set(k), self._g_show_routes())).pack(fill="x")
-        self._g_show_steps(R.get(picked) or R["cheapest"])
+        self._g_show_steps(self._g_picked() or R["cheapest"])
 
     def _g_show_steps(self, res):
         R = self.g_routes
@@ -6620,6 +6631,8 @@ class App(tk.Tk):
         R = self.g_routes
         if not R:
             return None
+        if self.vars["g_route"].get() == "essence" and R.get("essence"):
+            return R["essence"][0]["res"]
         return R.get(self.vars["g_route"].get()) or R.get("cheapest")
 
     def _g_helper(self):

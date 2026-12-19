@@ -101,6 +101,42 @@ rr = G.simulate(pr, runs=40, price=lambda n: 0.01)
 reg = [s for s in G.guide(rr, base, ilvl) if s["id"] == "regal"]
 check(reg and any("Greater Essence of the Body" in t and "T3 here" in t for _k, t in reg[0]["lines"]), reg)
 
+# similar stats and the essence plans
+check(G.similar("LocalEnergyShield", "LocalEnergyShieldPercent") and not G.similar("FireResistance", "ColdResistance"),
+      "similar stats")
+check(all(e["effect"].startswith("Upgrades a Magic item") == (e["on"] == "magic") for e in ess.values()),
+      "essence effect text matches magic/rare")
+flat = G.Goal([(2, [G.make_want(vp, "prefix", "LocalEnergyShield", 2, "+# to maximum Energy Shield"),
+                    G.make_want(vp, "suffix", "FireResistance", 2, "Fire")])])
+sims = G.similar_essences(flat, vp, "Body Armours", ess)
+check(any(n == "Greater Essence of Enhancement" and like.family == "LocalEnergyShield" for n, _r, _e, like in sims),
+      [(n, like.family) for n, _r, _e, like in sims])
+pb = G.Policy(flat, vp, {"bonus": "Greater Essence of Enhancement"}, ess, "Body Armours")
+check(pb.bonus and pb.bonus_room([]), "bonus essence fits beside the goal")
+mgb = {"rarity": "magic", "mods": [tuple(vp.by_id[sorted(flat.wants[0].ids)[0]][1]) + ("prefix",)], "locked": set(),
+       "corrupted": False}
+check(pb.next_action(mgb)[0] == "aug", "flat ES first, then fill the suffix")
+mgb["mods"].append(tuple(vp.by_id[sorted(flat.wants[1].ids)[0]][1]) + ("suffix",))
+check(pb.next_action(mgb)[0] == "done", "goal met on the magic item: no essence needed")
+three = G.Goal([(3, [G.make_want(vp, "prefix", "LocalEnergyShield", 2, "flat ES"), G.make_want(vp, "suffix", "FireResistance", 2, "Fire"),
+                     G.make_want(vp, "suffix", "ColdResistance", 2, "Cold")])])
+pb3 = G.Policy(three, vp, {"bonus": "Greater Essence of Enhancement"}, ess, "Body Armours")
+mg3 = {"rarity": "magic", "mods": [tuple(vp.by_id[sorted(three.wants[0].ids)[0]][1]) + ("prefix",),
+                                   tuple(vp.by_id[sorted(three.wants[1].ids)[0]][1]) + ("suffix",)], "locked": set(), "corrupted": False}
+st3, act3, _ = pb3.next_action(mg3)
+check(st3 == "essence" and act3["name"] == "Greater Essence of Enhancement", (st3, act3))
+ER = G.essence_routes(three, vp, "Body Armours", price=lambda n: 0.01, essences=ess, runs=60)
+check(ER and all("essence" in e["res"].steps for e in ER) and {e["kind"] for e in ER} >= {"lower"}, [(e["name"], e["kind"]) for e in ER])
+check(ER == sorted(ER, key=lambda e: e["res"].mean_cost()), "cheapest essence plan first")
+rr3 = G.simulate(G.Policy(three, vp, dict(mtier="Greater"), ess, "Body Armours"), runs=40, price=lambda n: 0.01)
+reg3 = [x for x in G.guide(rr3, "Vile Robe", 82) if x["id"] == "regal"]
+lns = [t for _k, t in reg3[0]["lines"]] if reg3 else []
+check(any(t.startswith("Choice: use a Greater Essence of Insulation") and "gamble the Regal Orb" in t for t in lns), lns)
+check(any("Greater Essence of Enhancement" in t and "not one of your picks" in t for t in lns), lns)
+check(any(t.startswith("Nothing can guarantee") for t in lns), "warning line")
+po = G.perfect_options(G.Policy(G.Goal([(1, [G.make_want(vp, "prefix", "IncreasedLife", 2, "Life")])]), vp, {}, ess, "Body Armours"), "prefix")
+check(any("Perfect Essence of the Body" in t and "Omen of Sinistral Crystallisation" in t for t in po), po)
+
 # policies decide from the item
 pol = G.Policy(goal, pool, dict(mtier="Perfect", rtier="Perfect", omens=True), ess, cls)
 check(pol.next_action(G.new_item())[0] == "trans", "white -> transmute")

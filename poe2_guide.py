@@ -15,6 +15,7 @@ import itertools
 import json
 import os
 import random
+import re
 
 from poe2_affixes import eligible, CHAOS_TIERS, ORB_TIERS
 
@@ -176,6 +177,58 @@ def essence_equivalent(pool, row):
     gs = set(groups)
     same = [m for m in pool.base.get(side, []) if m[2] == lvl and gs & set(m[4])]
     return same[0] if len(same) == 1 else None
+
+
+_STOP = {"Local", "Increased", "Percent", "And", "Base", "Maximum", "Added", "Reduced", "Global", "No", "Hybrid",
+         "Influence", "Rate", "Of", "To", "Damage", "Additional", "Plus", "Total"}
+
+
+def family_words(family):
+    """'LocalIncreasedEnergyShieldAndLife' -> {'EnergyShield', 'Life'}: what kind of stat a mod family is."""
+    words = re.findall(r"[A-Z][a-z]+|[0-9]+", family.split(":")[-1])
+    out, i = set(), 0
+    while i < len(words):
+        w = words[i]
+        if w == "Energy" and i + 1 < len(words) and words[i + 1] == "Shield":
+            out.add("EnergyShield")
+            i += 2
+            continue
+        w = {"Resist": "Resistance", "Resistances": "Resistance", "Velocity": "Speed"}.get(w, w)
+        if w not in _STOP and not w.isdigit():
+            out.add(w)
+        i += 1
+    return out
+
+
+def similar(fam_a, fam_b):
+    """Same kind of stat (shares a meaningful word: Energy Shield, Life, Fire Resistance...)."""
+    a, b = family_words(fam_a), family_words(fam_b)
+    shared = a & b
+    if shared == {"Resistance"}:          # fire and cold resistance are not the same stat
+        return a == b
+    return bool(shared)
+
+
+def similar_essences(goal, pool, cls, essences, on="magic"):
+    """Essences that add a stat you didn't pick but of the same kind as one you did (% Energy Shield for a flat
+    Energy Shield goal): [(essence, row, base-pool mod or None, want it resembles)]."""
+    out = []
+    for name, e in (essences or {}).items():
+        if e["on"] != on:
+            continue
+        for row, eq, want in essence_matches(goal, pool, cls, essences, name):
+            if want is not None:
+                continue
+            fam = eq[0] if eq else row[2]
+            if any(w.family == fam for w in goal.wants):
+                continue                  # the same stat at a lower tier: that's near_essences
+            like = next((w for w in goal.wants if w.side == row[0] and similar(fam, w.family)), None)
+            if like is not None:
+                out.append((name, row, eq, like))
+    best = {}
+    for name, row, eq, like in sorted(out, key=lambda x: -x[1][3]):
+        best.setdefault((like, row[2]), (name, row, eq, like))
+    return list(best.values())
 
 
 def essence_matches(goal, pool, cls, essences, name):
@@ -396,7 +449,26 @@ class Policy:
         self.essences = essences or {}
         self.ess = self._essence_mod(essences, self.o["essence"])
         self.pess = self._essence_mod(essences, self.o["perfect"])
+        self.bonus = self._bonus_mod(essences, self.o.get("bonus", ""))
         self.hard = self._hardest()
+
+    def _bonus_mod(self, essences, name):
+        """(side, mod tuple, None, text) for an essence that adds a similar stat you didn't pick."""
+        if not name or not essences or name not in essences:
+            return None
+        for nm, row, eq, like in similar_essences(self.goal, self.pool, self.cls, essences):
+            if nm == name:
+                m = tuple(eq[:5]) if eq else (row[2], row[1], row[3], 0, tuple(row[4]))
+                return row[0], m, None, row[5]
+        return None
+
+    def bonus_room(self, mods):
+        """Is there a slot on the bonus essence's side that your own stats don't need?"""
+        if not self.bonus:
+            return False
+        side = self.bonus[0]
+        goods = sum(1 for m in mods if m[5] == side and self.goal.good(m))
+        return goods + self.goal.need_count(mods, side) + 1 <= 3
 
     def _hardest(self):
         """The must-have stat least likely to land with this route's Exalted Orbs (None if every group is "any")."""
@@ -470,6 +542,9 @@ class Policy:
                 return "aug", {"use": "Augmentation", "tier": self.o["mtier"]}, "fill the other side"
             if self.ess and self.ess[2] in g.missing(mods) and not (set(self.ess[1][4]) & groups_on(item)):
                 return "essence", {"use": "Essence", "essence": self.ess[:2], "name": self.o["essence"]}, "make it rare"
+            if self.bonus and not (set(self.bonus[1][4]) & groups_on(item)) and self.bonus_room(mods):
+                return "essence", {"use": "Essence", "essence": self.bonus[:2], "name": self.o["bonus"]}, \
+                    "make it rare with a guaranteed extra"
             return "regal", {"use": "Regal", "tier": self.o["rtier"]}, "make it rare"
         # rare
         need = {s: g.need_count(mods, s) for s in ("prefix", "suffix")}
@@ -880,8 +955,10 @@ def _act_text(policy, step):
     if step == "magic_annul":
         return f"After a miss: use {a(ANNUL)}"
     if step == "essence":
-        what = policy.ess[3].replace("—", "-") if policy.ess else "its stat"
-        return f"Use {a(o['essence'])}: it makes the item rare and adds {what}"
+        e = policy.ess or policy.bonus
+        what = e[3].replace("—", "-") if e else "its stat"
+        name = o["essence"] if policy.ess else o.get("bonus", "")
+        return f"Use {a(name)}: it makes the item rare and adds {what}"
     if step == "regal":
         return f"Use {a(orb('Regal', rt))}"
     if step in ("exalt_prefix", "exalt_suffix"):
@@ -1001,17 +1078,43 @@ def guide(res, base_name, ilvl):
         elif s == "magic_annul":
             lines.append(("note", "Half the time it removes the bad mod: do the Augmentation again. "
                                   "If it removes your good mod, start a new base."))
-        elif s == "essence":
-            lines.append(("keep", f"Guaranteed: that's your {pol.ess[2].label if pol.ess else 'stat'}, no luck needed. "
-                                  f"It goes on the {pol.ess[0] if pol.ess else 'free'} side."))
+        elif s == "essence" and pol.ess:
+            lines.append(("keep", f"Guaranteed: that's your {pol.ess[2].label}, no luck needed. It goes on the "
+                                  f"{pol.ess[0]} side."))
+        elif s == "essence" and pol.bonus:
+            like = next((w for _n, _r, _e, w in similar_essences(pol.goal, pol.pool, pol.cls, pol.essences)
+                         if _n == pol.o.get("bonus")), None)
+            lines.append(("keep", f"A guaranteed extra on the {pol.bonus[0]} side: not one of your picks, but the same "
+                                  f"kind as your {like.label if like else 'stats'}. A Regal Orb would add a random mod "
+                                  f"instead."))
         elif s == "regal":
             lines.append(("note", "The item becomes rare. Keep it whatever it adds."))
+            n_opts = 0
             for name, text, w, tier in near_essences(pol.goal, pol.pool, pol.cls, pol.essences):
                 asked = "T1 only" if len(w.ids) == 1 else f"T1 to T{len(w.ids)}"
-                lines.append(("option", f"Option: {article(name)} instead of the Regal Orb guarantees {text.replace('—', '-')} "
-                                      f"(T{tier} here; you asked for {asked}). Use it if T{tier} is enough: set "
-                                      f"{w.label} to '{'T1 to T3' if tier <= 3 else 'Any tier'}' and the planner "
-                                      f"counts it."))
+                regal = orb("Regal", pol.o["rtier"])
+                p_hit = pol.pool.chance(w.side, RARE_MIN[pol.o["rtier"]], w.ids)
+                lines.append(("option", f"Choice: use {article(name)} to get {text.replace('—', '-')} for sure (T{tier} "
+                                        f"here), or gamble the {regal} for a better roll ({asked}: {one_in(p_hit)} "
+                                        f"when the {w.side} side is the open one). Going with the essence? Set "
+                                        f"{w.label} to '{'T1 to T3' if tier <= 3 else 'Any tier'}' and the planner "
+                                        f"builds the route around it."))
+                n_opts += 1
+            for name, row, eq, like in similar_essences(pol.goal, pol.pool, pol.cls, pol.essences):
+                pb = Policy(pol.goal, pol.pool, {"bonus": name}, pol.essences, pol.cls)
+                room = pb.bonus is not None and pb.bonus_room([])
+                text = row[5].replace("—", "-")
+                lines.append(("option", f"Choice: use {article(name)} to get {text} for sure (not one of your "
+                                        f"picks, but the same kind as your {like.label}), or gamble the "
+                                        f"{orb('Regal', pol.o['rtier'])} for a random mod that could be one of your "
+                                        f"stats." +
+                                        (f" Your stats leave a {row[0]} free for it." if room else
+                                         f" Careful: your stats need every {row[0]} slot, so it would push one "
+                                         f"of them out.")))
+                n_opts += 1
+            lines.append(("note", "Nothing can guarantee one of your stats at this step: a Regal Orb adds a random "
+                                  "mod." + (" The essence options above are the only way to make it predictable."
+                                            if n_opts else "")))
         elif s.startswith("exalt") or s == "lock":
             if s == "lock":
                 lines.append(("keep", f"Good preview ({one_in(hit)}): use that Exalted Orb, you're done"))
@@ -1019,6 +1122,9 @@ def guide(res, base_name, ilvl):
                                       f"is used up) and lock it again"))
             else:
                 where = [b for b in fwd if b != "done"]
+                if "_" in s:
+                    for txt in perfect_options(pol, s.split("_")[1]):
+                        lines.append(("option", txt))
                 lines.append(("keep", f"Hit a stat you want ({one_in(hit)}): "
                                       f"{'done' if 'done' in nx and not where else 'go on'}"))
                 fx = [b for b in nx if b in fixes]
@@ -1060,6 +1166,89 @@ def guide(res, base_name, ilvl):
     for i, st in enumerate(steps):
         st["n"] = i + 1
     return steps
+
+
+def perfect_options(pol, side):
+    """Blue option lines for a rare step on one side: Perfect essences and alloys whose guaranteed mod is one of
+    your stats (any tier) or the same kind, used with the Crystallisation omen for that side."""
+    out = []
+    used = pol.o.get("perfect")
+    for name, e in (pol.essences or {}).items():
+        if e["on"] != "rare" or name == used:
+            continue
+        for row, eq, want in essence_matches(pol.goal, pol.pool, pol.cls, pol.essences, name):
+            if row[0] != side:
+                continue
+            fam = eq[0] if eq else row[2]
+            mine = want or next((w for w in pol.goal.wants if w.side == side and w.family == fam), None)
+            like = None if mine else next((w for w in pol.goal.wants if w.side == side and similar(fam, w.family)), None)
+            if not (mine or like):
+                continue
+            omen = OMEN["cryst_" + side]
+            what = row[5].replace("—", "-")
+            if mine:
+                out.append(f"Option: {omen} + {article(name)} replaces a random {side} with {what}: your "
+                           f"{mine.label}, guaranteed (it can also remove a {side} you want).")
+            else:
+                out.append(f"Option: {omen} + {article(name)} replaces a random {side} with {what}: the same kind "
+                           f"as your {like.label}, not one of your picks.")
+            break
+    return out[:3]
+
+
+def essence_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omens_ok=True, allowed=None,
+                   start=None, runs=250, progress=None):
+    """Plans that turn the item rare with an essence instead of a Regal Orb: one for each essence that adds one
+    of your stats (at your tier, or at its own lower tier, which that plan then accepts) or a similar stat as a
+    guaranteed extra. Returns [{"name", "kind": "counts"|"lower"|"bonus", "note", "res", "goal"}], cheapest
+    first."""
+    if start is not None:
+        return []
+    jobs = []
+    norm, _perf = essence_options(goal, cls, essences, pool)
+    for name in norm[:3]:
+        w = next(w for _r, _e, w in essence_matches(goal, pool, cls, essences, name) if w is not None)
+        jobs.append((name, "counts", goal, {"essence": name}, f"{name} guarantees your {w.label}."))
+    for name, text, w, tier in near_essences(goal, pool, cls, essences)[:3]:
+        relaxed = make_want(pool, w.side, w.family, tier, w.label)
+        g2 = Goal([(n, [relaxed if x is w else x for x in ws]) for n, ws in goal.groups])
+        jobs.append((name, "lower", g2, {"essence": name},
+                     f"{name} guarantees {text.replace('—', '-')} (T{tier}): this plan accepts T{tier} for "
+                     f"{w.label}."))
+    for name, row, eq, like in similar_essences(goal, pool, cls, essences)[:2]:
+        jobs.append((name, "bonus", goal, {"bonus": name},
+                     f"{name} adds {row[5].replace('—', '-')} as a guaranteed extra (the same kind as your "
+                     f"{like.label}, not one of your picks)."))
+    out = []
+    grid = [dict(mtier=mt, rtier=rt, omens=om) for mt in TIERS for rt in ("Greater", "Perfect")
+            for om in ((False, True) if omens_ok else (False,))]
+    total = len(jobs) * (len(grid) + 1)
+    k = 0
+    for name, kind, g2, extra, note in jobs:
+        best = None
+        for o in grid:
+            pol = Policy(g2, pool, dict(o, **extra), essences, cls)
+            if kind == "bonus" and pol.bonus is None:
+                break
+            r = simulate(pol, runs=30, seed=11, price=price, base_price=base_price, max_actions=250,
+                         max_bases=60, work=30000)
+            k += 1
+            if progress:
+                progress(k, total)
+            if allowed and any(c and not allowed(nm) for nm, c in r.uses.items() if nm != BASE):
+                continue
+            if r.done and "essence" in r.steps and (best is None or r.mean_cost() < best.mean_cost()):
+                best = r
+        if best is None:
+            continue
+        fin = simulate(best.policy, runs=runs, seed=12, price=price, base_price=base_price, max_actions=250,
+                       max_bases=400, work=200000)
+        k += 1
+        if progress:
+            progress(k, total)
+        if fin.done and "essence" in fin.steps:
+            out.append({"name": name, "kind": kind, "note": note, "res": fin, "goal": g2})
+    return sorted(out, key=lambda x: x["res"].mean_cost())
 
 
 def trans_branches(pol):
