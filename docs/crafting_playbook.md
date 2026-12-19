@@ -197,4 +197,13 @@ Not in the planner yet (crafting-relevant):
 - Omen of Sanctification (Divine Orb sanctifies a rare).
 - Vaal/corruption finishes (Vaal Orb, Architect's Orb, Crystallised Corruption, Orbs of Sacrifice, Vaal Infusers):
   the app has a separate Vaal page; the planner stops before corruption.
+- Arcane Fluxes (Blazing / Chilling / Crackling / Void Flux): turn a random Fire, Cold or Lightning resistance mod on
+  a magic or rare item into the equivalent resistance of their element (Void: chaos). A cheap fix for a wrong
+  resistance.
+- Altered Collarbone (Breach): desecrates a rare amulet, ring or belt with a chance for Otherworldly modifiers
+  (poe2db lists 4 amulet, 16 ring, 16 belt ones).
+- Bloodstone of Sevira: a Bloodmark for rare jewels (no jewel Bloodforged mods found in the game data yet).
 - Excluded by the owner: Omen of Putrefaction.
+Not rare-mod crafting (left out on purpose): quality currencies and Vaal Infusers, Artificer's Orb, Jeweller's
+Orbs, gem Fluxes, Orb of Extraction, Starlit Ores (Verisium Anvil uniques), Liquid emotions, Core Destabiliser,
+Ancient Infuser, Chance/Vaal Cultivation, Rogue's Marker, Expedition artifacts and coinage.
