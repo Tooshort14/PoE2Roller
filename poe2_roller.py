@@ -6377,11 +6377,25 @@ class App(tk.Tk):
             tk.Label(self.g_cards, text="Choose stats, then Find routes. The three best ways to craft it show "
                                         "here.", bg=BG, fg=MUTED, font=("Segoe UI", 9)).grid(row=0, column=0,
                                                                                            columnspan=4, sticky="w")
+            self.after(50, lambda: self._refit_page(self.g_cards))
             return
-        picked = self.vars["g_route"].get()
-        cards = [("cheapest", "A · Cheapest"), ("safest", "B · Safest"), ("simplest", "C · Simplest")]
+        same = R.get("same", {})
+        a_title = "A · Cheapest" + (" and safest" if same.get("safest") else "") + \
+            (" and simplest" if same.get("simplest") and R["simplest"] is R["cheapest"] else "")
+        cards = [("cheapest", a_title)]
+        if not same.get("safest"):
+            cards.append(("safest", "B · Safest" + (" and simplest" if same.get("simplest") and
+                                                      R["simplest"] is R["safest"] else "")))
+        if not same.get("simplest"):
+            cards.append(("simplest", "C · Simplest"))
         if R.get("part"):
             cards.append(("part", "D · Part-done base"))
+        picked = self.vars["g_route"].get()
+        if picked not in [k for k, _t in cards]:
+            picked = "cheapest"
+            self.vars["g_route"].set(picked)
+        for i in range(4):
+            self.g_cards.columnconfigure(i, weight=1 if i < len(cards) else 0, uniform="gcard" if i < len(cards) else "")
         for i, (key, title) in enumerate(cards):
             res = R.get(key)
             if not res:
@@ -6403,7 +6417,8 @@ class App(tk.Tk):
             grid.pack(fill="x")
             n_steps = len([s for s in res.steps if res.steps[s][0]]) + 2
             bases = res.per_item(GD.BASE)
-            facts = [("Bad run (9 in 10 cost less)", self._g_money(res.pct_cost())),
+            p90 = res.pct_cost()
+            facts = [("Bad run (9 in 10 cost less)", self._g_money(p90) if p90 != float("inf") else "often gives up"),
                      ("Bases per finished item", f"≈ {bases:,.1f}" if bases < 10 else f"≈ {bases:,.0f}"),
                      ("Steps", str(n_steps)), ("Kinds of currency", str(len(res.kinds())))]
             if key == "part":
@@ -6492,7 +6507,9 @@ class App(tk.Tk):
                                                                                             sticky="w")
         tk.Label(f, text=self._g_money(res.mean_cost()), bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 9)).grid(
             row=n + 1, column=1, sticky="e")
-        tk.Label(f, text=f"For a bad run (9 in 10 cost less) bring {self._g_money(res.pct_cost())}.", bg=CARD,
+        p90 = res.pct_cost()
+        tk.Label(f, text=(f"For a bad run (9 in 10 cost less) bring {self._g_money(p90)}." if p90 != float("inf")
+                          else "This route often gives up before it finishes: bring spare currency."), bg=CARD,
                  fg=MUTED, font=("Segoe UI", 8), wraplength=230, justify="left").grid(
             row=n + 2, column=0, columnspan=2, sticky="w", pady=(4, 0))
         c2, f2 = self._card(aside, "LIVE HELPER")
@@ -6504,6 +6521,21 @@ class App(tk.Tk):
                  font=("Segoe UI", 8), wraplength=230, justify="left").grid(row=2, column=0, sticky="w", pady=(4, 8))
         ttk.Button(f2, text="Start live helper", style="Accent.TButton", command=self._g_helper).grid(
             row=3, column=0, sticky="w")
+        self.after(50, lambda: self._refit_page(box))
+
+    def _refit_page(self, widget):
+        """Content added after a page was built doesn't resize its scroll area by itself: refit it."""
+        w = widget
+        for _ in range(40):
+            if w is None or isinstance(w, ScrollFrame):
+                break
+            w = getattr(w, "master", None)
+        if isinstance(w, ScrollFrame):
+            try:
+                w.update_idletasks()
+                w._fit()
+            except Exception:
+                pass
 
     @staticmethod
     def _g_short(name, long=False):
@@ -10417,7 +10449,8 @@ class GuideHelper(tk.Toplevel):
                 title = st["title"] if st else GD._act_text(self.policy, cur)
             tk.Label(self.next_box, text="DO THIS NEXT" + (f"  ·  STEP {n}" if n and cur != "done" else ""),
                      bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 9)).pack(anchor="w")
-            tk.Label(self.next_box, text=title.replace("After a miss: ", "").capitalize() if title else "",
+            tt = title.replace("After a miss: ", "") if title else ""
+            tk.Label(self.next_box, text=tt[:1].upper() + tt[1:],
                      bg=CARD, fg=GREEN if cur == "done" else TEXT, font=("Segoe UI Semibold", 13),
                      wraplength=480, justify="left").pack(anchor="w", pady=(6, 8))
             if adv["chance"] is not None and cur not in ("done", "restart", "stuck"):
@@ -10437,8 +10470,9 @@ class GuideHelper(tk.Toplevel):
             row.pack(fill="x", pady=1)
             tk.Label(row, text="▶" if here else "○", bg=CARD, fg=ACCENT if here else MUTED,
                      font=("Segoe UI", 9), width=2).pack(side="left")
-            tk.Label(row, text=f"{st['n']}  {st['title']}"[:90], bg=CARD, fg=TEXT if here else MUTED,
-                     font=("Segoe UI Semibold" if here else "Segoe UI", 9)).pack(side="left")
+            tk.Label(row, text=f"{st['n']}  {st['title']}", bg=CARD, fg=TEXT if here else MUTED,
+                     font=("Segoe UI Semibold" if here else "Segoe UI", 9), wraplength=440, justify="left",
+                     anchor="w").pack(side="left")
             if here:
                 tk.Label(row, text="you are here", bg=CARD, fg=ACCENT, font=("Segoe UI", 9)).pack(side="right")
 

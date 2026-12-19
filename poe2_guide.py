@@ -559,9 +559,11 @@ class Result:
         return self.spent / self.done if self.done else float("inf")
 
     def pct_cost(self, q=0.9):
+        """Cost of a bad run: q of all runs cost less. Runs that gave up count as endless, so a route that often
+        fails has no bad-run figure (inf)."""
         if not self.costs:
             return float("inf")
-        s = sorted(self.costs)
+        s = sorted(self.costs) + [float("inf")] * max(0, self.runs - self.done)
         return s[min(len(s) - 1, int(q * len(s)))]
 
     def per_item(self, name):
@@ -786,9 +788,12 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
     safest = min(good, key=lambda r: (r.pct_cost(), r.mean_cost()))
     simple_pool = [r for r in good if r.mean_cost() <= 2.5 * cheapest.mean_cost()] or good
     simplest = min(simple_pool, key=lambda r: (len(r.kinds()), r.mean_cost()))
+    # the same route can win twice: then it carries both names and the card shows once
+    same = {"safest": safest is cheapest, "simplest": simplest is cheapest or simplest is safest}
     if progress:
         progress(total, total)
-    return {"cheapest": cheapest, "safest": safest, "simplest": simplest, "all": sorted(allr, key=Result.mean_cost)}
+    return {"cheapest": cheapest, "safest": safest, "simplest": simplest, "same": same,
+            "all": sorted(allr, key=Result.mean_cost)}
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -884,12 +889,14 @@ def guide(res, base_name, ilvl):
     kind: "keep" (green), "miss" (orange) or "note" (grey)."""
     pol = res.policy
     used = sorted((s for s in res.steps if res.steps[s][0]), key=_rank)
-    steps = [{"id": "buy", "title": f"Buy white {base_name} bases, item level {ilvl} or higher",
-              "lines": [("note", "Normal rarity. A failed base can't be wiped in PoE2: put it aside.")],
-              "uses": {BASE: res.per_item(BASE)}}]
+    steps = []
+    if res.uses.get(BASE):
+        steps.append({"id": "buy", "title": f"Buy white {base_name} bases, item level {ilvl} or higher",
+                      "lines": [("note", "Normal rarity. A failed base can't be wiped in PoE2: put it aside.")],
+                      "uses": {BASE: res.per_item(BASE)}})
     ids_main = [s for s in used if not s.startswith(("magic_annul", "annul", "chaos_", "pess_", "whittle"))]
     fixes = [s for s in used if s not in ids_main]
-    num = {"buy": 1}
+    num = {"buy": 1} if steps else {}
     for s in ids_main:
         num[s] = len(num) + 1
     for s in fixes:
@@ -915,7 +922,10 @@ def guide(res, base_name, ilvl):
         fwd = [b for b in nx if _rank(b) > _rank(s) and b not in fixes]
         back = [b for b in nx if b in fixes or _rank(b) <= _rank(s)]
         if s == "trans":
-            lines.append(("keep", f"Keep a base that shows a stat you want ({one_in(hit)})"))
+            if pol.o.get("seed") == "hard" and pol.hard:
+                lines.append(("keep", f"Keep a base only if it shows {pol.hard.label} ({one_in(hit)})"))
+            else:
+                lines.append(("keep", f"Keep a base that shows a stat you want ({one_in(hit)})"))
             lines.append(("miss", "Otherwise put it aside and do the next base"))
         elif s == "aug":
             lines.append(("keep", f"Hit ({one_in(hit)}): go to {go(min(fwd, key=_rank)) if fwd else 'the next step'}"))
@@ -945,9 +955,21 @@ def guide(res, base_name, ilvl):
         elif s == "whittle":
             lines.append(("note", "Use it only when the lowest-level mod is one you don't want: it is swapped for "
                                   "a new random mod. Then go back to the step you came from."))
-        elif s.startswith(("annul", "chaos", "pess")):
-            lines.append(("note", "It removes a mod you don't want most of the time. Then go back to the step "
-                                  "you came from."))
+        elif s.startswith("pess") and pol.pess:
+            sd = s.split("_")[1]
+            lines.append(("note", f"Use it when the {sd}es are full and one of them is unwanted: it removes a "
+                                  f"{sd} and adds {pol.pess[2].label}. Then go back to the step you came from."))
+        elif s.startswith("annul_"):
+            sd = s.split("_")[1]
+            lines.append(("note", f"It removes one random {sd} (your fractured mods are safe). Lost a stat you "
+                                  f"wanted? The steps above add it again. Then go back to the step you came from."))
+        elif s == "annul":
+            lines.append(("note", "It removes one random mod (your fractured mods are safe). Lost a stat you "
+                                  "wanted? The steps above add it again. Then go back to the step you came from."))
+        elif s.startswith("chaos_"):
+            sd = s.split("_")[1]
+            lines.append(("note", f"It swaps one random {sd} for a new random mod. Then go back to the step you "
+                                  f"came from."))
         uses = {}
         for (a, b), c in res.trans.items():
             pass

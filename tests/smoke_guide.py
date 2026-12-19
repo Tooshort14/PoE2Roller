@@ -115,10 +115,16 @@ check(sl and sl[0][0] == G.BASE, "shopping list starts with bases")
 mine = {"rarity": "rare", "mods": list(done["mods"][:3]), "locked": set(), "corrupted": False}
 r2 = G.simulate(pol, runs=40, seed=4, price=price, start=mine)
 check(r2.done >= 30 and r2.uses.get(G.BASE, 0) == 0, "from your item: no new bases")
+check(G.guide(r2, base, ilvl)[0]["id"] != "buy", "your item: no 'buy bases' step")
+fake = G.Result(pol); fake.runs, fake.done, fake.costs = 10, 5, [1.0] * 5
+check(fake.pct_cost() == float("inf"), "a route that gives up half the time has no bad-run figure")
+fake.done, fake.costs = 10, [float(i) for i in range(10)]
+check(fake.pct_cost() == 9.0, "bad run = 9 in 10 cost less")
 R = G.best_routes(goal, pool, cls, price=price, base_price=0.002, essences=ess, screen_runs=20, final_runs=80)
 check(R["cheapest"] and R["safest"] and R["simplest"], "three routes")
 check(R["cheapest"].mean_cost() <= min(x.mean_cost() for x in R["all"]) + 1e-9, "cheapest is cheapest")
 check(len(R["simplest"].kinds()) <= len(R["cheapest"].kinds()), "simplest uses no more kinds")
+check(R["same"]["safest"] == (R["safest"] is R["cheapest"]), "same-route flags")
 Rn = G.best_routes(goal, pool, cls, price=price, essences=ess, screen_runs=15, final_runs=40,
                    allowed=lambda nme: not nme.startswith("Omen"))
 check(Rn["cheapest"] and not any(k.startswith("Omen") for k in Rn["cheapest"].kinds()), "no omen without a price")
