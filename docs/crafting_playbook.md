@@ -142,3 +142,23 @@ and much cheaper bases. The planner's "Money saver" tip names the rarest stat.
   six); a fractured item can't be marked.
 - Craft of Exile has no weight estimates for desecrated mods yet: every one is listed at 1 (main site 1.0 data,
   248 desecrated mods).
+
+## 7. Lessons from real player crafts (Reddit posts the owner sent, 2026-12-19)
+Six recent 1.0 crafts plus one older (pre-1.0) bow. The repeated pattern: **start from a drop or base with the 2-3
+hardest mods already on it, fill with Greater/Perfect Exalts, then finish with desecration and a Forgemark.**
+- **Ancient bone + Abyssal Echoes as a targeted slam for a normal mod** (two posts: T1 hybrid life/armour/evasion on
+  a body armour, T3 then rerolled to T1 life on boots). The Well also offers normal mods, and the Ancient bone cuts
+  every tier below level 40, so it works like a 3-choice Perfect slam with a reroll. Confirms that Echoes replaces
+  the first set (the boots player gave up a T3 life for the reroll).
+- **Forgemark last, on the weakest line** (body armour: a T6 line swapped by a Perfect Forgemark for T3 cold res;
+  maul: the last junk suffix). Forged lines show a "CoW" tag in game.
+- **Perfect essence to swap one junk mod** (maul: Perfect Essence of Battle took off a mana suffix).
+- **Bloodvials go with a Forgemark** (sword: Sanguine Iron + Bloodvial of Komaki on two marked lines gave a better
+  lightning roll plus "Trigger Flesh Chunks on Kill", a skill-granting exclusive suffix, both tagged CoW).
+- **Upgrading a mod at low item level** (campaign staff, item level 29: "+1 level into +2", tagged CoW): most likely
+  the low-level Forgemark. Not modelled yet.
+- Older bow (0.x, Twice Corrupted): quality exceptional base, annul as magic down to crit then fracture it, chaos
+  for the next T1, desecrate a blocker, Perfect Exalt + Whittling, Light then re-desecrate for a T1 prefix. Same
+  techniques as 2.5, 2.8, 2.11.
+Planner change from this: routes now also try Ancient bone + Echoes together, and desecration followed by a Perfect
+Forgemark. On a boots goal (T1 MS, T1 life, two T1-T2 res) these came out about 3x and 4x cheaper than Exalts alone.

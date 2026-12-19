@@ -1505,7 +1505,9 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
     # round 3: desecration (last-slot pick, blocker, bone tier, Echoes, Light, Abyss Mark) on the best routes so far
     pol0 = _pol(goal, pool, cls, essences)
     if pol0.bone_kind and any(w.ids & pol0.reveal_ids(w.side) for w in goal.wants):
+        # Ancient bone + Abyssal Echoes is the common player finisher: min level 40 options, one reroll
         variants = [dict(des="last"), dict(des="last", bone="Ancient"), dict(des="last", echoes=True),
+                    dict(des="last", bone="Ancient", echoes=True),
                     dict(des="block"), dict(des="block", light=True), dict(des="last", light=True),
                     dict(des="last", abyss=True)]
         if pool.ilvl <= 64:
@@ -1516,6 +1518,9 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
     variants += [dict(fracture=True)]
     if forge_material(cls, "Perfect"):
         variants += [dict(forge="Perfect"), dict(forge="Greater")]
+        if any(v.get("des") for v in variants):
+            # desecrate, then a Perfect Forgemark on what's left (seen in player crafts, 2026-12)
+            variants.append(dict(des="last", bone="Ancient", echoes=True, forge="Perfect"))
     if pool.ilvl <= 64 and forge_material(cls, "Forgemark"):
         variants.append(dict(forge="Forgemark"))
     if variants:
