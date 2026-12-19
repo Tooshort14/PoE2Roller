@@ -9962,7 +9962,7 @@ class StatPicker(tk.Toplevel):
                 o1 = self._row_odds(pool, fam, ("T1",), ilvl)
                 o2 = self._row_odds(pool, fam, ("T1", "T2"), ilvl)
                 mark = "✓  " if id(fam) in chosen else "    "
-                vals = (mark + fam.label() + (f"   ·   {self.pool.runes.get(fam.rune, {}).get('kind', '')} rune"
+                vals = (mark + fam.label() + (f"  ·  {self.pool.runes.get(fam.rune, {}).get('kind', '')}"
                                               if fam.rune else ""), range_text(fam.text("T1")),
                         range_text(fam.text("T2")) if fam.text("T2") else "-",
                         self._odds_text(o1), self._odds_text(o2))
