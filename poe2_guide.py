@@ -76,6 +76,21 @@ _FORGE = {"Jawbone": ("Crimson Iron", "Sanguine Iron", "Sovereign Iron"),
           "Rib": ("Scarlet Hide", "Incurable Hide", "Undying Hide"),
           "Collarbone": ("Vermilion Gold", "Auric Gold", "Eternal Gold"),
           "Cranium": ("Raw Bloodstone", None, None)}
+# Upgrading Forgemarks (Acts 1-2, items up to item level 35): the marked mod goes up one tier at the Reforging Bench
+_UPGRADE = {"Jawbone": "Sanguar Resin", "Rib": "Sanguar Thread", "Collarbone": "Sanguar Oil"}
+UPGRADE_MAX_ILVL = 35
+
+
+def upgrade_material(cls):
+    """The Upgrading Forgemark material for this item type, or ''."""
+    return _UPGRADE.get("Rib" if cls == "Belts" else bone_kind(cls), "")
+
+
+def next_tier(pool, mod):
+    """The pool mod one tier above `mod` (same family and side, next higher level), or None."""
+    side = mod[5] if len(mod) > 5 else pool.by_id.get(mod[1], (None,))[0]
+    up = sorted((m for m in pool.base.get(side, []) if m[0] == mod[0] and m[2] > mod[2]), key=lambda m: m[2])
+    return up[0] if up else None
 
 
 def forge_material(cls, tier):
@@ -666,6 +681,20 @@ class Sim:
                 if len(item["mods"]) > n0:
                     item["locked"].add(item["mods"][-1][1])
             return True
+        if k == "Upgrade":           # Upgrading Forgemarks: each marked mod goes up one tier, then it's fractured
+            if r not in ("magic", "rare") or item["locked"] or self.pool.ilvl > UPGRADE_MAX_ILVL:
+                return False
+            marks = [m for m in item["mods"] if m[1] in act["marks"]]
+            done = False
+            for m in marks:
+                up = next_tier(self.pool, m)
+                if up is None:
+                    continue
+                i = item["mods"].index(m)
+                item["mods"][i] = tuple(up[:5]) + (m[5],)
+                item["locked"].add(up[1])
+                done = True
+            return done
         if k == "Fracture":          # Fracturing Orb: one random fracturable mod is locked (4 needed, none locked)
             dm = item.get("desmods") or set()
             frac = [m for m in item["mods"] if m[1] not in dm and m[1] != UNREVEALED]
@@ -684,7 +713,7 @@ class Sim:
 STEP_ORDER = ("buy", "trans", "aug", "magic_annul", "essence", "regal", "room_suffix", "room_prefix", "room",
               "eo_suffix", "eo_prefix", "exalt_suffix", "annul_suffix",
               "exalt_prefix", "annul_prefix", "exalt", "abyss_suffix", "abyss_prefix", "des_suffix", "des_prefix",
-              "des", "reveal", "light", "fracture", "forge", "annul", "whittle", "pess_prefix", "pess_suffix",
+              "des", "reveal", "light", "fracture", "forge", "upgrade", "annul", "whittle", "pess_prefix", "pess_suffix",
               "chaos_prefix", "chaos_suffix", "chaos", "lock", "done")
 
 
@@ -708,7 +737,7 @@ class Policy:
         self.pool = pool
         self.o = dict(mtier="Orb", rtier="Orb", omens=False, fix="annul", magic="new", essence="", perfect="",
                       lock=False, seed="any", des="", bone="Preserved", echoes=False, light=False, abyss=False,
-                      forge="", fracture=False)
+                      forge="", fracture=False, upgrade=False)
         self.o.update(opts or {})
         self.cls = cls
         self.essences = essences or {}
@@ -851,6 +880,8 @@ class Policy:
             bits.append("Fracturing Orb")
         if self.o["forge"]:
             bits.append(f"{forge_material(self.cls, self.o['forge'])} (Forgemarks)")
+        if self.o["upgrade"]:
+            bits.append(f"{upgrade_material(self.cls)} (Upgrading Forgemarks)")
         if self.o["lock"]:
             bits.append("Hinekora's Lock")
         return ", ".join(bits)
@@ -982,6 +1013,22 @@ class Policy:
             frac = [m for m in mods if m[1] not in dm and m[1] != UNREVEALED]
             if len(frac) >= 4 and sum(1 for m in frac if g.good(m)) * 2 >= len(frac) and not g.met(mods):
                 return "fracture", {"use": "Fracture"}, "lock a wanted mod in place"
+        # U. Upgrading Forgemarks (item level 35 or less): every wanted stat is on and some are one tier short
+        if self.o["upgrade"] and not item["locked"] and upgrade_material(self.cls) and \
+                self.pool.ilvl <= UPGRADE_MAX_ILVL:
+            short = []
+            for m in mods:
+                if g.good(m) or m[1] == UNREVEALED:
+                    continue
+                up = next_tier(self.pool, m)
+                if up is not None and any(up[1] in w.ids and w.side == m[5] for w in g.wants):
+                    short.append(m)
+            if short:
+                trial = [m for m in mods if m not in short] + [tuple(next_tier(self.pool, m)[:5]) + (m[5],)
+                                                               for m in short]
+                if g.met(trial):
+                    return "upgrade", {"use": "Upgrade", "marks": [m[1] for m in short]}, \
+                        "upgrade the stats that are one tier short"
         # R. Forgemarks: a full item with junk and nothing fractured yet: mark every junk line, reforge once
         if self.o["forge"] and not item["locked"] and len(mods) >= 6:
             junk = [m for m in mods if not g.good(m) and m[1] != UNREVEALED]
@@ -1089,6 +1136,8 @@ class Policy:
             return [OMEN["echoes"]] if act.get("echoes") else []
         elif k == "Reforge":
             return [forge_material(self.cls, act.get("tier", "Forgemark"))] * len(act.get("marks") or [1])
+        elif k == "Upgrade":
+            return [upgrade_material(self.cls)] * len(act.get("marks") or [1])
         elif k == "Fracture":
             return [FRACTURE]
         elif k == "AbyssEssence":
@@ -1261,7 +1310,7 @@ def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, m
             if record:
                 st = res.steps.setdefault(step, [0, 0])
                 st[0] += 1
-                if act["use"] in ("Fracture", "Reforge"):
+                if act["use"] in ("Fracture", "Reforge", "Upgrade"):
                     # a hit = a wanted mod got locked (fracture) / the reforge locked one of your stats
                     if any(goal.good(m) and m[1] in item["locked"] for m in item["mods"]):
                         st[1] += 1
@@ -1523,6 +1572,8 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
             variants.append(dict(des="last", bone="Ancient", echoes=True, forge="Perfect"))
     if pool.ilvl <= 64 and forge_material(cls, "Forgemark"):
         variants.append(dict(forge="Forgemark"))
+    if pool.ilvl <= UPGRADE_MAX_ILVL and upgrade_material(cls):
+        variants.append(dict(upgrade=True))
     if variants:
         top = sorted([r for r in seen.values() if r.done], key=Result.mean_cost)[:3]
         for r in top:
@@ -1644,6 +1695,9 @@ def _act_text(policy, step):
     if step == "forge":
         return (f"Mark every junk line with {forge_material(policy.cls, o['forge'])}, then reforge at the Reforging "
                 f"Bench")
+    if step == "upgrade":
+        return (f"Mark each stat that's one tier short with {upgrade_material(policy.cls)}, then reforge at the "
+                f"Reforging Bench")
     if step in ("abyss_prefix", "abyss_suffix"):
         sd = step.split("_")[1]
         return f"Activate {OMEN['cryst_' + sd]}, then use {a(ABYSS_ESSENCE)}"
@@ -1695,6 +1749,8 @@ def summary(res):
         bits.append("Fracturing Orb")
     if "forge" in used:
         bits.append(f"{forge_material(res.policy.cls, o['forge'])} at the Reforging Bench")
+    if "upgrade" in used:
+        bits.append(f"{upgrade_material(res.policy.cls)} (Upgrading Forgemarks) at the Reforging Bench")
     line = ", ".join(bits)
     if fixes:
         line += ". Misses: " + ", ".join(fixes)
@@ -1786,6 +1842,8 @@ def guide(res, base_name, ilvl):
             return "the item is full and some lines are junk"
         if b == "fracture":
             return "4 or more lines are on and at least half are your stats"
+        if b == "upgrade":
+            return "every stat is on and some are one tier short"
         return "that's where the item is"
 
     def then_line(step):
@@ -1989,6 +2047,11 @@ def guide(res, base_name, ilvl):
             lines.append(("keep", "Mark every junk line at once: each becomes a new random line"
                                   + (f" of level {mn}+" if mn else "") + ", and every new line is fractured (locked for "
                                   "good, even if it's junk). An item can be reforged only once."))
+        elif s == "upgrade":
+            lines.append(("note", "When: every stat you want is on the item, but some are one tier below what you "
+                                  "accept (items up to item level 35, Acts 1 and 2)."))
+            lines.append(("keep", "Each marked stat goes up exactly one tier, and is fractured (locked for good) "
+                                  "after the reforge. Nothing else on the item changes."))
         elif s == "light":
             lines.append(("note", "When: the junk you took at the Well of Souls holds the slot a stat still needs."))
             lines.append(("keep", "It removes only the desecrated mod, never your other stats, so you can desecrate "
@@ -2145,6 +2208,10 @@ def howto(pol, step):
         mat = forge_material(pol.cls, o["forge"])
         return (f"Right-click the {mat}, then left-click a junk line on the item (it gets a Forgemark); repeat for "
                 f"every junk line. Then open the Reforging Bench next to Varric, put the item in and press Reforge.")
+    if step == "upgrade":
+        mat = upgrade_material(pol.cls)
+        return (f"Right-click the {mat}, then left-click a stat that's one tier short (it gets an Upgrading "
+                f"Forgemark); one {mat} per stat. Then put the item in the Reforging Bench and press Reforge.")
     return ""
 
 
@@ -2355,6 +2422,8 @@ def _sample_act(pol, step):
         return {"use": "Fracture"}
     if step == "forge":
         return {"use": "Reforge", "tier": o["forge"], "marks": [1]}
+    if step == "upgrade":
+        return {"use": "Upgrade", "marks": [1]}
     if step.startswith("abyss_"):
         return {"use": "AbyssEssence", "side": step.split("_")[1]}
     if step.startswith("room"):

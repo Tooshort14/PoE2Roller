@@ -586,6 +586,25 @@ fx_["mods"] = [tuple(rpool.by_id[sorted(w_.ids)[0]][1]) + (w_.side,) for w_ in p
 fx_["mods"] += [tuple(m_) + ("prefix",) for m_ in rpool.base["prefix"] if m_[1] not in pX.goal.all_ids and
                 not (set(m_[4]) & G.groups_on(fx_))][:2]
 check(pX.next_action(fx_)[0] == "fracture", ("fracture with 4 lines, half wanted", pX.next_action(fx_)[0]))
+# Upgrading Forgemarks (Sanguar Resin / Thread / Oil): items up to item level 35, one tier up, fractured
+check(G.upgrade_material("Staves") == "Sanguar Resin" and G.upgrade_material("Belts") == "Sanguar Thread" and
+      G.upgrade_material("Rings") == "Sanguar Oil" and G.upgrade_material("Jewels") == "", "Upgrading materials")
+lpool = G.Pool(MOD.AX.ModPool().data["Rings"][rb], 30)
+lw_ = G.make_want(lpool, "prefix", "IncreasedLife", 1, "Life")
+lad_ = sorted([m_ for m_ in lpool.base["prefix"] if m_[0] == "IncreasedLife"], key=lambda m_: -m_[2])
+check(len(lad_) >= 2, "ring life has two tiers at item level 30")
+ui = G.new_item(); ui["rarity"] = "rare"; ui["mods"] = [tuple(lad_[1]) + ("prefix",)]
+pU = G.Policy(G.Goal([(1, [lw_])]), lpool, {"upgrade": True}, None, "Rings")
+act_ = pU.next_action(ui)
+check(act_[0] == "upgrade", ("one tier short: upgrade", act_[0]))
+SU = G.Sim(lpool, random.Random(1))
+check(SU.apply(ui, act_[1]) and ui["mods"][0][1] == lad_[0][1] and lad_[0][1] in ui["locked"],
+      "upgraded one tier and fractured")
+check(not SU.apply(ui, act_[1]), "a fractured item can't be marked again")
+check(pU.cost_names(act_[1]) == ["Sanguar Oil"], pU.cost_names(act_[1]))
+hp = G.Pool(MOD.AX.ModPool().data["Rings"][rb], 82)
+ui2 = G.new_item(); ui2["rarity"] = "rare"; ui2["mods"] = [tuple(lad_[1]) + ("prefix",)]
+check(not G.Sim(hp, random.Random(1)).apply(ui2, {"use": "Upgrade", "marks": [lad_[1][1]]}), "not above item level 35")
 # ---- live base prices: white base and a magic base with the hardest stat (fake trade site)
 class FakeTrade:
     def __init__(self): self.q = []
