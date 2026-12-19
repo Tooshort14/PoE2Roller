@@ -637,7 +637,7 @@ STEP_ORDER = ("buy", "trans", "aug", "magic_annul", "essence", "regal", "room_su
               "eo_suffix", "eo_prefix", "exalt_suffix", "annul_suffix",
               "exalt_prefix", "annul_prefix", "exalt", "abyss_suffix", "abyss_prefix", "des_suffix", "des_prefix",
               "des", "reveal", "light", "annul", "whittle", "pess_prefix", "pess_suffix",
-              "chaos_prefix", "chaos_suffix", "lock", "done")
+              "chaos_prefix", "chaos_suffix", "chaos", "lock", "done")
 
 
 class Policy:
@@ -742,16 +742,15 @@ class Policy:
 
     def _des_act(self, item, side, want=None):
         """The bone for `side` (side omen when the other side is open too; faction omen for a lich stat)."""
-        act = {"use": "Desecrate", "bone": self.o["bone"]}
+        act = {"use": "Desecrate", "bone": self.o["bone"], "side": side}
         others = [x for x in open_sides(item) if x != side]
         if others:
-            act["side"] = side
+            act["nec"] = True
         if want is not None and want in self.dw and self.faction_ok:
             f = lich_of(sorted(want.ids)[0])
             if f:
                 act["faction"] = f
-        step = f"des_{side}" if act.get("side") else "des"
-        return step, act
+        return f"des_{side}", act
 
     def choose_reveal(self, opts, item, last):
         """Which Well of Souls option to take: a stat you still need (best level first); none and an Echoes reroll
@@ -990,7 +989,8 @@ class Policy:
                 act = {"use": "Chaos", "tier": self.o["rtier"]}
                 if self.o["omens"]:
                     act["side"] = s
-                return f"chaos_{s}", act, f"swap a {s}"
+                    return f"chaos_{s}", act, f"swap a {s}"
+                return "chaos", act, "swap a random mod"
             act = {"use": "Annulment"}
             if self.o["omens"]:
                 act["side"] = s
@@ -1013,7 +1013,7 @@ class Policy:
             out.append(act["name"])
         elif k == "Desecrate":
             out.append(bone_name(self.cls, act.get("bone", "Preserved")))
-            if act.get("side"):
+            if act.get("side") and act.get("nec"):
                 out.append(OMEN["nec_" + act["side"]])
             if act.get("faction"):
                 out.append(FACTION_OMEN[act["faction"]])
@@ -1051,6 +1051,7 @@ class Result:
         self.uses = {}             # currency name -> total uses
         self.steps = {}            # step id -> [uses, forward moves]
         self.trans = {}            # (step, next step) -> count
+        self.rm = {}               # removal step -> [unwanted mods it could hit, mods it could hit] (summed)
         self.cost_unknown = set()
 
     @property
@@ -1174,6 +1175,12 @@ def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, m
                     spent += cost(DIVINE)
                     uses[DIVINE] = uses.get(DIVINE, 0) + 1
             else:
+                if record and act["use"] in ("Annulment", "Chaos", "PerfectEssence", "AbyssEssence"):
+                    cand = _removable(item, act)
+                    if cand:
+                        rm = res.rm.setdefault(step, [0, 0])
+                        rm[0] += sum(1 for m in cand if not goal.good(m))
+                        rm[1] += len(cand)
                 if not sim.apply(item, act):
                     acts = max_actions          # the game refuses: this base is done for
                     continue
@@ -1192,6 +1199,20 @@ def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, m
             res.done += 1
             res.costs.append(spent)
     return res
+
+
+def _removable(item, act):
+    """The mods a removing currency could take (side omen, Whittling, Omen of Light, fractured mods)."""
+    free = [m for m in item["mods"] if m[1] not in item["locked"]]
+    if act.get("light"):
+        dm = item.get("desmods") or ()
+        return [m for m in free if m[1] in dm]
+    if act.get("side"):
+        free = [m for m in free if m[5] == act["side"]]
+    if act.get("low") and free:
+        lo = min(m[2] for m in free)
+        free = [m for m in free if m[2] == lo]
+    return free
 
 
 def clone(item):
@@ -1399,6 +1420,8 @@ def _act_text(policy, step):
         sd = step.split("_")[1]
         lead = f"activate {OMEN['chaos_' + sd]}, then " if o["omens"] else ""
         return f"After a miss: {lead}use {a(orb('Chaos', rt))}"
+    if step == "chaos":
+        return f"After a miss: use {a(orb('Chaos', rt))}"
     if step in ("pess_prefix", "pess_suffix"):
         sd = step.split("_")[1]
         lead = f"activate {OMEN['cryst_' + sd]}, then " if o["omens"] else ""
@@ -1412,7 +1435,8 @@ def _act_text(policy, step):
         return f"Use {a(orb('Exalted'))} to add a mod"
     if step in ("des", "des_prefix", "des_suffix"):
         sd = step.split("_")[1] if "_" in step else ""
-        omens = ([OMEN["nec_" + sd]] if sd else [])
+        other = {"prefix": "suffix", "suffix": "prefix"}.get(sd, "")
+        omens = ([f"{OMEN['nec_' + sd]} (only while a {other} is still open)"] if sd else [])
         lichs = {lich_of(sorted(w.ids)[0]) for w in policy.dw} if policy.faction_ok else set()
         omens += [FACTION_OMEN[f] for f in sorted(lichs) if f]
         bone = bone_name(policy.cls, o["bone"])
@@ -1451,12 +1475,24 @@ def summary(res):
         fixes.append("Annulment")
     if "whittle" in used:
         fixes.append("Whittling")
-    if used & {"chaos_prefix", "chaos_suffix"}:
+    if used & {"chaos_prefix", "chaos_suffix", "chaos"}:
         fixes.append("Chaos")
     if used & {"pess_prefix", "pess_suffix"}:
         fixes.append(o["perfect"])
     if "lock" in used:
         fixes.append("Hinekora's Lock")
+    eo = [pe[4] for pe in res.policy.eo_pess.values()]
+    if eo:
+        bits.append(" and ".join(dict.fromkeys(eo)))
+    if any(s.startswith("des") for s in used):
+        d = f"{o['bone']} {res.policy.bone_kind} at the Well of Souls"
+        if o["des"] == "block":
+            d += " (blocker)"
+        bits.append(d + (" with Echoes" if o["echoes"] else ""))
+    if "light" in used:
+        fixes.append("Omen of Light")
+    if used & {"abyss_prefix", "abyss_suffix"}:
+        bits.append("Essence of the Abyss")
     line = ", ".join(bits)
     if fixes:
         line += ". Misses: " + ", ".join(fixes)
@@ -1473,14 +1509,14 @@ def guide(res, base_name, ilvl):
     kind: "keep" (green), "miss" (orange), "option" (blue: another way, e.g. an essence) or "note" (grey)."""
     pol = res.policy
     used = sorted((s for s in res.steps if res.steps[s][0]), key=_rank)
-    steps = []
+    steps = [{"id": "intro", "title": "Read this first", "lines": intro_lines(pol, base_name), "uses": {}}]
     if res.uses.get(BASE):
         steps.append({"id": "buy", "title": f"Buy white {base_name} bases, item level {ilvl} or higher",
                       "lines": [("note", "Normal rarity. A failed base can't be wiped in PoE2: put it aside.")],
                       "uses": {BASE: res.per_item(BASE)}})
-    ids_main = [s for s in used if not s.startswith(("magic_annul", "annul", "chaos_", "pess_", "whittle", "light"))]
+    ids_main = [s for s in used if not s.startswith(("magic_annul", "annul", "chaos", "pess_", "whittle", "light"))]
     fixes = [s for s in used if s not in ids_main]
-    num = {"buy": 1} if steps else {}
+    num = {"buy": 1} if res.uses.get(BASE) else {}
     for s in ids_main:
         num[s] = len(num) + 1
     for s in fixes:
@@ -1498,6 +1534,83 @@ def guide(res, base_name, ilvl):
                 out[b] = out.get(b, 0) + c
                 tot += c
         return out, tot
+
+    def short(step):
+        if step == "done":
+            return "done"
+        t = _act_text(pol, step)
+        t = re.sub(r"^After a miss: ", "", t)
+        t = re.sub(r"\s*\(only while.*?\)", "", t)
+        t = re.sub(r"^[Aa]ctivate (.*?), then use (?:an? )?(.*)$", r"\2 with \1", t)
+        return (t[0].lower() + t[1:]) if t.startswith(("Use ", "Reveal ", "Last ")) else (t or step)
+
+    def cond(b, step):
+        """What has to be true on the item for the craft to go on with step b after `step`."""
+        if b == "done":
+            return "every stat you want is on"
+        if b == step:
+            if step.startswith(("chaos", "whittle")):
+                return "your stat didn't land (junk swapped for junk)"
+            if step.startswith(("exalt", "room")):
+                return "a stat is still missing and there's still room"
+            if step.startswith(("annul", "pess")):
+                return "junk still blocks a stat you need"
+            return "the stat is still missing"
+        if b in ("stuck", "restart"):
+            return "the item can't get there any more"
+        if b.startswith(("exalt", "room")) or b == "lock":
+            return "a stat is still missing and the item has room for it"
+        if b.startswith(("annul", "chaos", "whittle", "pess")):
+            return "a stat is still missing but its side is full of junk"
+        if b.startswith("des"):
+            ws = [w.label for w in pol.dw] or ["the last stat"]
+            return f"{' / '.join(ws)} is still missing and its side has room"
+        if b == "reveal":
+            return "the bone is on (it always is)"
+        if b == "light":
+            return "you took junk at the Well of Souls and need that slot"
+        if b.startswith("eo_"):
+            return "the essence-only stat is still missing"
+        if b.startswith("abyss"):
+            return "the last stat's side is full"
+        if b in ("aug", "regal", "essence"):
+            return "the magic item is ready"
+        return "next"
+
+    def then_line(step):
+        """Where to go after this step, as rules a player can follow: 'Next: every stat you want is on -> step 9
+        (done). A stat is still missing and the item has room -> step 5 (Exalted Orb).'"""
+        nx, tot = nexts(step)
+        if not tot:
+            return None
+        rules, seen = [], set()
+        for b, c in sorted(nx.items(), key=lambda kv: (kv[0] != "done", -kv[1])):
+            if c / tot < 0.01:
+                continue
+            where = ("this step again" if b == step else "start a new base" if b in ("stuck", "restart") else
+                     f"step {num['done']} (done)" if b == "done" else
+                     f"step {num[b]} ({short(b)})" if b in num else None)
+            if where is None or where in seen:
+                continue
+            seen.add(where)
+            rules.append(f"{cond(b, step)} → {where}")
+        if not rules:
+            return None
+        out = "Next: " + " ".join(f"If {r}." for r in rules)
+        per = res.steps.get(step, [0, 0])[0] / res.done if res.done else 0
+        if nx.get(step, 0) / tot >= 0.3 and per >= 2:
+            out += f" Expect about {round(per)} uses of this step per finished item."
+        return out
+
+    def keep_line(side=None):
+        ws = [w for w in pol.goal.wants if not side or w.side == side]
+        if not ws:
+            return None
+        where = f"on the {side} side" if side else "on the item"
+        return f"Keep {where}: {', '.join(w.label for w in ws)}. Anything else there is junk it may take."
+
+    def missing_on(side):
+        return [w.label for w in pol._rollable(pol.goal.wants) if (not side or w.side == side)]
 
     for s in ids_main + fixes:
         hit = res.hit_rate(s)
@@ -1567,9 +1680,10 @@ def guide(res, base_name, ilvl):
                           if w is not None)
                 lines.append(("option", f"Or: {article(counting[0])} guarantees your {w0.label} here instead of "
                                         f"the Regal Orb's random mod. The 'With an essence' route shows that plan."))
-            elif pol.eo_pess:
-                eo = " and ".join(f"{pe[4]} ({w.label})" for w, pe in pol.eo_pess.items())
-                lines.append(("note", f"The stat only an essence gives comes later: {eo}."))
+            elif pol.eo_pess or pol.dw:
+                later = [f"{pe[4]} ({w.label})" for w, pe in pol.eo_pess.items()]
+                later += [f"the Well of Souls ({w.label})" for w in pol.dw]
+                lines.append(("note", f"The stat orbs can't roll comes later: {' and '.join(later)}."))
             else:
                 lines.append(("note", "Nothing can guarantee one of your stats at this step: a Regal Orb adds a "
                                       "random mod." + (" The essence options above are the only way to make it "
@@ -1584,13 +1698,18 @@ def guide(res, base_name, ilvl):
                 if "_" in s:
                     for txt in perfect_options(pol, s.split("_")[1]):
                         lines.append(("option", txt))
-                lines.append(("keep", f"Hit a stat you want ({one_in(hit)}): "
-                                      f"{'done' if 'done' in nx and not where else 'go on'}"))
+                sd = s.split("_")[1] if "_" in s else ""
+                targets = [w.label for w in pol._rollable(pol.goal.wants) if not sd or w.side == sd]
+                what = targets[0] if len(targets) == 1 else "one of " + ", ".join(targets)
+                lines.append(("keep", f"Hit ({one_in(hit)}): {what} lands."))
                 fx = [b for b in nx if b in fixes]
+                room = f"the {sd} side" if sd else "the item"
                 if fx:
-                    lines.append(("miss", f"Miss: go to {go(min(fx, key=_rank))}"))
+                    lines.append(("miss", f"Miss (a mod you don't want): while {room} still has room, use this step "
+                                          f"again. When it's full and a stat is still missing, go to "
+                                          f"{go(min(fx, key=_rank))} to clear the junk."))
                 else:
-                    lines.append(("miss", "Miss: do this step again"))
+                    lines.append(("miss", f"Miss: while {room} still has room, use this step again."))
         elif s.startswith("des"):
             sd = s.split("_")[1] if "_" in s else ""
             targets = [w for w in pol.goal.wants if (not sd or w.side == sd) and (w in pol.dw or w.ids &
@@ -1606,7 +1725,9 @@ def guide(res, base_name, ilvl):
                 lines.append(("keep", f"For the last stat only ({names}): leave that slot open, the Well of Souls "
                                       f"offers three and you pick."))
             if sd:
-                lines.append(("note", f"The omen makes it a {sd} (without it, a random open side)."))
+                other = "suffix" if sd == "prefix" else "prefix"
+                lines.append(("note", f"The Necromancy omen makes it a {sd}; skip it when no {other} is open (it "
+                                      f"can only go there anyway)."))
             lines.append(("note", "Never on an item with 6 mods: the bone would remove a random one."))
         elif s == "reveal":
             des_sides = {x.split("_")[1] for x in used if x.startswith("des_")}
@@ -1620,8 +1741,13 @@ def guide(res, base_name, ilvl):
                     continue
                 ids = set().union(*[w.ids for w in ws])
                 p, blk = reveal_odds(pol, sd, ids)
-                lines.append(("keep", f"Take {', '.join(w.label for w in ws[:3])} if offered on a {sd} "
-                                      f"(offered on about {max(1, round(p * 100))}% of reveals, estimate)."))
+                each = []
+                for w in ws[:4]:
+                    pw, _b = reveal_odds(pol, sd, set(w.ids), runs=300)
+                    each.append(f"{w.label} about {max(1, round(pw * 100))}%")
+                lines.append(("keep", f"Take a stat you still need if it's offered on the {sd}: " + ", ".join(each) +
+                                      " of reveals (estimates)" + (", counting the Echoes reroll." if pol.o["echoes"]
+                                                                   else ".")))
                 if pol.o["echoes"]:
                     lines.append(("note", "None offered? Use the Echoes reroll: you get three new options, and the "
                                           "first three are gone."))
@@ -1629,11 +1755,19 @@ def guide(res, base_name, ilvl):
                     lines.append(("miss", f"Not offered: take {pol.pool.text(blk)}. It blocks its mod group, so the "
                                           f"next Exalted Orb can't roll it" + (" (Light takes it off later)."
                                                                                if pol.o["light"] else ".")))
+            if pol.dw and not pol.o["light"]:
+                lines.append(("miss", f"{', '.join(w.label for w in pol.dw)} not offered: this item can't get it "
+                                      f"any more (only Omen of Light could take the desecrated mod off, and this route "
+                                      f"doesn't pay for it). Keep the item as it is and start a new base."))
             lines.append(("note", "Odds are estimates: the game doesn't publish the Well of Souls rules "
                                   "(item level 65+: one option is a lich mod when the base has one)."))
         elif s == "light":
-            lines.append(("note", "It removes only the desecrated mod, so you can desecrate again. Use it when the "
-                                  "junk you picked holds the slot a stat still needs."))
+            lines.append(("note", "When: the junk you took at the Well of Souls holds the slot a stat still needs."))
+            lines.append(("keep", "It removes only the desecrated mod, never your other stats, so you can desecrate "
+                                  "again."))
+            tl = then_line(s)
+            if tl:
+                lines.append(("miss", tl))
         elif s.startswith("abyss_"):
             sd = s.split("_")[1]
             lines.append(("note", f"It swaps a random {sd} for Mark of the Abyssal Lord. The next bone replaces the "
@@ -1659,27 +1793,48 @@ def guide(res, base_name, ilvl):
             eo = ", ".join(w.label for w in pol.eo_pess if sd == "mod" or w.side == sd)
             lines.append(("note", f"Only when the essence for {eo} has nothing to replace: any {sd} will do, the "
                                   f"essence replaces it next. A plain Exalted Orb is enough here."))
-        elif s == "whittle":
-            lines.append(("note", "Use it only when the lowest-level mod is one you don't want: it is swapped for "
-                                  "a new random mod. Then go back to the step you came from."))
-        elif s.startswith("pess") and pol.pess:
-            sd = s.split("_")[1]
-            lines.append(("note", f"Use it when the {sd}es are full and one of them is unwanted: it removes a "
-                                  f"{sd} and adds {pol.pess[2].label}. Then go back to the step you came from."))
-        elif s.startswith("annul_"):
-            sd = s.split("_")[1]
-            lines.append(("note", f"It removes one random {sd} (your fractured mods are safe). Lost a stat you "
-                                  f"wanted? The steps above add it again. Then go back to the step you came from."))
-        elif s == "annul":
-            lines.append(("note", "It removes one random mod (your fractured mods are safe). Lost a stat you "
-                                  "wanted? The steps above add it again. Then go back to the step you came from."))
-        elif s.startswith("chaos_"):
-            sd = s.split("_")[1]
-            lines.append(("note", f"It swaps one random {sd} for a new random mod. Then go back to the step you "
-                                  f"came from."))
+        elif s == "whittle" or s.startswith(("pess", "annul", "chaos")):
+            sd = s.split("_")[1] if "_" in s else ""
+            room = f"the {sd} side" if sd else "the item"
+            need_l = ", ".join(missing_on(sd)) or "a stat"
+            if s == "whittle":
+                lines.append(("note", f"When: {room} is full, a stat you want is still missing, and the "
+                                      f"lowest-level mod on the item is junk (hold Alt in the game to see mod levels)."))
+                lines.append(("keep", "It swaps exactly that lowest-level mod for a new random mod."))
+            elif s.startswith("pess") and pol.pess:
+                lines.append(("note", f"When: {room} is full and holds junk while {pol.pess[2].label} is missing."))
+                lines.append(("keep", f"It removes one random {sd or 'mod'} and adds {pol.pess[2].label} for sure."))
+            else:
+                lines.append(("note", f"When: {room} is full and a stat you want ({need_l}) still has no slot, "
+                                      f"because a mod you don't want holds it."))
+                kl = keep_line(sd or None)
+                if kl:
+                    lines.append(("keep", kl))
+            rm = res.rm.get(s)
+            if s.startswith("chaos") or s == "whittle":
+                ms_ = missing_on(sd)
+                tgt = (ms_[0] if len(ms_) == 1 else " or ".join(ms_) + " (whichever is still missing)") if ms_ \
+                    else "your stat"
+                lines.append(("keep", f"Keep using it until {tgt} lands ({one_in(hit)} per Chaos Orb)."))
+            if rm and rm[1]:
+                junk = round(100 * rm[0] / rm[1])
+                txt = f"Odds: it takes junk about {junk}% of the time on the items the planner crafted"
+                if s.startswith("chaos") or s == "whittle":
+                    txt += f", and the new mod is one you want {one_in(hit)}"
+                lines.append(("note", txt + "."))
+            if s.startswith(("annul", "chaos")) and not (rm and rm[1] and rm[0] >= 0.99 * rm[1]):
+                lines.append(("note", "Took a stat you wanted? The step that adds it gets it back (see Next)."))
+            tl = then_line(s)
+            if tl:
+                lines.append(("miss", tl))
+        hw = howto(pol, s)
+        if hw:
+            lines.insert(0, ("how", "How: " + hw))
+        if s not in ("trans", "aug", "magic_annul") and not any(t.startswith("Next:") for _k, t in lines):
+            tl = then_line(s)
+            if tl:
+                lines.append(("note", tl))
         uses = {}
-        for (a, b), c in res.trans.items():
-            pass
         st_uses = res.steps.get(s, [0, 0])[0] / res.done if res.done else 0
         names = pol.cost_names(_sample_act(pol, s))
         for nme in names:
@@ -1688,11 +1843,96 @@ def guide(res, base_name, ilvl):
             uses[LOCK] = res.per_item(LOCK)
             uses[DIVINE] = res.per_item(DIVINE)
         steps.append({"id": s, "title": _act_text(pol, s), "lines": lines, "uses": uses})
-    steps.append({"id": "done", "title": "Done. Optional: a Divine Orb for better numbers",
-                  "lines": [("note", "Every stat you asked for is on the item.")], "uses": {}})
-    for i, st in enumerate(steps):
-        st["n"] = i + 1
+    have = []
+    for side in ("prefix", "suffix"):
+        ws = [w.label for w in pol.goal.wants if w.side == side]
+        if ws:
+            have.append(f"{side}es: {', '.join(ws)}")
+    done_lines = [("keep", "Every stat you asked for is on the item: " + "; ".join(have) + ".")]
+    if any(n < len(ws) for n, ws in pol.goal.groups):
+        done_lines = [("keep", "The item has the stats you asked for (for an 'Any of' group: as many as you set).")]
+    done_lines.append(("note", "Other slots can hold anything. A Divine Orb rerolls the numbers if they're low; stop "
+                               "here otherwise (a Vaal Orb corrupts the item and stops all crafting)."))
+    steps.append({"id": "done", "title": "Done. Optional: a Divine Orb for better numbers", "lines": done_lines,
+                  "uses": {}})
+    k = 0
+    for st in steps:
+        if st["id"] == "intro":
+            st["n"] = "i"
+            continue
+        k += 1
+        st["n"] = k
     return steps
+
+
+def howto(pol, step):
+    """How to physically do a step in the game, for someone who never crafted."""
+    o = pol.o
+    mt, rt = o["mtier"], o["rtier"]
+    omen = "First right-click the omen in your inventory once so it lights up (it's now active and the next matching " \
+           "currency uses it up). "
+    if step == "trans":
+        return (f"Put the white bases in your inventory. Right-click the {orb('Transmutation', mt)}, then left-click a base: "
+                "it turns blue (magic) with one random line. Check it, then do the next base.")
+    if step == "aug":
+        return f"Right-click the {orb('Augmentation', mt)}, then left-click the blue item: it gets a second line."
+    if step == "magic_annul":
+        return "Right-click the Orb of Annulment, then left-click the item: one random line disappears."
+    if step == "essence":
+        return "Right-click the essence, then left-click the blue item: it turns yellow (rare) with the essence's line."
+    if step == "regal":
+        return f"Right-click the {orb('Regal', rt)}, then left-click the blue item: it turns yellow (rare) and gains a third line."
+    if step.startswith(("exalt", "room")) or step == "lock":
+        lead = omen if "_" in step or o["omens"] else ""
+        ex = orb("Exalted", "Orb" if step.startswith("room") else rt)
+        return lead + f"Right-click the {ex}, then left-click the item: it gains one new random line."
+    if step.startswith("annul"):
+        lead = omen if "_" in step else ""
+        return lead + "Right-click the Orb of Annulment, then left-click the item: one random line is removed."
+    if step.startswith("chaos") or step == "whittle":
+        lead = omen if ("_" in step or step == "whittle") else ""
+        return lead + (f"Right-click the {orb('Chaos', rt)}, then left-click the item: one line is removed and a "
+                       f"new random line is added in one go.")
+    if step.startswith(("pess", "eo_", "abyss")):
+        lead = omen if (o["omens"] or step.startswith("abyss")) else ""
+        return lead + ("Right-click the essence, then left-click the item: one line is removed and the essence's "
+                       "line is added.")
+    if step.startswith("des"):
+        return (omen + "Right-click the bone, then left-click the item. The new line shows as green symbols: it does "
+                "nothing until you reveal it.")
+    if step == "reveal":
+        txt = ("Open the world map and click the Well of Souls button (you unlock the Well in Act 2: Mastodon "
+               "Badlands, Lightless Passage). Put the item in the Well's window, press Reveal, click the line you "
+               "want, then Confirm.")
+        if o["echoes"]:
+            txt += " Activate the Omen of Abyssal Echoes in your inventory BEFORE pressing Reveal: a Reroll button lets " \
+                   "you swap all three options once."
+        return txt
+    if step == "light":
+        return omen + "Right-click the Orb of Annulment, then left-click the item: only the desecrated line goes."
+    return ""
+
+
+def intro_lines(pol, base_name):
+    """The 'read this first' card: what the words in the guide mean and how to look at an item."""
+    sides = []
+    for side in ("prefix", "suffix"):
+        ws = [w.label for w in pol.goal.wants if w.side == side]
+        if ws:
+            sides.append(f"{side}es: {', '.join(ws)}")
+    out = [
+        ("keep", f"Your goal on the {base_name}: " + "; ".join(sides) + "."),
+        ("note", "A yellow (rare) item holds up to 6 lines: 3 prefixes and 3 suffixes. Each of your stats is always "
+                 "one or the other, so a full side can't take more lines of that kind."),
+        ("note", "To see which line is a prefix or suffix and its tier: hold Alt while hovering the item (or copy it "
+                 "with Ctrl+Alt+C). Tier 1 (T1) is the best roll."),
+        ("note", "'Junk' in this guide = any line that isn't one of your stats."),
+        ("note", "Omens: right-click an omen in your inventory once to turn it on (it lights up). The next matching "
+                 "currency uses it up. Turn them on just before the step that names them."),
+        ("note", "Not sure where you are? Press 'Start live helper', then Ctrl+Alt+C on your item in the game: it "
+                 "tells you which step you're on and what to use."),
+    ]
+    return out
 
 
 def reveal_odds(pol, side, want_ids, runs=600, seed=5):
@@ -1852,9 +2092,9 @@ def _sample_act(pol, step):
         return {"use": "Annulment", "side": step.split("_")[1]}
     if step == "whittle":
         return {"use": "Chaos", "tier": o["rtier"], "low": True}
-    if step.startswith("chaos_"):
+    if step.startswith("chaos"):
         a = {"use": "Chaos", "tier": o["rtier"]}
-        if o["omens"]:
+        if "_" in step:
             a["side"] = step.split("_")[1]
         return a
     if step.startswith("pess_"):
@@ -1866,6 +2106,7 @@ def _sample_act(pol, step):
         a = {"use": "Desecrate", "bone": o["bone"]}
         if "_" in step:
             a["side"] = step.split("_")[1]
+            a["nec"] = True
         lichs = {lich_of(sorted(w.ids)[0]) for w in pol.dw} if pol.faction_ok else set()
         lichs.discard("")
         if lichs:

@@ -6203,7 +6203,9 @@ class App(tk.Tk):
                 affix_tag(self.g_goal_box, fam.affix).grid(row=r, column=0, sticky="w")
                 tk.Label(self.g_goal_box, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 9), anchor="w").grid(
                     row=r, column=1, sticky="w", padx=(4, 10))
-                tk.Label(self.g_goal_box, text=GUIDE_DEPTHS.get(depth, "T1 or T2"), bg=FIELD, fg=TEXT,
+                tag = ("Well of Souls" if fam.desecrated else "Essence" if fam.essence and
+                       len(fam.tier_names()) == 1 else GUIDE_DEPTHS.get(depth, "T1 or T2"))
+                tk.Label(self.g_goal_box, text=tag, bg=FIELD, fg=BLUE if tag in ("Well of Souls", "Essence") else TEXT,
                          font=("Segoe UI", 9), padx=8, pady=1).grid(row=r, column=2, sticky="e", pady=1)
                 r += 1
 
@@ -6553,7 +6555,7 @@ class App(tk.Tk):
         hd.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         tk.Label(hd, text="STEPS", bg=BG, fg=ACCENT, font=("Segoe UI Semibold", 9)).pack(side="left")
         ttk.Button(hd, text="Start live helper", style="Accent.TButton", command=self._g_helper).pack(side="right")
-        colors = {"keep": GREEN, "miss": ORANGE, "note": MUTED, "option": BLUE}
+        colors = {"keep": GREEN, "miss": ORANGE, "note": MUTED, "option": BLUE, "how": TEXT}
         for i, st in enumerate(steps):
             fix = st["title"].startswith("After a miss")
             card = tk.Frame(left, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
@@ -6564,9 +6566,11 @@ class App(tk.Tk):
                                                                ORANGE if fix else ACCENT),
                      font=("Segoe UI Semibold", 10), width=3, pady=2).grid(row=0, column=0, rowspan=2, sticky="n",
                                                                           padx=(10, 10), pady=10)
-            t = tk.Label(card, text=st["title"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10), anchor="w",
-                         justify="left", wraplength=560)
-            t.grid(row=0, column=1, sticky="w", pady=(10, 2))
+            head = tk.Frame(card, bg=CARD)
+            head.grid(row=0, column=1, sticky="ew", pady=(10, 2))
+            t = tk.Label(head, text=st["title"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10), anchor="w",
+                         justify="left", wraplength=520)
+            t.pack(anchor="w", fill="x")
             self._fit_wrap(t)
             lines = tk.Frame(card, bg=CARD)
             lines.grid(row=1, column=1, sticky="ew", pady=(0, 10))
@@ -10580,6 +10584,8 @@ class GuideHelper(tk.Toplevel):
         tk.Label(self.route_box, text="THE ROUTE", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 9)).pack(
             anchor="w", pady=(0, 6))
         for st in self.steps:
+            if st["id"] == "intro":
+                continue
             here = st["id"] == cur or (cur == "restart" and st["id"] == "buy")
             row = tk.Frame(self.route_box, bg=CARD)
             row.pack(fill="x", pady=1)
@@ -11129,10 +11135,14 @@ class StatPicker(tk.Toplevel):
                 gb = ttk.Combobox(row, textvariable=gv, values=list(GUIDE_GROUPS), state="readonly", width=10)
                 gb.pack(side="left", padx=(0, 6))
                 gb.bind("<<ComboboxSelected>>", lambda e: self._show_chosen())
-            cb = ttk.Combobox(row, textvariable=var, state="readonly", width=9,
-                              values=list(GUIDE_DEPTHS.values()) if self.guide else ["T1 only", "T1 or T2"])
-            cb.pack(side="left")
-            cb.bind("<<ComboboxSelected>>", lambda e: self._recalc())
+            if self.guide and (fam.desecrated or fam.essence and len(fam.tier_names()) == 1):
+                tk.Label(row, text="Well of Souls" if fam.desecrated else "Essence", bg=FIELD, fg=BLUE,
+                         font=("Segoe UI", 9), width=12, pady=2).pack(side="left")
+            else:
+                cb = ttk.Combobox(row, textvariable=var, state="readonly", width=9,
+                                  values=list(GUIDE_DEPTHS.values()) if self.guide else ["T1 only", "T1 or T2"])
+                cb.pack(side="left")
+                cb.bind("<<ComboboxSelected>>", lambda e: self._recalc())
             affix_tag(row, fam.affix).pack(side="left", padx=(10, 0))
             tk.Label(row, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w").pack(side="left")
             ttk.Button(row, text="Remove", width=8, command=lambda f=fam: self._remove(f)).pack(side="right")

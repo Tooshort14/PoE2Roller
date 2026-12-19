@@ -93,7 +93,7 @@ S2 = G.Sim(pool, random.Random(2)); S2.apply(mgf, act)
 check(gl.met(mgf["mods"]), "essence + resistance = done")
 re_ = G.simulate(pe, runs=40, price=lambda n: 0.01)
 txt = [s for s in G.guide(re_, base, ilvl) if s["id"] == "essence"][0]
-check("maximum Life" in txt["title"] and "Guaranteed" in txt["lines"][0][1], txt)
+check("maximum Life" in txt["title"] and txt["lines"][0][0] == "how" and "Guaranteed" in txt["lines"][1][1], txt)
 pr = G.Policy(G.Goal([(3, [G.make_want(pool, "prefix", "IncreasedLife", 2, "Life"), G.make_want(pool, "suffix", "FireResistance", 2, "Fire"),
                             G.make_want(pool, "suffix", "ColdResistance", 2, "Cold")])]),
               pool, dict(mtier="Greater"), ess, cls)
@@ -173,7 +173,9 @@ r = G.simulate(pol, runs=120, seed=3, price=price, base_price=0.002)
 check(r.done >= 100 and r.mean_cost() > 0 and r.pct_cost() >= min(r.costs), (r.done, r.mean_cost()))
 check(r.per_item(G.BASE) >= 1 and "Perfect Exalted Orb" in r.uses, "uses counted")
 steps = G.guide(r, base, ilvl)
-check(steps[0]["id"] == "buy" and steps[-1]["id"] == "done" and [s["n"] for s in steps] == list(range(1, len(steps) + 1)),
+check(steps[0]["id"] == "intro" and steps[0]["n"] == "i" and steps[1]["id"] == "buy" and steps[-1]["id"] == "done" and
+      [s["n"] for s in steps[1:]] == list(range(1, len(steps))) and
+      all(any(k == "how" for k, _t in st["lines"]) for st in steps if st["id"] not in ("intro", "buy", "done")),
       "steps numbered")
 check(any("Omen of Dextral Exaltation" in s["title"] for s in steps), "omen steps written")
 check(all(isinstance(t, str) and t for s in steps for _k, t in s["lines"]), "every line has text")
@@ -245,7 +247,7 @@ m.GD.best_routes = orig
 check(a.g_routes and a.g_routes.get("cheapest"), a.g_status.kw)
 check(a.vars["g_route"].get() in ("cheapest", "safest", "simplest"), "a route picked")
 a._g_show_routes()
-check(a.g_steps_list and a.g_steps_list[0]["id"] == "buy", "steps shown")
+check(a.g_steps_list and a.g_steps_list[0]["id"] == "intro" and a.g_steps_list[1]["id"] == "buy", "steps shown")
 # share code round trip
 routes = a.g_routes
 board = {}
@@ -477,13 +479,16 @@ check(pR.choose_reveal(jopts, ri, False) is None, "none: reroll with Echoes")
 bi = pR.choose_reveal(jopts, ri, True)
 check(bi in (0, 1, 2), "last look: a blocker")
 rR = G.simulate(pR, runs=60, seed=3, price=lambda n: 1.0)
-check(rR.done >= 50 and "reveal" in rR.steps and ("des_suffix" in rR.steps or "des" in rR.steps), ("lich route", rR.done))
+check(rR.done >= 50 and "reveal" in rR.steps and "des_suffix" in rR.steps and "des" not in rR.steps, ("lich route", rR.done))
+check("Collarbone" in G.summary(rR) and "Well of Souls" in G.summary(rR), G.summary(rR))
 stR = G.guide(rR, rb, 82)
 tR = " ".join(x["title"] for x in stR)
 check("Collarbone" in tR and "Well of Souls" in tR and "Omen of the" in tR, ("bone, Well and faction omen", tR))
 check("estimate" in str(stR) and "about about" not in str(stR), "reveal odds are estimates")
-nm = pR.cost_names({"use": "Desecrate", "bone": "Ancient", "side": "suffix", "faction": "Kurgal"})
+nm = pR.cost_names({"use": "Desecrate", "bone": "Ancient", "side": "suffix", "nec": True, "faction": "Kurgal"})
 check(nm == ["Ancient Collarbone", "Omen of Dextral Necromancy", "Omen of the Blackblooded"], nm)
+check(pR.cost_names({"use": "Desecrate", "bone": "Preserved", "side": "suffix"}) == ["Preserved Collarbone"],
+      "no Necromancy omen when the other side is full")
 check(pR.cost_names({"use": "Reveal", "echoes": True}) == ["Omen of Abyssal Echoes"] and
       pR.cost_names({"use": "Annulment", "light": True}) == ["Orb of Annulment", "Omen of Light"], "omen costs")
 # last-slot finisher and blocker on a normal goal; the search tries them
@@ -491,7 +496,7 @@ pB = G.Policy(G.Goal([(1, [lifew])]), rpool, {"des": "block"}, E_, "Rings")
 itB = G.new_item(); itB["rarity"] = "rare"
 itB["mods"] = [tuple(junk[0]) + ("suffix",)]
 stp, actB, _ = pB.next_action(itB)
-check(stp in ("des_prefix", "des") and actB["use"] == "Desecrate", ("blocker desecrates the open side", stp))
+check(stp == "des_prefix" and actB["use"] == "Desecrate" and actB["side"] == "prefix", ("blocker desecrates the open side", stp))
 RB = G.best_routes(G.Goal([(2, [lifew, G.make_want(rpool, "suffix", "FireResistance", 2, "Fire")])]), rpool, "Rings",
                    price=lambda n: 1.0, essences=E_, screen_runs=10, final_runs=30)
 check(any(r.policy.o["des"] for r in RB["all"]) or RB["cheapest"], "search tried desecration routes")
