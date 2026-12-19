@@ -106,6 +106,8 @@ Fractured. An item that already has a Fractured modifier can't be Forgemarked, s
   modifier (often a skill-granting one, like "Trigger Flesh Chunks on Kill"). Only one Bloodmark per item. Bloodvial
   of Komaki (weapon), Eldra (armour), Rithva (amulet or ring), Sevira (amulet or belt). Third-party guides say
   minimum modifier level 65. Bloodmarks and Forgemarks can go on the same item before one reforge (the sword post).
+- Confirmed by the owner in game (2026-12-19): you pick which lines get marked (one or all of them); the reforge
+  gives no choice, every new line is random.
 - Planner: Forgemark/Greater/Perfect on every junk line of a full item (one material each), and Upgrading
   Forgemarks on low-level items. Bloodforged modifiers aren't in the planner's data yet.
 
