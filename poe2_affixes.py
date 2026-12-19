@@ -132,6 +132,41 @@ class AffixData:
     def families(self, cls):
         return sorted(self.classes.get(cls, {}).values(), key=lambda f: (f.affix, bool(f.rune), f.label().lower()))
 
+    def families_from_text(self, cls, text, ids=None):
+        """The stats of this item type that pasted text names, numbers ignored: one line ('+38% to Fire
+        Resistance'), several lines, or a whole copied item (its header lines are skipped). A two-line stat
+        matches when all its lines are there. ids: only families with a mod in this set (the base's pool).
+        Returns [Family] in the order the text names them, each once."""
+        lines = []
+        for raw in (text or "").replace("\r", "").split("\n"):
+            for part in raw.split(" / "):
+                part = part.strip()
+                if not part or part.startswith(("{", "--", "Item Class:", "Rarity:", "Item Level:", "Requires")):
+                    continue
+                lines.append(template(part))
+        have = set(lines)
+        found = []
+        for fam in self.families(cls):
+            if ids is not None and not any(r["Mod ID"] in ids for r in fam.rows(TIERS)):
+                continue
+            sets = fam.template_sets()
+            hits = [s for s in sets if s and s <= have]
+            if hits:
+                first = min(lines.index(t) for t in max(hits, key=len))
+                found.append((first, -max(len(h) for h in hits), fam))
+        found.sort(key=lambda x: (x[0], x[1]))
+        out, used = [], set()
+        for first, neg, fam in found:
+            key = (fam.affix, fam.family)
+            if key in used:
+                continue
+            # a one-line stat that is only part of a two-line stat already matched on the same lines: skip it
+            if neg == -1 and any(f2 is not fam and first == f1 and n2 < -1 for f1, n2, f2 in found):
+                continue
+            used.add(key)
+            out.append(fam)
+        return out
+
     def family(self, cls, affix, family):
         if cls not in self.classes:                       # a saved stat of a class a patch renamed or split
             for new in CLASS_RENAMES.get(cls, ()):

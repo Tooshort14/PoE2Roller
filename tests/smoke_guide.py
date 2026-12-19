@@ -200,4 +200,44 @@ h.read(txt)
 check("Read your item" in h.status.kw.get("text", "") or "That's" in h.status.kw.get("text", ""), h.status.kw)
 h.read(txt.replace("Item Class: Boots", "Item Class: Gloves"))
 check("not Boots" in h.status.kw.get("text", ""), "wrong item type is refused")
+# ---- paste: stat lines and whole items
+fl = [f.label() for f in D.families_from_text("Boots", "+38% to Fire Resistance")]
+check(fl == ["+#% to Fire Resistance"], fl)
+fl = D.families_from_text("Boots", "30% increased Movement Speed\n+38(36-40)% to Fire Resistance\n+120 to maximum Life")
+check([f.family for f in fl] == ["MovementVelocity", "FireResistance", "IncreasedLife"], [f.family for f in fl])
+check(D.families_from_text("Boots", "hello there\nRarity: Rare") == [], "nothing found in junk")
+# stat picker: Paste stats adds every stat; a search with numbers finds the stat
+a.vars["g_class"].set(cls); a.vars["g_base"].set(base)
+pk = m.StatPicker(a, "guide")
+pk._select_class(cls)
+pk.chosen = []
+a._clip_get = lambda: "+38% to Fire Resistance\n+25% to Cold Resistance"
+pk._paste_stats()
+check([f.family for f, _v in pk.chosen] == ["FireResistance", "ColdResistance"], [f.family for f, _v in pk.chosen])
+check(all(pk.group_of[f].get() == "Must have" for f, _v in pk.chosen), "pasted stats are must-haves")
+pk.search_var.set("+41% to Lightning Resistance")
+pk.tree.insert.reset_mock(); pk._fill()
+n_hit = pk.tree.insert.call_count
+check([f.family for f in pk.rows.values()] == ["LightningResistance"], [f.family for f in pk.rows.values()])
+pk.search_var.set("")
+pk.tree.insert.reset_mock(); pk._fill()
+check(pk.tree.insert.call_count > n_hit + 5, ("empty search lists everything again", n_hit, pk.tree.insert.call_count))
+# planner: Paste item makes the copied item the goal
+item = ("Item Class: Boots\nRarity: Rare\nDoom Tread\nTasalian Greaves\n--------\nItem Level: 83\n--------\n"
+        "{ Prefix Modifier \"Hellion's\" (Tier: 2) — Speed }\n30(30-34)% increased Movement Speed\n"
+        "{ Suffix Modifier \"of the Volcano\" (Tier: 2) — Elemental, Fire, Resistance }\n+38(36-40)% to Fire Resistance\n")
+a._clip_get = lambda: item
+a.vars["g_class"].set("Rings")
+a._g_paste_item()
+ch = a.guide_chosen()
+check(a.vars["g_class"].get() == "Boots" and a._num("g_ilvl") == 83, (a.vars["g_class"].get(), a._num("g_ilvl")))
+check({f.family for f, _d, _g in ch} == {"MovementVelocity", "FireResistance"} and all(g == "Must have" for _f, _d, g in ch),
+      [(f.family, d, g) for f, d, g in ch])
+check(all(d in (1, 2, 3, 99) for _f, d, _g in ch), "depth from the item's tiers")
+a._clip_get = lambda: "+120 to maximum Life"
+a._g_paste_item()
+check([f.family for f, _d, _g in a.guide_chosen()] == ["IncreasedLife"], "stat lines for the chosen item type")
+a._clip_get = lambda: ""
+a._g_paste_item()
+check("empty" in a.g_status.kw.get("text", ""), "empty clipboard message")
 print(f"{ok} checks passed")

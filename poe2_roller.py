@@ -6124,8 +6124,13 @@ class App(tk.Tk):
         rt.grid(row=0, column=0, sticky="ew")
         rt.columnconfigure(0, weight=1)
         ttk.Label(rt, text="STATS YOU WANT", style="Muted.TLabel").grid(row=0, column=0, sticky="w")
+        pi = ttk.Button(rt, text="Paste item", command=self._g_paste_item)
+        pi.grid(row=0, column=1, sticky="e", padx=(0, 6))
+        Tooltip(pi, "Copy an item (Ctrl+Alt+C in the game, or an item someone posted) and click this: its item "
+                    "type, base, item level and stats become the goal, so the planner shows how to craft one like "
+                    "it. Stat lines alone work too, for the item type you have chosen.")
         ttk.Button(rt, text="Choose stats...", style="Accent.TButton",
-                   command=lambda: self.open_picker("guide")).grid(row=0, column=1, sticky="e")
+                   command=lambda: self.open_picker("guide")).grid(row=0, column=2, sticky="e")
         self.g_goal_box = ttk.Frame(right, style="Card.TFrame")
         self.g_goal_box.grid(row=1, column=0, sticky="ew", pady=(8, 0))
         self.g_goal_box.columnconfigure(1, weight=1)
@@ -6194,6 +6199,61 @@ class App(tk.Tk):
                 tk.Label(self.g_goal_box, text=GUIDE_DEPTHS.get(depth, "T1 or T2"), bg=FIELD, fg=TEXT,
                          font=("Segoe UI", 9), padx=8, pady=1).grid(row=r, column=2, sticky="e", pady=1)
                 r += 1
+
+    def _g_paste_item(self):
+        """An item (or stat lines) from the clipboard becomes the goal."""
+        text = self._clip_get()
+        if not text.strip():
+            self.g_status.config(text="The clipboard is empty: copy an item or stat lines first.", fg=RED)
+            return
+        info = AX.analyze_item(text, self.affixes, self.pool, self.extra) if "Item Class:" in text else None
+        cls = (info or {}).get("item_class") or self.vars["g_class"].get()
+        if cls not in self.pool.data or cls not in self.affixes.classes:
+            self.g_status.config(text="Copy a whole item (Ctrl+Alt+C), or choose an item type first and then paste "
+                                      "its stat lines.", fg=RED)
+            return
+        rows, skipped, seen = [], 0, set()
+        if info and info.get("mods"):
+            for r in info["mods"]:
+                kind = r.get("kind")
+                fam = None
+                if kind in ("Prefix", "Suffix") and r.get("family") and "desecrated" not in (r.get("flags") or "").lower():
+                    try:
+                        fam = self.affixes.family(cls, kind, r["family"])
+                    except Exception:
+                        fam = None
+                if fam is None:
+                    skipped += 1
+                    continue
+                if (fam.affix, fam.family) in seen:
+                    continue
+                seen.add((fam.affix, fam.family))
+                t = r.get("tier") or 99
+                rows.append((fam, t if t <= 3 else 99, "Must have"))
+        else:
+            for fam in self.affixes.families_from_text(cls, text):
+                if (fam.affix, fam.family) not in seen:
+                    seen.add((fam.affix, fam.family))
+                    rows.append((fam, 2, "Must have"))
+        if not rows:
+            self.g_status.config(text=f"No {cls} stats found in what you copied.", fg=RED)
+            return
+        rows = rows[:10]
+        base = (info or {}).get("base") or ""
+        if base not in self.pool.data.get(cls, {}):
+            base = self.vars["g_base"].get() if self.vars["g_class"].get() == cls else ""
+        if base not in self.pool.data.get(cls, {}):
+            base = self.pool.best_variant(cls, [AX.Target(f, ("T1", "T2")) for f, _d, _g in rows]) or ""
+        if info and info.get("ilvl"):
+            self.vars["g_ilvl"].set(int(info["ilvl"]))
+        rune = (info or {}).get("rune") or (self.vars["g_rune"].get() if self.vars["g_class"].get() == cls else "")
+        self.guide_set(cls, rows, base, rune, 1)
+        name = (info or {}).get("name") or (info or {}).get("base") or "the clipboard"
+        msg = (f"Loaded {len(rows)} stat{'s' if len(rows) != 1 else ''} from {name}: each at least as good as on "
+               f"that item. Change Must have / Any of with Choose stats..., then Find routes.")
+        if skipped:
+            msg += f" {skipped} mod{'s' if skipped != 1 else ''} left out (desecrated or unknown)."
+        self.g_status.config(text=msg, fg=GREEN)
 
     def _g_read_item(self):
         text = self._clip_get()
@@ -10569,9 +10629,15 @@ class StatPicker(tk.Toplevel):
         Tooltip(self.base_lbl, "Which base you are crafting. Only stats that can roll on it are listed: an Energy "
                                "Shield base can't roll Armour, a Fire wand can't roll Cold spell damage, and so on.")
         ttk.Label(top, text="Search").grid(row=0, column=3, padx=(0, 8))
-        e = ttk.Entry(top, textvariable=self.search_var, width=22)
-        e.grid(row=0, column=4, sticky="w")
+        sw = ttk.Frame(top, style="Card.TFrame")
+        sw.grid(row=0, column=4, sticky="w")
+        e = ttk.Entry(sw, textvariable=self.search_var, width=22)
+        e.pack(side="left")
         self.search_var.trace_add("write", lambda *a: self._fill())
+        pb = ttk.Button(sw, text="Paste stats", command=self._paste_stats)
+        pb.pack(side="left", padx=(6, 0))
+        Tooltip(pb, "Copy stat lines (or a whole item, Ctrl+Alt+C in the game) and click this: every stat they "
+                    "name is added. The numbers don't matter: \"+38% to Fire Resistance\" finds Fire Resistance.")
         ttk.Label(top, text="Click to add, click again to remove", style="Muted.TLabel").grid(
             row=0, column=5, sticky="e")
         self.rune_var = tk.StringVar(value=(app.vars["g_rune" if self.guide else "item_rune"].get() or NO_RUNE)
@@ -10789,13 +10855,22 @@ class StatPicker(tk.Toplevel):
     def _fill(self):
         self.tree.delete(*self.tree.get_children())
         self.rows = {}
-        words = (self.search_var.get() or "").lower().split()
+        raw = self.search_var.get() or ""
+        words = raw.lower().split()
         pool, ilvl = self._pool(), self._ilvl()
         chosen = {id(f) for f, _ in self.chosen}
         groups = {"Prefix": [], "Suffix": []}
         ids = self._pool_ids()
+        # a pasted stat line ("+38% to Fire Resistance"): match by its text with the numbers left out
+        line_hits = None
+        if any(ch.isdigit() for ch in raw):
+            line_hits = {id(f) for f in self.data.families_from_text(self.cls, raw)}
         for fam in self.data.families(self.cls):
             if ids and not self._on_base(fam, ids):
+                continue
+            if line_hits is not None:
+                if id(fam) in line_hits:
+                    groups.setdefault(fam.affix, []).append(fam)
                 continue
             hay = " ".join([fam.affix, fam.label(), fam.text("T1"), fam.text("T2"), fam.family,
                             " ".join(fam.all_names())]).lower()
@@ -10880,6 +10955,41 @@ class StatPicker(tk.Toplevel):
             self.group_of[fam] = tk.StringVar(value="Must have")
         self._show_chosen()
         self._fill_keep()
+
+    def _paste_stats(self):
+        """Add every stat the clipboard names (stat lines, or a whole copied item of this item type)."""
+        text = self.app._clip_get()
+        if not text.strip():
+            self.detail.config(text="The clipboard is empty: copy stat lines or an item first.")
+            return
+        m = re.search(r"Item Class:\s*(.+)", text)
+        if m and m.group(1).strip() != self.cls and m.group(1).strip() in self.data.classes:
+            self._select_class(m.group(1).strip())
+        fams = self.data.families_from_text(self.cls, text)
+        ids = self._pool_ids()
+        on = [f for f in fams if not ids or self._on_base(f, ids)]
+        off = len(fams) - len(on)
+        added = 0
+        for fam in on:
+            if any(f is fam for f, _ in self.chosen):
+                continue
+            if len(self.chosen) >= self.MAX:
+                break
+            self.chosen.append((fam, tk.StringVar(value="T1 only" if not self.guide else "T1 or T2")))
+            if self.guide:
+                self.group_of[fam] = tk.StringVar(value="Must have")
+            added += 1
+        self._show_chosen()
+        self._fill_keep()
+        if not fams:
+            msg = f"No {self.cls} stat found in what you copied."
+        else:
+            msg = f"Added {added} stat{'s' if added != 1 else ''} from the clipboard."
+            if off:
+                msg += f" {off} can't roll on this base."
+            if len(self.chosen) >= self.MAX and added < len(on):
+                msg += f" Up to {self.MAX} stats."
+        self.detail.config(text=msg)
 
     def _add(self):
         self._toggle(self._selected_fam()) if self._selected_fam() and not any(
