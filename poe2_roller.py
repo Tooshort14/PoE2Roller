@@ -219,8 +219,9 @@ NO_OMEN = "No omen"
 NO_RUNE = "No rune"
 RUNE_TIP = ("A socket-bound rune (Runes of Aldur) in one of the item's Augment sockets lets Chaos, Exalted and the "
             "other currencies also roll that rune's modifiers, e.g. Uhtred's Sidereus in boots: Chronomancy "
-            "modifiers. The game files hide how likely they are, so each counts as likely as a typical mod of the "
-            "item: an estimate.")
+            "modifiers. How likely they are is hidden in the game files. Thrud's Might on claws, daggers, flails, "
+            "axes and swords uses Craft of Exile's estimates; every other rune mod counts as likely as a typical mod "
+            "of the item: a rough estimate.")
 # PoE2's game files don't hold real roll weights, so every estimate treats every allowed tier as equally likely.
 # Top tiers are much rarer in the game, so the real cost is often far higher. Shown wherever odds or costs are.
 WEIGHT_WARN_SHORT = "Best case only: real costs are often 10 to 50 times higher. Use Craft of Exile for weighted odds."
@@ -5185,7 +5186,8 @@ class App(tk.Tk):
                     key = f"{f.affix}|{f.family}"
                     st = sel.get(key, "")
                     short = lambda t: range_text(t).replace("  /  ", ", ") if t else ""
-                    tree.insert("", "end", iid=key, values=(st, "   " + f.label(), short(f.text("T2")),
+                    rune = f"  ·  {self.pool.runes.get(f.rune, {}).get('kind', '')} rune" if f.rune else ""
+                    tree.insert("", "end", iid=key, values=(st, "   " + f.label() + rune, short(f.text("T2")),
                                                              short(f.text("T1"))),
                                 tags=("want",) if st else (f.affix,))
             if not fams:
@@ -6221,6 +6223,7 @@ class App(tk.Tk):
         if not hasattr(self, "pl_target_lbl"):
             return
         cls = self.vars["item_class"].get()
+        self._pl_rune_refresh()
         if not self.targets:
             self.pl_target_lbl.config(text="No stats chosen yet: click \"Choose stats...\".")
             return
@@ -6229,7 +6232,6 @@ class App(tk.Tk):
                  f"{self._num('est_ilvl', 1, 100)}   ·   goal: {need} of {len(self.targets)} stat(s)"]
         lines += [f"  {i + 1}.  {t.describe()}" for i, t in enumerate(self.targets)]
         self.pl_target_lbl.config(text="\n".join(lines))
-        self._pl_rune_refresh()
         self._pl_draw()
         self._pl_frac_refresh()
 
@@ -6474,6 +6476,8 @@ class App(tk.Tk):
                    "ilvl": self._num("est_ilvl", 1, 100), "steps": [dict(s) for s in self.pl_steps]}
         if self.vars["pl_frac"].get():
             payload["frac"] = {k: self.vars[k].get() for k in ("pl_frac_mod", "pl_frac_tier", "pl_start")}
+        if self._rune(payload["cls"]):
+            payload["rune"] = self._rune(payload["cls"])
         for st in payload["steps"]:
             st.pop("price", None)                     # prices are the reader's own
         self._clip_put(TL.make_code("plan", payload))
@@ -6492,6 +6496,9 @@ class App(tk.Tk):
             return
         targets = self._load_targets(pl.get("targets", []))
         cls = targets[0].family.cls if targets else pl.get("cls", "")
+        rune = pl.get("rune") if pl.get("rune") in self.pool.runes_for(cls) else ""
+        if rune or any(t.family.rune for t in targets):      # the rune comes with the plan (or its stats need it)
+            self.vars["item_rune"].set(rune or next(t.family.rune for t in targets if t.family.rune))
         if targets:
             self.set_targets(cls, targets, variant=pl.get("base"))
         try:
@@ -7372,6 +7379,7 @@ class App(tk.Tk):
             w.destroy()
         cls = self.vars["item_class"].get()
         self.class_lbl.config(text=self._class_base_text(cls, self.vars["est_variant"].get())
+                              + (f"  ·  {self._rune(cls)}" if self._rune(cls) else "")
                               if (cls and self.targets) else "No stats chosen yet")
         for t in self.targets:
             fam = t.family
@@ -9823,8 +9831,8 @@ class StatPicker(tk.Toplevel):
         self.cls_lbl.config(text=cls)
         runes = self.pool.runes_for(cls)
         self.rune_box.config(values=[NO_RUNE] + [self.app._rune_label(r) for r in runes])
-        if self.app._rune_from_label(self.rune_var.get()) not in runes:
-            self.rune_var.set(NO_RUNE)
+        r = self.app._rune_from_label(self.rune_var.get())
+        self.rune_var.set(self.app._rune_label(r) if r in runes else NO_RUNE)
         (self.rune_row.grid() if runes and not self.ta else self.rune_row.grid_remove())
         variants = self.pool.variants(cls)
         saved = self.app.vars["ta_variant" if self.ta else "est_variant"].get()

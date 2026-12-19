@@ -59,6 +59,8 @@ Can roll Chronomancy modifiers (rune)
 """
 a = m.App()
 a.clog.enabled = False
+import tempfile, poe2_overlay as OV
+a.icons = OV.IconCache(tempfile.mkdtemp(), lambda url: (_ for _ in ()).throw(OSError("offline")))  # no network
 res = AX.analyze_item(BOOTS, a.affixes, a.pool, a.extra)
 check(res["rune"] == "Uhtred's Sidereus", res.get("rune"))
 mod = res["mods"][0]
@@ -102,4 +104,29 @@ a.open_odds(BOOTS.replace('{ Suffix Modifier "of Chronomancy" (Tier: 1) — Spee
 ov = a.odds_win
 check(ov is not None and any(mm[1].startswith("TimeInfluence") for k in ("prefix", "suffix") for mm in ov.pool_one[k]),
       "odds window uses the rune's pool")
+# Craft of Exile's beta weights (keyed by game mod id) for Thrud's mods on claws; a typical-mod guess elsewhere
+cl = P.variants("Claws")[0]
+thr = {x[1]: x[3] for x in P.with_rune("Claws", cl, "Thrud's Might")["suffix"] if x[1].startswith("Destruction")}
+check(thr["DestructionInfluenceElementalModifierEffect"] == 250 and thr["DestructionInfluenceFireModifierEffect"] == 500
+      and P.rune_estimated("Claws", cl, "Thrud's Might"), thr)
+check(not P.rune_estimated("Boots", boot, "Uhtred's Sidereus"), "boots: no estimates, typical-mod weight")
+check("DestructionInfluenceSpeedModifierEffect" not in P.rune_names, "mods switched off in 1.0 stay out")
+# the plan's share code carries the rune, and stats that need a rune bring it back
+a.vars["item_rune"].set("Uhtred's Sidereus")
+a.set_targets("Boots", [AX.Target(cool, ("T1",))], boot)
+a.pl_steps = [dict(x) for x in steps]
+a.pl_note = mock.MagicMock()
+a._clip_put = lambda t: clip.__setitem__("t", t)
+a._clip_get = lambda: clip["t"]
+clip["t"] = ""
+a._pl_copy_code()
+code = clip["t"]
+check(TL.read_code(code)[1].get("rune") == "Uhtred's Sidereus", TL.read_code(code)[1])
+a.vars["item_rune"].set(""); a.targets = []
+a._pl_paste_code()
+check(a.vars["item_rune"].get() == "Uhtred's Sidereus" and a.targets and a.targets[0].family.rune, a.vars["item_rune"].get())
+# stash search list marks rune stats; a rune stat makes search text like any other
+a.vars["rx_mode"].set("Gear stats") if "rx_mode" in a.vars else None
+check(any(f.rune for f in a.affixes.families("Boots")) and
+      a.affixes.families("Boots")[-1].rune, "rune stats listed last")
 print(ok, "checks passed")

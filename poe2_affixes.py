@@ -399,6 +399,7 @@ class ModPool:
         self.data, self.info, self.error = {}, {}, None
         self.weighted = {}              # (item class, base) -> Craft of Exile item type whose weights are used
         self.weight_source = ""
+        self._wtables = {}
         try:
             import json
             with open(self.path, "r", encoding="utf-8") as f:
@@ -431,6 +432,7 @@ class ModPool:
         except Exception:
             return
         self.weight_source = raw.get("source", "")
+        self._wtables = raw.get("weights", {})      # Craft of Exile type -> {mod id: weight}
         cache = {}
 
         def median(xs):
@@ -474,14 +476,17 @@ class ModPool:
 
     def with_rune(self, cls, base, rune):
         """The base's pool plus a socket-bound rune's mods (when the rune fits the item type), else the base's pool.
-        The game files give every rune mod weight 1 like all mods; with estimated weights on the base each rune
-        mod gets the median weight of its kind there, so they are as likely as a typical mod (an estimate)."""
+        The game files give every rune mod weight 1 like all mods. Craft of Exile's beta tables (keyed by the game's
+        mod ids: claws, daggers, flails, axes, swords) estimate Thrud's Destruction mods, and those are used. Every
+        other rune mod gets the median weight of its kind on the base: as likely as a typical mod (an estimate)."""
         pool = self.data.get(cls, {}).get(base)
         extra = self.rune_pools.get(cls, {}).get(rune or "")
         if pool is None or not extra:
             return pool
         key = (cls, base, rune)
         if key not in self._rune_cache:
+            t = self.weighted.get((cls, base)) or ""
+            known = self._wtables.get(t, {}) if t.startswith("beta:") else {}    # keyed by game mod id: exact
             out = {}
             for kind in ("prefix", "suffix"):
                 rows = list(pool.get(kind, []))
@@ -489,12 +494,19 @@ class ModPool:
                 w = ws[len(ws) // 2] if ws else 1
                 for m in extra.get(kind, []):
                     if m[5] is None or base in m[5]:
-                        rows.append([m[0], m[1], m[2], w, m[4]])
+                        rows.append([m[0], m[1], m[2], known.get(m[1]) or w, m[4]])
                 out[kind] = rows
             for k, v in pool.items():
                 out.setdefault(k, v)
             self._rune_cache[key] = out
         return self._rune_cache[key]
+
+    def rune_estimated(self, cls, base, rune):
+        """True when Craft of Exile has weights for this rune's mods on this base (not just the typical-mod guess)."""
+        t = self.weighted.get((cls, base)) or ""
+        table = self._wtables.get(t, {}) if t.startswith("beta:") else {}
+        rows = [m for k in ("prefix", "suffix") for m in self.rune_pools.get(cls, {}).get(rune or "", {}).get(k, [])]
+        return bool(rows) and all(m[1] in table for m in rows if m[5] is None or base in m[5])
 
     def is_weighted(self, cls, base):
         return (cls, base) in self.weighted
