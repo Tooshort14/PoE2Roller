@@ -307,4 +307,10 @@ check([f.family for f, _d, _g in a.guide_chosen()] == ["IncreasedLife"], "stat l
 a._clip_get = lambda: ""
 a._g_paste_item()
 check("empty" in a.g_status.kw.get("text", ""), "empty clipboard message")
+# the release zip carries every module the app imports (a missing one breaks the script edition)
+import re as _re
+_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "poe2_roller.py"), encoding="utf-8").read()
+_mods = set(_re.findall(r"^\s*import (poe2_\w+)", _src, _re.M))
+_zip = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "make_release_zip.py"), encoding="utf-8").read()
+check(all(f'"{m}.py"' in _zip for m in _mods), sorted(m for m in _mods if f'"{m}.py"' not in _zip))
 print(f"{ok} checks passed")

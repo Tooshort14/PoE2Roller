@@ -8914,7 +8914,19 @@ class App(tk.Tk):
             except Exception:
                 inset = 24
             if w > 50:
-                lbl.configure(wraplength=max(120, w - inset - pad))   # inside the card's own padding
+                wl = max(120, w - inset - pad)          # inside the card's own padding
+                try:
+                    cur = int(float(str(lbl.cget("wraplength")) or 0))
+                except Exception:
+                    cur = 0
+                hist = getattr(lbl, "_fw_hist", [])
+                # never chase tiny changes, and stop if the size flips back and forth (a resize loop would freeze
+                # the window: the label rewraps, its box resizes, the label rewraps again...)
+                if abs(wl - cur) < 4 or (len(hist) >= 2 and wl == hist[-2] and cur == hist[-1]):
+                    return
+                hist = (hist + [wl])[-4:]
+                lbl._fw_hist = hist
+                lbl.configure(wraplength=wl)
         box.bind("<Configure>", fit, add="+")
         return lbl
 

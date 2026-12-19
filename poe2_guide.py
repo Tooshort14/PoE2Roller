@@ -1112,9 +1112,16 @@ def guide(res, base_name, ilvl):
                                          f" Careful: your stats need every {row[0]} slot, so it would push one "
                                          f"of them out.")))
                 n_opts += 1
-            lines.append(("note", "Nothing can guarantee one of your stats at this step: a Regal Orb adds a random "
-                                  "mod." + (" The essence options above are the only way to make it predictable."
-                                            if n_opts else "")))
+            counting, _pf = essence_options(pol.goal, pol.cls, pol.essences, pol.pool)
+            if counting:
+                w0 = next(w for _r, _e, w in essence_matches(pol.goal, pol.pool, pol.cls, pol.essences, counting[0])
+                          if w is not None)
+                lines.append(("option", f"Or: {article(counting[0])} guarantees your {w0.label} here instead of "
+                                        f"the Regal Orb's random mod. The 'With an essence' route shows that plan."))
+            else:
+                lines.append(("note", "Nothing can guarantee one of your stats at this step: a Regal Orb adds a "
+                                      "random mod." + (" The essence options above are the only way to make it "
+                                                       "predictable." if n_opts else "")))
         elif s.startswith("exalt") or s == "lock":
             if s == "lock":
                 lines.append(("keep", f"Good preview ({one_in(hit)}): use that Exalted Orb, you're done"))
@@ -1186,9 +1193,16 @@ def perfect_options(pol, side):
                 continue
             omen = OMEN["cryst_" + side]
             what = row[5].replace("—", "-")
-            if mine:
+            if want is not None:
                 out.append(f"Option: {omen} + {article(name)} replaces a random {side} with {what}: your "
                            f"{mine.label}, guaranteed (it can also remove a {side} you want).")
+            elif mine:
+                lad = sorted([m for m in pol.pool.base[side] if m[0] == mine.family], key=lambda m: -m[2])
+                tier = next((i + 1 for i, m in enumerate(lad) if eq and m[1] == eq[1]), None)
+                asked = "T1 only" if len(mine.ids) == 1 else f"T1 to T{len(mine.ids)}"
+                out.append(f"Option: {omen} + {article(name)} replaces a random {side} with {what}: your "
+                           f"{mine.label} stat" + (f" at T{tier}" if tier else "") + f" (you asked for {asked}), "
+                           f"guaranteed (it can also remove a {side} you want).")
             else:
                 out.append(f"Option: {omen} + {article(name)} replaces a random {side} with {what}: the same kind "
                            f"as your {like.label}, not one of your picks.")
