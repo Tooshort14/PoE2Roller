@@ -1353,6 +1353,37 @@ def needed_ilvl(goal, pool):
     return min(pool.ilvl, need)
 
 
+def lowest_ilvl(goal, pool):
+    """The lowest item level where every wanted stat still has at least one accepted tier (its top tiers may be
+    out of reach there). Below needed_ilvl this changes the odds: see ilvl_odds."""
+    need = 1
+    for w in goal.wants:
+        lv = [pool.by_id[i][1][2] for i in w.ids if i in pool.by_id]
+        dv = [pool.des_by_id[i][1][2] for i in w.ids if i in pool.des_by_id]
+        if dv:
+            need = max(need, LICH_LEVEL, min(dv))
+        if lv:
+            need = max(need, min(lv))
+        if not lv and not dv:
+            return pool.ilvl
+    return min(pool.ilvl, need)
+
+
+def ilvl_odds(goal, pool, ilvl):
+    """[(want label, how many times rarer per Perfect Exalted Orb at `ilvl` than at pool.ilvl)] for the stats
+    that lose tiers there (1.0 or less are left out)."""
+    low = Pool({k: list(pool.base[k]) for k in ("prefix", "suffix")}, ilvl)
+    out = []
+    for w in goal.wants:
+        if not any(i in pool.by_id for i in w.ids):
+            continue
+        p1 = pool.chance(w.side, RARE_MIN["Perfect"], w.ids)
+        p2 = low.chance(w.side, RARE_MIN["Perfect"], w.ids)
+        if p1 > 0 and (p2 <= 0 or p1 / p2 > 1.05):
+            out.append((w.label, p1 / p2 if p2 > 0 else float("inf")))
+    return out
+
+
 def loosen_tip(goal, pool, cost_div, min_div=10.0):
     """A money saver for a costly goal: accepting one more tier of the rarest stat, and how much likelier that
     makes it. None when the craft is cheap or no stat gets much likelier."""
@@ -1666,6 +1697,8 @@ def guide(res, base_name, ilvl):
     """The written steps for a route: [{"n", "id", "title", "lines": [(kind, text)], "uses": {name: n}}].
     kind: "keep" (green), "miss" (orange), "option" (blue: another way, e.g. an essence) or "note" (grey)."""
     pol = res.policy
+    if pol is not None and getattr(pol, "pool", None) is not None:
+        ilvl = min(ilvl, pol.pool.ilvl)       # a route worked out on lower item level bases
     used = sorted((s for s in res.steps if res.steps[s][0]), key=_rank)
     steps = [{"id": "intro", "title": "Read this first", "lines": intro_lines(pol, base_name), "uses": {}}]
     if res.uses.get(BASE):

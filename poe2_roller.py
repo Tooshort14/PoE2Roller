@@ -6423,7 +6423,8 @@ class App(tk.Tk):
                 self.after(0, lambda: seq == self._g_seq and self.g_status.config(
                     text="Checking base prices on the trade site...", fg=MUTED))
                 bx, px, note = self._g_trade_bases(cls, base, ilvl, pool, hard0 if look_part else None,
-                                                   want_base=look_base, need=GD.needed_ilvl(goal, pool))
+                                                   want_base=look_base, need=GD.needed_ilvl(goal, pool),
+                                                   goal=goal)
                 if note:
                     notes.append(note)
                 if look_base and bx is not None:
@@ -6449,6 +6450,16 @@ class App(tk.Tk):
                                        final_runs=300)
                     R["part"] = P["cheapest"]
                     R["part_label"] = part[2]
+                alt = getattr(self, "_g_alt_base", None) if look_base else None
+                if alt:
+                    self.after(0, lambda: seq == self._g_seq and self.g_status.config(
+                        text=f"Trying item level {alt[0]} bases...", fg=MUTED))
+                    pool_lo = GD.Pool({k: list(pool.base[k]) for k in ("prefix", "suffix")}, alt[0],
+                                      {k: list(pool.des[k]) for k in ("prefix", "suffix")}, pool.texts)
+                    L = GD.best_routes(goal, pool_lo, cls, price=price, base_price=self._g_ex_to_div(alt[1]),
+                                       essences=ess, allowed=allowed, screen_runs=30, final_runs=300)
+                    if L.get("cheapest"):
+                        R["lowil"], R["lowil_info"] = L["cheapest"], alt
                 R["goal"], R["pool"], R["cls"], R["base"], R["ilvl"] = goal, pool, cls, base, ilvl
                 R["notes"] = notes
                 self.after(0, lambda: self._g_found(seq, R))
@@ -6456,7 +6467,7 @@ class App(tk.Tk):
                 self.after(0, lambda e=e: self._g_failed(seq, e))
         threading.Thread(target=work, daemon=True).start()
 
-    def _g_trade_bases(self, cls, base, ilvl, pool, hard, want_base=True, need=None):
+    def _g_trade_bases(self, cls, base, ilvl, pool, hard, want_base=True, need=None, goal=None):
         """Live trade prices in Exalted Orbs: (white base, magic base that already has `hard`, note). Reads the
         trade site only (nothing is clicked). A part that fails stays None and the note says why.
         need: a lower item level that still rolls every accepted tier; its bases are checked too and the cheaper
@@ -6472,6 +6483,7 @@ class App(tk.Tk):
         to_ex = lambda ps: [c * epc for c in (TR.to_chaos(p, cpd, epc, orb_prices) for p in ps) if c is not None]
         bx = px = None
         note = ""
+        self._g_alt_base = None       # (item level, white price ex, [(stat, x rarer)]): cheaper lower-level bases
         try:
             client = getattr(self, "_g_trade", None) or TR.TradeClient(APP_VERSION)
             self._g_trade = client
@@ -6490,6 +6502,15 @@ class App(tk.Tk):
                         bx = s2["low"]
                 if bx is None:
                     note = f"No white {base} (item level {low or ilvl}+) listed: counted as free."
+                # lower still: every stat keeps a tier, but the top tiers can't roll (the odds change)
+                lo2 = GD.lowest_ilvl(goal, pool) if goal is not None else None
+                if bx is not None and lo2 and lo2 < (low or ilvl):
+                    _n, ps = client.prices(TR.base_query(base, lo2), league)
+                    s3 = TR.price_summary(to_ex(ps))
+                    if s3 and s3["low"] < bx / 2:
+                        hit = GD.ilvl_odds(goal, pool, lo2)
+                        if hit and all(r != float("inf") for _lb, r in hit):
+                            self._g_alt_base = (lo2, s3["low"], hit)
             if hard is not None:
                 ids = [i for i in hard.ids if i in pool.by_id]
                 mid = sorted(ids, key=lambda i: pool.by_id[i][1][2])[0] if ids else None
@@ -6551,7 +6572,7 @@ class App(tk.Tk):
             self.g_status.config(text=tip, fg=ORANGE)
         else:
             unk = set()
-            for k in ("cheapest", "safest", "simplest", "part"):
+            for k in ("cheapest", "safest", "simplest", "part", "lowil"):
                 if R.get(k):
                     unk |= R[k].cost_unknown
             unk.discard(GD.BASE)
@@ -6562,6 +6583,14 @@ class App(tk.Tk):
                 msg += (f"  Buying a magic base with {R.get('part_label', 'the hardest stat')} and crafting from it: "
                         f"{self._g_money(buy)}; rolling it yourself: {self._g_money(roll)}. "
                         + ("Buying is cheaper (route D)." if buy < roll else "Rolling it yourself is cheaper."))
+            lo = R.get("lowil")
+            if lo and ch:
+                lv, lpx, hit = R["lowil_info"]
+                worse = ", ".join(f"{lb} {r:.1f}x rarer" for lb, r in hit)
+                msg += (f"  Item level {lv}+ bases ({lpx:.1f} ex each; {worse} there): {self._g_money(lo.mean_cost())}"
+                        f" vs {self._g_money(ch.mean_cost())} at item level {R['ilvl']}+. "
+                        + ("Lower item level is cheaper (route L)." if lo.mean_cost() < ch.mean_cost()
+                           else "The higher item level is still cheaper."))
             for n in R.get("notes") or []:
                 msg += "  " + n
             if ch and R.get("goal") is not None:
@@ -6571,7 +6600,7 @@ class App(tk.Tk):
             if unk:
                 msg += "  No price for: " + ", ".join(sorted(unk)) + " (counted as free)."
             self.g_status.config(text=msg, fg=GREEN if not unk else ORANGE)
-            if self.vars["g_route"].get() not in ("cheapest", "safest", "simplest", "part") or \
+            if self.vars["g_route"].get() not in ("cheapest", "safest", "simplest", "part", "lowil") or \
                     not R.get(self.vars["g_route"].get()):
                 self.vars["g_route"].set("cheapest")
         self._g_show_routes()
@@ -6601,6 +6630,8 @@ class App(tk.Tk):
             cards.append(("simplest", "C · Simplest"))
         if R.get("part"):
             cards.append(("part", "D · Part-done base"))
+        if R.get("lowil"):
+            cards.append(("lowil", f"L · Item level {R['lowil_info'][0]}+ bases"))
         if R.get("essence"):
             cards.append(("essence", "E · With an essence"))
         picked = self.vars["g_route"].get()
@@ -6645,6 +6676,10 @@ class App(tk.Tk):
             summ = GD.summary(res)
             if key == "part":
                 summ = f"Start from a magic base with {R.get('part_label', 'the hardest stat')}. " + summ
+            if key == "lowil":
+                lv, lpx, hit = R["lowil_info"]
+                summ = (f"Cheaper item level {lv}+ white bases; their top tiers can't roll, so "
+                        + ", ".join(f"{lb} is {r:.1f}x rarer" for lb, r in hit) + ". " + summ)
             if key == "essence":
                 summ = R["essence"][0]["note"] + " " + summ
                 others = [f"{e['name']} {self._g_money(e['res'].mean_cost())}" for e in R["essence"][1:4]]

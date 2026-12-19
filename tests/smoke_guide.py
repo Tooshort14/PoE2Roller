@@ -619,6 +619,31 @@ a._g_trade = FakeTrade2()
 bx9, px9, note9 = a._g_trade_bases(c8, b8, il8, gp8, hard8, need=40)
 check(bx9 == 3 and "Item level 40+ is enough" in note9 and "90.0 ex" in note9, (bx9, note9))
 check(a._g_trade.q[-1]["query"]["filters"]["misc_filters"]["filters"]["ilvl"]["min"] == 40, "magic base at 40+")
+# lower still (top tiers out of reach): a full route is worked out on those bases too (card L)
+g8 = a._g_goal(gp8)
+need8, lo8 = G.needed_ilvl(g8, gp8), G.lowest_ilvl(g8, gp8)
+check(lo8 < need8 and G.ilvl_odds(g8, gp8, lo8), ("a lower item level that costs odds", need8, lo8))
+class FakeTrade3(FakeTrade):
+    def prices(self, query, league, n=10):
+        self.q.append(query)
+        lv = query["query"]["filters"].get("misc_filters", {}).get("filters", {}).get("ilvl", {}).get("min")
+        rar = query["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"]
+        if rar == "normal":
+            return 5, [{"amount": 1 if lv == lo8 else 200, "currency": "exalted"}] * 5
+        return 5, [{"amount": 3000, "currency": "exalted"}] * 5
+a._g_trade = FakeTrade3()
+a._g_trade_bases(c8, b8, il8, gp8, None, need=need8, goal=g8)
+check(a._g_alt_base and a._g_alt_base[0] == lo8 and a._g_alt_base[1] == 1, a._g_alt_base)
+a.vars["g_base_price"].set(""); a.vars["g_part"].set(False)
+MOD.threading.Thread = SyncThread
+MOD.GD.best_routes = lambda *x, **k: orig(*x, **dict(k, screen_runs=10, final_runs=30))
+a._g_find()
+MOD.threading.Thread = real
+MOD.GD.best_routes = orig
+check(a.g_routes.get("lowil") and a.g_routes["lowil"].policy.pool.ilvl == lo8 and
+      f"Item level {lo8}+ bases" in a.g_status.kw.get("text", ""), a.g_status.kw.get("text"))
+st_l = G.guide(a.g_routes["lowil"], b8, il8)
+check(any(f"item level {lo8} or higher" in x_["title"] for x_ in st_l), "card L's guide buys the lower level bases")
 a._g_trade = FakeTrade()
 a.vars["g_base_price"].set(""); a.vars["g_part"].set(False)
 MOD.threading.Thread = SyncThread
