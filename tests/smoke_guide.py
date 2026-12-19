@@ -762,4 +762,12 @@ _vr = G.simulate(G.Policy(G.Goal([(6, _vw)]), _vp, {"mtier": "Orb", "rtier": "Or
 check(_time.time() - _t0 < 20 and _vr.runs < 30, ("work cap", round(_time.time() - _t0, 1), _vr.runs, _vr.done))
 _pr = G.simulate(G.Policy(G.Goal([(1, [_vw[0]])]), _vp, {}, None, "Body Armours"), runs=40, prune=(5, 1e-9), price=lambda n_: 1.0)
 check(_pr.runs == 5, ("prune stops a too-dear route", _pr.runs))
+# recheck: the best routes again from a part-done magic base / a cheaper pool, without a new search
+_rg = G.Goal([(2, [G.make_want(_vp, "suffix", "FireResistance", 2, "Fire"), G.make_want(_vp, "suffix", "ColdResistance", 2, "Cold")])])
+_rr = G.best_routes(_rg, _vp, "Body Armours", price=lambda n_: 0.01, base_price=0.1, screen_runs=10, final_runs=40)
+_cm = next(m_ for m_ in _vp.base["suffix"] if m_[1] in _rg.wants[1].ids)
+_st = {"rarity": "magic", "mods": [tuple(_cm) + ("suffix",)], "locked": set(), "corrupted": False, "desmods": set()}
+_rc = G.recheck(_rr, _rg, _vp, "Body Armours", price=lambda n_: 0.01, base_price=0.1, start=_st, start_repeat=True, runs=60)
+check(_rc is not None and _rc.mean_cost() <= _rr["cheapest"].mean_cost() * 1.5, ("recheck from a part-done base", _rc and _rc.mean_cost()))
+check(G.recheck({"all": []}, _rg, _vp, "Body Armours") is None, "recheck with no routes: none")
 print(f"{ok} checks passed")

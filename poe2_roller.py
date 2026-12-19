@@ -6467,12 +6467,14 @@ class App(tk.Tk):
                 # an essence plan far dearer than the best route is never shown: stop trying it early
                 cap = 12 * R["cheapest"].mean_cost() if R.get("cheapest") else None
                 R["essence"] = GD.essence_routes(goal, pool, cls, price=price, base_price=base_div, essences=ess,
-                                                 allowed=allowed, start=start, budget=cap)
+                                                 allowed=allowed, start=start, budget=cap,
+                                                 tiers_from=[r.policy.o for r in (R.get("all") or [])[:4]])
                 if part:
-                    P = GD.best_routes(goal, pool, cls, price=price, base_price=part[1], essences=ess,
-                                       start=part[0], start_repeat=True, allowed=allowed, screen_runs=30,
-                                       final_runs=300)
-                    R["part"] = P["cheapest"]
+                    self.after(0, lambda: seq == self._g_seq and self.g_status.config(
+                        text="Trying a part-done magic base...", fg=MUTED))
+                    # the best routes again, from a magic base that already has the hardest stat (not a new search)
+                    R["part"] = GD.recheck(R, goal, pool, cls, price=price, base_price=part[1], essences=ess,
+                                           start=part[0], start_repeat=True, allowed=allowed)
                     R["part_label"] = part[2]
                 alt = getattr(self, "_g_alt_base", None) if look_base else None
                 if alt:
@@ -6480,10 +6482,10 @@ class App(tk.Tk):
                         text=f"Trying item level {alt[0]} bases...", fg=MUTED))
                     pool_lo = GD.Pool({k: list(pool.base[k]) for k in ("prefix", "suffix")}, alt[0],
                                       {k: list(pool.des[k]) for k in ("prefix", "suffix")}, pool.texts)
-                    L = GD.best_routes(goal, pool_lo, cls, price=price, base_price=self._g_ex_to_div(alt[1]),
-                                       essences=ess, allowed=allowed, screen_runs=30, final_runs=300)
-                    if L.get("cheapest"):
-                        R["lowil"], R["lowil_info"] = L["cheapest"], alt
+                    lo = GD.recheck(R, goal, pool_lo, cls, price=price, base_price=self._g_ex_to_div(alt[1]),
+                                    essences=ess, allowed=allowed)
+                    if lo:
+                        R["lowil"], R["lowil_info"] = lo, alt
                 R["goal"], R["pool"], R["cls"], R["base"], R["ilvl"] = goal, pool, cls, base, ilvl
                 R["notes"] = notes
                 self.after(0, lambda: self._g_found(seq, R))

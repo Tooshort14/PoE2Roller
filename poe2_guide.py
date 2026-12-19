@@ -1685,13 +1685,15 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
     round1 = [dict(mtier=mt, rtier=rt, omens=om, seed=sd) for mt in TIERS for rt in TIERS for om in omen_set
               for sd in ("any", "hard")]
     fixes = ("annul", "chaos", "whittle") if omens_ok else ("annul",)
-    total = len(round1) + 3 * len(fixes) * 2 * (1 + min(2, len(norm))) * (1 + min(2, len(perf))) * 2 + 14 + 24
+    # progress: a final check (500 runs) weighs about as much as 8 screens (40 runs, most stopped early)
+    FW = 8
+    tot = [len(round1) + 3 * len(fixes) * 2 * (1 + min(2, len(norm))) * (1 + min(2, len(perf))) * 2 + 24 + 10 * FW]
     done = [0]
 
-    def tick():
-        done[0] += 1
+    def tick(w=1):
+        done[0] += w
         if progress:
-            progress(min(done[0], total), total)
+            progress(min(done[0], tot[0] - 1), tot[0])
 
     r1 = []
     for o in round1:
@@ -1760,6 +1762,7 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
         variants.append(dict(upgrade=True))
     if any(w.family in FLUX for w in goal.wants):
         variants.append(dict(flux=True))
+    tot[0] = done[0] + 3 * len(variants) + 10 * FW      # now the rest is known
     if variants:
         top = sorted([r for r in seen.values() if r.done], key=Result.mean_cost)[:3]
         for r in top:
@@ -1776,13 +1779,14 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
     shortlist = (sorted(pool_r, key=Result.mean_cost)[:4] + sorted(pool_r, key=Result.pct_cost)[:3] +
                  sorted(simple_r, key=lambda r: (len(r.kinds()), r.mean_cost()))[:3])
     finals = {}
+    tot[0] = done[0] + FW * len({r.policy.key() for r in shortlist})
     for r in shortlist:
         k = r.policy.key()
         if k not in finals:
             finals[k] = simulate(r.policy, runs=final_runs, seed=seed + 1, price=price, base_price=base_price,
                                  start=start, max_actions=900 if r.policy.o["rtier"] == "Perfect" else 250,
                                  max_bases=400, start_repeat=start_repeat, work=250000)
-        tick()
+            tick(FW)
     if allowed:              # a final run can use something the short screen never needed: no price, no route
         for r in finals.values():
             if any(c and not allowed(nm) for nm, c in r.uses.items() if nm != BASE):
@@ -1802,9 +1806,39 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
     # the same route can win twice: then it carries both names and the card shows once
     same = {"safest": safest is cheapest, "simplest": simplest is cheapest or simplest is safest}
     if progress:
-        progress(total, total)
+        progress(tot[0], tot[0])
     return {"cheapest": cheapest, "safest": safest, "simplest": simplest, "same": same,
             "all": sorted(allr, key=Result.mean_cost)}
+
+
+def recheck(routes, goal, pool, cls, price=None, base_price=0.0, essences=None, start=None, start_repeat=False,
+            allowed=None, n=4, runs=300, seed=9):
+    """The cheapest of the best routes `best_routes` already found, played again from another start (a part-done
+    magic base) or on another pool (cheaper lower item level bases). Much faster than a new search: the same
+    routes win there, only the start or the odds change. Returns a Result or None."""
+    pols, keys = [], set()
+    cands = [routes.get(k) for k in ("cheapest", "safest", "simplest")] + list(routes.get("all") or [])
+    for r in cands:
+        if r is None:
+            continue
+        k = r.policy.key()
+        if k in keys:
+            continue
+        keys.add(k)
+        pols.append(Policy(goal, pool, dict(r.policy.o), essences, cls))
+        if len(pols) >= n:
+            break
+    best = None
+    for pol in pols:
+        r = simulate(pol, runs=runs, seed=seed, price=price, base_price=base_price, start=start,
+                     start_repeat=start_repeat, max_actions=900 if pol.o["rtier"] == "Perfect" else 250,
+                     max_bases=400, work=150000,
+                     budget=12 * best.mean_cost() if best else None)
+        if allowed and any(c and not allowed(nm) for nm, c in r.uses.items() if nm != BASE):
+            continue
+        if r.done >= max(5, runs // 20) and (best is None or r.mean_cost() < best.mean_cost()):
+            best = r
+    return best
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -2553,7 +2587,7 @@ def perfect_options(pol, side):
 
 
 def essence_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omens_ok=True, allowed=None,
-                   start=None, runs=250, progress=None, budget=None):
+                   start=None, runs=250, progress=None, budget=None, tiers_from=None):
     """Plans that turn the item rare with an essence instead of a Regal Orb: one for each essence that adds one
     of your stats (at your tier, or at its own lower tier, which that plan then accepts) or a similar stat as a
     guaranteed extra. Returns [{"name", "kind": "counts"|"lower"|"bonus", "note", "res", "goal"}], cheapest
@@ -2581,6 +2615,14 @@ def essence_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, o
     out = []
     grid = [dict(mtier=mt, rtier=rt, omens=om) for mt in TIERS for rt in ("Greater", "Perfect")
             for om in ((False, True) if omens_ok else (False,))]
+    if tiers_from:
+        # only the orb tiers and omen choice that won the main search (the essence swaps the Regal, nothing else)
+        seen_ = []
+        for o in tiers_from:
+            g_ = dict(mtier=o.get("mtier"), rtier=o.get("rtier"), omens=bool(o.get("omens")) and omens_ok)
+            if g_["rtier"] in ("Greater", "Perfect") and g_ not in seen_:
+                seen_.append(g_)
+        grid = seen_ or grid
     total = len(jobs) * (len(grid) + 1)
     k = 0
     for name, kind, g2, extra, note in jobs:
@@ -2590,7 +2632,8 @@ def essence_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, o
             if kind == "bonus" and pol.bonus is None:
                 break
             r = simulate(pol, runs=30, seed=11, price=price, base_price=base_price, max_actions=250,
-                         max_bases=60, work=30000, budget=budget)
+                         max_bases=60, work=30000, budget=budget,
+                         prune=(10, budget / 4) if budget else None)
             k += 1
             if progress:
                 progress(k, total)
