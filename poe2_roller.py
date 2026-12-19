@@ -6720,7 +6720,8 @@ class App(tk.Tk):
         R = self.g_routes
         box = self.g_steps
         box.columnconfigure(0, weight=1)
-        steps = GD.guide(res, R["base"], R["ilvl"])
+        self._g_part_view = res is R.get("part")
+        steps = GD.guide(res, R["base"], R["ilvl"], start_label=R.get("part_label") if self._g_part_view else None)
         self.g_steps_list = steps
         left = tk.Frame(box, bg=BG)
         left.grid(row=0, column=0, sticky="new")
@@ -6816,9 +6817,10 @@ class App(tk.Tk):
             except Exception:
                 pass
 
-    @staticmethod
-    def _g_short(name, long=False):
+    def _g_short(self, name, long=False):
         if name == GD.BASE:
+            if getattr(self, "_g_part_view", False):
+                return "part-done bases" if not long else "Part-done magic base"
             return "white bases" if not long else "White base"
         return name
 
@@ -10637,7 +10639,9 @@ class GuideHelper(tk.Toplevel):
     def set_route(self, res):
         self.res = res
         self.policy = res.policy
-        self.steps = GD.guide(res, self.app.g_routes["base"], self.app.g_routes["ilvl"])
+        R = self.app.g_routes
+        self.steps = GD.guide(res, R["base"], R["ilvl"],
+                              start_label=R.get("part_label") if res is R.get("part") else None)
         self.last_text = None
         self._show(None)
 

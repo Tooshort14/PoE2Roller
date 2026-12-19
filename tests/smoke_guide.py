@@ -719,6 +719,9 @@ check(a.g_routes.get("lowil") and a.g_routes["lowil"].policy.pool.ilvl == lo8 an
 bk_ = a._g_best_key(a.g_routes)
 check(a.vars["g_route"].get() == bk_ and a.g_routes[bk_].mean_cost() <= a.g_routes["cheapest"].mean_cost(),
       ("a new search shows the cheapest route first", bk_))
+st_p = G.guide(a.g_routes["part"], b8, il8, start_label="Life") if a.g_routes.get("part") else None
+check(st_p is None or any(x_["id"] == "buy" and "magic" in x_["title"] and "Life" in x_["title"] for x_ in st_p),
+      "part-done route buys magic bases with the stat")
 st_l = G.guide(a.g_routes["lowil"], b8, il8)
 check(any(f"item level {lo8} or higher" in x_["title"] for x_ in st_l), "card L's guide buys the lower level bases")
 a._g_trade = FakeTrade()

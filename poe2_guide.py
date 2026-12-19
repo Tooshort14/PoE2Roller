@@ -1193,7 +1193,10 @@ class Policy:
                     return "flux", {"use": "Flux", "target": w.family}, \
                         f"turn the junk resistance into {w.label}"
         # R. Forgemarks: a full item with junk and nothing fractured yet: mark every junk line, reforge once
-        if self.o["forge"] and not item["locked"] and len(mods) >= 6:
+        # (only when every missing stat can come from the normal pool: a Well of Souls, essence-only or Bloodforged
+        # stat needs a slot the fractured junk would hold for good)
+        if self.o["forge"] and not item["locked"] and len(mods) >= 6 and \
+                not any(w in self.dw or w in self.eo or w in self.bw for w in g.missing(mods)):
             junk = [m for m in mods if not g.good(m) and m[1] != UNREVEALED]
             if junk and forge_material(self.cls, self.o["forge"]):
                 return "forge", {"use": "Reforge", "tier": self.o["forge"], "marks": [m[1] for m in junk]}, \
@@ -1944,7 +1947,7 @@ def signature(res):
     return tuple(sorted(n for n in res.uses if res.uses[n] / max(1, res.done) > 0.02))
 
 
-def guide(res, base_name, ilvl):
+def guide(res, base_name, ilvl, start_label=None):
     """The written steps for a route: [{"n", "id", "title", "lines": [(kind, text)], "uses": {name: n}}].
     kind: "keep" (green), "miss" (orange), "option" (blue: another way, e.g. an essence) or "note" (grey)."""
     pol = res.policy
@@ -1956,8 +1959,15 @@ def guide(res, base_name, ilvl):
         need = needed_ilvl(pol.goal, pol.pool) if pol else ilvl
         low = [("note", f"Item level {need} or higher is enough: every tier you accept can still roll there, and "
                         f"those bases often cost far less than item level {ilvl} ones.")] if need < ilvl else []
-        steps.append({"id": "buy", "title": f"Buy white {base_name} bases, item level {min(need, ilvl)} or higher",
-                      "lines": low + [("note", "Normal rarity. A failed base can't be wiped in PoE2: put it aside.")],
+        if start_label:
+            title = f"Buy magic {base_name} bases that already have {start_label} (item level {ilvl} or higher)"
+            low = [("note", f"A part-done base: someone already rolled {start_label} on it, so you skip that step. "
+                            "Search the trade site for a magic base with that stat and nothing you'd need to remove."),
+                   ("note", "The steps below start from that magic base.")]
+        else:
+            title = f"Buy white {base_name} bases, item level {min(need, ilvl)} or higher"
+            low = low + [("note", "Normal rarity. A failed base can't be wiped in PoE2: put it aside.")]
+        steps.append({"id": "buy", "title": title, "lines": low,
                       "uses": {BASE: res.per_item(BASE)}})
     ids_main = [s for s in used if not s.startswith(("magic_annul", "annul", "chaos", "pess_", "whittle", "light"))]
     fixes = [s for s in used if s not in ids_main]
@@ -2212,7 +2222,8 @@ def guide(res, base_name, ilvl):
                 if pol.o["echoes"]:
                     lines.append(("note", "None offered? Use the Echoes reroll: you get three new options, and the "
                                           "first three are gone."))
-                if blk is not None:
+                dead = any(w.side == sd for w in pol.dw) and not pol.o["light"]
+                if blk is not None and not dead:
                     lines.append(("miss", f"Not offered: take {pol.pool.text(blk)}. It blocks its mod group, so the "
                                           f"next Exalted Orb can't roll it" + (" (Light takes it off later)."
                                                                                if pol.o["light"] else ".")))
