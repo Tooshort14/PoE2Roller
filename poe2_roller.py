@@ -1266,6 +1266,7 @@ class App(tk.Tk):
         self.affixes = AX.AffixData()
         self.pool = AX.ModPool()
         self.extra = AX.ModExtra()
+        self.affixes.add_des_families(self.extra)
         for mid, nm in getattr(self.pool, "rune_names", {}).items():     # rune mods get names like the rest
             self.extra.names.setdefault(mid, nm)
         self.targets = []                 # Chaos spam stats: AX.Target, at most 3
@@ -6005,12 +6006,14 @@ class App(tk.Tk):
             base = self.pool.best_variant(cls, [], "") or next(iter(self.pool.data[cls]))
         rune = self.vars["g_rune"].get()
         one = self.pool.with_rune(cls, base, rune) if rune else self.pool.data[cls][base]
-        return cls, base, GD.Pool(one, ilvl), ilvl
+        return cls, base, GD.Pool(one, ilvl, self.extra.desecrated_pool(cls, base), self.extra.names), ilvl
 
     def _g_goal(self, pool):
         must, anyof = [], []
         for fam, depth, group in self.guide_chosen():
-            if fam.essence:
+            if fam.desecrated:
+                w = GD.make_des_want(pool, fam.affix.lower(), fam.family, fam.label())
+            elif fam.essence:
                 w = GD.make_essence_want([fam.tiers[t][0] for t in fam.tier_names() if fam.tiers.get(t)],
                                          fam.affix.lower(), fam.family, depth, fam.label(), fam.groups)
             else:
@@ -10822,6 +10825,12 @@ class StatPicker(tk.Toplevel):
         ids = self._pool_ids() if ids is None else ids
         return bool(ids & {r["Mod ID"] for r in fam.rows(AX.TIERS)})
 
+    def _des_on_base(self, fam):
+        """A Well of Souls stat this base's desecration pool has."""
+        one = self.app.extra.desecrated_pool(self.cls, self.variant_var.get())
+        ids = {m[1] for k in ("prefix", "suffix") for m in one.get(k, [])}
+        return any(r["Mod ID"] in ids for r in fam.rows(fam.tier_names()))
+
     @staticmethod
     def _ess_on_base(fam, pool):
         """An essence stat this base rolls as one of its own tiers: it's listed as that normal stat."""
@@ -10928,9 +10937,11 @@ class StatPicker(tk.Toplevel):
         if any(ch.isdigit() for ch in raw):
             line_hits = {id(f) for f in self.data.families_from_text(self.cls, raw, essence=self.guide)}
         for fam in self.data.families(self.cls, essence=self.guide):
-            if ids and not fam.essence and not self._on_base(fam, ids):
+            if ids and not (fam.essence or fam.desecrated) and not self._on_base(fam, ids):
                 continue
             if fam.essence and self._ess_on_base(fam, pool):
+                continue
+            if fam.desecrated and not self._des_on_base(fam):
                 continue
             if line_hits is not None:
                 if id(fam) in line_hits:
@@ -10938,7 +10949,7 @@ class StatPicker(tk.Toplevel):
                 continue
             hay = " ".join([fam.affix, fam.label(), fam.text("T1"), fam.text("T2"), fam.family,
                             " ".join(fam.all_names()), " ".join(fam.essences),
-                            "essence" if fam.essence else ""]).lower()
+                            "essence" if fam.essence else "", "well of souls desecrated" if fam.desecrated else ""]).lower()
             if words and not all(w in hay for w in words):
                 continue
             groups.setdefault(fam.affix, []).append(fam)
@@ -10955,10 +10966,11 @@ class StatPicker(tk.Toplevel):
                              tags=("prefix_head" if affix == "Prefix" else "suffix_head",))
             for fam in fams:
                 mark = "✓  " if id(fam) in chosen else "    "
-                if fam.essence:
-                    vals = (mark + fam.label() + "  ·  essence only", range_text(fam.text("T1")) or fam.text("T1"),
+                if fam.essence or fam.desecrated:
+                    kind = "essence" if fam.essence else "Well of Souls"
+                    vals = (mark + fam.label() + f"  ·  {kind} only", range_text(fam.text("T1")) or fam.text("T1"),
                             (range_text(fam.text("T2")) or fam.text("T2")) if fam.text("T2") else "-",
-                            "essence", "essence")
+                            kind, kind)
                     iid = self.tree.insert("", "end", values=vals, tags=("chosen",) if id(fam) in chosen else
                                            ("essence",))
                     self.rows[iid] = fam
@@ -10991,6 +11003,11 @@ class StatPicker(tk.Toplevel):
                                + ("Weights: Craft of Exile's community estimates." if self._weighted() else
                                   "Best case: every allowed tier counts as equally likely, but top tiers are much "
                                   "rarer in the game (often 10 to 50 times)."))
+            return
+        if fam.desecrated:
+            nm = fam.tiers[fam.tier_names()[0]][0]["Affix name"]
+            self.detail.config(text=f"{fam.affix}   ·   only the Well of Souls offers this ({nm}): an orb never rolls "
+                                    f"it. The planner adds the bone and the Well of Souls steps for you.")
             return
         if fam.essence:
             parts = [f"T{i + 1} {fam.tiers[t][0]['Affix name']}" for i, t in enumerate(fam.tier_names())
@@ -11048,7 +11065,8 @@ class StatPicker(tk.Toplevel):
         ids = self._pool_ids()
         pool = self._pool()
         on = [f for f in fams if not (f.essence and self._ess_on_base(f, pool)) and
-              (not ids or f.essence or self._on_base(f, ids))]
+              not (f.desecrated and not self._des_on_base(f)) and
+              (not ids or f.essence or f.desecrated or self._on_base(f, ids))]
         off = len(fams) - len(on)
         added = 0
         for fam in on:

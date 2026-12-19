@@ -54,7 +54,42 @@ OMEN = {"exalt_prefix": "Omen of Sinistral Exaltation", "exalt_suffix": "Omen of
         "chaos_prefix": "Omen of Sinistral Erasure", "chaos_suffix": "Omen of Dextral Erasure",
         "cryst_prefix": "Omen of Sinistral Crystallisation", "cryst_suffix": "Omen of Dextral Crystallisation",
         "regal_prefix": "Omen of Sinistral Coronation", "regal_suffix": "Omen of Dextral Coronation",
-        "whittle": "Omen of Whittling"}
+        "whittle": "Omen of Whittling",
+        "nec_prefix": "Omen of Sinistral Necromancy", "nec_suffix": "Omen of Dextral Necromancy",
+        "echoes": "Omen of Abyssal Echoes", "light": "Omen of Light"}
+# desecration (Abyss): faction omens force a lich's mod on weapons and jewellery
+FACTION_OMEN = {"Amanamu": "Omen of the Liege", "Ulaman": "Omen of the Sovereign", "Kurgal": "Omen of the Blackblooded"}
+ABYSS_ESSENCE = "Essence of the Abyss"
+LICH_LEVEL = 65            # lich-only options show from item level 65 (poe2wiki)
+LICH_EXTRA = 1 / 6         # estimate: each other option is a lich mod 1 time in 6 (community testing)
+ARMOUR_CLASSES = {"Helmets", "Body Armours", "Gloves", "Boots", "Tower Shields", "Crest Shields", "Targes",
+                  "Bucklers", "Foci", "Shields"}
+JEWELLERY_CLASSES = {"Amulets", "Rings", "Belts"}
+UNREVEALED = "~unrevealed"
+
+
+def bone_kind(cls):
+    """Which bone desecrates this item type: Rib (armour), Collarbone (amulet, ring, belt), Cranium (jewel),
+    Jawbone (weapons and quivers)."""
+    if cls in JEWELLERY_CLASSES:
+        return "Collarbone"
+    if cls in ARMOUR_CLASSES:
+        return "Rib"
+    if "Jewel" in cls:
+        return "Cranium"
+    if cls in ("Waystones", "Tablets", "Relics", "Charms", "Life Flasks", "Mana Flasks"):
+        return ""
+    return "Jawbone"
+
+
+def bone_name(cls, tier):
+    kind = bone_kind(cls)
+    return f"{tier} {kind}" if kind else ""
+
+
+def lich_of(mod_id):
+    """Amanamu / Kurgal / Ulaman for a lich-only mod id, else ''."""
+    return next((n for n in FACTION_OMEN if n in mod_id), "")
 
 
 def load_essences(path=None):
@@ -253,7 +288,22 @@ def essence_matches(goal, pool, cls, essences, name):
 
 def essence_only(goal, pool):
     """The wanted stats no orb can roll on this base (only an essence gives them)."""
-    return [w for w in goal.wants if not any(i in pool.by_id for i in w.ids)]
+    return [w for w in goal.wants if not any(i in pool.by_id or i in pool.des_by_id for i in w.ids)]
+
+
+def des_only(goal, pool):
+    """The wanted stats only the Well of Souls offers (lich mods)."""
+    return [w for w in goal.wants if not any(i in pool.by_id for i in w.ids) and any(i in pool.des_by_id for i in w.ids)]
+
+
+def make_des_want(pool, side, family, label=""):
+    """A wanted stat that only the Well of Souls offers (one tier)."""
+    ids = [m[1] for m in pool.des.get(side, []) if m[0] == family]
+    groups = set()
+    for m in pool.des.get(side, []):
+        if m[0] == family:
+            groups |= set(m[4])
+    return Want(side, family, ids, label or family, groups) if ids else None
 
 
 def essence_sources(goal, pool, cls, essences, want):
@@ -313,11 +363,22 @@ def make_want(pool, side, family, depth, label=""):
 class Pool:
     """One base's mods with fast weighted draws. Entries are pool tuples (family, id, level, weight, groups)."""
 
-    def __init__(self, pool_one, ilvl):
+    def __init__(self, pool_one, ilvl, des_one=None, texts=None):
         self.ilvl = ilvl
         self.base = {k: [m for m in pool_one.get(k, []) if m[2] <= ilvl and m[3] > 0] for k in ("prefix", "suffix")}
         self._cache = {}
         self.by_id = {m[1]: (k, m) for k in ("prefix", "suffix") for m in self.base[k]}
+        # mods only the Well of Souls offers (Amanamu / Kurgal / Ulaman...), same tuple shape
+        self.des = {k: [tuple(m) for m in (des_one or {}).get(k, []) if m[2] <= ilvl] for k in ("prefix", "suffix")}
+        self.des_by_id = {m[1]: (k, m) for k in ("prefix", "suffix") for m in self.des[k]}
+        self.texts = texts or {}          # mod id -> text, for the written steps
+
+    def text(self, mod):
+        """Readable text of a pool mod (its game text when known, else its family)."""
+        t = self.texts.get(mod[1])
+        if isinstance(t, (list, tuple)):
+            t = t[-1] if t else ""
+        return (t or re.sub(r"(?<=[a-z])(?=[A-Z])", " ", mod[0])).replace("—", "-")
 
     def table(self, side, min_level):
         key = (side, min_level)
@@ -340,7 +401,17 @@ class Pool:
 
 
 def new_item():
-    return {"rarity": "normal", "mods": [], "locked": set(), "corrupted": False}
+    return {"rarity": "normal", "mods": [], "locked": set(), "corrupted": False, "desmods": set()}
+
+
+def has_desecrated(item):
+    """A desecrated mod (revealed or not) is on the item: it can't be desecrated again."""
+    dm = item.get("desmods") or ()
+    return any(m[1] in dm for m in item["mods"])
+
+
+def unrevealed(item):
+    return next((m for m in item["mods"] if m[1] == UNREVEALED), None)
 
 
 def groups_on(item):
@@ -348,6 +419,43 @@ def groups_on(item):
     for m in item["mods"]:
         g |= set(m[4])
     return g
+
+
+def reveal_options(pool, item, side, bone="Preserved", faction="", rng=None):
+    """Three Well of Souls options for an unrevealed mod on `side` (estimate of the game's rules: on item level
+    65+ the first is a lich-only mod when the base has one for that side, the others are normal mods of that side
+    at their usual weights, each a lich mod 1 time in 6; never two of one mod group or a group already on the
+    item; an Ancient bone leaves out mods below level 40; a faction omen makes the lich option that lich's)."""
+    rng = rng or random
+    blocked = set()
+    for m in item["mods"]:
+        if m[1] != UNREVEALED:
+            blocked |= set(m[4])
+    min_level = 40 if bone == "Ancient" else 0
+    normal = [m for m in (eligible(pool.base[side], pool.ilvl, min_level) if min_level else pool.base[side])
+              if not (set(m[4]) & blocked)]
+    lich = [m for m in pool.des.get(side, []) if not (set(m[4]) & blocked)] if pool.ilvl >= LICH_LEVEL else []
+    lich_f = [m for m in lich if lich_of(m[1]) == faction] if faction else lich
+    out, used = [], set()
+
+    def pick(cands):
+        cands = [m for m in cands if not (set(m[4]) & used) and m not in out]
+        if not cands:
+            return None
+        m = rng.choices(cands, weights=[max(c[3], 1) for c in cands])[0]
+        out.append(m)
+        used.update(m[4])
+        return m
+
+    if lich_f:
+        pick(lich_f)
+    while len(out) < 3:
+        if lich and rng.random() < LICH_EXTRA:
+            if pick(lich) is not None:
+                continue
+        if pick(normal) is None and pick(lich) is None:
+            break
+    return [tuple(m) + (side,) for m in out]
 
 
 def open_sides(item):
@@ -439,10 +547,65 @@ class Sim:
                 return False
             self.draw(item, open_sides(item), RARE_MIN[act.get("tier", "Orb")])
             return True
+        if k == "Annulment" and act.get("light"):     # Omen of Light: only a desecrated mod goes
+            dm = item.get("desmods") or set()
+            idx = [i for i, m in enumerate(item["mods"]) if m[1] in dm and m[1] not in item["locked"]]
+            if r not in ("magic", "rare") or not idx:
+                return False
+            item["mods"].pop(self.rng.choice(idx))
+            return True
         if k == "Annulment":
             if r not in ("magic", "rare") or not item["mods"]:
                 return False
             return self.remove(item, side) is not None
+        if k == "Desecrate":         # a bone: an unrevealed desecrated mod (a side omen picks the side)
+            if r != "rare" or has_desecrated(item):
+                return False
+            mark = next((m for m in item["mods"] if m[0] == "AbyssTargetMod"), None)
+            if mark is not None:     # the bone replaces Mark of the Abyssal Lord first
+                item["mods"].remove(mark)
+                e_side = mark[5]
+            else:
+                opened = open_sides(item)
+                sides = [x for x in opened if not side or x == side]
+                if not sides:
+                    return False     # full: we never let a bone eat a random mod
+                e_side = self.rng.choice(sides)
+            item["mods"].append(("Unrevealed", UNREVEALED, 0, 0, (), e_side))
+            item.setdefault("desmods", set()).add(UNREVEALED)
+            item["bone"] = (act.get("bone", "Preserved"), act.get("faction", ""))
+            return True
+        if k == "Reveal":            # the Well of Souls: pick one of three (Echoes: one reroll)
+            u = unrevealed(item)
+            if u is None:
+                return False
+            bone, faction = item.get("bone", ("Preserved", ""))
+            opts = reveal_options(self.pool, item, u[5], bone, faction, self.rng)
+            choose = act.get("choose") or (lambda o, it, last: 0 if o else None)
+            i = choose(opts, item, not act.get("echoes"))
+            if i is None and act.get("echoes"):
+                opts = reveal_options(self.pool, item, u[5], bone, faction, self.rng)
+                i = choose(opts, item, True)
+            if not opts:
+                return False
+            m = opts[i if i is not None else 0]
+            item["mods"].remove(u)
+            item["mods"].append(m)
+            item.setdefault("desmods", set()).add(m[1])
+            item.get("desmods").discard(UNREVEALED)
+            return True
+        if k == "AbyssEssence":      # Essence of the Abyss: a random mod (omen: that side) becomes the Mark
+            if r != "rare":
+                return False
+            rem_side = side
+            if self.remove(item, rem_side) is None:
+                return False
+            room = open_sides(item)
+            if not room:
+                return False
+            m_side = self.rng.choice(room)
+            item["mods"].append(("AbyssTargetMod", "AbyssMark", 0, 0, ("AbyssMark",), m_side))
+            return True
         if k == "Essence":          # lesser / normal / greater: magic -> rare with the essence's mod
             e_side, m = act["essence"]
             if r != "magic" or (set(m[4]) & groups_on(item)):
@@ -472,7 +635,8 @@ class Sim:
 # ---------------------------------------------------------------------------------------------------------------
 STEP_ORDER = ("buy", "trans", "aug", "magic_annul", "essence", "regal", "room_suffix", "room_prefix", "room",
               "eo_suffix", "eo_prefix", "exalt_suffix", "annul_suffix",
-              "exalt_prefix", "annul_prefix", "exalt", "annul", "whittle", "pess_prefix", "pess_suffix",
+              "exalt_prefix", "annul_prefix", "exalt", "abyss_suffix", "abyss_prefix", "des_suffix", "des_prefix",
+              "des", "reveal", "light", "annul", "whittle", "pess_prefix", "pess_suffix",
               "chaos_prefix", "chaos_suffix", "lock", "done")
 
 
@@ -495,10 +659,20 @@ class Policy:
         self.goal = goal
         self.pool = pool
         self.o = dict(mtier="Orb", rtier="Orb", omens=False, fix="annul", magic="new", essence="", perfect="",
-                      lock=False, seed="any")
+                      lock=False, seed="any", des="", bone="Preserved", echoes=False, light=False, abyss=False)
         self.o.update(opts or {})
         self.cls = cls
         self.essences = essences or {}
+        # desecration: stats only the Well of Souls offers need it; the bone's tier must fit the item level
+        self.dw = set(des_only(goal, pool))
+        self.bone_kind = bone_kind(cls)
+        if self.dw and not self.o["des"]:
+            self.o["des"] = "last"
+        if not self.bone_kind:
+            self.o["des"] = ""
+        if self.o["bone"] == "Gnawed" and pool.ilvl > 64:
+            self.o["bone"] = "Preserved"
+        self.faction_ok = self.bone_kind in ("Jawbone", "Collarbone")
         # stats only an essence gives: a rare-item essence each (Perfect, alloy, special), used when that side has
         # a mod to spare; one that only a magic-item essence gives makes that the essence of the route
         self.eo = set(essence_only(goal, pool))
@@ -553,8 +727,53 @@ class Policy:
         return None
 
     def _rollable(self, ws):
-        """The wanted stats an orb can roll (not the essence-only ones)."""
-        return [w for w in ws if w not in self.eo]
+        """The wanted stats an orb can roll (not the essence-only or Well-of-Souls-only ones)."""
+        return [w for w in ws if w not in self.eo and w not in self.dw]
+
+    # -- desecration
+    def reveal_ids(self, side):
+        """Mod ids the Well of Souls can offer on this side with this route's bone."""
+        mn = 40 if self.o["bone"] == "Ancient" else 0
+        ms = eligible(self.pool.base[side], self.pool.ilvl, mn) if mn else self.pool.base[side]
+        out = {m[1] for m in ms}
+        if self.pool.ilvl >= LICH_LEVEL:
+            out |= {m[1] for m in self.pool.des.get(side, [])}
+        return out
+
+    def _des_act(self, item, side, want=None):
+        """The bone for `side` (side omen when the other side is open too; faction omen for a lich stat)."""
+        act = {"use": "Desecrate", "bone": self.o["bone"]}
+        others = [x for x in open_sides(item) if x != side]
+        if others:
+            act["side"] = side
+        if want is not None and want in self.dw and self.faction_ok:
+            f = lich_of(sorted(want.ids)[0])
+            if f:
+                act["faction"] = f
+        step = f"des_{side}" if act.get("side") else "des"
+        return step, act
+
+    def choose_reveal(self, opts, item, last):
+        """Which Well of Souls option to take: a stat you still need (best level first); none and an Echoes reroll
+        left: None (reroll); else the blocker: the option whose mod group shuts out the most unwanted weight from
+        the next Exalted Orb on that side (ties: the lowest level, so Whittling would take it first)."""
+        mods = [m for m in item["mods"] if m[1] != UNREVEALED]
+        need = {i for w in self.goal.missing(mods) for i in w.ids}
+        good = [i for i, m in enumerate(opts) if m[1] in need]
+        if good:
+            return max(good, key=lambda i: opts[i][2])
+        if not last:
+            return None
+        if not opts:
+            return None
+        side = opts[0][5]
+        ms, _c, _t = self.pool.table(side, RARE_MIN[self.o["rtier"]])
+        wanted = self.goal.all_ids
+
+        def blocked_weight(m):
+            gs = set(m[4])
+            return sum(x[3] for x in ms if set(x[4]) & gs and x[1] not in wanted)
+        return max(range(len(opts)), key=lambda i: (blocked_weight(opts[i]), -opts[i][2]))
 
     # -- names
     def label(self):
@@ -569,6 +788,15 @@ class Policy:
         if self.o["perfect"]:
             bits.append(self.o["perfect"])
         bits += [pe[4] for pe in self.eo_pess.values() if pe[4] not in bits]
+        if self.o["des"]:
+            d = f"{self.o['bone']} {self.bone_kind}" + (" as a blocker" if self.o["des"] == "block" else "")
+            if self.o["echoes"]:
+                d += " + Echoes"
+            if self.o["light"]:
+                d += " + Light"
+            if self.o["abyss"]:
+                d += " + Abyss Mark"
+            bits.append(d)
         if self.o["lock"]:
             bits.append("Hinekora's Lock")
         return ", ".join(bits)
@@ -630,6 +858,55 @@ class Policy:
             return "regal", {"use": "Regal", "tier": self.o["rtier"]}, "make it rare"
         # rare
         need = {s: g.need_count(mods, s) for s in ("prefix", "suffix")}
+        # D. desecration
+        if unrevealed(item) is not None:
+            return "reveal", {"use": "Reveal", "echoes": self.o["echoes"], "choose": self.choose_reveal}, \
+                "reveal it at the Well of Souls"
+        opened = open_sides(item)
+        des_on = has_desecrated(item)
+        dm = item.get("desmods") or set()
+        if self.o["des"]:
+            missing = g.missing(mods)
+            # a stat only the Well offers: desecrate its side as soon as there's room (a junk pick: Light, retry)
+            for w in [x for x in self.dw if x in missing]:
+                if not des_on and w.side in opened:
+                    step, act = self._des_act(item, w.side, w)
+                    return step, act, f"only the Well of Souls offers {w.label}"
+                if des_on and self.o["light"] and any(m[1] in dm and not g.good(m) for m in mods):
+                    return "light", {"use": "Annulment", "light": True}, "take the desecrated mod off, try again"
+            left = [w for w in self._rollable(missing)]
+            if not des_on and left:
+                tot = sum(need.values())
+                for w in left:
+                    s = w.side
+                    if s not in opened or not (w.ids & self.reveal_ids(s)):
+                        continue
+                    room = 3 - sum(1 for m in mods if m[5] == s)
+                    # last stat: the Well picks it from three; blocker: a junk pick shuts a heavy group out
+                    if tot == 1 or (self.o["des"] == "block" and room >= 2 and need[s] >= 1):
+                        step, act = self._des_act(item, s)
+                        return step, act, ("the last stat: pick it at the Well of Souls" if tot == 1 else
+                                           "desecrate: take the stat if offered, else a blocker")
+            # a junk desecrated mod holds a slot a stat needs: Light takes only that one off
+            if des_on and self.o["light"] and left:
+                for s in ("prefix", "suffix"):
+                    if need[s] and s not in opened and any(m[1] in dm and not g.good(m) and m[5] == s for m in mods):
+                        return "light", {"use": "Annulment", "light": True}, "take the desecrated mod off, try again"
+            # the last stat's side is full of others: Essence of the Abyss puts the Mark there for the bone
+            if self.o["abyss"] and not des_on and sum(need.values()) == 1:
+                for w in missing:
+                    s = w.side
+                    other = "suffix" if s == "prefix" else "prefix"
+                    if s not in opened and other not in opened and (w.ids & self.reveal_ids(s)) \
+                            and any(m[5] == s and not g.good(m) and m[1] not in item["locked"] for m in mods) \
+                            and not any(m[0] == "AbyssTargetMod" for m in mods):
+                        return f"abyss_{s}", {"use": "AbyssEssence", "side": s}, \
+                            "swap a mod for the Abyss Mark, then the bone replaces it"
+            mark = next((m for m in mods if m[0] == "AbyssTargetMod"), None)
+            if mark is not None and not des_on:
+                step, act = self._des_act(item, mark[5])
+                act.pop("side", None)
+                return "des", act, "the bone replaces the Abyss Mark"
         # 0. a stat only a rare-item essence gives: put it over an unwanted mod on its side (the side omen makes
         # the essence take a mod of that side only)
         eo_wait = []
@@ -646,7 +923,9 @@ class Policy:
             eo_wait.append(w)
         miss = {s: self._rollable(g.missing(mods, s)) for s in ("prefix", "suffix")}
         # wanted stats that only an unwanted mod blocks (same mod group, e.g. a too-low tier of it)
-        could = {s: g.missing(mods, s, ignore=bad) for s in ("prefix", "suffix")}
+        could = {s: self._rollable(g.missing(mods, s, ignore=bad)) + [w for w in g.missing(mods, s, ignore=bad)
+                                                                        if w in self.dw or w in self.eo_pess]
+                 for s in ("prefix", "suffix")}
         blockers = []
         for s in ("prefix", "suffix"):
             for w in could[s]:
@@ -728,8 +1007,24 @@ class Policy:
             out.append(orb(k, act.get("tier", "Orb")))
         elif k == "Annulment":
             out.append(ANNUL)
+            if act.get("light"):
+                out.append(OMEN["light"])
         elif k in ("Essence", "PerfectEssence"):
             out.append(act["name"])
+        elif k == "Desecrate":
+            out.append(bone_name(self.cls, act.get("bone", "Preserved")))
+            if act.get("side"):
+                out.append(OMEN["nec_" + act["side"]])
+            if act.get("faction"):
+                out.append(FACTION_OMEN[act["faction"]])
+            return out
+        elif k == "Reveal":
+            return [OMEN["echoes"]] if act.get("echoes") else []
+        elif k == "AbyssEssence":
+            out.append(ABYSS_ESSENCE)
+            if act.get("side"):
+                out.append(OMEN["cryst_" + act["side"]])
+            return out
         side = act.get("side")
         if side:
             pre = {"Exalted": "exalt", "Annulment": "annul", "Chaos": "chaos", "PerfectEssence": "cryst",
@@ -900,8 +1195,11 @@ def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, m
 
 
 def clone(item):
-    return {"rarity": item["rarity"], "mods": list(item["mods"]), "locked": set(item.get("locked", ())),
-            "corrupted": item.get("corrupted", False)}
+    out = {"rarity": item["rarity"], "mods": list(item["mods"]), "locked": set(item.get("locked", ())),
+           "corrupted": item.get("corrupted", False), "desmods": set(item.get("desmods", ()))}
+    if "bone" in item:
+        out["bone"] = item["bone"]
+    return out
 
 
 def item_score(goal, item):
@@ -982,7 +1280,7 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
     round1 = [dict(mtier=mt, rtier=rt, omens=om, seed=sd) for mt in TIERS for rt in TIERS for om in omen_set
               for sd in ("any", "hard")]
     fixes = ("annul", "chaos", "whittle") if omens_ok else ("annul",)
-    total = len(round1) + 3 * len(fixes) * 2 * (1 + min(2, len(norm))) * (1 + min(2, len(perf))) * 2 + 14
+    total = len(round1) + 3 * len(fixes) * 2 * (1 + min(2, len(norm))) * (1 + min(2, len(perf))) * 2 + 14 + 24
     done = [0]
 
     def tick():
@@ -1008,6 +1306,21 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
                             run(_pol(goal, pool, cls, essences, fix=fx, magic=mg, essence=es, perfect=pe, lock=lk,
                                      **o), screen_runs)
                             tick()
+    # round 3: desecration (last-slot pick, blocker, bone tier, Echoes, Light, Abyss Mark) on the best routes so far
+    pol0 = _pol(goal, pool, cls, essences)
+    if pol0.bone_kind and any(w.ids & pol0.reveal_ids(w.side) for w in goal.wants):
+        variants = [dict(des="last"), dict(des="last", bone="Ancient"), dict(des="last", echoes=True),
+                    dict(des="block"), dict(des="block", light=True), dict(des="last", light=True),
+                    dict(des="last", abyss=True)]
+        if pool.ilvl <= 64:
+            variants.append(dict(des="last", bone="Gnawed"))
+        top = sorted([r for r in seen.values() if r.done], key=Result.mean_cost)[:3]
+        for r in top:
+            for v in variants:
+                o = dict(r.policy.o)
+                o.update(v)
+                run(_pol(goal, pool, cls, essences, **o), screen_runs)
+                tick()
     pool_r = [r for r in seen.values() if r.done]
     shortlist = (sorted(pool_r, key=Result.mean_cost)[:6] + sorted(pool_r, key=Result.pct_cost)[:4] +
                  sorted(pool_r, key=lambda r: (len(r.kinds()), r.mean_cost()))[:4])
@@ -1097,6 +1410,21 @@ def _act_text(policy, step):
         return f"Activate {OMEN['exalt_' + sd]}, then use {a(orb('Exalted'))} to add a {sd}"
     if step == "room":
         return f"Use {a(orb('Exalted'))} to add a mod"
+    if step in ("des", "des_prefix", "des_suffix"):
+        sd = step.split("_")[1] if "_" in step else ""
+        omens = ([OMEN["nec_" + sd]] if sd else [])
+        lichs = {lich_of(sorted(w.ids)[0]) for w in policy.dw} if policy.faction_ok else set()
+        omens += [FACTION_OMEN[f] for f in sorted(lichs) if f]
+        bone = bone_name(policy.cls, o["bone"])
+        lead = f"Activate {' and '.join(omens)}, then use" if omens else "Use"
+        return f"{lead} {a(bone)}"
+    if step == "reveal":
+        return "Reveal it at the Well of Souls" + (f" with {OMEN['echoes']} active" if o["echoes"] else "")
+    if step == "light":
+        return f"After a miss: activate {OMEN['light']}, then use {a(ANNUL)}"
+    if step in ("abyss_prefix", "abyss_suffix"):
+        sd = step.split("_")[1]
+        return f"Activate {OMEN['cryst_' + sd]}, then use {a(ABYSS_ESSENCE)}"
     if step in ("eo_prefix", "eo_suffix"):
         sd = step.split("_")[1]
         names = " or ".join(dict.fromkeys(pe[4] for w, pe in policy.eo_pess.items() if w.side == sd)) or "the essence"
@@ -1150,7 +1478,7 @@ def guide(res, base_name, ilvl):
         steps.append({"id": "buy", "title": f"Buy white {base_name} bases, item level {ilvl} or higher",
                       "lines": [("note", "Normal rarity. A failed base can't be wiped in PoE2: put it aside.")],
                       "uses": {BASE: res.per_item(BASE)}})
-    ids_main = [s for s in used if not s.startswith(("magic_annul", "annul", "chaos_", "pess_", "whittle"))]
+    ids_main = [s for s in used if not s.startswith(("magic_annul", "annul", "chaos_", "pess_", "whittle", "light"))]
     fixes = [s for s in used if s not in ids_main]
     num = {"buy": 1} if steps else {}
     for s in ids_main:
@@ -1263,6 +1591,53 @@ def guide(res, base_name, ilvl):
                     lines.append(("miss", f"Miss: go to {go(min(fx, key=_rank))}"))
                 else:
                     lines.append(("miss", "Miss: do this step again"))
+        elif s.startswith("des"):
+            sd = s.split("_")[1] if "_" in s else ""
+            targets = [w for w in pol.goal.wants if (not sd or w.side == sd) and (w in pol.dw or w.ids &
+                                                                                   pol.reveal_ids(w.side))]
+            names = ", ".join(w.label for w in targets[:3]) or "your stat"
+            if pol.dw:
+                lines.append(("keep", f"It adds a hidden desecrated {sd or 'mod'}: the Well of Souls is the only "
+                                      f"place {', '.join(w.label for w in pol.dw)} comes from."))
+            elif pol.o["des"] == "block":
+                lines.append(("keep", f"It adds a hidden desecrated {sd or 'mod'} while that side still has room: "
+                                      f"take {names} if the Well offers it, else a blocker (next step)."))
+            else:
+                lines.append(("keep", f"For the last stat only ({names}): leave that slot open, the Well of Souls "
+                                      f"offers three and you pick."))
+            if sd:
+                lines.append(("note", f"The omen makes it a {sd} (without it, a random open side)."))
+            lines.append(("note", "Never on an item with 6 mods: the bone would remove a random one."))
+        elif s == "reveal":
+            des_sides = {x.split("_")[1] for x in used if x.startswith("des_")}
+            if "des" in used:
+                des_sides |= {"prefix", "suffix"}
+            for sd in ("prefix", "suffix"):
+                if sd not in des_sides:
+                    continue
+                ws = [w for w in pol.goal.wants if w.side == sd and (w.ids & pol.reveal_ids(sd))]
+                if not ws:
+                    continue
+                ids = set().union(*[w.ids for w in ws])
+                p, blk = reveal_odds(pol, sd, ids)
+                lines.append(("keep", f"Take {', '.join(w.label for w in ws[:3])} if offered on a {sd} "
+                                      f"(offered on about {max(1, round(p * 100))}% of reveals, estimate)."))
+                if pol.o["echoes"]:
+                    lines.append(("note", "None offered? Use the Echoes reroll: you get three new options, and the "
+                                          "first three are gone."))
+                if blk is not None:
+                    lines.append(("miss", f"Not offered: take {pol.pool.text(blk)}. It blocks its mod group, so the "
+                                          f"next Exalted Orb can't roll it" + (" (Light takes it off later)."
+                                                                               if pol.o["light"] else ".")))
+            lines.append(("note", "Odds are estimates: the game doesn't publish the Well of Souls rules "
+                                  "(item level 65+: one option is a lich mod when the base has one)."))
+        elif s == "light":
+            lines.append(("note", "It removes only the desecrated mod, so you can desecrate again. Use it when the "
+                                  "junk you picked holds the slot a stat still needs."))
+        elif s.startswith("abyss_"):
+            sd = s.split("_")[1]
+            lines.append(("note", f"It swaps a random {sd} for Mark of the Abyssal Lord. The next bone replaces the "
+                                  f"Mark, so you can desecrate a full item without losing a good mod."))
         elif s.startswith("eo_"):
             sd = s.split("_")[1]
             for w, pe in pol.eo_pess.items():
@@ -1318,6 +1693,33 @@ def guide(res, base_name, ilvl):
     for i, st in enumerate(steps):
         st["n"] = i + 1
     return steps
+
+
+def reveal_odds(pol, side, want_ids, runs=600, seed=5):
+    """Estimate: the chance one Well of Souls reveal on `side` offers one of these mods (Echoes: two looks), and
+    the blocker this route would take most often when none is offered."""
+    rng = random.Random(seed)
+    item = new_item()
+    item["rarity"] = "rare"
+    faction = ""
+    if pol.faction_ok:
+        fs = {lich_of(i) for i in want_ids} - {""}
+        faction = sorted(fs)[0] if len(fs) == 1 else ""
+    hits, blockers = 0, {}
+    for _ in range(runs):
+        opts = reveal_options(pol.pool, item, side, pol.o["bone"], faction, rng)
+        if any(m[1] in want_ids for m in opts):
+            hits += 1
+        elif opts:
+            i = pol.choose_reveal(opts, item, True)
+            if i is not None:
+                blockers[opts[i][1]] = blockers.get(opts[i][1], 0) + 1
+    p = hits / runs
+    if pol.o["echoes"]:
+        p = 1 - (1 - p) ** 2
+    blk = max(blockers, key=blockers.get) if blockers else None
+    mod = pol.pool.by_id.get(blk, pol.pool.des_by_id.get(blk, (None, None)))[1] if blk else None
+    return p, mod
 
 
 def perfect_options(pol, side):
@@ -1460,6 +1862,21 @@ def _sample_act(pol, step):
         if o["omens"]:
             a["side"] = step.split("_")[1]
         return a
+    if step in ("des", "des_prefix", "des_suffix"):
+        a = {"use": "Desecrate", "bone": o["bone"]}
+        if "_" in step:
+            a["side"] = step.split("_")[1]
+        lichs = {lich_of(sorted(w.ids)[0]) for w in pol.dw} if pol.faction_ok else set()
+        lichs.discard("")
+        if lichs:
+            a["faction"] = sorted(lichs)[0]
+        return a
+    if step == "reveal":
+        return {"use": "Reveal", "echoes": o["echoes"]}
+    if step == "light":
+        return {"use": "Annulment", "light": True}
+    if step.startswith("abyss_"):
+        return {"use": "AbyssEssence", "side": step.split("_")[1]}
     if step.startswith("room"):
         a = {"use": "Exalted", "tier": "Orb"}
         if "_" in step:
@@ -1489,19 +1906,25 @@ def item_from_analysis(info, pool):
     as unwanted mods of their side. Fractured mods can't be removed."""
     rar = (info.get("rarity") or "").lower()
     item = {"rarity": rar if rar in ("normal", "magic", "rare") else "rare", "mods": [], "locked": set(),
-            "corrupted": False}
+            "corrupted": False, "desmods": set()}
     for i, row in enumerate(info.get("mods", [])):
         side = (row.get("kind") or "").lower()
         if side not in ("prefix", "suffix"):
             continue
         mid = row.get("mid")
-        if mid and mid in pool.by_id:
+        flags = (row.get("flags") or "").lower()
+        if "unrevealed" in flags:
+            t = ("Unrevealed", UNREVEALED, 0, 0, (), side)
+        elif mid and mid in pool.by_id:
             m = pool.by_id[mid][1]
             t = tuple(m) + (side,)
+        elif mid and mid in pool.des_by_id:
+            t = tuple(pool.des_by_id[mid][1]) + (side,)
         else:
             t = (row.get("family") or f"unknown{i}", mid or f"unknown{i}", 0, 0, (), side)
         item["mods"].append(t)
-        flags = (row.get("flags") or "").lower()
+        if "desecrated" in flags or "unrevealed" in flags:
+            item["desmods"].add(t[1])
         if "fractured" in flags:
             item["locked"].add(t[1])
     return item

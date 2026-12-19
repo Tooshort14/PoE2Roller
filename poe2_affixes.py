@@ -100,6 +100,7 @@ class AffixData:
         # stats only an essence gives (Perfect essences, alloys, Hysteria...): kept apart, only the Craft planner
         # lists them (an orb can never roll them)
         self.essence = load_essence_families(os.path.join(os.path.dirname(self.path), ESSENCE_FILE), self.classes)
+        self.desecr = {}                      # stats only the Well of Souls offers: add_des_families()
         # names that more than one family of the same affix kind uses on an item class
         self.shared = defaultdict(set)
         for cls, fams in self.classes.items():
@@ -138,7 +139,35 @@ class AffixData:
         out = sorted(self.classes.get(cls, {}).values(), key=lambda f: (f.affix, bool(f.rune), f.label().lower()))
         if essence:
             out += sorted(self.essence.get(cls, {}).values(), key=lambda f: (f.affix, f.label().lower()))
+            out += sorted(self.desecr.get(cls, {}).values(), key=lambda f: (f.affix, f.label().lower()))
         return out
+
+    def add_des_families(self, extra):
+        """Stats only the Well of Souls offers (Amanamu / Kurgal / Ulaman and other desecrated-only mods), per
+        item type, from the desecration pools: listed by the Craft planner only."""
+        self.desecr = {}
+        for cls, pools in (getattr(extra, "des_pools", None) or {}).items():
+            fams = {}
+            for one in pools.values():
+                for side in ("prefix", "suffix"):
+                    affix = "Prefix" if side == "prefix" else "Suffix"
+                    for fam_name, mid, lvl, _w, groups in one.get(side, []):
+                        key = (affix, fam_name)
+                        if key in self.classes.get(cls, {}) or key in fams and any(
+                                r["Mod ID"] == mid for r in fams[key].rows(fams[key].tier_names())):
+                            continue
+                        nm, text = (extra.names.get(mid) or ["", fam_name])[:2]
+                        fam = fams.get(key)
+                        if fam is None:
+                            fam = fams[key] = Family(cls, affix, fam_name)
+                            fam.desecrated = True
+                            fam.tiers = {}
+                        t = f"T{len(fam.tiers) + 1}"
+                        fam.add({"Tier": t, "Mod": text, "Item level": str(lvl), "Affix name": nm, "Mod ID": mid,
+                                 "Applies to": "Well of Souls", "Tiers in family": "1", "Groups": list(groups)})
+                        fam.groups = tuple(sorted(set(fam.groups) | set(groups)))
+            if fams:
+                self.desecr[cls] = fams
 
     def families_from_text(self, cls, text, ids=None, essence=False):
         """The stats of this item type that pasted text names, numbers ignored: one line ('+38% to Fire
@@ -155,7 +184,8 @@ class AffixData:
         have = set(lines)
         found = []
         for fam in self.families(cls, essence):
-            if ids is not None and not fam.essence and not any(r["Mod ID"] in ids for r in fam.rows(TIERS)):
+            if ids is not None and not (fam.essence or fam.desecrated) and \
+                    not any(r["Mod ID"] in ids for r in fam.rows(TIERS)):
                 continue
             sets = fam.template_sets(fam.tier_names())
             hits = [s for s in sets if s and s <= have]
@@ -184,6 +214,8 @@ class AffixData:
                     return found
         if essence and (affix, family) in self.essence.get(cls, {}) and (affix, family) not in self.classes.get(cls, {}):
             return self.essence[cls][(affix, family)]
+        if essence and (affix, family) in self.desecr.get(cls, {}) and (affix, family) not in self.classes.get(cls, {}):
+            return self.desecr[cls][(affix, family)]
         fams = self.classes.get(cls, {})
         if not any(k[1] == family for k in fams):
             family = next((f for f in FAMILY_RENAMES.get(family, ()) if any(k[1] == f for k in fams)), family)
@@ -193,11 +225,12 @@ class AffixData:
 
 class Family:
     essence = False                           # True: only an essence gives this stat (see load_essence_families)
+    desecrated = False                        # True: only the Well of Souls offers it (AffixData.add_des_families)
     essences = ()                             # those essences, best first
     groups = ()                               # its mod groups (essence stats: from the essence data)
 
     def tier_names(self):
-        return tuple(self.tiers) if self.essence else TIERS
+        return tuple(self.tiers) if (self.essence or self.desecrated) else TIERS
 
     def __init__(self, cls, affix, family):
         self.cls, self.affix, self.family = cls, affix, family

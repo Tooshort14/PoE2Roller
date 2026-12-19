@@ -1,0 +1,115 @@
+# PoE2 crafting playbook (1.0, Conquerors of Wraeclast)
+
+How the crafts people actually make are built, written as reusable techniques: what each one does, why it
+works, and which items it carries over to. The Craft planner's rules come from here. Game rules and sources
+are in `crafting_mechanics.md`; this file is the "how".
+
+Research: December 2026, from the 1.0 guides of mobalytics (PaintMaster, lolcohol), rankedboost slot guides,
+guides-factory (body armour), conquestcapped, poe2wiki (read in the app's browser), poe2db and the 1.0 patch notes.
+
+## 1. The universal skeleton
+
+Almost every meta craft, on every slot, is the same five beats:
+
+1. **Base.** Highest item level that unlocks the tiers you need: 82 for armour, boots and martial weapons
+   (T1 resistances, 35% movement speed), 81 for caster weapons, 75 for most amulets, 65 for Well of Souls lich
+   options. Pick restricted bases when they exist: a Gelid Staff only rolls cold spell levels, so "+levels"
+   always lands on the type you want.
+2. **Seed on magic.** Transmute (+ Augment) until the magic item shows the 1 or 2 hardest stats. Misses cost a
+   cheap base, never an expensive fix later. Trade shortcut: buy the magic base that already has the T1 stat.
+3. **Go rare with a guarantee.** Essence (Greater/normal: magic to rare + a known mod) or Regal. Perfect Regal
+   (minimum mod level 50) when the third mod matters.
+4. **Fill.** Exalted Orbs; side omens steer them; Omen of Greater Exaltation adds two at once, and with a
+   side omen they both land on that side ("two suffixes with min level 50").
+5. **Fix and finish.** Misses are repaired with targeted removal (side Annulment, side Erasure + Chaos,
+   Whittling), Perfect essences, or desecration on the last open slot. Divine for numbers, Vaal last.
+
+Transfers everywhere: the same beats make a +3 spell amulet, a 35% boots, a phys bow or an ES chest; only
+the stats, the essence and the bone change.
+
+## 2. Techniques
+
+### 2.1 Seed hardest-first
+Put the rarest must-have on the magic item first (the planner's "hard" seed). A miss then costs one base, not
+an annul loop on a rare. Example: boots keep a base only if Transmute rolled 35% movement speed; amulets only
+if it shows +3 spell levels. Applies to: any item with one rare must-have (MS, +levels, T1 flat ES/life).
+
+### 2.2 Magic Augment/Annul loop
+On a magic item, Augment and Annul until both slots hold T1 stats you want (guides-factory Vile Robe: "T1 flat
+or % ES plus a resistance"). Cheap because Annulment on a 2-mod magic item has a 50% chance to hit the bad one.
+Applies to: expensive bases where restarting is worse than annulling.
+
+### 2.3 Essence for the guaranteed third mod
+Greater Essence of X makes the item rare and adds X. Use it when X is a stat you need and its tier is good
+enough; it replaces the Regal gamble. Life, ES (Enhancement), resistances (Insulation/Thawing/Grounding/Ruin),
+phys (Abrasion), attack speed (Haste), crit (Seeking), spell damage (Sorcery). Applies to every slot the
+essence lists. Don't burn resistance essences on high-end bases where a T1 roll is the point.
+
+### 2.4 Side omens on Exalts, two at a time
+Sinistral/Dextral Exaltation forces the side; Greater Exaltation adds two. Use side omens when one side still
+needs stats and the other is done. Rule of thumb from the chest guides: spend omens only on the last missing
+mods; plain orbs until then.
+
+### 2.5 Targeted removal
+- **Side Annulment** (Sinistral/Dextral): removes only that side. With fractured mods or a full good side it
+  becomes deterministic (isolation, 2.9).
+- **Side Erasure + Chaos**: swaps a random mod of that side for a new random mod (the craft keeps moving).
+- **Whittling + Chaos**: removes the lowest-LEVEL mod (mod level, not tier). Plan junk to be the lowest level;
+  level-82 mods are never whittled first, so high-ilvl T1s are safe.
+- **Omen of Light + Annulment**: removes only the desecrated mod (so you can desecrate again).
+
+### 2.6 Perfect essence swap (Crystallisation)
+Perfect essences and alloys remove a random mod and add a guaranteed one; Sinistral/Dextral Crystallisation
+limits the removal to that side. Use it to swap the one bad mod on a side. Also the only source of some stats
+(Perfect Essence of the Body's % max Life on chests, Hysteria's crit damage on gloves).
+
+### 2.7 Desecrate the last open slot (the 1.0 finisher)
+Leave one slot open, use the bone with a Necromancy omen for that side, reveal and pick 1 of 3. Faction omens
+(Liege = Amanamu, Sovereign = Ulaman, Blackblooded = Kurgal) force a lich line on weapons and jewellery only.
+Echoes when hunting one specific line: the reroll gives three new options and the first three are gone (owner checked in game, 2026-12-18). Applies to: ES/life chests (hybrid %ES, Spirit), boots (a resistance),
+rings/amulets (Kurgal/Ulaman lines), bows/spears (Amanamu attack lines), staves/wands.
+
+### 2.8 Well of Souls blocker (1.0)
+When the next Exalt has to hit one stat on a side, desecrate that side and reveal a heavy unwanted mod of the
+same side (life, thorns) as a blocker: its mod group can't roll again, so the Exalt's odds go up. Remove the
+blocker afterwards with Omen of Light + Annulment (or leave it if the item is finished). Used in guides-factory's
+Sleek Jacket and Slipstrike Vest prefix loops. Old version (desecrate to dodge a Fracturing Orb) is dead in 1.0:
+desecrated mods don't count toward the 4 fracturable mods.
+
+### 2.9 Isolation
+Remove every outcome but one: a fractured mod can't be removed, a side omen shuts the other side, a Perfect orb
+shuts low tiers, a blocked mod group can't roll. When only one outcome is left, the step is deterministic.
+
+### 2.10 Abyss Mark replacement
+Essence of the Abyss puts Mark of the Abyssal Lord on the item (removing a mod; Crystallisation picks the side).
+The next bone always replaces the Mark with a higher-tier desecrated mod, so desecration works on a full item
+without losing a random good mod.
+
+### 2.11 Fracture early, build around it (endgame)
+At 4 regular mods with one T1 worth locking, a Fracturing Orb locks a random one (1 in 4 in 1.0). Build the rest
+around whatever got locked; discard the base if it locked junk. High-value chests and weapons.
+
+### 2.12 League: Forgemarks (Conquerors of Wraeclast)
+Mark the unwanted lines; the Reforging Bench swaps each for a random mod that becomes fractured. One pass per
+item (a fractured item can't be marked again), so mark every junk line at once. Greater marks: min mod level 35,
+Perfect: 50. Bloodvials mark one suffix into an exclusive Bloodforged mod.
+
+## 3. Item recipes (what the meta makes, built from the techniques)
+
+| Item | Seed | Rare | Fill | Finish |
+|---|---|---|---|---|
+| ES chest (Vile Robe 82) | T1 flat/% ES + res (2.1/2.2) | Perfect Regal or Greater Enhancement | Exalts, Dextral + Greater for res | Desecrate prefix (Sinistral Necromancy) for hybrid %ES or Spirit (2.7); blocker loop (2.8) |
+| Life/armour chest | flat life or Essence of the Body | Essence of the Body | Exalts | Perfect Essence of the Body for % max Life (2.6) |
+| Boots (Drakeskin 82) | 35% MS on Transmute (2.1) | Essence of the Body / Perfect Regal | Exalts, Greater for last two | Desecrate suffix (Dextral Necromancy) for a resistance |
+| Phys bow/spear | phys prefix on Transmute | Perfect Regal | Perfect Exalts, Greater for two | Erasure + Chaos on a bad line; Jawbone + Liege for Amanamu |
+| Caster staff/wand | +levels (restricted base) | Perfect Regal / Sorcery | Exalts | Desecrate; Perfect Essence of Sorcery (+2 levels on wands) |
+| +3 spell amulet (Solar 75) | +3 levels on Transmute | Perfect Regal | Exalts | Collarbone + Sovereign/Blackblooded |
+| Resistance ring (Biostatic 82) | a resistance | Perfect Regal | Exalts, Greater | Collarbone + Blackblooded (Kurgal resistances) |
+| Life/res amulet (Bloodstone 65) | a resistance, no flat life | Essence of the Body | Exalts | Collarbone + Sovereign |
+
+## 4. What the planner does with this (1.0)
+- Seeds hardest-first, essences for the third mod, side omens and Greater Exaltation, targeted fixes: done.
+- Essence-only stats (Perfect essences, alloys, specials): done.
+- Desecration: last-slot finisher (2.7), lich-only stats pickable, blocker (2.8), Light retry and Echoes when the
+  math says so, Necromancy and faction omens, Abyss Mark (2.10). Never on a full item otherwise. Putrefaction: no.
+- Asked, not yet decided: Forgemarks (2.12), fracture step (2.11), buying a magic base (2.1 trade shortcut).

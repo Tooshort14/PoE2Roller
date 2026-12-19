@@ -410,6 +410,108 @@ if fs_ is not None:
     pk4 = m.StatPicker(a, "guide"); pk4._select_class("Tower Shields")
     shown = any(fs_.label() + "  ·  essence only" in x for x in listed(pk4))
     check(shown == (not on), ("shield essence stat hidden when the base rolls it", shown, on))
+# ---- desecration: bones, the Well of Souls, blockers, Light, Echoes, lich-only stats
+EX = AX.ModExtra()
+check(G.bone_kind("Body Armours") == "Rib" and G.bone_kind("Rings") == "Collarbone" and G.bone_kind("Bows") ==
+      "Jawbone" and G.bone_name("Belts", "Ancient") == "Ancient Collarbone", "bones by item type")
+check(G.lich_of("AbyssModRingAmuletKurgalPrefixX") == "Kurgal" and G.lich_of("IncreasedLife1") == "", "lich of a mod")
+rb = Pm.best_variant("Rings", [], "")
+rpool = G.Pool(Pm.data["Rings"][rb], 82, EX.desecrated_pool("Rings", rb), EX.names)
+check(rpool.des["suffix"] and all(m[2] <= 82 for m in rpool.des["suffix"]), "ring Well of Souls pool loads")
+rng_ = random.Random(4)
+ri = G.new_item(); ri["rarity"] = "rare"
+seen_lich = 0
+for _ in range(200):
+    op = G.reveal_options(rpool, ri, "suffix", "Preserved", "", rng_)
+    check(1 <= len(op) <= 3 and all(m[5] == "suffix" for m in op), "three options on that side")
+    gs_ = [g_ for m in op for g_ in m[4]]
+    check(len(gs_) == len(set(gs_)), "never two of one mod group")
+    check(op[0][1] in rpool.des_by_id, "ilvl 65+: the first option is a lich mod")
+    seen_lich += sum(1 for m in op[1:] if m[1] in rpool.des_by_id)
+check(10 < seen_lich < 140, ("extra lich options about 1 in 6", seen_lich))
+low = G.Pool(Pm.data["Rings"][rb], 60, EX.desecrated_pool("Rings", rb))
+check(not any(m[1] in low.des_by_id for m in G.reveal_options(low, ri, "suffix", rng=rng_)), "no lich under 65")
+anc = G.reveal_options(rpool, ri, "prefix", "Ancient", "", rng_)
+check(all(m[2] >= 40 or m[1] in rpool.des_by_id or m[2] == max(x[2] for x in rpool.base["prefix"] if x[0] == m[0])
+          for m in anc), "Ancient bone: mod level 40+")
+fk = G.reveal_options(rpool, ri, "suffix", "Preserved", "Kurgal", rng_)
+check(G.lich_of(fk[0][1]) == "Kurgal", "faction omen: that lich's mod")
+# the simulator: bone, reveal, Light
+S2 = G.Sim(rpool, random.Random(2))
+it = G.new_item(); it["rarity"] = "rare"
+it["mods"] = [tuple(rpool.base["prefix"][0]) + ("prefix",)]
+check(S2.apply(it, {"use": "Desecrate", "side": "suffix"}) and G.unrevealed(it)[5] == "suffix", "bone: unrevealed suffix")
+check(not S2.apply(it, {"use": "Desecrate"}), "can't desecrate twice")
+check(S2.apply(it, {"use": "Reveal"}) and G.unrevealed(it) is None and G.has_desecrated(it), "revealed")
+check(not S2.apply(it, {"use": "Desecrate"}), "still can't (revealed counts)")
+n0 = len(it["mods"])
+check(S2.apply(it, {"use": "Annulment", "light": True}) and len(it["mods"]) == n0 - 1 and not G.has_desecrated(it)
+      and it["mods"][0][1] == rpool.base["prefix"][0][1], "Light removes only the desecrated mod")
+full = G.new_item(); full["rarity"] = "rare"
+full["mods"] = [tuple(m) + ("prefix",) for m in rpool.base["prefix"][:1]]
+used_ = set(full["mods"][0][4])
+for side_ in ("prefix", "suffix"):
+    for m in rpool.base[side_]:
+        if sum(1 for x in full["mods"] if x[5] == side_) >= 3:
+            break
+        if not (set(m[4]) & used_):
+            full["mods"].append(tuple(m) + (side_,)); used_ |= set(m[4])
+check(len(full["mods"]) == 6 and not S2.apply(G.clone(full), {"use": "Desecrate"}), "never a bone on 6 mods")
+ab = G.clone(full)
+check(S2.apply(ab, {"use": "AbyssEssence", "side": "prefix"}) and any(m[0] == "AbyssTargetMod" for m in ab["mods"]),
+      "Essence of the Abyss puts the Mark on")
+check(S2.apply(ab, {"use": "Desecrate"}) and not any(m[0] == "AbyssTargetMod" for m in ab["mods"]) and
+      G.unrevealed(ab) is not None and len(ab["mods"]) == 6, "the bone replaces the Mark")
+# the Well picks: a stat you need, else (Echoes) reroll, else the heaviest blocker
+lw = G.make_des_want(rpool, "suffix", rpool.des["suffix"][0][0], "lich")
+lifew = G.make_want(rpool, "prefix", "IncreasedLife", 2, "Life")
+gR = G.Goal([(2, [lw, lifew])])
+pR = G.Policy(gR, rpool, {"omens": True}, E_, "Rings")
+check(pR.dw == {lw} and pR.o["des"] == "last" and G.essence_only(gR, rpool) == [] and
+      G.essence_only_problem(gR, rpool, "Rings", E_) is None, "lich stat: desecration route, not an essence one")
+opts_ = [tuple(rpool.des["suffix"][1]) + ("suffix",), tuple(rpool.des["suffix"][0]) + ("suffix",)]
+check(pR.choose_reveal(opts_, ri, False) == 1, "take the stat you need")
+junk = [m for m in rpool.base["suffix"] if m[1] not in gR.all_ids][:3]
+jopts = [tuple(m) + ("suffix",) for m in junk]
+check(pR.choose_reveal(jopts, ri, False) is None, "none: reroll with Echoes")
+bi = pR.choose_reveal(jopts, ri, True)
+check(bi in (0, 1, 2), "last look: a blocker")
+rR = G.simulate(pR, runs=60, seed=3, price=lambda n: 1.0)
+check(rR.done >= 50 and "reveal" in rR.steps and ("des_suffix" in rR.steps or "des" in rR.steps), ("lich route", rR.done))
+stR = G.guide(rR, rb, 82)
+tR = " ".join(x["title"] for x in stR)
+check("Collarbone" in tR and "Well of Souls" in tR and "Omen of the" in tR, ("bone, Well and faction omen", tR))
+check("estimate" in str(stR) and "about about" not in str(stR), "reveal odds are estimates")
+nm = pR.cost_names({"use": "Desecrate", "bone": "Ancient", "side": "suffix", "faction": "Kurgal"})
+check(nm == ["Ancient Collarbone", "Omen of Dextral Necromancy", "Omen of the Blackblooded"], nm)
+check(pR.cost_names({"use": "Reveal", "echoes": True}) == ["Omen of Abyssal Echoes"] and
+      pR.cost_names({"use": "Annulment", "light": True}) == ["Orb of Annulment", "Omen of Light"], "omen costs")
+# last-slot finisher and blocker on a normal goal; the search tries them
+pB = G.Policy(G.Goal([(1, [lifew])]), rpool, {"des": "block"}, E_, "Rings")
+itB = G.new_item(); itB["rarity"] = "rare"
+itB["mods"] = [tuple(junk[0]) + ("suffix",)]
+stp, actB, _ = pB.next_action(itB)
+check(stp in ("des_prefix", "des") and actB["use"] == "Desecrate", ("blocker desecrates the open side", stp))
+RB = G.best_routes(G.Goal([(2, [lifew, G.make_want(rpool, "suffix", "FireResistance", 2, "Fire")])]), rpool, "Rings",
+                   price=lambda n: 1.0, essences=E_, screen_runs=10, final_runs=30)
+check(any(r.policy.o["des"] for r in RB["all"]) or RB["cheapest"], "search tried desecration routes")
+# copied item: desecrated / unrevealed marks
+info_ = {"rarity": "Rare", "mods": [{"kind": "Suffix", "mid": rpool.des["suffix"][0][1], "flags": "desecrated"},
+                                    {"kind": "Prefix", "flags": "unrevealed"}]}
+ci = G.item_from_analysis(info_, rpool)
+check(G.has_desecrated(ci) and G.unrevealed(ci) is not None and ci["mods"][0][1] in rpool.des_by_id, "copied marks")
+# app: Well of Souls stats in the planner's picker only, goal built from them
+check(a.affixes.desecr.get("Rings"), "app loads Well of Souls stats")
+a.vars["g_class"].set("Rings"); a.vars["g_base"].set(rb)
+pk5 = MOD.StatPicker(a, "guide"); pk5._select_class("Rings")
+check(any("Well of Souls only" in x for x in listed(pk5)), "Well of Souls stats in the planner's list")
+pk6 = MOD.StatPicker(a, "chaos"); pk6._select_class("Rings")
+check(not any("Well of Souls only" in x for x in listed(pk6)), "not in Chaos spam")
+dfam = next(f for f in a.affixes.families("Rings", True) if f.desecrated and f.affix == "Suffix")
+a.guide_set("Rings", [(dfam, 1, "Must have")], rb, "", 1)
+c7, b7, gp7, _ = a._g_pool()
+g7 = a._g_goal(gp7)
+check(gp7.des["suffix"] and G.des_only(g7, gp7) and not G.essence_only(g7, gp7), "page goal with a Well stat")
 # the release zip carries every module the app imports (a missing one breaks the script edition)
 import re as _re
 _src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "poe2_roller.py"), encoding="utf-8").read()
