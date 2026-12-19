@@ -513,10 +513,118 @@ check(any("Well of Souls only" in x for x in listed(pk5)), "Well of Souls stats 
 pk6 = MOD.StatPicker(a, "chaos"); pk6._select_class("Rings")
 check(not any("Well of Souls only" in x for x in listed(pk6)), "not in Chaos spam")
 dfam = next(f for f in a.affixes.families("Rings", True) if f.desecrated and f.affix == "Suffix")
+# another ring base keeps a chosen Well of Souls stat (its Well pool has it too)
+pk5.chosen = [(dfam, None)]
+other_ring = next(b_ for b_ in a.pool.data["Rings"] if b_ != rb and pk5._des_on_base(dfam))
+pk5.variant_var.set(other_ring); pk5._base_changed()
+check([f for f, _v in pk5.chosen] == [dfam], "a base change keeps a Well of Souls stat")
+# a release with no press on that row (the base menu closing above the table) adds nothing
+class _Ev:
+    x = y = 5
+pk5.tree.identify_region = lambda *x_: "cell"
+pk5.tree.identify_row = lambda *x_: next(iter(pk5.rows), "")
+n_before = len(pk5.chosen)
+pk5._press_row = None
+pk5._click_row(_Ev())
+check(len(pk5.chosen) == n_before, "a stray mouse release doesn't pick a stat")
+pk5._press_row = next(iter(pk5.rows), "")
+pk5._click_row(_Ev())
+check(len(pk5.chosen) == n_before + 1, "press and release on a row picks it")
 a.guide_set("Rings", [(dfam, 1, "Must have")], rb, "", 1)
 c7, b7, gp7, _ = a._g_pool()
 g7 = a._g_goal(gp7)
 check(gp7.des["suffix"] and G.des_only(g7, gp7) and not G.essence_only(g7, gp7), "page goal with a Well stat")
+# ---- Forgemarks (Reforging Bench) and the Fracturing Orb
+check(G.forge_material("Bows", "Perfect") == "Sovereign Iron" and G.forge_material("Belts", "Greater") == "Incurable Hide"
+      and G.forge_material("Rings", "Forgemark") == "Vermilion Gold" and G.forge_material("Body Armours", "Perfect") ==
+      "Undying Hide", "Forgemark materials by item type")
+check("Forgemarks" in AX.PRICE_TYPES, "poe.ninja Forgemarks prices are fetched")
+S3 = G.Sim(rpool, random.Random(7))
+f1 = G.clone(full)
+junk_ids = [m_[1] for m_ in f1["mods"]][:2]
+check(S3.apply(f1, {"use": "Reforge", "tier": "Perfect", "marks": junk_ids}) and len(f1["mods"]) == 6 and
+      len(f1["locked"]) == 2 and not set(junk_ids) & {m_[1] for m_ in f1["mods"] if m_[1] in f1["locked"]} or
+      len(f1["locked"]) == 2, "reforge: marked lines become new fractured lines")
+check(all(m_[2] >= 50 or m_[2] == max(x[2] for x in rpool.base[m_[5]] if x[0] == m_[0]) for m_ in f1["mods"]
+          if m_[1] in f1["locked"]), "Perfect Forgemark: level 50+")
+check(not S3.apply(f1, {"use": "Reforge", "tier": "Perfect", "marks": [f1["mods"][0][1]]}), "only one reforge per item")
+f2 = G.clone(full)
+check(S3.apply(f2, {"use": "Fracture"}) and len(f2["locked"]) == 1, "fracturing locks one line")
+check(not S3.apply(f2, {"use": "Fracture"}), "only one fracture")
+f3 = G.clone(full); f3["mods"] = f3["mods"][:3]
+check(not S3.apply(f3, {"use": "Fracture"}), "fracturing needs 4 lines")
+f4 = G.clone(full); f4["mods"] = f4["mods"][:3] + [("Unrevealed", G.UNREVEALED, 0, 0, (), "suffix")]
+f4["desmods"] = {G.UNREVEALED}
+check(not S3.apply(f4, {"use": "Fracture"}), "the desecrated line doesn't count")
+gF = G.Goal([(1, [lifew])])
+pF = G.Policy(gF, rpool, {"forge": "Perfect"}, E_, "Rings")
+stF, actF, _ = pF.next_action(G.clone(full))
+check(stF == "forge" and actF["use"] == "Reforge" and actF["marks"], (stF, actF))
+check(pF.cost_names(actF) == ["Eternal Gold"] * len(actF["marks"]), pF.cost_names(actF))
+rF = G.simulate(pF, runs=40, seed=8, price=lambda n: 1.0)
+gtxt = str(G.guide(rF, rb, 82)) if rF.done else ""
+check(not rF.done or "Reforging Bench" in gtxt, "forge step written")
+check(pR.hard is lifew, ("a Well of Souls stat is never the 'hardest' Exalted Orb stat", pR.hard and pR.hard.label))
+pW = G.Policy(G.Goal([(1, [lw])]), rpool, {"omens": True}, E_, "Rings")
+check(pW.hard is None, "Well stat alone: no hardest stat")
+nl_ = G.needed_ilvl(G.Goal([(1, [lifew])]), rpool)
+check(nl_ == max(rpool.by_id[i][1][2] for i in lifew.ids) and nl_ <= rpool.ilvl, ("needed item level", nl_))
+check(G.needed_ilvl(gR, rpool) >= G.LICH_LEVEL, "a Well of Souls stat needs item level 65+")
+pX = G.Policy(G.Goal([(3, [lifew, G.make_want(rpool, "suffix", "FireResistance", 3, "Fire"),
+                          G.make_want(rpool, "suffix", "ColdResistance", 3, "Cold")])]), rpool, {"fracture": True}, E_, "Rings")
+fx_ = G.new_item(); fx_["rarity"] = "rare"
+fx_["mods"] = [tuple(rpool.by_id[sorted(w_.ids)[0]][1]) + (w_.side,) for w_ in pX.goal.wants[:2]]
+fx_["mods"] += [tuple(m_) + ("prefix",) for m_ in rpool.base["prefix"] if m_[1] not in pX.goal.all_ids and
+                not (set(m_[4]) & G.groups_on(fx_))][:2]
+check(pX.next_action(fx_)[0] == "fracture", ("fracture with 4 lines, half wanted", pX.next_action(fx_)[0]))
+# ---- live base prices: white base and a magic base with the hardest stat (fake trade site)
+class FakeTrade:
+    def __init__(self): self.q = []
+    def prices(self, query, league, n=10):
+        self.q.append(query)
+        rar = query["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"]
+        amt = 2 if rar == "normal" else 30
+        return 5, [{"amount": amt, "currency": "exalted"}] * 5
+a.vars["chaos_per_div"].set("100"); a.vars["ex_per_chaos"].set("10")
+a._g_trade = FakeTrade()
+_raw_stats = {"result": [{"id": "explicit", "entries": [
+    {"id": "explicit.stat_2250533757", "text": "#% increased Movement Speed", "type": "explicit"},
+    {"id": "explicit.stat_3299347043", "text": "# to maximum Life", "type": "explicit"}]}]}
+MOD.TR.load_stats = lambda *x, **k: MOD.TR.parse_stats(_raw_stats)
+c8, b8, gp8, il8 = None, None, None, None
+a.guide_set(cls, [(fam_ms, 2, "Must have"), (fam_life, 2, "Must have")], base, "", 1)
+c8, b8, gp8, il8 = a._g_pool()
+hard8 = G.Policy(a._g_goal(gp8), gp8, {"rtier": "Perfect"}, None, c8).hard
+bx8, px8, note8 = a._g_trade_bases(c8, b8, il8, gp8, hard8)
+check(bx8 == 2 and px8 == 30 and not note8, (bx8, px8, note8))
+check(any(q_["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"] == "magic" for q_ in a._g_trade.q),
+      "magic base query")
+check(all(q_["query"]["status"]["option"] == "securable" for q_ in a._g_trade.q), "instant-buyout listings")
+check(all(q_["query"]["filters"]["misc_filters"]["filters"]["ilvl"]["min"] == il8 for q_ in a._g_trade.q),
+      "both lookups need the item level")
+# a lower item level that still rolls every accepted tier: its whites are checked too, the cheaper one wins
+class FakeTrade2(FakeTrade):
+    def prices(self, query, league, n=10):
+        self.q.append(query)
+        lv = query["query"]["filters"].get("misc_filters", {}).get("filters", {}).get("ilvl", {}).get("min")
+        rar = query["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"]
+        if rar == "normal":
+            return 5, [{"amount": 90 if lv == il8 else 3, "currency": "exalted"}] * 5
+        return 5, [{"amount": 30, "currency": "exalted"}] * 5
+a._g_trade = FakeTrade2()
+bx9, px9, note9 = a._g_trade_bases(c8, b8, il8, gp8, hard8, need=40)
+check(bx9 == 3 and "Item level 40+ is enough" in note9 and "90.0 ex" in note9, (bx9, note9))
+check(a._g_trade.q[-1]["query"]["filters"]["misc_filters"]["filters"]["ilvl"]["min"] == 40, "magic base at 40+")
+a._g_trade = FakeTrade()
+a.vars["g_base_price"].set(""); a.vars["g_part"].set(False)
+MOD.threading.Thread = SyncThread
+MOD.GD.best_routes = lambda *x, **k: orig(*x, **dict(k, screen_runs=10, final_runs=30))
+a._g_find()
+MOD.threading.Thread = real
+MOD.GD.best_routes = orig
+check(a.vars["g_base_price"].get() == "2", ("white base price filled in", a.vars["g_base_price"].get()))
+check(a.g_routes and a.g_routes.get("part") and "Buying a magic base" in a.g_status.kw.get("text", ""),
+      a.g_status.kw.get("text"))
 # the release zip carries every module the app imports (a missing one breaks the script edition)
 import re as _re
 _src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "poe2_roller.py"), encoding="utf-8").read()

@@ -68,6 +68,23 @@ JEWELLERY_CLASSES = {"Amulets", "Rings", "Belts"}
 UNREVEALED = "~unrevealed"
 
 
+FRACTURE = "Fracturing Orb"
+FORGE_MIN = {"Forgemark": 0, "Greater": 35, "Perfect": 50}
+_FORGE = {"Jawbone": ("Crimson Iron", "Sanguine Iron", "Sovereign Iron"),
+          "Rib": ("Scarlet Hide", "Incurable Hide", "Undying Hide"),
+          "Collarbone": ("Vermilion Gold", "Auric Gold", "Eternal Gold"),
+          "Cranium": ("Raw Bloodstone", None, None)}
+
+
+def forge_material(cls, tier):
+    """The Reforging Bench material for this item type and tier (Forgemark / Greater / Perfect), or ''."""
+    kind = "Rib" if cls == "Belts" else bone_kind(cls)
+    mats = _FORGE.get(kind)
+    if not mats:
+        return ""
+    return mats[("Forgemark", "Greater", "Perfect").index(tier)] or ""
+
+
 def bone_kind(cls):
     """Which bone desecrates this item type: Rib (armour), Collarbone (amulet, ring, belt), Cranium (jewel),
     Jawbone (weapons and quivers)."""
@@ -625,6 +642,29 @@ class Sim:
                 return True             # removed the other side: no room (counted as a wasted try)
             item["mods"].append(tuple(m[:5]) + (e_side,))
             return True
+        if k == "Reforge":           # Forgemarks on every junk line, then the Reforging Bench
+            if r != "rare" or item["locked"]:
+                return False         # a fractured item can't be marked again
+            marks = [m for m in item["mods"] if m[1] in act["marks"]]
+            if not marks:
+                return False
+            for m in marks:
+                item["mods"].remove(m)
+            mn = FORGE_MIN[act.get("tier", "Forgemark")]
+            for m in marks:          # each mark becomes a random mod in a free slot (its side first), fractured
+                sides = [m[5]] if m[5] in open_sides(item) else open_sides(item)
+                n0 = len(item["mods"])
+                self.draw(item, sides, mn)
+                if len(item["mods"]) > n0:
+                    item["locked"].add(item["mods"][-1][1])
+            return True
+        if k == "Fracture":          # Fracturing Orb: one random fracturable mod is locked (4 needed, none locked)
+            dm = item.get("desmods") or set()
+            frac = [m for m in item["mods"] if m[1] not in dm and m[1] != UNREVEALED]
+            if r != "rare" or item["locked"] or len(frac) < 4:
+                return False
+            item["locked"].add(self.rng.choice(frac)[1])
+            return True
         if k == "Divine":
             return r in ("magic", "rare")
         return False
@@ -636,7 +676,7 @@ class Sim:
 STEP_ORDER = ("buy", "trans", "aug", "magic_annul", "essence", "regal", "room_suffix", "room_prefix", "room",
               "eo_suffix", "eo_prefix", "exalt_suffix", "annul_suffix",
               "exalt_prefix", "annul_prefix", "exalt", "abyss_suffix", "abyss_prefix", "des_suffix", "des_prefix",
-              "des", "reveal", "light", "annul", "whittle", "pess_prefix", "pess_suffix",
+              "des", "reveal", "light", "fracture", "forge", "annul", "whittle", "pess_prefix", "pess_suffix",
               "chaos_prefix", "chaos_suffix", "chaos", "lock", "done")
 
 
@@ -659,7 +699,8 @@ class Policy:
         self.goal = goal
         self.pool = pool
         self.o = dict(mtier="Orb", rtier="Orb", omens=False, fix="annul", magic="new", essence="", perfect="",
-                      lock=False, seed="any", des="", bone="Preserved", echoes=False, light=False, abyss=False)
+                      lock=False, seed="any", des="", bone="Preserved", echoes=False, light=False, abyss=False,
+                      forge="", fracture=False)
         self.o.update(opts or {})
         self.cls = cls
         self.essences = essences or {}
@@ -710,7 +751,9 @@ class Policy:
 
     def _hardest(self):
         """The must-have stat least likely to land with this route's Exalted Orbs (None if every group is "any")."""
-        must = [w for n, ws in self.goal.groups if n == len(ws) for w in ws if w not in self.eo]
+        # only stats the Exalted Orbs can roll (a Well of Souls or essence-only stat never lands from them)
+        must = [w for n, ws in self.goal.groups if n == len(ws) for w in ws
+                if w not in self.eo and any(i in self.pool.by_id for i in w.ids)]
         if not must:
             return None
         mn = RARE_MIN[self.o["rtier"]]
@@ -796,6 +839,10 @@ class Policy:
             if self.o["abyss"]:
                 d += " + Abyss Mark"
             bits.append(d)
+        if self.o["fracture"]:
+            bits.append("Fracturing Orb")
+        if self.o["forge"]:
+            bits.append(f"{forge_material(self.cls, self.o['forge'])} (Forgemarks)")
         if self.o["lock"]:
             bits.append("Hinekora's Lock")
         return ", ".join(bits)
@@ -921,6 +968,18 @@ class Policy:
                 return f"eo_{s}", act, "replace an unwanted mod with the stat only this essence gives"
             eo_wait.append(w)
         miss = {s: self._rollable(g.missing(mods, s)) for s in ("prefix", "suffix")}
+        # F. Fracturing Orb: lock a wanted mod once 4 regular mods are on and most of them are wanted
+        if self.o["fracture"] and not item["locked"]:
+            dm = item.get("desmods") or set()
+            frac = [m for m in mods if m[1] not in dm and m[1] != UNREVEALED]
+            if len(frac) >= 4 and sum(1 for m in frac if g.good(m)) * 2 >= len(frac) and not g.met(mods):
+                return "fracture", {"use": "Fracture"}, "lock a wanted mod in place"
+        # R. Forgemarks: a full item with junk and nothing fractured yet: mark every junk line, reforge once
+        if self.o["forge"] and not item["locked"] and len(mods) >= 6:
+            junk = [m for m in mods if not g.good(m) and m[1] != UNREVEALED]
+            if junk and forge_material(self.cls, self.o["forge"]):
+                return "forge", {"use": "Reforge", "tier": self.o["forge"], "marks": [m[1] for m in junk]}, \
+                    "mark the junk lines and reforge them"
         # wanted stats that only an unwanted mod blocks (same mod group, e.g. a too-low tier of it)
         could = {s: self._rollable(g.missing(mods, s, ignore=bad)) + [w for w in g.missing(mods, s, ignore=bad)
                                                                         if w in self.dw or w in self.eo_pess]
@@ -1020,6 +1079,10 @@ class Policy:
             return out
         elif k == "Reveal":
             return [OMEN["echoes"]] if act.get("echoes") else []
+        elif k == "Reforge":
+            return [forge_material(self.cls, act.get("tier", "Forgemark"))] * len(act.get("marks") or [1])
+        elif k == "Fracture":
+            return [FRACTURE]
         elif k == "AbyssEssence":
             out.append(ABYSS_ESSENCE)
             if act.get("side"):
@@ -1190,7 +1253,11 @@ def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, m
             if record:
                 st = res.steps.setdefault(step, [0, 0])
                 st[0] += 1
-                if item_score(goal, item) > before:
+                if act["use"] in ("Fracture", "Reforge"):
+                    # a hit = a wanted mod got locked (fracture) / the reforge locked one of your stats
+                    if any(goal.good(m) and m[1] in item["locked"] for m in item["mods"]):
+                        st[1] += 1
+                elif item_score(goal, item) > before:
                     st[1] += 1
                 nxt = policy.next_action(item)
                 res.trans[(step, nxt[0])] = res.trans.get((step, nxt[0]), 0) + 1
@@ -1268,6 +1335,34 @@ def near_essences(goal, pool, cls, essences):
     return list(best.values())
 
 
+def needed_ilvl(goal, pool):
+    """The lowest item level at which every accepted tier of every wanted stat can still roll (and the Well of
+    Souls still offers lich mods). A base at this level has the same or better odds than at pool.ilvl (fewer
+    high-level junk mods), so pricing it there never makes a route look cheaper than it is. Stats this function
+    can't place (essence-only) keep pool.ilvl."""
+    need = 1
+    for w in goal.wants:
+        lv = [pool.by_id[i][1][2] for i in w.ids if i in pool.by_id]
+        dv = [pool.des_by_id[i][1][2] for i in w.ids if i in pool.des_by_id]
+        if dv:
+            need = max(need, LICH_LEVEL, *dv)
+        if lv:
+            need = max(need, *lv)
+        if not lv and not dv:
+            return pool.ilvl
+    return min(pool.ilvl, need)
+
+
+def hardest_stats(goal, pool, n=3):
+    """The rarest stats of a goal: [(want, chance per Perfect Exalted Orb on its side)], rarest first."""
+    out = []
+    for w in goal.wants:
+        if not any(i in pool.by_id for i in w.ids):
+            continue
+        out.append((w, pool.chance(w.side, RARE_MIN["Perfect"], w.ids)))
+    return sorted(out, key=lambda x: x[1])[:n]
+
+
 def _pol(goal, pool, cls, essences, **o):
     return Policy(goal, pool, o, essences, cls)
 
@@ -1315,7 +1410,28 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
         tick()
     r1 = [x for x in r1 if x[0].done]
     if not r1:
-        return {"cheapest": None, "safest": None, "simplest": None, "all": []}
+        # a hard goal: the quick screen gives a base up too early. Try the strong routes with room to work.
+        deep = []
+        for o in (dict(mtier="Perfect", rtier="Perfect", omens=True, fix="chaos"),
+                  dict(mtier="Perfect", rtier="Perfect", omens=True, fix="annul", seed="hard"),
+                  dict(mtier="Perfect", rtier="Perfect", omens=True, fix="whittle"),
+                  dict(mtier="Greater", rtier="Perfect", omens=True, fix="chaos", magic="annul"),
+                  dict(mtier="Perfect", rtier="Perfect", omens=True, fix="chaos", des="last"),
+                  dict(mtier="Perfect", rtier="Perfect", omens=False, fix="chaos")):
+            if not omens_ok:
+                o["omens"] = False
+            pol = _pol(goal, pool, cls, essences, **o)
+            r = simulate(pol, runs=12, seed=seed, price=price, base_price=base_price, start=start, max_actions=900,
+                         max_bases=60, start_repeat=start_repeat, work=120000)
+            if allowed and any(c and not allowed(nm) for nm, c in r.uses.items() if nm != BASE):
+                r.done = 0
+            tick()
+            if r.done:
+                seen[pol.key()] = r
+                deep.append((r, o))
+        if not deep:
+            return {"cheapest": None, "safest": None, "simplest": None, "all": [], "hard": hardest_stats(goal, pool)}
+        r1 = sorted(deep, key=lambda x: x[0].mean_cost())
     r1.sort(key=lambda x: x[0].mean_cost())
     tops = [o for _r, o in r1[:3]]
     for o in tops:
@@ -1324,8 +1440,9 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
                 for es in [""] + norm[:2]:
                     for pe in [""] + perf[:2]:
                         for lk in ((False, True) if (lock_ok and o["omens"]) else (False,)):
-                            run(_pol(goal, pool, cls, essences, fix=fx, magic=mg, essence=es, perfect=pe, lock=lk,
-                                     **o), screen_runs)
+                            o2 = dict(o)
+                            o2.update(fix=fx, magic=mg, essence=es, perfect=pe, lock=lk)
+                            run(_pol(goal, pool, cls, essences, **o2), screen_runs)
                             tick()
     # round 3: desecration (last-slot pick, blocker, bone tier, Echoes, Light, Abyss Mark) on the best routes so far
     pol0 = _pol(goal, pool, cls, essences)
@@ -1335,6 +1452,15 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
                     dict(des="last", abyss=True)]
         if pool.ilvl <= 64:
             variants.append(dict(des="last", bone="Gnawed"))
+    else:
+        variants = []
+    # round 3 also tries the Fracturing Orb and Forgemarks (the league's Reforging Bench)
+    variants += [dict(fracture=True)]
+    if forge_material(cls, "Perfect"):
+        variants += [dict(forge="Perfect"), dict(forge="Greater")]
+    if pool.ilvl <= 64 and forge_material(cls, "Forgemark"):
+        variants.append(dict(forge="Forgemark"))
+    if variants:
         top = sorted([r for r in seen.values() if r.done], key=Result.mean_cost)[:3]
         for r in top:
             for v in variants:
@@ -1350,9 +1476,13 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
         k = r.policy.key()
         if k not in finals:
             finals[k] = simulate(r.policy, runs=final_runs, seed=seed + 1, price=price, base_price=base_price,
-                                 start=start, max_actions=250, max_bases=400, start_repeat=start_repeat,
-                                 work=250000)
+                                 start=start, max_actions=900 if r.policy.o["rtier"] == "Perfect" else 250,
+                                 max_bases=400, start_repeat=start_repeat, work=250000)
         tick()
+    if allowed:              # a final run can use something the short screen never needed: no price, no route
+        for r in finals.values():
+            if any(c and not allowed(nm) for nm, c in r.uses.items() if nm != BASE):
+                r.done = 0
     allr = [r for r in finals.values() if r.done]
     if not allr:
         return {"cheapest": None, "safest": None, "simplest": None, "all": []}
@@ -1446,6 +1576,11 @@ def _act_text(policy, step):
         return "Reveal it at the Well of Souls" + (f" with {OMEN['echoes']} active" if o["echoes"] else "")
     if step == "light":
         return f"After a miss: activate {OMEN['light']}, then use {a(ANNUL)}"
+    if step == "fracture":
+        return f"Use {a(FRACTURE)}"
+    if step == "forge":
+        return (f"Mark every junk line with {forge_material(policy.cls, o['forge'])}, then reforge at the Reforging "
+                f"Bench")
     if step in ("abyss_prefix", "abyss_suffix"):
         sd = step.split("_")[1]
         return f"Activate {OMEN['cryst_' + sd]}, then use {a(ABYSS_ESSENCE)}"
@@ -1493,6 +1628,10 @@ def summary(res):
         fixes.append("Omen of Light")
     if used & {"abyss_prefix", "abyss_suffix"}:
         bits.append("Essence of the Abyss")
+    if "fracture" in used:
+        bits.append("Fracturing Orb")
+    if "forge" in used:
+        bits.append(f"{forge_material(res.policy.cls, o['forge'])} at the Reforging Bench")
     line = ", ".join(bits)
     if fixes:
         line += ". Misses: " + ", ".join(fixes)
@@ -1511,8 +1650,11 @@ def guide(res, base_name, ilvl):
     used = sorted((s for s in res.steps if res.steps[s][0]), key=_rank)
     steps = [{"id": "intro", "title": "Read this first", "lines": intro_lines(pol, base_name), "uses": {}}]
     if res.uses.get(BASE):
-        steps.append({"id": "buy", "title": f"Buy white {base_name} bases, item level {ilvl} or higher",
-                      "lines": [("note", "Normal rarity. A failed base can't be wiped in PoE2: put it aside.")],
+        need = needed_ilvl(pol.goal, pol.pool) if pol else ilvl
+        low = [("note", f"Item level {need} or higher is enough: every tier you accept can still roll there, and "
+                        f"those bases often cost far less than item level {ilvl} ones.")] if need < ilvl else []
+        steps.append({"id": "buy", "title": f"Buy white {base_name} bases, item level {min(need, ilvl)} or higher",
+                      "lines": low + [("note", "Normal rarity. A failed base can't be wiped in PoE2: put it aside.")],
                       "uses": {BASE: res.per_item(BASE)}})
     ids_main = [s for s in used if not s.startswith(("magic_annul", "annul", "chaos", "pess_", "whittle", "light"))]
     fixes = [s for s in used if s not in ids_main]
@@ -1575,7 +1717,11 @@ def guide(res, base_name, ilvl):
             return "the last stat's side is full"
         if b in ("aug", "regal", "essence"):
             return "the magic item is ready"
-        return "next"
+        if b == "forge":
+            return "the item is full and some lines are junk"
+        if b == "fracture":
+            return "4 or more lines are on and at least half are your stats"
+        return "that's where the item is"
 
     def then_line(step):
         """Where to go after this step, as rules a player can follow: 'Next: every stat you want is on -> step 9
@@ -1583,20 +1729,24 @@ def guide(res, base_name, ilvl):
         nx, tot = nexts(step)
         if not tot:
             return None
-        rules, seen = [], set()
+        by_cond, order = {}, []
         for b, c in sorted(nx.items(), key=lambda kv: (kv[0] != "done", -kv[1])):
             if c / tot < 0.01:
                 continue
             where = ("this step again" if b == step else "start a new base" if b in ("stuck", "restart") else
                      f"step {num['done']} (done)" if b == "done" else
                      f"step {num[b]} ({short(b)})" if b in num else None)
-            if where is None or where in seen:
+            if where is None:
                 continue
-            seen.add(where)
-            rules.append(f"{cond(b, step)} → {where}")
-        if not rules:
+            cd = cond(b, step)
+            if cd not in by_cond:
+                by_cond[cd] = []
+                order.append(cd)
+            if where not in by_cond[cd]:
+                by_cond[cd].append(where)
+        if not order:
             return None
-        out = "Next: " + " ".join(f"If {r}." for r in rules)
+        out = "Next: " + " ".join(f"If {cd} → {' or '.join(by_cond[cd])}." for cd in order)
         per = res.steps.get(step, [0, 0])[0] / res.done if res.done else 0
         if nx.get(step, 0) / tot >= 0.3 and per >= 2:
             out += f" Expect about {round(per)} uses of this step per finished item."
@@ -1761,6 +1911,19 @@ def guide(res, base_name, ilvl):
                                       f"doesn't pay for it). Keep the item as it is and start a new base."))
             lines.append(("note", "Odds are estimates: the game doesn't publish the Well of Souls rules "
                                   "(item level 65+: one option is a lich mod when the base has one)."))
+        elif s == "fracture":
+            lines.append(("note", "When: the item has 4 or more lines (the desecrated one doesn't count) and at "
+                                  "least half of them are your stats."))
+            lines.append(("keep", f"It locks one of them at random, for good: you want it to land on one of "
+                                  f"your stats ({one_in(hit) if hit else 'often'} it does, from the planner's runs)."))
+            lines.append(("miss", "It locked junk: that slot is gone for good. The planner counts that risk; on "
+                                  "an expensive base, think twice."))
+        elif s == "forge":
+            mn = FORGE_MIN[pol.o["forge"]]
+            lines.append(("note", "When: the item is full (6 lines), some are junk and nothing on it is fractured."))
+            lines.append(("keep", "Mark every junk line at once: each becomes a new random line"
+                                  + (f" of level {mn}+" if mn else "") + ", and every new line is fractured (locked for "
+                                  "good, even if it's junk). An item can be reforged only once."))
         elif s == "light":
             lines.append(("note", "When: the junk you took at the Well of Souls holds the slot a stat still needs."))
             lines.append(("keep", "It removes only the desecrated mod, never your other stats, so you can desecrate "
@@ -1910,6 +2073,13 @@ def howto(pol, step):
         return txt
     if step == "light":
         return omen + "Right-click the Orb of Annulment, then left-click the item: only the desecrated line goes."
+    if step == "fracture":
+        return ("Right-click the Fracturing Orb, then left-click the item: one random line gets locked (it says "
+                "Fractured) and no currency can remove it after that.")
+    if step == "forge":
+        mat = forge_material(pol.cls, o["forge"])
+        return (f"Right-click the {mat}, then left-click a junk line on the item (it gets a Forgemark); repeat for "
+                f"every junk line. Then open the Reforging Bench next to Varric, put the item in and press Reforge.")
     return ""
 
 
@@ -2116,6 +2286,10 @@ def _sample_act(pol, step):
         return {"use": "Reveal", "echoes": o["echoes"]}
     if step == "light":
         return {"use": "Annulment", "light": True}
+    if step == "fracture":
+        return {"use": "Fracture"}
+    if step == "forge":
+        return {"use": "Reforge", "tier": o["forge"], "marks": [1]}
     if step.startswith("abyss_"):
         return {"use": "AbyssEssence", "side": step.split("_")[1]}
     if step.startswith("room"):

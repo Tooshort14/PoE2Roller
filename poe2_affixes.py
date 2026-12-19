@@ -938,7 +938,7 @@ def ninja_name(cid, names=None):
     return NINJA_IDS.get(cid) or cid.replace("-", " ").lower()
 
 
-PRICE_TYPES = ("Currency", "Ritual", "Essences", "Abyss")    # Ritual holds the omens, Abyss the bones
+PRICE_TYPES = ("Currency", "Ritual", "Essences", "Abyss", "Forgemarks")    # Ritual = omens, Abyss = bones, Forgemarks = Reforging Bench materials
 
 
 def fetch_prices(league, types=PRICE_TYPES):

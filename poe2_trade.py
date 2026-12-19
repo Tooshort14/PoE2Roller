@@ -226,12 +226,18 @@ def finished_query(cls, base, ilvl, target_lines, need, index, local):
             flat += g["filters"][:1]
         q["query"]["stats"] = [{"type": "count", "value": {"min": need}, "filters": flat}]
     q["query"].setdefault("filters", {})["type_filters"] = {"filters": {"rarity": {"option": "nonunique"}}}
+    q["query"]["status"] = {"option": MARKET_STATUS}
     return q, used, skipped
+
+
+# market checks count instant-buyout listings: almost everything for sale sits in an offline merchant tab, so
+# "online" finds next to nothing (live check 2026-12-18: 0 white Biostatic Rings online)
+MARKET_STATUS = "securable"
 
 
 def base_query(base, ilvl):
     """Trade query for a plain (normal) base of at least this item level."""
-    return {"query": {"status": {"option": "online"}, "type": base,
+    return {"query": {"status": {"option": MARKET_STATUS}, "type": base,
                       "filters": {"type_filters": {"filters": {"rarity": {"option": "normal"}}},
                                   "misc_filters": {"filters": {"ilvl": {"min": int(ilvl)}}}}},
             "sort": {"price": "asc"}}

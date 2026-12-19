@@ -344,6 +344,12 @@ class Tooltip:
         if self.tip is not None:
             return
         try:
+            # only while the mouse is really on the widget (a menu or dialog opened over it hides it)
+            if event is None and self.w.winfo_containing(*self.w.winfo_pointerxy()) is not self.w:
+                return
+        except Exception:
+            pass
+        try:
             tw = tk.Toplevel(self.w)
             tw.wm_overrideredirect(True)
             try:
@@ -6343,7 +6349,12 @@ class App(tk.Tk):
         if why:
             self.g_status.config(text=why, fg=RED)
             return
-        if not self._g_prices():
+        pr_ = self._g_prices()
+        if pr_ and not any(k in pr_ for k in ("sovereign iron", "eternal gold", "undying hide")) and \
+                not getattr(self, "_g_price_refresh", False):
+            self._g_price_refresh = True          # prices saved before the Forgemarks list was fetched: refresh once
+            pr_ = {}
+        if not pr_:
             self.g_status.config(text="Loading prices first...", fg=MUTED)
             self._g_load_prices()
             self.after(4000, self._g_find_retry)
@@ -6372,7 +6383,14 @@ class App(tk.Tk):
             bpx = float(str(self.vars["g_base_price"].get() or 0).replace(",", ""))
         except Exception:
             bpx = 0.0
+        # a price we filled in earlier for another base or item level is out of date: look it up again
+        auto = getattr(self, "_g_base_auto", None)
+        if auto and auto[0] != (base, ilvl) and bpx == auto[1]:
+            bpx = 0.0
+        look_base = bpx <= 0 and start is None
         base_div = self._g_ex_to_div(bpx)
+        hard0 = GD.Policy(goal, pool, {"rtier": "Perfect"}, None, cls).hard
+        look_part = start is None and not self.vars["g_part"].get() and hard0 is not None
         part = None
         if start is None and self.vars["g_part"].get():
             try:
@@ -6381,7 +6399,8 @@ class App(tk.Tk):
                 ppx = 0.0
             hard = GD.Policy(goal, pool, {"rtier": "Perfect"}, None, cls).hard
             if hard and ppx > 0:
-                m = pool.by_id.get(sorted(hard.ids, key=lambda i: -pool.by_id[i][1][2])[0]) if hard.ids else None
+                ids = [i for i in hard.ids if i in pool.by_id]
+                m = pool.by_id.get(sorted(ids, key=lambda i: -pool.by_id[i][1][2])[0]) if ids else None
                 if m:
                     part = ({"rarity": "magic", "mods": [tuple(m[1]) + (m[0],)], "locked": set(),
                              "corrupted": False}, self._g_ex_to_div(ppx), hard.label)
@@ -6398,6 +6417,25 @@ class App(tk.Tk):
                 text=f"Trying routes... {int(100 * i / max(1, n))}%", fg=MUTED))
 
         def work():
+            nonlocal base_div, part
+            notes = []
+            if look_base or look_part:
+                self.after(0, lambda: seq == self._g_seq and self.g_status.config(
+                    text="Checking base prices on the trade site...", fg=MUTED))
+                bx, px, note = self._g_trade_bases(cls, base, ilvl, pool, hard0 if look_part else None,
+                                                   want_base=look_base, need=GD.needed_ilvl(goal, pool))
+                if note:
+                    notes.append(note)
+                if look_base and bx is not None:
+                    base_div = self._g_ex_to_div(bx)
+                    self._g_base_auto = ((base, ilvl), round(bx, 1))
+                    self.after(0, lambda: self.vars["g_base_price"].set(f"{round(bx, 1):g}"))
+                if px is not None and hard0 is not None:
+                    ids = [i for i in hard0.ids if i in pool.by_id]
+                    m = pool.by_id.get(sorted(ids, key=lambda i: -pool.by_id[i][1][2])[0]) if ids else None
+                    if m:
+                        part = ({"rarity": "magic", "mods": [tuple(m[1]) + (m[0],)], "locked": set(),
+                                 "corrupted": False, "desmods": set()}, self._g_ex_to_div(px), hard0.label)
             try:
                 R = GD.best_routes(goal, pool, cls, price=price, base_price=base_div, essences=ess, start=start,
                                    allowed=allowed, progress=prog)
@@ -6412,10 +6450,69 @@ class App(tk.Tk):
                     R["part"] = P["cheapest"]
                     R["part_label"] = part[2]
                 R["goal"], R["pool"], R["cls"], R["base"], R["ilvl"] = goal, pool, cls, base, ilvl
+                R["notes"] = notes
                 self.after(0, lambda: self._g_found(seq, R))
             except Exception as e:
                 self.after(0, lambda e=e: self._g_failed(seq, e))
         threading.Thread(target=work, daemon=True).start()
+
+    def _g_trade_bases(self, cls, base, ilvl, pool, hard, want_base=True, need=None):
+        """Live trade prices in Exalted Orbs: (white base, magic base that already has `hard`, note). Reads the
+        trade site only (nothing is clicked). A part that fails stays None and the note says why.
+        need: a lower item level that still rolls every accepted tier; its bases are checked too and the cheaper
+        price wins (high item level whites can cost a hundred times more)."""
+        def num(k):
+            try:
+                return float(str(self.vars[k].get()).replace(",", ""))
+            except Exception:
+                return 0.0
+        cpd, epc = num("chaos_per_div"), num("ex_per_chaos")
+        orb_prices = self._g_prices()
+        league = (self.vars["league"].get() or "").strip() or "Standard"
+        to_ex = lambda ps: [c * epc for c in (TR.to_chaos(p, cpd, epc, orb_prices) for p in ps) if c is not None]
+        bx = px = None
+        note = ""
+        try:
+            client = getattr(self, "_g_trade", None) or TR.TradeClient(APP_VERSION)
+            self._g_trade = client
+            low = need if need and need < ilvl else None
+            if want_base:
+                _n, ps = client.prices(TR.base_query(base, ilvl), league)
+                s_ = TR.price_summary(to_ex(ps))
+                bx = s_["low"] if s_ else None
+                if low:
+                    _n, ps = client.prices(TR.base_query(base, low), league)
+                    s2 = TR.price_summary(to_ex(ps))
+                    if s2 and (bx is None or s2["low"] < bx):
+                        note = (f"Item level {low}+ is enough for these stats: white {base} there cost "
+                                f"{s2['low']:.1f} ex" + (f" (item level {ilvl}+: {bx:.1f} ex)." if bx is not None
+                                                          else f" (none listed at item level {ilvl}+)."))
+                        bx = s2["low"]
+                if bx is None:
+                    note = f"No white {base} (item level {low or ilvl}+) listed: counted as free."
+            if hard is not None:
+                ids = [i for i in hard.ids if i in pool.by_id]
+                mid = sorted(ids, key=lambda i: pool.by_id[i][1][2])[0] if ids else None
+                text = (self.extra.names.get(mid) or ["", ""])[1] if mid else ""
+                if text:
+                    local = cls in TR.LOCAL_CLASSES or any(
+                        r["Category"] == "Weapons" for f in self.affixes.classes.get(cls, {}).values()
+                        for r in f.tiers.get("T1", [])[:1])
+                    index = TR.StatIndex(TR.load_stats(os.path.join(DATA_DIR, "trade_stats.json")))
+                    q, used, _sk = TR.finished_query(cls, base, ilvl, [TR.tier_line(text)], 1, index, local)
+                    if used:
+                        q["query"]["filters"]["type_filters"]["filters"]["rarity"] = {"option": "magic"}
+                        # the rest of the stats still need the item level for their tiers
+                        q["query"]["filters"]["misc_filters"] = {"filters": {"ilvl": {"min": low or ilvl}}}
+                        _n, ps = client.prices(q, league)
+                        s_ = TR.price_summary(to_ex(ps))
+                        if s_:
+                            px = s_["low"]
+        except TR.RateLimited as e:
+            note = f"Trade site busy ({e}): base prices not checked."
+        except Exception as e:
+            note = f"Couldn't check base prices on the trade site ({type(e).__name__}: {str(e)[:60]})."
+        return bx, px, note
 
     def _g_essences(self):
         """The essence data (read once)."""
@@ -6441,9 +6538,17 @@ class App(tk.Tk):
         self.g_find_btn.state(["!disabled"])
         self.g_routes = R
         if not R.get("cheapest"):
-            self.g_status.config(text="No route found: these stats may not fit together on one item (mod groups, "
-                                      "or more stats than slots), or they're far too rare. Try fewer stats or "
-                                      "T1 or T2 instead of T1 only.", fg=ORANGE)
+            hard = R.get("hard") or []
+            if hard:
+                w, p = hard[0]
+                tip = (f"No route finished: {w.label} at "
+                       f"{'T1 only' if len(w.ids) == 1 else 'T1 to T' + str(len(w.ids))} is too rare "
+                       f"({GD.one_in(p)} per Perfect Exalted Orb). Set it to 'T1 to T3' or 'Any tier', or pick "
+                       f"fewer stats, and try again.")
+            else:
+                tip = ("No route found: these stats may not fit together on one item (two of them share a mod "
+                       "group, or more stats than slots). Try fewer stats.")
+            self.g_status.config(text=tip, fg=ORANGE)
         else:
             unk = set()
             for k in ("cheapest", "safest", "simplest", "part"):
@@ -6451,6 +6556,14 @@ class App(tk.Tk):
                     unk |= R[k].cost_unknown
             unk.discard(GD.BASE)
             msg = "Done. Pick a route to see its steps."
+            pr, ch = R.get("part"), R.get("cheapest")
+            if pr and ch:
+                buy, roll = pr.mean_cost(), ch.mean_cost()
+                msg += (f"  Buying a magic base with {R.get('part_label', 'the hardest stat')} and crafting from it: "
+                        f"{self._g_money(buy)}; rolling it yourself: {self._g_money(roll)}. "
+                        + ("Buying is cheaper (route D)." if buy < roll else "Rolling it yourself is cheaper."))
+            for n in R.get("notes") or []:
+                msg += "  " + n
             if unk:
                 msg += "  No price for: " + ", ".join(sorted(unk)) + " (counted as free)."
             self.g_status.config(text=msg, fg=GREEN if not unk else ORANGE)
@@ -10733,6 +10846,9 @@ class StatPicker(tk.Toplevel):
         self.tree.configure(yscrollcommand=vsb.set)
         self.tree.pack(side="left", fill="both", expand=True, padx=(1, 0), pady=1)
         vsb.pack(side="right", fill="y", pady=1)
+        # a click is a press and a release on the same row: a release alone (the base menu closing on its press
+        # above the table) must not add the stat under the mouse
+        self.tree.bind("<ButtonPress-1>", lambda e: setattr(self, "_press_row", self.tree.identify_row(e.y)))
         self.tree.bind("<ButtonRelease-1>", self._click_row)
         self.tree.bind("<Return>", lambda e: self._toggle(self._selected_fam()))
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._show_detail())
@@ -10862,11 +10978,19 @@ class StatPicker(tk.Toplevel):
         self._show_base()
         self._base_changed()
 
+    def _keeps(self, fam, ids):
+        """A chosen stat the new base can still get: its own pool, the Well of Souls, or an essence."""
+        if self._on_base(fam, ids):
+            return True
+        if getattr(fam, "desecrated", False):
+            return self._des_on_base(fam)
+        return bool(getattr(fam, "essence", False))
+
     def _base_changed(self):
         ids = self._pool_ids()
-        dropped = [f for f, _ in self.chosen if not self._on_base(f, ids)]
+        dropped = [f for f, _ in self.chosen if not self._keeps(f, ids)]
         if dropped:
-            self.chosen = [(f, v) for f, v in self.chosen if self._on_base(f, ids)]
+            self.chosen = [(f, v) for f, v in self.chosen if self._keeps(f, ids)]
         if not self.ta and not self.guide:
             self._frac_options()
         self._fill()
@@ -11037,6 +11161,9 @@ class StatPicker(tk.Toplevel):
         if self.tree.identify_region(event.x, event.y) != "cell":
             return
         iid = self.tree.identify_row(event.y)
+        pressed, self._press_row = getattr(self, "_press_row", None), None
+        if iid != pressed:
+            return
         fam = self.rows.get(iid)
         if fam is not None:
             self._toggle(fam)
