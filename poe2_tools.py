@@ -257,7 +257,7 @@ def stat_regex(fam, tiers, families):
 # share codes: a craft route or a search as one line of text to paste on Discord/Reddit
 # ---------------------------------------------------------------------------------------------------------------
 SHARE_PREFIX = "P2R1"
-SHARE_KINDS = {"plan": "P", "search": "S"}
+SHARE_KINDS = {"plan": "P", "search": "S", "guide": "G"}
 
 
 def make_code(kind, payload):

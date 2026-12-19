@@ -1,0 +1,197 @@
+# Craft planner (step-by-step guide, poe2_guide): goals, currency rules, policies, simulation, route search,
+# the written steps, the live helper's advice, and the page with stubbed tkinter.
+import os, json, random
+__file__ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smoke_chaos.py")
+exec(open(__file__).read().split("a=m.App()")[0])
+import poe2_affixes as AX, poe2_tools as TL, poe2_guide as G
+MOD = m
+ok = 0
+def check(c, msg):
+    global ok
+    if not c:
+        print("FAIL", msg); raise SystemExit(1)
+    ok += 1
+
+Pm, D = AX.ModPool(), AX.AffixData()
+cls, base, ilvl = "Boots", "Tasalian Greaves", 82
+check(base in Pm.data[cls], "base exists")
+pool = G.Pool(Pm.data[cls][base], ilvl)
+ms = G.make_want(pool, "prefix", "MovementVelocity", 2, "Movement Speed")
+life = G.make_want(pool, "prefix", "IncreasedLife", 2, "Life")
+res = [G.make_want(pool, "suffix", f, 2, f) for f in ("FireResistance", "ColdResistance", "LightningResistance")]
+check(ms and len(ms.ids) == 2 and ms.side == "prefix", "want = 2 best tiers")
+check(len(G.make_want(pool, "prefix", "MovementVelocity", 99).ids) > 2, "any tier")
+goal = G.Goal([(2, [ms, life]), (2, res)])
+check(len(goal.wants) == 5 and goal.groups[1][0] == 2, "goal groups")
+
+# minimum modifier levels (game text, 1.0)
+check(G.TRANS_MIN == {"Orb": 0, "Greater": 44, "Perfect": 70}, "transmute/aug levels")
+check(G.RARE_MIN == {"Orb": 0, "Greater": 35, "Perfect": 50}, "regal/exalt/chaos levels")
+check(TL.TIER_MIN["Exalted"]["Greater"] == 35 and TL.TIER_MIN["Augmentation"]["Greater"] == 44, "planner levels")
+
+# the rules
+rng = random.Random(1)
+S = G.Sim(pool, rng)
+it = G.new_item()
+check(S.apply(it, {"use": "Transmutation", "tier": "Perfect"}) and it["rarity"] == "magic" and len(it["mods"]) == 1,
+      "transmute")
+check(all(m[2] >= 70 or m[2] == max(x[2] for x in pool.base[m[5]] if x[0] == m[0]) for m in it["mods"]),
+      "perfect = level 70+ (or the type's top tier)")
+S.apply(it, {"use": "Augmentation"})
+check(len(it["mods"]) == 2 and {m[5] for m in it["mods"]} == {"prefix", "suffix"}, "augment fills the other side")
+check(not S.apply(it, {"use": "Augmentation"}), "magic is full")
+S.apply(it, {"use": "Regal"})
+check(it["rarity"] == "rare" and len(it["mods"]) == 3, "regal")
+for _ in range(3):
+    S.apply(it, {"use": "Exalted", "side": "suffix"})
+check(sum(1 for m in it["mods"] if m[5] == "suffix") == 3, "dextral exalts fill suffixes only")
+check(not S.apply(it, {"use": "Exalted", "side": "suffix"}), "no room: refused")
+g = set()
+for m in it["mods"]:
+    check(not (set(m[4]) & g), "no two mods of one group"); g |= set(m[4])
+n = len(it["mods"])
+S.apply(it, {"use": "Annulment", "side": "suffix"})
+check(len(it["mods"]) == n - 1 and sum(1 for m in it["mods"] if m[5] == "suffix") == 2, "sinistral/dextral annul")
+it["locked"] = {m[1] for m in it["mods"]}
+check(not S.apply(it, {"use": "Annulment"}), "fractured mods can't be removed")
+it["locked"] = set()
+low = min(m[2] for m in it["mods"])
+S.apply(it, {"use": "Chaos", "low": True})
+check(len(it["mods"]) == n - 1, "whittling chaos swaps one")
+# essences
+ess = G.load_essences()
+check(len(ess) >= 90 and ess["Greater Essence of the Body"]["on"] == "magic"
+      and ess["Perfect Essence of the Body"]["on"] == "rare", "essence data")
+row = ess["Greater Essence of the Body"]["classes"]["Boots"][0]
+check(row[0] == "prefix" and row[1].startswith("IncreasedLife"), row)
+mg = G.new_item(); mg["rarity"] = "magic"
+check(S.apply(mg, {"use": "Essence", "essence": ("prefix", tuple(row[2:3]) and (row[2], row[1], row[3], 0, tuple(row[4])))})
+      and mg["rarity"] == "rare" and mg["mods"][0][1] == row[1], "essence: magic -> rare with its mod")
+check(not S.apply(mg, {"use": "Essence", "essence": ("prefix", (row[2], row[1], row[3], 0, tuple(row[4])))}),
+      "essence needs a magic item")
+
+# policies decide from the item
+pol = G.Policy(goal, pool, dict(mtier="Perfect", rtier="Perfect", omens=True), ess, cls)
+check(pol.next_action(G.new_item())[0] == "trans", "white -> transmute")
+mg = G.new_item(); mg["rarity"] = "magic"
+mg["mods"] = [tuple(pool.by_id[sorted(ms.ids)[0]][1]) + ("prefix",)]
+check(pol.next_action(mg)[0] == "aug", "one good prefix -> augment")
+junk = next(m for m in pool.base["suffix"] if m[1] not in goal.all_ids)
+mg["mods"].append(tuple(junk) + ("suffix",))
+check(pol.next_action(mg)[0] == "restart", "bad augment -> new base")
+pol2 = G.Policy(goal, pool, dict(magic="annul"), ess, cls)
+check(pol2.next_action(mg)[0] == "magic_annul", "or annul it")
+rare = {"rarity": "rare", "mods": list(mg["mods"]), "locked": set(), "corrupted": False}
+st, act, _ = pol.next_action(rare)
+check(st.startswith("exalt") and act.get("side"), (st, act))
+# a too-low tier of a wanted stat blocks the right one: it has to go
+lowms = min((m for m in pool.base["prefix"] if m[0] == "MovementVelocity"), key=lambda m: m[2])
+blk = {"rarity": "rare", "mods": [tuple(lowms) + ("prefix",)] +
+       [tuple(pool.by_id[sorted(w.ids)[0]][1]) + ("suffix",) for w in res[:2]], "locked": set(), "corrupted": False}
+blk["mods"].append(tuple(pool.by_id[sorted(life.ids)[0]][1]) + ("prefix",))
+st, act, _ = pol.next_action(blk)
+check(st == "annul_prefix" and act["side"] == "prefix", (st, act))
+done = {"rarity": "rare", "mods": [tuple(pool.by_id[sorted(w.ids)[0]][1]) + (w.side,) for w in (ms, life) + tuple(res[:2])],
+        "locked": set(), "corrupted": False}
+check(pol.next_action(done)[0] == "done" and goal.met(done["mods"]), "goal met")
+
+# simulation and route search
+PR = {"Orb of Transmutation": 0.0005, "Orb of Augmentation": 0.001, "Regal Orb": 0.01, "Exalted Orb": 0.004,
+      "Perfect Exalted Orb": 0.15, "Greater Exalted Orb": 0.03, "Orb of Annulment": 0.1, "Perfect Regal Orb": 0.05,
+      "Greater Regal Orb": 0.02, "Perfect Orb of Transmutation": 0.02, "Perfect Orb of Augmentation": 0.03,
+      "Greater Orb of Transmutation": 0.003, "Greater Orb of Augmentation": 0.004, "Chaos Orb": 0.05,
+      "Greater Chaos Orb": 0.1, "Perfect Chaos Orb": 0.4, "Divine Orb": 1.0, "Hinekora's Lock": 8.0}
+price = lambda nme: PR.get(nme, 0.08 if nme.startswith("Omen") else None)
+r = G.simulate(pol, runs=120, seed=3, price=price, base_price=0.002)
+check(r.done >= 100 and r.mean_cost() > 0 and r.pct_cost() >= min(r.costs), (r.done, r.mean_cost()))
+check(r.per_item(G.BASE) >= 1 and "Perfect Exalted Orb" in r.uses, "uses counted")
+steps = G.guide(r, base, ilvl)
+check(steps[0]["id"] == "buy" and steps[-1]["id"] == "done" and [s["n"] for s in steps] == list(range(1, len(steps) + 1)),
+      "steps numbered")
+check(any("Omen of Dextral Exaltation" in s["title"] for s in steps), "omen steps written")
+check(all(isinstance(t, str) and t for s in steps for _k, t in s["lines"]), "every line has text")
+sl = G.shopping_list(r)
+check(sl and sl[0][0] == G.BASE, "shopping list starts with bases")
+mine = {"rarity": "rare", "mods": list(done["mods"][:3]), "locked": set(), "corrupted": False}
+r2 = G.simulate(pol, runs=40, seed=4, price=price, start=mine)
+check(r2.done >= 30 and r2.uses.get(G.BASE, 0) == 0, "from your item: no new bases")
+R = G.best_routes(goal, pool, cls, price=price, base_price=0.002, essences=ess, screen_runs=20, final_runs=80)
+check(R["cheapest"] and R["safest"] and R["simplest"], "three routes")
+check(R["cheapest"].mean_cost() <= min(x.mean_cost() for x in R["all"]) + 1e-9, "cheapest is cheapest")
+check(len(R["simplest"].kinds()) <= len(R["cheapest"].kinds()), "simplest uses no more kinds")
+Rn = G.best_routes(goal, pool, cls, price=price, essences=ess, screen_runs=15, final_runs=40,
+                   allowed=lambda nme: not nme.startswith("Omen"))
+check(Rn["cheapest"] and not any(k.startswith("Omen") for k in Rn["cheapest"].kinds()), "no omen without a price")
+check(G.one_in(0.25) == "about 1 in 4" and G.one_in(1) == "almost always" and G.one_in(0.6) == "60%", "odds words")
+
+# live helper: advice on a copied-item analysis
+info = {"rarity": "Rare", "mods": [{"kind": "Prefix", "mid": sorted(ms.ids)[0], "flags": ""},
+                                    {"kind": "Suffix", "mid": junk[1], "flags": "fractured"},
+                                    {"kind": "Suffix", "mid": None, "family": None, "flags": ""}]}
+item = G.item_from_analysis(info, pool)
+check(item["rarity"] == "rare" and len(item["mods"]) == 3 and junk[1] in item["locked"], "item from a copy")
+adv = G.advise(pol, item)
+check(adv["step"].startswith("exalt") and 0 < adv["chance"] < 1 and adv["names"], adv)
+
+# ---- the page (stubbed tkinter)
+m = MOD
+a = m.App()
+a.clog.enabled = False
+class Lbl:
+    def __init__(self): self.kw = {}
+    def config(self, **k): self.kw.update(k)
+    configure = config
+    def cget(self, k): return self.kw.get(k, "")
+check("Craft planner" in [a.tabs.tab(i, "text") for i in range(a.tabs.index("end"))], "page in the sidebar")
+fam_ms = D.family(cls, "Prefix", "MovementVelocity")
+fam_life = D.family(cls, "Prefix", "IncreasedLife")
+fams = [D.family(cls, "Suffix", f) for f in ("FireResistance", "ColdResistance", "LightningResistance")]
+a.guide_set(cls, [(fam_ms, 2, "Must have"), (fam_life, 2, "Must have")] + [(f, 2, "Any of") for f in fams], base, "", 2)
+check([(f.family, d, g) for f, d, g in a.guide_chosen()][0] == ("MovementVelocity", 2, "Must have"), "stats saved")
+c_, b_, gp, il = a._g_pool()
+gg = a._g_goal(gp)
+check(len(gg.groups) == 2 and gg.groups[0][0] == 2 and gg.groups[1][0] == 2 and len(gg.groups[1][1]) == 3, "page goal")
+a.vars["orb_prices"].set(json.dumps({k.lower(): v for k, v in PR.items()} | {"omen of dextral exaltation": 0.08}))
+check(a._g_price("Perfect Exalted Orb") == 0.15 and a._g_price("Omen of Whittling") is None, "price lookup")
+a.vars["chaos_per_div"].set("100"); a.vars["ex_per_chaos"].set("10")
+check(abs(a._g_ex_to_div(500) - 0.5) < 1e-9, "exalted -> divine")
+# run the search synchronously
+a.g_status = Lbl()
+import threading as _th
+class SyncThread:
+    def __init__(self, target=None, daemon=None): self.t = target
+    def start(self): self.t()
+real = m.threading.Thread
+m.threading.Thread = SyncThread
+a.after = lambda ms_, fn=None, *x: fn() if fn else None
+orig = G.best_routes
+m.GD.best_routes = lambda *x, **k: orig(*x, **dict(k, screen_runs=12, final_runs=40))
+a._g_find()
+m.threading.Thread = real
+m.GD.best_routes = orig
+check(a.g_routes and a.g_routes.get("cheapest"), a.g_status.kw)
+check(a.vars["g_route"].get() in ("cheapest", "safest", "simplest"), "a route picked")
+a._g_show_routes()
+check(a.g_steps_list and a.g_steps_list[0]["id"] == "buy", "steps shown")
+# share code round trip
+routes = a.g_routes
+board = {}
+a._clip_put = lambda t: board.__setitem__("t", t)
+a._clip_get = lambda: board.get("t", "")
+a._g_copy_code()
+check(board["t"].startswith("P2R1-G-"), board.get("t"))
+a.vars["g_targets"].set("[]"); a.vars["g_class"].set("")
+a._g_paste_code()
+check(a.vars["g_class"].get() == cls and len(a.guide_chosen()) == 5, "share code restores the goal")
+# live helper window reads a copy
+check(a.g_routes is None, "a pasted goal clears old routes")
+a.g_routes = routes
+h = m.GuideHelper(a, a.g_routes["cheapest"])
+h.status = Lbl()
+txt = ("Item Class: Boots\nRarity: Rare\nDoom Tread\nTasalian Greaves\n--------\nItem Level: 82\n--------\n"
+       "{ Prefix Modifier \"Hellion's\" (Tier: 1) — Speed }\n35% increased Movement Speed\n")
+h.read(txt)
+check("Read your item" in h.status.kw.get("text", "") or "That's" in h.status.kw.get("text", ""), h.status.kw)
+h.read(txt.replace("Item Class: Boots", "Item Class: Gloves"))
+check("not Boots" in h.status.kw.get("text", ""), "wrong item type is refused")
+print(f"{ok} checks passed")

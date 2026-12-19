@@ -13,7 +13,7 @@ def check(c, msg):
     ok += 1
 # sidebar: every page is listed in a known section, in build order
 names = [a.tabs.tab(i, "text") for i in range(a.tabs.index("end"))]
-check(names[0] == "Home" and names[1:8] == ["Chaos spam", "Transmute & Augment", "Craft planner", "Craft queue", "Search regex",
+check(names[0] == "Home" and names[1:9] == ["Chaos spam", "Transmute & Augment", "Craft planner", "Custom route", "Craft queue", "Search regex",
                     "Waystone roller", "Stash scanner"], names)
 for n in names:
     check(n in m.NAV_PAGES, f"{n} has a section")

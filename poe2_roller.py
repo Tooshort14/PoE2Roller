@@ -19,6 +19,7 @@ from tkinter import ttk
 
 import poe2_affixes as AX
 import poe2_tools as TL
+import poe2_guide as GD
 import poe2_update as UP
 import poe2_trade as TR
 import poe2_alerts as AL
@@ -135,6 +136,17 @@ DEFAULTS = {
     "hk_odds": "f11",                # Craft odds overlay on the hovered item
     "vaal_targets": "[]",            # wanted Vaal enchantment ids (Vaal page), JSON
     "item_rune": "",                 # socket-bound rune in the planned item (adds its mod pool)
+    # Craft planner (step-by-step guide)
+    "g_class": "", "g_base": "", "g_rune": "", "g_ilvl": 82,
+    "g_targets": "[]",               # [{"affix", "family", "depth", "group"}]
+    "g_any_need": 1,                 # how many of the "Any of" stats the item needs
+    "g_start": "white",              # white (buy normal bases) or item (the item on the clipboard)
+    "g_item_text": "",               # that item's copied text
+    "g_part": False,                 # also price a part-done magic base
+    "g_base_price": "",              # white base price (Exalted Orbs)
+    "g_part_price": "",              # part-done base price (Exalted Orbs)
+    "g_all_omens": False,            # use omens even without a market price
+    "g_route": "cheapest",
     "vaal_cls": "Rings", "vaal_base": "", "vaal_unique": "", "vaal_omen": False,
     "sale_alert": True,              # alert (sound / notification / Discord) when someone wants to buy
     "hk_hideout": "", "hk_kingsmarch": "", "hk_exit": "", "hk_invite": "", "hk_trade": "", "hk_thanks": "",
@@ -217,6 +229,9 @@ for _k in ("alch", "chaos", "exalt"):
 TA_GRIDS = {"inventory": (12, 5), "stash": (12, 12), "quad": (24, 24)}   # columns, rows
 NO_OMEN = "No omen"
 NO_RUNE = "No rune"
+GUIDE_DEPTHS = {1: "T1 only", 2: "T1 or T2", 3: "T1 to T3", 99: "Any tier"}
+GUIDE_DEPTH_OF = {v: k for k, v in GUIDE_DEPTHS.items()}
+GUIDE_GROUPS = ("Must have", "Any of")
 RUNE_TIP = ("A socket-bound rune (Runes of Aldur) in one of the item's Augment sockets lets Chaos, Exalted and the "
             "other currencies also roll that rune's modifiers, e.g. Uhtred's Sidereus in boots: Chronomancy "
             "modifiers. How likely they are is hidden in the game files. Thrud's Might on claws, daggers, flails, "
@@ -411,11 +426,11 @@ def tipped(parent, cls, tip, **kw):
 NAV_SECTIONS = (("craft", "CRAFT", ACCENT), ("items", "ITEMS", BLUE), ("market", "MARKET", GREEN),
                 ("trade", "TRADE & MAPS", SUFFIX_C), ("auto", "AUTOMATION", ORANGE))
 NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "Waystone roller": "⬢",
-             "Craft planner": "⎔", "Craft queue": "☰", "Item check": "◎", "Vaal": "Ψ", "Stash scanner": "▦", "Search regex": "⌕",
+             "Craft planner": "⎔", "Custom route": "✎", "Craft queue": "☰", "Item check": "◎", "Vaal": "Ψ", "Stash scanner": "▦", "Search regex": "⌕",
              "Build": "⚔", "Prices": "◆", "Profit finder": "▲", "Net worth": "◔", "Sales": "✉", "My shop": "¤",
              "Map tracker": "⌖", "Hotkeys": "⌨", "Stash tools": "⇅", "Settings": "⚙"}
 NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
-             "Craft planner": "craft", "Craft queue": "craft",
+             "Craft planner": "craft", "Custom route": "craft", "Craft queue": "craft",
              "Item check": "items", "Vaal": "items", "Stash scanner": "items", "Search regex": "items", "Build": "items",
              "Prices": "market", "Profit finder": "market", "Net worth": "market",
              "Sales": "trade", "My shop": "trade", "Map tracker": "trade", "Hotkeys": "trade",
@@ -768,7 +783,7 @@ class CraftOverlay:
         tools = tk.Frame(h, bg=BG)
         tools.pack(side="right", anchor="n")
         for txt, tip, cmd in (("✕", "Close (Esc)", self.close), ("📌", "Keep on top", self.toggle_pin),
-                              ("＋", "Add this step to the Craft planner", self.to_planner)):
+                              ("＋", "Add this step to the Custom route", self.to_planner)):
             b = tk.Label(tools, text=txt, bg=CARD, fg=MUTED, font=("Segoe UI Symbol", 10), width=3, pady=3,
                          cursor="hand2")
             b.pack(side="right", padx=(6, 0))
@@ -1205,7 +1220,7 @@ class CraftOverlay:
             c.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 4, 0 if i == 3 else 4))
             tk.Label(c.inner, text=value, bg=CARD, fg=col, font=(OV_FONT, 15, "bold")).pack(anchor="w")
             tk.Label(c.inner, text=label, bg=CARD, fg=MUTED, font=(OV_FONT, 7, "bold")).pack(anchor="w")
-        tgt = ", ".join(self.target_names) if self.target_names else ("none yet: pick stats in the Craft planner" if SAFE else
+        tgt = ", ".join(self.target_names) if self.target_names else ("none yet: pick stats in the Custom route" if SAFE else
                                                                          "none yet: pick stats on the Chaos spam page")
         if done:
             tgt += "  ·  already on the item"
@@ -1229,7 +1244,7 @@ class CraftOverlay:
                                   "omen": self.omen or "None", "repeat": "Once", "max": 1})
         self.app._pl_save()
         self.app._pl_draw()
-        self.app._log(f"Craft planner: added {OV.currency_name(self.kind, self.tier)}"
+        self.app._log(f"Custom route: added {OV.currency_name(self.kind, self.tier)}"
                       + (f" with {OV.omen_name(self.omen)}" if self.omen else "") + ".", GREEN)
 
     def close(self):
@@ -1554,6 +1569,7 @@ class App(tk.Tk):
         self._build_home_tab()
         self._build_chaos_tab()
         self._build_ta_tab()
+        self._build_guide_tab()
         self._build_pl_tab()
         self._build_queue_tab()
         self._build_rx_tab()
@@ -1709,7 +1725,7 @@ class App(tk.Tk):
             name = self.tabs.tab(tab, "text").strip()
         except Exception:
             name = ""
-        return {"Chaos spam": "chaos", "Transmute & Augment": "ta", "Waystone roller": "wr", "Craft planner": "pl",
+        return {"Chaos spam": "chaos", "Transmute & Augment": "ta", "Waystone roller": "wr", "Custom route": "pl",
                 "Stash scanner": "sc"}.get(
             name, self.run_kind or self.work_kind)
 
@@ -2143,7 +2159,7 @@ class App(tk.Tk):
 
     # ---------- Home ----------
     HOME_TILES = (("Chaos spam", "Roll a rare with Chaos Orbs until it hits your stats"),
-                  ("Craft planner", "Plan any route and see its odds and cost"),
+                  ("Craft planner", "Pick your stats, get the craft step by step"),
                   ("Craft queue", "Line up crafts and run them back to back"),
                   ("Item check", "Tiers of any item with one key"),
                   ("Prices", "What anything is worth, at the mouse"),
@@ -2151,7 +2167,7 @@ class App(tk.Tk):
                   ("Sales", "Buyers and one-click replies"),
                   ("Map tracker", "Map times, deaths, maps per hour"))
 
-    SAFE_TILES = (("Craft planner", "Plan any route and see its odds and cost"),
+    SAFE_TILES = (("Craft planner", "Pick your stats, get the craft step by step"),
                   ("Item check", "Tiers of any item you copy"),
                   ("Vaal", "What a Vaal Orb can do to an item"),
                   ("Search regex", "Stash search text for what you want"),
@@ -2691,7 +2707,7 @@ class App(tk.Tk):
         ttk.Label(f1, text="Route", style="Muted.TLabel").grid(row=2, column=0, sticky="w", pady=(4, 0))
         self.pf_route = ttk.Label(f1, text="")
         self.pf_route.grid(row=2, column=1, sticky="w", padx=(12, 0), pady=(4, 0))
-        InfoIcon(f1, "Base, item level and route come from the Craft planner: change them there. Each stat is "
+        InfoIcon(f1, "Base, item level and route come from the Custom route: change them there. Each stat is "
                      "simulated with the route (one stat needed), then the trade site is asked what such items sell "
                      "for (the 5 cheapest). The trade site allows about 30 searches in 5 minutes, so a full check "
                      "takes a few minutes; results appear as they come.").grid(row=1, column=2, rowspan=2, sticky="ne")
@@ -2725,13 +2741,13 @@ class App(tk.Tk):
         self.pf_tree, self.pf_rows = tv, []
         low = ttk.Frame(f2, style="Card.TFrame")
         low.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
-        tipped(low, ttk.Button, "Makes the chosen stat the Chaos spam / Craft planner target and opens the planner.",
+        tipped(low, ttk.Button, "Makes the chosen stat the Chaos spam / Custom route target and opens the planner.",
                text="Craft this", command=self._pf_use).pack(side="left")
         self.after(800, self._pf_labels)
 
     def _pf_labels(self):
         cls, base, _p = self._pl_base_pool()
-        self.pf_base.config(text=f"{base or '(choose one in the Craft planner)'}  ·  {cls}  ·  item level "
+        self.pf_base.config(text=f"{base or '(choose one in the Custom route)'}  ·  {cls}  ·  item level "
                                  f"{self._num('est_ilvl', 1, 100)}")
         names = [s.get("kind", "?") for s in getattr(self, "pl_steps", [])]
         self.pf_route.config(text=" → ".join(names) if names else "(no route)")
@@ -2749,13 +2765,13 @@ class App(tk.Tk):
         self._pf_labels()
         cls, base, pool = self._pl_base_pool()
         if not pool:
-            self.pf_note.config(text="Choose a base in the Craft planner first.", foreground=RED)
+            self.pf_note.config(text="Choose a base in the Custom route first.", foreground=RED)
             return
         if getattr(self, "_pf_busy", False):
             return
         steps = [dict(s) for s in getattr(self, "pl_steps", [])]
         if not steps:
-            self.pf_note.config(text="Make a route in the Craft planner first.", foreground=RED)
+            self.pf_note.config(text="Make a route in the Custom route first.", foreground=RED)
             return
         cands = self._pf_candidates(cls, pool, self.pf_t2.get())
         ilvl, des = self._num("est_ilvl", 1, 100), self.extra.desecrated_pool(cls, base)
@@ -2843,7 +2859,7 @@ class App(tk.Tk):
         self.set_targets(cls, [row["t"]], base, None)
         self._save_config(quiet=True)
         for i in range(self.tabs.index("end")):
-            if self.tabs.tab(i, "text") == "Craft planner":
+            if self.tabs.tab(i, "text") == "Custom route":
                 self.tabs.select(i)
         self.pl_simulate()
 
@@ -3396,7 +3412,7 @@ class App(tk.Tk):
         self.qu_tree = tv
         bt = ttk.Frame(f1, style="Card.TFrame")
         bt.grid(row=2, column=0, sticky="w", pady=(10, 0))
-        tipped(bt, ttk.Button, "Adds the Craft planner's current stats, base, route, inventory cells, use limit and "
+        tipped(bt, ttk.Button, "Adds the Custom route's current stats, base, route, inventory cells, use limit and "
                                "'stop at the first hit' as a job.", text="+ Add the planner's setup",
                style="Accent.TButton", command=self._qu_add).pack(side="left")
         for text, cmd in (("↑", lambda: self._qu_move(-1)), ("↓", lambda: self._qu_move(1)),
@@ -3447,7 +3463,7 @@ class App(tk.Tk):
         bases.add(base)
         bases = {b for b in bases if b}
         if not bases:
-            self.fl_note.config(text="No bases yet: add a job or choose a base in the Craft planner.", foreground=RED)
+            self.fl_note.config(text="No bases yet: add a job or choose a base in the Custom route.", foreground=RED)
             return
         ilvl = min([j.get("ilvl", 1) for j in self.qu_jobs] + [self._num("est_ilvl", 1, 100)])
         try:
@@ -3474,7 +3490,7 @@ class App(tk.Tk):
 
     def _qu_add(self):
         if not self.targets or not self.pl_steps:
-            self.qu_note.config(text="Choose stats and a route in the Craft planner first.", foreground=RED)
+            self.qu_note.config(text="Choose stats and a route in the Custom route first.", foreground=RED)
             return
         cls, base, _p = self._pl_base_pool()
         cells = self.pl_grid.selected("inventory") if hasattr(self, "pl_grid") else set()
@@ -3533,7 +3549,7 @@ class App(tk.Tk):
                           if n != "Item" and pos.get(n, (0, 0))[0] <= 0})
         if missing:
             self.qu_note.config(text="No position for: " + ", ".join(missing) + " (Fill all positions or Pick them "
-                                     "in the Craft planner).", foreground=RED)
+                                     "in the Custom route).", foreground=RED)
             return
         jobs = [dict(j) for j in self.qu_jobs]
         self._qu_fill()
@@ -4296,7 +4312,7 @@ class App(tk.Tk):
         tv.bind("<Button-1>", self._vaal_click)
         self.vl_tree = tv
         ttk.Label(f3, text="Click a row to want it. Wanted enchantments are starred in the craft odds window and "
-                           "count for a Vaal step in the Craft planner.", style="Muted.TLabel", wraplength=760,
+                           "count for a Vaal step in the Custom route.", style="Muted.TLabel", wraplength=760,
                   justify="left").grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.vl_sum = tk.Label(f3, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 12), anchor="w",
                                justify="left")
@@ -5390,7 +5406,7 @@ class App(tk.Tk):
         try:
             kind, e = TL.read_code(self._clip_get())
             if kind != "search":
-                raise ValueError("That's a craft planner code: paste it on the Craft planner tab.")
+                raise ValueError("That's a route code: paste it on the Custom route page.")
             if e.get("mode") not in ("Waystones", "Tablet", "Gear"):
                 raise ValueError("The code has no search in it.")
             if e.get("mode") == "Gear" and e.get("cls") not in self.affixes.classes:
@@ -5947,6 +5963,603 @@ class App(tk.Tk):
             {"kind": "Exalted", "repeat": "Until done", "max": 3}, {"kind": "Upgrade (Forgemark)"}],
     }
 
+    # =====================================================================
+    # Craft planner: tell it what you want, it writes the craft step by step (poe2_guide)
+    # =====================================================================
+    def guide_chosen(self):
+        """[(family, depth, group)] from the saved Craft planner stats."""
+        try:
+            rows = json.loads(self.vars["g_targets"].get() or "[]")
+        except Exception:
+            rows = []
+        cls = self.vars["g_class"].get()
+        out = []
+        for r in rows:
+            try:
+                fam = self.affixes.family(cls, r["affix"], r["family"])
+            except Exception:
+                fam = None
+            if fam is not None:
+                out.append((fam, int(r.get("depth", 2)), r.get("group", "Must have")))
+        return out
+
+    def guide_set(self, cls, rows, base, rune, need):
+        self.vars["g_class"].set(cls)
+        self.vars["g_base"].set(base or "")
+        self.vars["g_rune"].set(rune or "")
+        self.vars["g_targets"].set(json.dumps([{"affix": f.affix, "family": f.family, "depth": d, "group": g}
+                                               for f, d, g in rows]))
+        self.vars["g_any_need"].set(max(1, int(need or 1)))
+        self._save_config(quiet=True)
+        self.g_routes = None
+        self._g_show_goal()
+        self._g_show_routes()
+
+    def _g_pool(self):
+        """(item type, base, Pool for the guide engine, item level) or (cls, base, None, ilvl)."""
+        cls, base = self.vars["g_class"].get(), self.vars["g_base"].get()
+        ilvl = self._num("g_ilvl", 1, 100)
+        if cls not in self.pool.data:
+            return cls, base, None, ilvl
+        if base not in self.pool.data[cls]:
+            base = self.pool.best_variant(cls, [], "") or next(iter(self.pool.data[cls]))
+        rune = self.vars["g_rune"].get()
+        one = self.pool.with_rune(cls, base, rune) if rune else self.pool.data[cls][base]
+        return cls, base, GD.Pool(one, ilvl), ilvl
+
+    def _g_goal(self, pool):
+        must, anyof = [], []
+        for fam, depth, group in self.guide_chosen():
+            w = GD.make_want(pool, fam.affix.lower(), fam.family, depth, fam.label())
+            if w is None:
+                continue
+            (anyof if group == "Any of" else must).append(w)
+        groups = []
+        if must:
+            groups.append((len(must), must))
+        if anyof:
+            groups.append((min(len(anyof), self._num("g_any_need", 1, 10)), anyof))
+        return GD.Goal(groups)
+
+    def _g_prices(self):
+        try:
+            return json.loads(self.vars["orb_prices"].get() or "{}")
+        except Exception:
+            return {}
+
+    def _g_price(self, name):
+        """One use of a currency in Divine Orbs, or None."""
+        prices = self._g_prices()
+        n = name.lower()
+        for k in (n, n.replace("'", "").replace(" ", "-"), n.replace("'", "")):
+            if k in prices:
+                return prices[k]
+        if n == "divine orb":
+            return 1.0
+        return None
+
+    def _g_ex_to_div(self, ex):
+        try:
+            cpd = float(str(self.vars["chaos_per_div"].get()).replace(",", ""))
+            epc = float(str(self.vars["ex_per_chaos"].get()).replace(",", ""))
+            return ex / (cpd * epc) if cpd and epc else 0.0
+        except Exception:
+            return 0.0
+
+    def _g_money(self, div):
+        if div is None or div == float("inf"):
+            return "?"
+        try:
+            cpd = float(str(self.vars["chaos_per_div"].get()).replace(",", ""))
+            epc = float(str(self.vars["ex_per_chaos"].get()).replace(",", ""))
+        except Exception:
+            cpd = epc = 0
+        if div >= 1 or not (cpd and epc):
+            return f"≈ {div:,.1f} div" if div < 100 else f"≈ {div:,.0f} div"
+        return f"≈ {div * cpd * epc:,.0f} ex"
+
+    def _build_guide_tab(self):
+        self.g_routes = None
+        self.g_helper = None
+        root = self._tab("Craft planner")
+        root.columnconfigure(0, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        head.columnconfigure(0, weight=1)
+        hl = tk.Frame(head, bg=BG)
+        hl.grid(row=0, column=0, sticky="w")
+        self._head(hl, "Craft planner", "Tell it what you want. It builds the craft, step by step.")
+        hb = tk.Frame(head, bg=BG)
+        hb.grid(row=0, column=1, sticky="se")
+        ttk.Button(hb, text="Paste share code", command=self._g_paste_code).pack(side="left", padx=(0, 6))
+        ttk.Button(hb, text="Copy share code", command=self._g_copy_code).pack(side="left", padx=(0, 6))
+        ttk.Button(hb, text="Load prices", command=self._g_load_prices).pack(side="left")
+
+        c1, f1 = self._card(root, "THE ITEM AND THE STATS YOU WANT")
+        c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        f1.columnconfigure(1, weight=1)
+        left = ttk.Frame(f1, style="Card.TFrame")
+        left.grid(row=1, column=0, sticky="nw", padx=(0, 26))
+        self.g_item_lbl = tk.Label(left, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11), anchor="w",
+                                   justify="left")
+        self.g_item_lbl.grid(row=0, column=0, columnspan=3, sticky="w")
+        self.g_item_sub = tk.Label(left, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left")
+        self.g_item_sub.grid(row=1, column=0, columnspan=3, sticky="w", pady=(0, 10))
+        ttk.Label(left, text="Item level").grid(row=2, column=0, sticky="w", pady=3)
+        sp = ttk.Spinbox(left, textvariable=self.vars["g_ilvl"], from_=1, to=100, increment=1, width=6,
+                         command=self._g_changed)
+        sp.grid(row=2, column=1, sticky="w", padx=(10, 0))
+        sp.bind("<FocusOut>", lambda e: self._g_changed())
+        ttk.Label(left, text="Start from", style="Muted.TLabel").grid(row=3, column=0, columnspan=3, sticky="w",
+                                                                    pady=(12, 4))
+        ttk.Radiobutton(left, text="White bases I buy", variable=self.vars["g_start"], value="white",
+                        command=self._g_changed).grid(row=4, column=0, columnspan=3, sticky="w")
+        rf = ttk.Frame(left, style="Card.TFrame")
+        rf.grid(row=5, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        ttk.Radiobutton(rf, text="My item", variable=self.vars["g_start"], value="item",
+                        command=self._g_changed).pack(side="left")
+        ttk.Button(rf, text="Read it from the clipboard", command=self._g_read_item).pack(side="left", padx=(8, 0))
+        self.g_start_lbl = tk.Label(left, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w",
+                                    justify="left", wraplength=280)
+        self.g_start_lbl.grid(row=6, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        ttk.Label(left, text="White base price").grid(row=7, column=0, sticky="w", pady=(10, 3))
+        bp = tipped(left, ttk.Entry, "What one white base costs you, in Exalted Orbs. Blank = 0 (you found it).",
+                    textvariable=self.vars["g_base_price"], width=8)
+        bp.grid(row=7, column=1, sticky="w", padx=(10, 0), pady=(10, 3))
+        pc = ttk.Frame(left, style="Card.TFrame")
+        pc.grid(row=8, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        ttk.Checkbutton(pc, text="Also price a part-done magic base at", variable=self.vars["g_part"]).pack(side="left")
+        ttk.Entry(pc, textvariable=self.vars["g_part_price"], width=6).pack(side="left", padx=(6, 4))
+        tk.Label(pc, text="ex", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
+        InfoIcon(pc, "A magic base that already has the hardest must-have stat (bought on the trade site). The "
+                     "planner adds a fourth route that starts from it, so you can compare.").pack(side="left",
+                                                                                              padx=(6, 0))
+        ttk.Checkbutton(left, text="Use omens even without a market price", variable=self.vars["g_all_omens"]).grid(
+            row=9, column=0, columnspan=3, sticky="w", pady=(6, 0))
+
+        right = ttk.Frame(f1, style="Card.TFrame")
+        right.grid(row=1, column=1, sticky="new")
+        right.columnconfigure(0, weight=1)
+        rt = ttk.Frame(right, style="Card.TFrame")
+        rt.grid(row=0, column=0, sticky="ew")
+        rt.columnconfigure(0, weight=1)
+        ttk.Label(rt, text="STATS YOU WANT", style="Muted.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Button(rt, text="Choose stats...", style="Accent.TButton",
+                   command=lambda: self.open_picker("guide")).grid(row=0, column=1, sticky="e")
+        self.g_goal_box = ttk.Frame(right, style="Card.TFrame")
+        self.g_goal_box.grid(row=1, column=0, sticky="ew", pady=(8, 0))
+        self.g_goal_box.columnconfigure(1, weight=1)
+
+        go = ttk.Frame(f1, style="Card.TFrame")
+        go.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(16, 0))
+        go.columnconfigure(1, weight=1)
+        self.g_find_btn = ttk.Button(go, text="Find routes", style="Hero.TButton", command=self._g_find)
+        self.g_find_btn.grid(row=0, column=0, sticky="w")
+        self.g_status = tk.Label(go, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left",
+                                 wraplength=700)
+        self.g_status.grid(row=0, column=1, sticky="w", padx=(14, 0))
+
+        rh = tk.Frame(root, bg=BG)
+        rh.grid(row=2, column=0, sticky="ew", pady=(4, 6))
+        tk.Label(rh, text="ROUTES", bg=BG, fg=ACCENT, font=("Segoe UI Semibold", 9)).pack(side="left")
+        tk.Label(rh, text="   Costs come from poe.ninja prices. Odds come from the app's mod weights (estimates).",
+                 bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
+        self.g_cards = tk.Frame(root, bg=BG)
+        self.g_cards.grid(row=3, column=0, sticky="ew")
+        for i in range(4):
+            self.g_cards.columnconfigure(i, weight=1, uniform="gcard")
+        self.g_steps = tk.Frame(root, bg=BG)
+        self.g_steps.grid(row=4, column=0, sticky="ew", pady=(14, 0))
+        self.g_steps.columnconfigure(0, weight=1)
+        self._g_show_goal()
+        self._g_show_routes()
+
+    def _g_changed(self):
+        self.g_routes = None
+        self._g_show_goal()
+        self._g_show_routes()
+
+    def _g_show_goal(self):
+        if not hasattr(self, "g_goal_box"):
+            return
+        for w in self.g_goal_box.winfo_children():
+            w.destroy()
+        cls, base, pool, ilvl = self._g_pool()
+        grp = self.pool.group(cls, base) if pool else ""
+        self.g_item_lbl.config(text=f"{cls or 'No item type yet'}" + (f"  ·  {base}" if base else ""))
+        rune = self.vars["g_rune"].get()
+        self.g_item_sub.config(text=(f"{grp}  ·  " if grp and grp != "Standard" else "") +
+                               (f"{rune} in it  ·  " if rune else "") + f"item level {ilvl}+")
+        chosen = self.guide_chosen()
+        if not chosen:
+            tk.Label(self.g_goal_box, text="No stats yet: click \"Choose stats...\" and pick up to 10.\n"
+                                           "Must have = every one of them. Any of = the item needs some of them.",
+                     bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left").grid(row=0, column=0, columnspan=3,
+                                                                                 sticky="w")
+            return
+        r = 0
+        need = self._num("g_any_need", 1, 10)
+        for gname in GUIDE_GROUPS:
+            rows = [(f, d) for f, d, g in chosen if g == gname]
+            if not rows:
+                continue
+            title = "MUST HAVE" if gname == "Must have" else f"ANY {min(need, len(rows))} OF THESE"
+            tk.Label(self.g_goal_box, text=title, bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 8)).grid(
+                row=r, column=0, columnspan=3, sticky="w", pady=(6 if r else 0, 2))
+            r += 1
+            for fam, depth in rows:
+                affix_tag(self.g_goal_box, fam.affix).grid(row=r, column=0, sticky="w")
+                tk.Label(self.g_goal_box, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 9), anchor="w").grid(
+                    row=r, column=1, sticky="w", padx=(4, 10))
+                tk.Label(self.g_goal_box, text=GUIDE_DEPTHS.get(depth, "T1 or T2"), bg=FIELD, fg=TEXT,
+                         font=("Segoe UI", 9), padx=8, pady=1).grid(row=r, column=2, sticky="e", pady=1)
+                r += 1
+
+    def _g_read_item(self):
+        text = self._clip_get()
+        info = AX.analyze_item(text, self.affixes, self.pool, self.extra) if text else None
+        if not info or not info.get("item_class"):
+            self.g_start_lbl.config(text="No item on the clipboard. Copy it in the game (Ctrl+Alt+C), then "
+                                         "click again.", fg=RED)
+            return
+        self.vars["g_item_text"].set(text)
+        self.vars["g_start"].set("item")
+        if info["item_class"] != self.vars["g_class"].get():
+            self.g_start_lbl.config(text=f"That's {info['item_class']}: choose stats for that item type.", fg=ORANGE)
+        else:
+            n = len(info.get("mods", []))
+            self.g_start_lbl.config(text=f"{info.get('name') or info.get('base')}: {info.get('rarity')}, "
+                                         f"{n} mod{'s' if n != 1 else ''}.", fg=GREEN)
+        self._save_config(quiet=True)
+        self._g_changed()
+
+    def _g_start_item(self, pool):
+        text = self.vars["g_item_text"].get()
+        info = AX.analyze_item(text, self.affixes, self.pool, self.extra) if text else None
+        if not info or info.get("item_class") != self.vars["g_class"].get():
+            return None
+        return GD.item_from_analysis(info, pool)
+
+    def _g_load_prices(self):
+        self.g_status.config(text="Fetching prices from poe.ninja...", fg=MUTED)
+        league = (self.vars["league"].get() or "").strip()
+
+        def work():
+            try:
+                leagues = AX.fetch_leagues()
+                lg = AX.pick_league(league, leagues, self.vars["league_manual"].get())
+                prices = AX.fetch_prices(lg)
+                c, d, e = prices.get("chaos orb"), prices.get("divine orb"), prices.get("exalted orb")
+                if not (c and d and e):
+                    raise ValueError("Chaos, Divine or Exalted price missing.")
+
+                def done():
+                    self.vars["league"].set(lg)
+                    self.vars["chaos_per_div"].set(f"{d / c:.2f}")
+                    self.vars["ex_per_chaos"].set(f"{c / e:.2f}")
+                    self.vars["orb_prices"].set(json.dumps(prices))
+                    self.g_status.config(text=f"Prices from poe.ninja ({lg}), {time.strftime('%H:%M')}.", fg=GREEN)
+                    self._save_config(quiet=True)
+                self.after(0, done)
+            except Exception as err:
+                self.after(0, lambda err=err: self.g_status.config(text=f"Couldn't reach poe.ninja: {err}", fg=RED))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _g_find(self):
+        cls, base, pool, ilvl = self._g_pool()
+        if not pool:
+            self.g_status.config(text="Choose an item type and stats first.", fg=RED)
+            return
+        goal = self._g_goal(pool)
+        if not goal.wants:
+            self.g_status.config(text="Choose the stats you want first.", fg=RED)
+            return
+        for side in ("prefix", "suffix"):
+            n_must = sum(1 for nd, ws in goal.groups if nd == len(ws) for w in ws if w.side == side)
+            if n_must > 3:
+                self.g_status.config(text=f"More than 3 must-have {side}es: a rare item holds 3.", fg=RED)
+                return
+        if not self._g_prices():
+            self.g_status.config(text="Loading prices first...", fg=MUTED)
+            self._g_load_prices()
+            self.after(4000, self._g_find_retry)
+            return
+        start = None
+        if self.vars["g_start"].get() == "item":
+            start = self._g_start_item(pool)
+            if start is None:
+                self.g_status.config(text="Read your item from the clipboard first (it has to be the same item "
+                                          "type as your stats).", fg=RED)
+                return
+        all_omens = bool(self.vars["g_all_omens"].get())
+        omen_prices = [p for k, p in self._g_prices().items() if k.startswith("omen")]
+        med_omen = sorted(omen_prices)[len(omen_prices) // 2] if omen_prices else None
+
+        def price(name):
+            p = self._g_price(name)
+            if p is None and all_omens and name.startswith("Omen"):
+                return med_omen
+            return p
+
+        def allowed(name):
+            return price(name) is not None
+
+        try:
+            bpx = float(str(self.vars["g_base_price"].get() or 0).replace(",", ""))
+        except Exception:
+            bpx = 0.0
+        base_div = self._g_ex_to_div(bpx)
+        part = None
+        if start is None and self.vars["g_part"].get():
+            try:
+                ppx = float(str(self.vars["g_part_price"].get() or 0).replace(",", ""))
+            except Exception:
+                ppx = 0.0
+            hard = GD.Policy(goal, pool, {"rtier": "Perfect"}, None, cls).hard
+            if hard and ppx > 0:
+                m = pool.by_id.get(sorted(hard.ids, key=lambda i: -pool.by_id[i][1][2])[0]) if hard.ids else None
+                if m:
+                    part = ({"rarity": "magic", "mods": [tuple(m[1]) + (m[0],)], "locked": set(),
+                             "corrupted": False}, self._g_ex_to_div(ppx), hard.label)
+        ess = getattr(self, "_g_ess", None)
+        if ess is None:
+            ess = self._g_ess = GD.load_essences(os.path.join(os.path.dirname(self.pool.path), GD.ESSENCE_FILE))
+        self.g_find_btn.state(["disabled"])
+        self.g_status.config(text="Working out routes...", fg=MUTED)
+        self._g_seq = getattr(self, "_g_seq", 0) + 1
+        seq = self._g_seq
+
+        def prog(i, n):
+            self.after(0, lambda: seq == self._g_seq and self.g_status.config(
+                text=f"Trying routes... {int(100 * i / max(1, n))}%", fg=MUTED))
+
+        def work():
+            try:
+                R = GD.best_routes(goal, pool, cls, price=price, base_price=base_div, essences=ess, start=start,
+                                   allowed=allowed, progress=prog)
+                if part:
+                    P = GD.best_routes(goal, pool, cls, price=price, base_price=part[1], essences=ess,
+                                       start=part[0], start_repeat=True, allowed=allowed, screen_runs=30,
+                                       final_runs=300)
+                    R["part"] = P["cheapest"]
+                    R["part_label"] = part[2]
+                R["goal"], R["pool"], R["cls"], R["base"], R["ilvl"] = goal, pool, cls, base, ilvl
+                self.after(0, lambda: self._g_found(seq, R))
+            except Exception as e:
+                self.after(0, lambda e=e: self._g_failed(seq, e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _g_find_retry(self):
+        if self._g_prices():
+            self._g_find()
+        else:
+            self.g_status.config(text="No prices yet: click Load prices, then Find routes.", fg=ORANGE)
+
+    def _g_failed(self, seq, e):
+        if seq != getattr(self, "_g_seq", 0):
+            return
+        self.g_find_btn.state(["!disabled"])
+        self.g_status.config(text=f"Couldn't work out routes: {e}", fg=RED)
+
+    def _g_found(self, seq, R):
+        if seq != getattr(self, "_g_seq", 0):
+            return
+        self.g_find_btn.state(["!disabled"])
+        self.g_routes = R
+        if not R.get("cheapest"):
+            self.g_status.config(text="No route found: these stats may not fit together on one item (mod groups, "
+                                      "or more stats than slots), or they're far too rare. Try fewer stats or "
+                                      "T1 or T2 instead of T1 only.", fg=ORANGE)
+        else:
+            unk = set()
+            for k in ("cheapest", "safest", "simplest", "part"):
+                if R.get(k):
+                    unk |= R[k].cost_unknown
+            unk.discard(GD.BASE)
+            msg = "Done. Pick a route to see its steps."
+            if unk:
+                msg += "  No price for: " + ", ".join(sorted(unk)) + " (counted as free)."
+            self.g_status.config(text=msg, fg=GREEN if not unk else ORANGE)
+            if self.vars["g_route"].get() not in ("cheapest", "safest", "simplest", "part") or \
+                    not R.get(self.vars["g_route"].get()):
+                self.vars["g_route"].set("cheapest")
+        self._g_show_routes()
+
+    def _g_show_routes(self):
+        if not hasattr(self, "g_cards"):
+            return
+        for w in self.g_cards.winfo_children():
+            w.destroy()
+        for w in self.g_steps.winfo_children():
+            w.destroy()
+        R = self.g_routes
+        if not R or not R.get("cheapest"):
+            tk.Label(self.g_cards, text="Choose stats, then Find routes. The three best ways to craft it show "
+                                        "here.", bg=BG, fg=MUTED, font=("Segoe UI", 9)).grid(row=0, column=0,
+                                                                                           columnspan=4, sticky="w")
+            return
+        picked = self.vars["g_route"].get()
+        cards = [("cheapest", "A · Cheapest"), ("safest", "B · Safest"), ("simplest", "C · Simplest")]
+        if R.get("part"):
+            cards.append(("part", "D · Part-done base"))
+        for i, (key, title) in enumerate(cards):
+            res = R.get(key)
+            if not res:
+                continue
+            on = key == picked
+            card = tk.Frame(self.g_cards, bg=CARD, highlightthickness=2 if on else 1,
+                            highlightbackground=ACCENT if on else BORDER, highlightcolor=ACCENT if on else BORDER)
+            card.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 6, 0))
+            inner = tk.Frame(card, bg=CARD, padx=14, pady=12)
+            inner.pack(fill="both", expand=True)
+            top = tk.Frame(inner, bg=CARD)
+            top.pack(fill="x")
+            tk.Label(top, text=title, bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11)).pack(side="left")
+            if on:
+                tk.Label(top, text="picked", bg=CARD, fg=ACCENT, font=("Segoe UI", 9)).pack(side="right")
+            tk.Label(inner, text=self._g_money(res.mean_cost()), bg=CARD, fg=ACCENT if on else TEXT,
+                     font=("Segoe UI Semibold", 18)).pack(anchor="w", pady=(4, 6))
+            grid = tk.Frame(inner, bg=CARD)
+            grid.pack(fill="x")
+            n_steps = len([s for s in res.steps if res.steps[s][0]]) + 2
+            bases = res.per_item(GD.BASE)
+            facts = [("Bad run (9 in 10 cost less)", self._g_money(res.pct_cost())),
+                     ("Bases per finished item", f"≈ {bases:,.1f}" if bases < 10 else f"≈ {bases:,.0f}"),
+                     ("Steps", str(n_steps)), ("Kinds of currency", str(len(res.kinds())))]
+            if key == "part":
+                facts[1] = ("Part-done bases", f"≈ {bases:,.1f}")
+            for j, (a_, b_) in enumerate(facts):
+                tk.Label(grid, text=a_, bg=CARD, fg=MUTED, font=("Segoe UI", 9)).grid(row=j, column=0, sticky="w")
+                tk.Label(grid, text=b_, bg=CARD, fg=TEXT, font=("Segoe UI", 9)).grid(row=j, column=1, sticky="e",
+                                                                                     padx=(8, 0))
+            grid.columnconfigure(1, weight=1)
+            summ = GD.summary(res)
+            if key == "part":
+                summ = f"Start from a magic base with {R.get('part_label', 'the hardest stat')}. " + summ
+            lbl = tk.Label(inner, text=summ, bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w",
+                           wraplength=220)
+            lbl.pack(fill="x", pady=(8, 8))
+            self._fit_wrap(lbl)
+            ttk.Button(inner, text="Showing steps" if on else "Show steps",
+                       style="Hero.TButton" if on else "TButton",
+                       command=lambda k=key: (self.vars["g_route"].set(k), self._g_show_routes())).pack(fill="x")
+        self._g_show_steps(R.get(picked) or R["cheapest"])
+
+    def _g_show_steps(self, res):
+        R = self.g_routes
+        box = self.g_steps
+        box.columnconfigure(0, weight=1)
+        steps = GD.guide(res, R["base"], R["ilvl"])
+        self.g_steps_list = steps
+        left = tk.Frame(box, bg=BG)
+        left.grid(row=0, column=0, sticky="new")
+        left.columnconfigure(0, weight=1)
+        hd = tk.Frame(left, bg=BG)
+        hd.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+        tk.Label(hd, text="STEPS", bg=BG, fg=ACCENT, font=("Segoe UI Semibold", 9)).pack(side="left")
+        ttk.Button(hd, text="Start live helper", style="Accent.TButton", command=self._g_helper).pack(side="right")
+        colors = {"keep": GREEN, "miss": ORANGE, "note": MUTED}
+        for i, st in enumerate(steps):
+            fix = st["title"].startswith("After a miss")
+            card = tk.Frame(left, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
+            card.grid(row=i + 1, column=0, sticky="ew", pady=3)
+            card.columnconfigure(1, weight=1)
+            num_bg = GREEN if st["id"] == "done" else FIELD
+            tk.Label(card, text=str(st["n"]), bg=num_bg, fg=("#14161a" if st["id"] == "done" else
+                                                               ORANGE if fix else ACCENT),
+                     font=("Segoe UI Semibold", 10), width=3, pady=2).grid(row=0, column=0, rowspan=2, sticky="n",
+                                                                          padx=(10, 10), pady=10)
+            t = tk.Label(card, text=st["title"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10), anchor="w",
+                         justify="left", wraplength=560)
+            t.grid(row=0, column=1, sticky="w", pady=(10, 2))
+            self._fit_wrap(t)
+            lines = tk.Frame(card, bg=CARD)
+            lines.grid(row=1, column=1, sticky="w", pady=(0, 10))
+            for kind, text in st["lines"]:
+                ll = tk.Label(lines, text=text, bg=CARD, fg=colors.get(kind, MUTED), font=("Segoe UI", 9),
+                              anchor="w", justify="left", wraplength=560)
+                ll.pack(anchor="w")
+            uses = [(n, v) for n, v in st["uses"].items() if v >= 0.05]
+            ut = "\n".join(f"≈ {v:,.1f} {self._g_short(n)}" if v < 10 else f"≈ {v:,.0f} {self._g_short(n)}"
+                           for n, v in uses)
+            if uses:
+                cost = sum((self._g_price(n) or 0) * v for n, v in uses if n != GD.BASE)
+                if any(n == GD.BASE for n, _v in uses):
+                    try:
+                        bpx = float(str(self.vars["g_base_price"].get() or 0).replace(",", ""))
+                    except Exception:
+                        bpx = 0.0
+                    cost += self._g_ex_to_div(bpx) * dict(uses).get(GD.BASE, 0)
+                if cost:
+                    ut += f"\n{self._g_money(cost)}"
+            tk.Label(card, text=ut, bg=CARD, fg=MUTED, font=("Segoe UI", 8), justify="right", anchor="ne").grid(
+                row=0, column=2, rowspan=2, sticky="ne", padx=(8, 12), pady=10)
+        # shopping list
+        aside = tk.Frame(box, bg=BG)
+        aside.grid(row=0, column=1, sticky="nw", padx=(14, 0))
+        c, f = self._card(aside, "SHOPPING LIST")
+        c.pack(fill="x")
+        rows = GD.shopping_list(res)
+        for j, (n, v) in enumerate(rows):
+            col = SUFFIX_C if "Dextral" in n else PREFIX_C if "Sinistral" in n else TEXT
+            tk.Label(f, text=self._g_short(n, long=True), bg=CARD, fg=col, font=("Segoe UI", 9), anchor="w").grid(
+                row=j + 1, column=0, sticky="w")
+            tk.Label(f, text=f"{v:,.1f}" if v < 10 else f"{v:,.0f}", bg=CARD, fg=TEXT, font=("Segoe UI", 9)).grid(
+                row=j + 1, column=1, sticky="e", padx=(12, 0))
+        n = len(rows) + 1
+        tk.Frame(f, bg=BORDER, height=1).grid(row=n, column=0, columnspan=2, sticky="ew", pady=8)
+        tk.Label(f, text="Average total", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 9)).grid(row=n + 1, column=0,
+                                                                                            sticky="w")
+        tk.Label(f, text=self._g_money(res.mean_cost()), bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 9)).grid(
+            row=n + 1, column=1, sticky="e")
+        tk.Label(f, text=f"For a bad run (9 in 10 cost less) bring {self._g_money(res.pct_cost())}.", bg=CARD,
+                 fg=MUTED, font=("Segoe UI", 8), wraplength=230, justify="left").grid(
+            row=n + 2, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        c2, f2 = self._card(aside, "LIVE HELPER")
+        c2.pack(fill="x", pady=(12, 0))
+        tk.Label(f2, text="Press Ctrl+Alt+C on your item in the game. The helper shows the step you're on and what "
+                          "to use next.", bg=CARD, fg=TEXT, font=("Segoe UI", 9), wraplength=230,
+                 justify="left").grid(row=1, column=0, sticky="w")
+        tk.Label(f2, text="It only reads the clipboard: nothing is clicked.", bg=CARD, fg=MUTED,
+                 font=("Segoe UI", 8), wraplength=230, justify="left").grid(row=2, column=0, sticky="w", pady=(4, 8))
+        ttk.Button(f2, text="Start live helper", style="Accent.TButton", command=self._g_helper).grid(
+            row=3, column=0, sticky="w")
+
+    @staticmethod
+    def _g_short(name, long=False):
+        if name == GD.BASE:
+            return "white bases" if not long else "White base"
+        return name
+
+    def _g_picked(self):
+        R = self.g_routes
+        if not R:
+            return None
+        return R.get(self.vars["g_route"].get()) or R.get("cheapest")
+
+    def _g_helper(self):
+        res = self._g_picked()
+        if not res:
+            return
+        if self.g_helper and self.g_helper.winfo_exists():
+            self.g_helper.set_route(res)
+            self.g_helper.lift()
+            return
+        self.g_helper = GuideHelper(self, res)
+
+    def _g_copy_code(self):
+        rows = json.loads(self.vars["g_targets"].get() or "[]")
+        if not rows:
+            self.g_status.config(text="Choose stats first.", fg=RED)
+            return
+        payload = {"cls": self.vars["g_class"].get(), "base": self.vars["g_base"].get(),
+                   "rune": self.vars["g_rune"].get(), "ilvl": self._num("g_ilvl", 1, 100),
+                   "need": self._num("g_any_need", 1, 10), "targets": rows}
+        code = TL.make_code("guide", payload)
+        self._clip_put(code)
+        self.g_status.config(text="Share code copied: paste it on Discord or Reddit.", fg=GREEN)
+
+    def _g_paste_code(self):
+        try:
+            kind, payload = TL.read_code(self._clip_get())
+        except Exception:
+            kind, payload = None, None
+        if kind != "guide" or not isinstance(payload, dict):
+            self.g_status.config(text="No Craft planner share code on the clipboard.", fg=RED)
+            return
+        self.vars["g_class"].set(payload.get("cls", ""))
+        self.vars["g_base"].set(payload.get("base", ""))
+        self.vars["g_rune"].set(payload.get("rune", ""))
+        try:
+            self.vars["g_ilvl"].set(int(payload.get("ilvl", 82)))
+            self.vars["g_any_need"].set(int(payload.get("need", 1)))
+        except Exception:
+            pass
+        self.vars["g_targets"].set(json.dumps(payload.get("targets", [])))
+        self._save_config(quiet=True)
+        self._g_changed()
+        self.g_status.config(text="Share code loaded. Click Find routes.", fg=GREEN)
+
     def _build_pl_tab(self):
         try:
             self.pl_steps = [s for s in json.loads(self.vars["pl_steps"].get() or "[]") if s.get("kind") in TL.STEP_KINDS]
@@ -5957,11 +6570,12 @@ class App(tk.Tk):
             self.pl_steps = []
         if not self.pl_steps:
             self.pl_steps = [dict(s) for s in self.PL_PRESETS["Transmute, Augment, Regal, Exalt to 6 mods"]]
-        root = self._tab("Craft planner")
+        root = self._tab("Custom route")
         root.columnconfigure(0, weight=1)
         head = tk.Frame(root, bg=BG)
         head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
-        self._head(head, "Craft planner", "Plan a route of orbs, essences and omens and see its odds and cost.")
+        self._head(head, "Custom route", "Build your own route of orbs, essences and omens and see its odds and "
+                                         "cost. The Craft planner builds one for you.")
 
         c1, f1 = self._card(root, "ITEM AND STATS")
         c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
@@ -9647,6 +10261,188 @@ class SetupWizard(tk.Toplevel):
         ttk.Button(bar, text="Start over", command=self._choose).pack(side="left")
 
 
+class GuideHelper(tk.Toplevel):
+    """Craft planner's live helper: reads the item you copy (Ctrl+Alt+C in the game) and says which step you're on
+    and what to use next. It only reads the clipboard, so it works the same in the Safe edition."""
+
+    POLL_MS = 600
+
+    def __init__(self, app, res):
+        super().__init__(app)
+        self.app = app
+        self.title("Live helper - Craft planner")
+        self.configure(bg=BG)
+        fit_window(self, 1000, 640, 760, 480)
+        try:
+            self.attributes("-topmost", bool(app.vars["on_top"].get()))
+        except Exception:
+            pass
+        self.last_text = None
+        self.res = None
+        self.policy = None
+        self._job = None
+        outer = tk.Frame(self, bg=BG, padx=18, pady=16)
+        outer.pack(fill="both", expand=True)
+        outer.columnconfigure(1, weight=1)
+        head = tk.Frame(outer, bg=BG)
+        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 12))
+        tk.Label(head, text="Live helper", bg=BG, fg=TEXT, font=("Segoe UI Semibold", 15)).pack(anchor="w")
+        self.status = tk.Label(head, text="Waiting: press Ctrl+Alt+C on your item in the game.", bg=BG, fg=MUTED,
+                               font=("Segoe UI", 9))
+        self.status.pack(anchor="w")
+        lc = tk.Frame(outer, bg=BORDER)
+        lc.grid(row=1, column=0, sticky="nsew", padx=(0, 14))
+        self.item_box = tk.Frame(lc, bg=CARD, padx=14, pady=12)
+        self.item_box.pack(fill="both", expand=True, padx=1, pady=1)
+        right = tk.Frame(outer, bg=BG)
+        right.grid(row=1, column=1, sticky="nsew")
+        right.columnconfigure(0, weight=1)
+        nc = tk.Frame(right, bg=ACCENT)
+        nc.grid(row=0, column=0, sticky="ew")
+        self.next_box = tk.Frame(nc, bg=CARD, padx=16, pady=14)
+        self.next_box.pack(fill="both", expand=True, padx=2, pady=2)
+        rc = tk.Frame(right, bg=BORDER)
+        rc.grid(row=1, column=0, sticky="ew", pady=(12, 0))
+        self.route_box = tk.Frame(rc, bg=CARD, padx=14, pady=12)
+        self.route_box.pack(fill="both", expand=True, padx=1, pady=1)
+        self.set_route(res)
+        self.protocol("WM_DELETE_WINDOW", self.close)
+        self._poll()
+
+    def set_route(self, res):
+        self.res = res
+        self.policy = res.policy
+        self.steps = GD.guide(res, self.app.g_routes["base"], self.app.g_routes["ilvl"])
+        self.last_text = None
+        self._show(None)
+
+    def close(self):
+        if self._job:
+            try:
+                self.after_cancel(self._job)
+            except Exception:
+                pass
+        self.destroy()
+
+    def _poll(self):
+        try:
+            text = self.app._clip_get()
+        except Exception:
+            text = ""
+        if text and text != self.last_text and ("Item Class:" in text or "Rarity:" in text):
+            self.last_text = text
+            self.read(text)
+        self._job = self.after(self.POLL_MS, self._poll)
+
+    def read(self, text):
+        app = self.app
+        info = AX.analyze_item(text, app.affixes, app.pool, app.extra)
+        cls = app.g_routes["cls"]
+        if info.get("item_class") != cls:
+            self.status.config(text=f"That's {info.get('item_class') or 'not an item'}, not {cls}. Copy the item "
+                                    f"you're crafting.", fg=ORANGE)
+            return
+        item = GD.item_from_analysis(info, self.policy.pool)
+        self.status.config(text=f"Read your item at {time.strftime('%H:%M:%S')}. Copy it again after each step.",
+                           fg=GREEN)
+        self._show(item, info)
+
+    def _step_n(self, sid):
+        for st in self.steps:
+            if st["id"] == sid:
+                return st["n"]
+        return None
+
+    def _show(self, item, info=None):
+        for box in (self.item_box, self.next_box, self.route_box):
+            for w in box.winfo_children():
+                w.destroy()
+        g = self.policy.goal
+        # ---- your item
+        tk.Label(self.item_box, text="YOUR ITEM", bg=CARD, fg=BLUE, font=("Segoe UI Semibold", 9)).pack(anchor="w")
+        if item is None:
+            tk.Label(self.item_box, text="Nothing read yet.", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(
+                anchor="w", pady=(6, 0))
+        else:
+            name = (info or {}).get("name") or (info or {}).get("base") or ""
+            tk.Label(self.item_box, text=name, bg=CARD, fg="#e8d36a" if item["rarity"] == "rare" else
+                     BLUE if item["rarity"] == "magic" else TEXT, font=("Segoe UI Semibold", 12)).pack(anchor="w",
+                                                                                                    pady=(6, 0))
+            tk.Label(self.item_box, text=f"{(info or {}).get('base', '')}  ·  {item['rarity'].title()}", bg=CARD,
+                     fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 8))
+            rows = (info or {}).get("mods", [])
+            cap = 3 if item["rarity"] == "rare" else 1 if item["rarity"] == "magic" else 0
+            for side in ("prefix", "suffix"):
+                mine = [(r, m) for r, m in zip([r for r in rows if (r.get("kind") or "").lower() in
+                                                ("prefix", "suffix")], item["mods"]) if m[5] == side]
+                for r, m in mine:
+                    row = tk.Frame(self.item_box, bg=CARD)
+                    row.pack(fill="x", pady=1)
+                    affix_tag(row, side.title()).pack(side="left")
+                    good = g.good(m)
+                    tk.Label(row, text=" / ".join(r.get("lines") or [])[:60], bg=CARD, fg=TEXT if good else MUTED,
+                             font=("Segoe UI", 9)).pack(side="left", padx=(4, 6))
+                    tk.Label(row, text="✓" if good else "✗", bg=CARD, fg=GREEN if good else RED,
+                             font=("Segoe UI Semibold", 10)).pack(side="right")
+                    if r.get("tier"):
+                        tk.Label(row, text=f"T{r['tier']}", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(
+                            side="right", padx=(0, 8))
+                for _ in range(max(0, cap - len(mine))):
+                    row = tk.Frame(self.item_box, bg=CARD)
+                    row.pack(fill="x", pady=1)
+                    affix_tag(row, side.title()).pack(side="left")
+                    tk.Label(row, text="open", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=4)
+            prog = tk.Frame(self.item_box, bg=BG, padx=10, pady=8)
+            prog.pack(fill="x", pady=(10, 0))
+            for (have, need), (n, ws) in zip(g.progress(item["mods"]), g.groups):
+                label = "Must have" if n == len(ws) else f"Any {n} of {len(ws)}"
+                tk.Label(prog, text=f"{label}:  {min(have, need)} of {need}", bg=BG,
+                         fg=GREEN if have >= need else TEXT, font=("Segoe UI", 9)).pack(anchor="w")
+        # ---- do this next
+        if item is None:
+            tk.Label(self.next_box, text="DO THIS NEXT", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 9)).pack(
+                anchor="w")
+            tk.Label(self.next_box, text="Copy your item (Ctrl+Alt+C) and the next step shows here.", bg=CARD,
+                     fg=TEXT, font=("Segoe UI", 11), wraplength=480, justify="left").pack(anchor="w", pady=(6, 0))
+            cur = None
+        else:
+            adv = GD.advise(self.policy, item)
+            cur = adv["step"]
+            n = self._step_n(cur)
+            title = {"done": "Done: every stat you asked for is on the item.",
+                     "restart": "Put this one aside and start a new base (step 1).",
+                     "stuck": "This item can't get there with this route: start a new base."}.get(cur)
+            if title is None:
+                st = next((s for s in self.steps if s["id"] == cur), None)
+                title = st["title"] if st else GD._act_text(self.policy, cur)
+            tk.Label(self.next_box, text="DO THIS NEXT" + (f"  ·  STEP {n}" if n and cur != "done" else ""),
+                     bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 9)).pack(anchor="w")
+            tk.Label(self.next_box, text=title.replace("After a miss: ", "").capitalize() if title else "",
+                     bg=CARD, fg=GREEN if cur == "done" else TEXT, font=("Segoe UI Semibold", 13),
+                     wraplength=480, justify="left").pack(anchor="w", pady=(6, 8))
+            if adv["chance"] is not None and cur not in ("done", "restart", "stuck"):
+                removal = adv["action"]["use"] in ("Annulment",) or adv["action"].get("low")
+                what = "removes a mod you don't want" if removal else "lands a stat you want"
+                tk.Label(self.next_box, text=f"Chance it {what}: {GD.one_in(adv['chance'])}", bg=CARD, fg=GREEN,
+                         font=("Segoe UI", 10)).pack(anchor="w")
+            if cur not in ("done",):
+                tk.Label(self.next_box, text="Then press Ctrl+Alt+C on the item again.", bg=CARD, fg=MUTED,
+                         font=("Segoe UI", 9)).pack(anchor="w", pady=(6, 0))
+        # ---- the route
+        tk.Label(self.route_box, text="THE ROUTE", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 9)).pack(
+            anchor="w", pady=(0, 6))
+        for st in self.steps:
+            here = st["id"] == cur or (cur == "restart" and st["id"] == "buy")
+            row = tk.Frame(self.route_box, bg=CARD)
+            row.pack(fill="x", pady=1)
+            tk.Label(row, text="▶" if here else "○", bg=CARD, fg=ACCENT if here else MUTED,
+                     font=("Segoe UI", 9), width=2).pack(side="left")
+            tk.Label(row, text=f"{st['n']}  {st['title']}"[:90], bg=CARD, fg=TEXT if here else MUTED,
+                     font=("Segoe UI Semibold" if here else "Segoe UI", 9)).pack(side="left")
+            if here:
+                tk.Label(row, text="you are here", bg=CARD, fg=ACCENT, font=("Segoe UI", 9)).pack(side="right")
+
+
 class StatPicker(tk.Toplevel):
     """Item types in a side menu, every T1/T2 stat of the chosen type with its odds, up to 3 chosen stats,
     and a cost estimate panel on the right."""
@@ -9656,9 +10452,15 @@ class StatPicker(tk.Toplevel):
     def __init__(self, app, mode="chaos"):
         super().__init__(app)
         self.app = app
-        self.mode = mode                      # "chaos" or "ta"
+        self.mode = mode                      # "chaos", "ta" or "guide" (Craft planner)
         self.ta = mode == "ta"
-        self.title("Choose stats" if SAFE else
+        self.guide = mode == "guide"
+        if self.guide:
+            self.MAX = 10
+            self.group_of = {}                # family -> StringVar "Must have" / "Any of"
+        self._cls_key = "g_class" if self.guide else "ta_item_class" if self.ta else "item_class"
+        self._var_key = "g_base" if self.guide else "ta_variant" if self.ta else "est_variant"
+        self.title("Choose stats - Craft planner" if self.guide else "Choose stats" if SAFE else
                    "Choose stats - " + ("Transmute & Augment" if self.ta else "Chaos spam"))
         self.configure(bg=BG)
         fit_window(self, 1440, 780, 1100, 560)
@@ -9669,11 +10471,18 @@ class StatPicker(tk.Toplevel):
         self.data = app.affixes
         self.pool = app.pool
         first = self.data.class_names()[0] if self.data.class_names() else ""
-        cls_var = app.vars["ta_item_class" if self.ta else "item_class"].get()
+        cls_var = app.vars[self._cls_key].get()
         self.cls = cls_var if cls_var in self.data.classes else first
         self.search_var = tk.StringVar(value="")
-        self.chosen = [(t.family, tk.StringVar(value="T1 only" if t.tiers == ("T1",) else "T1 or T2"))
-                       for t in (app.ta_targets if self.ta else app.targets) if t.family.cls == self.cls]
+        if self.guide:
+            self.chosen = []
+            for fam, depth, group in app.guide_chosen():
+                if fam.cls == self.cls:
+                    self.chosen.append((fam, tk.StringVar(value=GUIDE_DEPTHS.get(depth, "T1 or T2"))))
+                    self.group_of[fam] = tk.StringVar(value=group)
+        else:
+            self.chosen = [(t.family, tk.StringVar(value="T1 only" if t.tiers == ("T1",) else "T1 or T2"))
+                           for t in (app.ta_targets if self.ta else app.targets) if t.family.cls == self.cls]
         self.rows = {}
         self._calc_job = None
         self._calc_seq = 0
@@ -9731,7 +10540,8 @@ class StatPicker(tk.Toplevel):
         self.search_var.trace_add("write", lambda *a: self._fill())
         ttk.Label(top, text="Click to add, click again to remove", style="Muted.TLabel").grid(
             row=0, column=5, sticky="e")
-        self.rune_var = tk.StringVar(value=(app.vars["item_rune"].get() or NO_RUNE) if not self.ta else NO_RUNE)
+        self.rune_var = tk.StringVar(value=(app.vars["g_rune" if self.guide else "item_rune"].get() or NO_RUNE)
+                                     if not self.ta else NO_RUNE)
         self.rune_row = ttk.Frame(top, style="Card.TFrame")
         if not self.ta:                       # Transmute & Augment works on normal bases: no rune there
             self.rune_row.grid(row=1, column=1, columnspan=5, sticky="w", pady=(8, 0))
@@ -9784,8 +10594,11 @@ class StatPicker(tk.Toplevel):
         ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="right")
         ttk.Button(btns, text="Use these stats", style="Hero.TButton", command=self._ok).pack(side="right", padx=(0, 8))
 
-        # ---- right: cost estimate ----
-        self._build_cost(page)
+        # ---- right: cost estimate (the Craft planner finds routes on its own page instead) ----
+        if self.guide:
+            self._build_guide_side(page)
+        else:
+            self._build_cost(page)
 
         self._select_class(self.cls, keep_chosen=True)
 
@@ -9835,14 +10648,14 @@ class StatPicker(tk.Toplevel):
         self.rune_var.set(self.app._rune_label(r) if r in runes else NO_RUNE)
         (self.rune_row.grid() if runes and not self.ta else self.rune_row.grid_remove())
         variants = self.pool.variants(cls)
-        saved = self.app.vars["ta_variant" if self.ta else "est_variant"].get()
-        saved_cls = self.app.vars["ta_item_class" if self.ta else "item_class"].get()
+        saved = self.app.vars[self._var_key].get()
+        saved_cls = self.app.vars[self._cls_key].get()
         if saved in variants and saved_cls == cls:
             self.variant_var.set(saved)
         else:
             self.variant_var.set(self.pool.best_variant(cls, self._targets(), self._rune()) if variants else "")
         self._show_base()
-        if not self.ta:
+        if not self.ta and not self.guide:
             self._frac_options()
         self._fill()
         self._show_chosen()
@@ -9877,7 +10690,7 @@ class StatPicker(tk.Toplevel):
         dropped = [f for f, _ in self.chosen if not self._on_base(f, ids)]
         if dropped:
             self.chosen = [(f, v) for f, v in self.chosen if self._on_base(f, ids)]
-        if not self.ta:
+        if not self.ta and not self.guide:
             self._frac_options()
         self._fill()
         self._show_chosen()
@@ -9931,7 +10744,7 @@ class StatPicker(tk.Toplevel):
 
     def _ilvl(self):
         try:
-            return max(1, int(self.app.vars["est_ilvl"].get()))
+            return max(1, int(self.app.vars["g_ilvl" if self.guide else "est_ilvl"].get()))
         except Exception:
             return 82
 
@@ -10028,7 +10841,9 @@ class StatPicker(tk.Toplevel):
             self.bell()
             self.detail.config(text=f"Up to {self.MAX} stats. Click a chosen stat to remove it first.")
             return
-        self.chosen.append((fam, tk.StringVar(value="T1 only")))
+        self.chosen.append((fam, tk.StringVar(value="T1 only" if not self.guide else "T1 or T2")))
+        if self.guide:
+            self.group_of[fam] = tk.StringVar(value="Must have")
         self._show_chosen()
         self._fill_keep()
 
@@ -10066,7 +10881,13 @@ class StatPicker(tk.Toplevel):
         for fam, var in self.chosen:
             row = tk.Frame(self.chosen_box, bg=CARD)
             row.pack(fill="x", pady=2)
-            cb = ttk.Combobox(row, textvariable=var, values=["T1 only", "T1 or T2"], state="readonly", width=9)
+            if self.guide:
+                gv = self.group_of.setdefault(fam, tk.StringVar(value="Must have"))
+                gb = ttk.Combobox(row, textvariable=gv, values=list(GUIDE_GROUPS), state="readonly", width=10)
+                gb.pack(side="left", padx=(0, 6))
+                gb.bind("<<ComboboxSelected>>", lambda e: self._show_chosen())
+            cb = ttk.Combobox(row, textvariable=var, state="readonly", width=9,
+                              values=list(GUIDE_DEPTHS.values()) if self.guide else ["T1 only", "T1 or T2"])
             cb.pack(side="left")
             cb.bind("<<ComboboxSelected>>", lambda e: self._recalc())
             affix_tag(row, fam.affix).pack(side="left", padx=(10, 0))
@@ -10075,6 +10896,9 @@ class StatPicker(tk.Toplevel):
         n = max(1, len(self.chosen))
         if self.ta:
             n = min(n, 2)
+        if self.guide:
+            n = max(1, sum(1 for f, _v in self.chosen if self.group_of.get(f) and
+                           self.group_of[f].get() == "Any of"))
         self.need_box.config(values=[str(i) for i in range(1, n + 1)])
         try:
             need = int(self.need_var.get())
@@ -10192,7 +11016,30 @@ class StatPicker(tk.Toplevel):
         self.price_note.grid(row=r, column=0, columnspan=2, sticky="w", pady=(4, 0))
         self.last = None
 
+    def _build_guide_side(self, page):
+        outer = tk.Frame(page, bg=BORDER)
+        outer.grid(row=0, column=2, sticky="nse", padx=(10, 0))
+        f = ttk.Frame(outer, style="Card.TFrame", padding=14)
+        f.pack(fill="both", expand=True, padx=1, pady=1)
+        ttk.Label(f, text="YOUR GOAL", style="Title.TLabel").grid(row=0, column=0, columnspan=2, sticky="w",
+                                                                 pady=(0, 10))
+        ttk.Label(f, text="Item level", style="Muted.TLabel").grid(row=1, column=0, sticky="w", pady=3, padx=(0, 10))
+        sp = ttk.Spinbox(f, textvariable=self.app.vars["g_ilvl"], from_=1, to=100, increment=1, width=6,
+                         command=self._fill)
+        sp.grid(row=1, column=1, sticky="w")
+        ttk.Label(f, text="Any of: need", style="Muted.TLabel").grid(row=2, column=0, sticky="w", pady=3,
+                                                                    padx=(0, 10))
+        self.need_var = tk.StringVar(value=str(self.app.vars["g_any_need"].get()))
+        self.need_box = ttk.Combobox(f, textvariable=self.need_var, state="readonly", width=4)
+        self.need_box.grid(row=2, column=1, sticky="w")
+        tk.Label(f, text="Must have: every one of\nthese stats.\n\nAny of: the item needs\nthat many of these.\n\n"
+                         "Tiers count from the best\nthe item level allows.",
+                 bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w").grid(
+            row=3, column=0, columnspan=2, sticky="w", pady=(12, 0))
+
     def _recalc(self):
+        if getattr(self, "guide", False):
+            return
         if self._calc_job:
             self.after_cancel(self._calc_job)
         self._calc_job = self.after(250, self._start_calc)
@@ -10340,6 +11187,16 @@ class StatPicker(tk.Toplevel):
         self._show_money()
 
     def _ok(self):
+        if self.guide:
+            rows = [(f, GUIDE_DEPTH_OF.get(v.get(), 2), self.group_of[f].get() if f in self.group_of else "Must have")
+                    for f, v in self.chosen]
+            try:
+                need = int(self.need_var.get())
+            except Exception:
+                need = 1
+            self.app.guide_set(self.cls, rows, self.variant_var.get(), self._rune(), need)
+            self.destroy()
+            return
         try:
             self.app.vars["ta_need" if self.ta else "need"].set(int(self.need_var.get()))
         except Exception:
