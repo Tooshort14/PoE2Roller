@@ -565,7 +565,7 @@ gF = G.Goal([(1, [lifew])])
 pF = G.Policy(gF, rpool, {"forge": "Perfect"}, E_, "Rings")
 stF, actF, _ = pF.next_action(G.clone(full))
 check(stF == "forge" and actF["use"] == "Reforge" and actF["marks"], (stF, actF))
-check(pF.cost_names(actF) == ["Eternal Gold"] * len(actF["marks"]), pF.cost_names(actF))
+check(pF.cost_names(actF) == ["Eternal Gold"] and len(actF["marks"]) >= 1, ("one material for every marked line", pF.cost_names(actF)))
 rF = G.simulate(pF, runs=40, seed=8, price=lambda n: 1.0)
 gtxt = str(G.guide(rF, rb, 82)) if rF.done else ""
 check(not rF.done or "Reforging Bench" in gtxt, "forge step written")

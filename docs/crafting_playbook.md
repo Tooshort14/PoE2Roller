@@ -90,8 +90,9 @@ At 4 regular mods with one T1 worth locking, a Fracturing Orb locks a random one
 around whatever got locked; discard the base if it locked junk. High-value chests and weapons.
 
 ### 2.12 League: Forgemarks (Conquerors of Wraeclast) — poe2db item texts, read 2026-12-19
-How it works: right-click a material, left-click the modifier you choose; it becomes a Forgemark (the line keeps
-its stats until you reforge). One material per marked line, and an item can carry any number of Forgemarks. At the
+How it works: right-click a material, left-click the item and select the lines to replace; they become Forgemarks
+(each line keeps its stats until you reforge). One material covers every line you select, up to all six (owner, in
+game, 2026-12-19; poe2db's text says "a modifier"). At the
 Reforging Bench every Forgemark turns into a new random modifier from the item's normal pool, and the new line is
 Fractured. An item that already has a Fractured modifier can't be Forgemarked, so it's one reforge per item.
 | Item type | Forgemark (max item level 64) | Greater (new line level 35+) | Perfect (new line level 50+) |
@@ -108,7 +109,7 @@ Fractured. An item that already has a Fractured modifier can't be Forgemarked, s
   minimum modifier level 65. Bloodmarks and Forgemarks can go on the same item before one reforge (the sword post).
 - Confirmed by the owner in game (2026-12-19): you pick which lines get marked (one or all of them); the reforge
   gives no choice, every new line is random.
-- Planner: Forgemark/Greater/Perfect on every junk line of a full item (one material each), and Upgrading
+- Planner: Forgemark/Greater/Perfect on every junk line of a full item (one material in all), and Upgrading
   Forgemarks on low-level items. Bloodforged modifiers aren't in the planner's data yet.
 
 ## 3. Item recipes (what the meta makes, built from the techniques)

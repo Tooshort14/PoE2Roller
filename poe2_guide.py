@@ -1135,9 +1135,10 @@ class Policy:
         elif k == "Reveal":
             return [OMEN["echoes"]] if act.get("echoes") else []
         elif k == "Reforge":
-            return [forge_material(self.cls, act.get("tier", "Forgemark"))] * len(act.get("marks") or [1])
+            # one material marks as many lines as you choose (owner, in game, 2026-12-19)
+            return [forge_material(self.cls, act.get("tier", "Forgemark"))]
         elif k == "Upgrade":
-            return [upgrade_material(self.cls)] * len(act.get("marks") or [1])
+            return [upgrade_material(self.cls)]
         elif k == "Fracture":
             return [FRACTURE]
         elif k == "AbyssEssence":
@@ -2206,12 +2207,14 @@ def howto(pol, step):
                 "Fractured) and no currency can remove it after that.")
     if step == "forge":
         mat = forge_material(pol.cls, o["forge"])
-        return (f"Right-click the {mat}, then left-click a junk line on the item (it gets a Forgemark); repeat for "
-                f"every junk line. Then open the Reforging Bench next to Varric, put the item in and press Reforge.")
+        return (f"Right-click the {mat}, then left-click the item and select every junk line (they get Forgemarks; one "
+                f"{mat} covers them all). Then open the Reforging Bench next to Varric, put the item in and press "
+                f"Reforge.")
     if step == "upgrade":
         mat = upgrade_material(pol.cls)
         return (f"Right-click the {mat}, then left-click a stat that's one tier short (it gets an Upgrading "
-                f"Forgemark); one {mat} per stat. Then put the item in the Reforging Bench and press Reforge.")
+                f"Forgemark); one {mat} covers every stat you select. Then put the item in the Reforging Bench and "
+                f"press Reforge.")
     return ""
 
 
