@@ -6685,11 +6685,14 @@ class App(tk.Tk):
             n_steps = len([s for s in res.steps if res.steps[s][0]]) + 2
             bases = res.per_item(GD.BASE)
             p90 = res.pct_cost()
-            facts = [("Bad run (9 in 10 cost less)", self._g_money(p90) if p90 != float("inf") else "very swingy"),
-                     ("Bases per finished item", f"≈ {bases:,.1f}" if bases < 10 else f"≈ {bases:,.0f}"),
-                     ("Steps", str(n_steps)), ("Kinds of currency", str(len(res.kinds())))]
+            compact = ncol >= 5          # five cards side by side: short labels so the numbers fit
+            facts = [("Bad run" if compact else "Bad run (9 in 10 cost less)",
+                      self._g_money(p90) if p90 != float("inf") else ("swingy" if compact else "very swingy")),
+                     ("Bases" if compact else "Bases per finished item",
+                      f"≈ {bases:,.1f}" if bases < 10 else f"≈ {bases:,.0f}"),
+                     ("Steps", str(n_steps)), ("Currencies" if compact else "Kinds of currency", str(len(res.kinds())))]
             if key == "part":
-                facts[1] = ("Part-done bases", f"≈ {bases:,.1f}")
+                facts[1] = ("Part-done bases" if not compact else "Bases", f"≈ {bases:,.1f}")
             for j, (a_, b_) in enumerate(facts):
                 tk.Label(grid, text=a_, bg=CARD, fg=MUTED, font=("Segoe UI", 9)).grid(row=j, column=0, sticky="w")
                 tk.Label(grid, text=b_, bg=CARD, fg=TEXT, font=("Segoe UI", 9)).grid(row=j, column=1, sticky="e",

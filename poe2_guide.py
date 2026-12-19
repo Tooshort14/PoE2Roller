@@ -1821,7 +1821,7 @@ def _act_text(policy, step):
         e = policy.ess or policy.bonus
         what = e[3].replace("—", "-") if e else "its stat"
         name = o["essence"] if policy.ess else o.get("bonus", "")
-        return f"Use {a(name)}: it makes the item rare and adds {what}"
+        return f"Use {a(name)}: it makes the item rare and gives {what}"
     if step == "regal":
         return f"Use {a(orb('Regal', rt))}"
     if step in ("exalt_prefix", "exalt_suffix"):
@@ -1897,7 +1897,7 @@ def summary(res):
     t = {"Orb": "", "Greater": "Greater ", "Perfect": "Perfect "}
     bits = [f"{t[o['mtier']]}Transmute" + (" + Augment" if "aug" in used else "")]
     if "essence" in used:
-        bits.append(o["essence"])
+        bits.append(o["essence"] or o.get("bonus") or "an essence")
     elif "regal" in used:
         bits.append(f"{t[o['rtier']]}Regal")
     ex = [s for s in used if s.startswith("exalt") or s == "lock"]
@@ -2170,9 +2170,14 @@ def guide(res, base_name, ilvl, start_label=None):
                     for txt in perfect_options(pol, s.split("_")[1]):
                         lines.append(("option", txt))
                 sd = s.split("_")[1] if "_" in s else ""
-                targets = [w.label for w in pol._rollable(pol.goal.wants) if not sd or w.side == sd]
-                what = targets[0] if len(targets) == 1 else "one of " + ", ".join(targets)
-                lines.append(("keep", f"Hit ({one_in(hit)}): {what} lands."))
+                targets = [w.label for w in pol._rollable(pol.goal.wants) if (not sd or w.side == sd)
+                           and w.label != start_label]
+                if targets:
+                    what = targets[0] if len(targets) == 1 else "one of " + ", ".join(targets)
+                    lines.append(("keep", f"Hit ({one_in(hit)}): {what} lands."))
+                if pol.bw:
+                    lines.append(("note", "It also gives the Bloodmark a suffix to replace when the item has no "
+                                          "junk suffix yet."))
                 fx = [b for b in nx if b in fixes]
                 room = f"the {sd} side" if sd else "the item"
                 if fx:
@@ -2557,7 +2562,7 @@ def essence_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, o
                      f"{w.label}."))
     for name, row, eq, like in similar_essences(goal, pool, cls, essences)[:2]:
         jobs.append((name, "bonus", goal, {"bonus": name},
-                     f"{name} adds {row[5].replace('—', '-')} as a guaranteed extra (the same kind as your "
+                     f"{name} gives {row[5].replace('—', '-')} as a guaranteed extra (the same kind as your "
                      f"{like.label}, not one of your picks)."))
     out = []
     grid = [dict(mtier=mt, rtier=rt, omens=om) for mt in TIERS for rt in ("Greater", "Perfect")
