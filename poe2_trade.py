@@ -335,21 +335,6 @@ class TradeClient:
                                   + (f"{left // 60 + (left % 60 > 0)} minutes" if left > 90 else "a minute"))
             raise
 
-    def listings(self, query, league, n=20):
-        """(total listings, [(price dict, seller account name)] of the cheapest n), for one price per seller."""
-        lg = urllib.parse.quote(league)
-        res = self._req(f"{TRADE_API}/search/poe2/{lg}", query)
-        ids = (res.get("result") or [])[:n]
-        out = []
-        for i in range(0, len(ids), 10):                 # the fetch endpoint takes 10 ids at a time
-            got = self._req(f"{TRADE_API}/fetch/{','.join(ids[i:i + 10])}?query={res.get('id', '')}&realm=poe2")
-            for it in got.get("result") or []:
-                lst = (it or {}).get("listing") or {}
-                if lst.get("price"):
-                    out.append((lst["price"], (lst.get("account") or {}).get("name", ""),
-                                ((it or {}).get("item") or {}).get("baseType", "")))
-        return res.get("total", len(ids)), out
-
     def prices(self, query, league, n=10):
         """(total listings, [price dicts of the cheapest n])."""
         lg = urllib.parse.quote(league)

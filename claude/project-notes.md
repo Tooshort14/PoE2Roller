@@ -329,3 +329,8 @@ one down, allowing 2x listing bias per step (gloves control). The first pass com
 low rolls are rarely listed, which made every stat look far flatter than it is. Most stats measured at 1 or steeper, so the
 default went back to 1 (Craft of Exile as-is); 5 stats measured flatter keep their own value. Effect: 2-stat top-tier crafts
 cost far more again (bow 2xT1 ~3,400 Div vs 113 market). No starter craft beats its market; the loss is real (drops flood it).
+
+### Craft for profit: removed (2026-12-20, owner's decision C)
+With corrected odds no common craft beat its market (drops flood it), so the page, poe2_profit.py, the starter list and
+TradeClient.listings came out; the app is back to v0.14.0 apart from the roll weight calibration (kept, tests in
+tests/smoke_calibration.py). The idea is in git history (commits 781b1bc..2612af2) if it's ever wanted again.
