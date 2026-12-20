@@ -74,9 +74,6 @@ Done means all seven steps are finished or the report says which one wasn't and 
 - Anything that clicks, types or moves the mouse is blocked in Safe with `_no_input()` and covered in
   `tests/smoke_safe.py`. In Safe the app never presses a key at all.
 - My shop never drops prices unattended.
-- No automatic trade site scanner. GGG's terms restrict bots and data extraction on its website. Trade lookups
-  run on a click, few at a time, through `TradeClient`, which follows the rate limits. Find routes makes at most
-  4 searches; about 15 in a row once got the owner limited for minutes.
 - Mobalytics bans automated reading and poe.ninja's builds data isn't for third parties: the owner pastes those.
 
 ## Crafting rules the owner settled

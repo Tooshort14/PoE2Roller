@@ -1,57 +1,1173 @@
 {
-  "version": "1.0",
-  "note": "Starter list of crafts players keep buying (patch 1.0). Stats are what the planner crafts; prices are checked live when you click.",
-  "ideas": [
-    {"id": "ring-life-fire-cold", "cls": "Rings", "name": "Life + fire + cold res ring", "stats": [{"affix": "Prefix", "family": "IncreasedLife", "depth": 2}, {"affix": "Suffix", "family": "FireResistance", "depth": 2}, {"affix": "Suffix", "family": "ColdResistance", "depth": 2}]},
-    {"id": "ring-life-cold-light", "cls": "Rings", "name": "Life + cold + lightning res ring", "stats": [{"affix": "Prefix", "family": "IncreasedLife", "depth": 2}, {"affix": "Suffix", "family": "ColdResistance", "depth": 2}, {"affix": "Suffix", "family": "LightningResistance", "depth": 2}]},
-    {"id": "ring-life-fire-light", "cls": "Rings", "name": "Life + fire + lightning res ring", "stats": [{"affix": "Prefix", "family": "IncreasedLife", "depth": 2}, {"affix": "Suffix", "family": "FireResistance", "depth": 2}, {"affix": "Suffix", "family": "LightningResistance", "depth": 2}]},
-    {"id": "ring-rarity", "cls": "Rings", "name": "Rarity ring", "stats": [{"affix": "Prefix", "family": "ItemFoundRarityIncreasePrefix", "depth": 2}, {"affix": "Suffix", "family": "ItemFoundRarityIncrease", "depth": 2}, {"affix": "Suffix", "family": "AllResistances", "depth": 3}]},
-    {"id": "ring-attack", "cls": "Rings", "name": "Attack ring", "stats": [{"affix": "Prefix", "family": "PhysicalDamage", "depth": 2}, {"affix": "Prefix", "family": "IncreasedAccuracy", "depth": 2}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 3}]},
-    {"id": "ring-caster", "cls": "Rings", "name": "Caster ring", "stats": [{"affix": "Suffix", "family": "IncreasedCastSpeed", "depth": 2}, {"affix": "Prefix", "family": "IncreasedMana", "depth": 2}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 3}]},
-
-    {"id": "amu-spell-levels", "cls": "Amulets", "name": "+Spell levels amulet", "stats": [{"affix": "Suffix", "family": "GlobalIncreaseSpellSkillGemLevel", "depth": 2}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 3}, {"affix": "Prefix", "family": "BaseSpirit", "depth": 3}]},
-    {"id": "amu-minion-levels", "cls": "Amulets", "name": "+Minion levels amulet", "stats": [{"affix": "Suffix", "family": "GlobalIncreaseMinionSpellSkillGemLevel", "depth": 2}, {"affix": "Prefix", "family": "BaseSpirit", "depth": 2}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 3}]},
-    {"id": "amu-projectile-levels", "cls": "Amulets", "name": "+Projectile levels amulet", "stats": [{"affix": "Suffix", "family": "GlobalIncreaseProjectileSkillGemLevel", "depth": 2}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 3}, {"affix": "Suffix", "family": "CriticalStrikeMultiplier", "depth": 3}]},
-    {"id": "amu-melee-levels", "cls": "Amulets", "name": "+Melee levels amulet", "stats": [{"affix": "Suffix", "family": "GlobalIncreaseMeleeSkillGemLevel", "depth": 2}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 3}, {"affix": "Prefix", "family": "MaximumLifeIncreasePercent", "depth": 3}]},
-    {"id": "amu-es", "cls": "Amulets", "name": "Energy shield amulet", "stats": [{"affix": "Prefix", "family": "GlobalEnergyShieldPercent", "depth": 2}, {"affix": "Prefix", "family": "EnergyShield", "depth": 2}, {"affix": "Prefix", "family": "BaseSpirit", "depth": 3}]},
-    {"id": "amu-rarity", "cls": "Amulets", "name": "Rarity amulet", "stats": [{"affix": "Prefix", "family": "ItemFoundRarityIncreasePrefix", "depth": 2}, {"affix": "Suffix", "family": "ItemFoundRarityIncrease", "depth": 2}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 3}]},
-
-    {"id": "belt-life-res", "cls": "Belts", "name": "Life + 2 res belt", "stats": [{"affix": "Prefix", "family": "IncreasedLife", "depth": 2}, {"affix": "Suffix", "family": "FireResistance", "depth": 2}, {"affix": "Suffix", "family": "ColdResistance", "depth": 2}]},
-    {"id": "belt-life-chaos", "cls": "Belts", "name": "Life + chaos res belt", "stats": [{"affix": "Prefix", "family": "IncreasedLife", "depth": 2}, {"affix": "Suffix", "family": "ChaosResistance", "depth": 2}, {"affix": "Suffix", "family": "LightningResistance", "depth": 2}]},
-
-    {"id": "boots-ms-life-fire", "cls": "Boots", "name": "Movement speed + life + fire res boots", "stats": [{"affix": "Prefix", "family": "MovementVelocity", "depth": 2}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 2}, {"affix": "Suffix", "family": "FireResistance", "depth": 2}]},
-    {"id": "boots-ms-life-2res", "cls": "Boots", "name": "Movement speed + life + 2 res boots", "stats": [{"affix": "Prefix", "family": "MovementVelocity", "depth": 2}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 2}, {"affix": "Suffix", "family": "ColdResistance", "depth": 2}, {"affix": "Suffix", "family": "LightningResistance", "depth": 2}]},
-    {"id": "boots-ms-rarity", "cls": "Boots", "name": "Movement speed + rarity boots", "stats": [{"affix": "Prefix", "family": "MovementVelocity", "depth": 2}, {"affix": "Suffix", "family": "ItemFoundRarityIncrease", "depth": 2}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 3}]},
-
-    {"id": "gloves-attack", "cls": "Gloves", "name": "Attack gloves", "stats": [{"affix": "Prefix", "family": "PhysicalDamage", "depth": 2}, {"affix": "Suffix", "family": "IncreasedAttackSpeed", "depth": 2}, {"affix": "Prefix", "family": "IncreasedAccuracy", "depth": 2}]},
-    {"id": "gloves-melee-levels", "cls": "Gloves", "name": "+Melee levels gloves", "stats": [{"affix": "Suffix", "family": "GlobalIncreaseMeleeSkillGemLevel", "depth": 1}, {"affix": "Suffix", "family": "IncreasedAttackSpeed", "depth": 2}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 3}]},
-    {"id": "gloves-crit", "cls": "Gloves", "name": "Crit + attack speed gloves", "stats": [{"affix": "Suffix", "family": "CriticalStrikeChance", "depth": 2}, {"affix": "Suffix", "family": "IncreasedAttackSpeed", "depth": 2}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 3}]},
-
-    {"id": "helm-minion-levels", "cls": "Helmets", "name": "+Minion levels helmet", "stats": [{"affix": "Suffix", "family": "GlobalIncreaseMinionSpellSkillGemLevel", "depth": 1}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 2}, {"affix": "Suffix", "family": "FireResistance", "depth": 3}]},
-    {"id": "helm-life-res", "cls": "Helmets", "name": "Life + 2 res helmet", "stats": [{"affix": "Prefix", "family": "IncreasedLife", "depth": 2}, {"affix": "Suffix", "family": "ColdResistance", "depth": 2}, {"affix": "Suffix", "family": "LightningResistance", "depth": 2}]},
-    {"id": "helm-es", "cls": "Helmets", "name": "Energy shield helmet", "stats": [{"affix": "Prefix", "family": "LocalEnergyShieldPercent", "depth": 2}, {"affix": "Prefix", "family": "LocalEnergyShield", "depth": 2}, {"affix": "Prefix", "family": "LocalIncreasedEnergyShieldAndLife", "depth": 2}]},
-
-    {"id": "body-es-spirit", "cls": "Body Armours", "name": "Energy shield + spirit body armour", "stats": [{"affix": "Prefix", "family": "BaseSpirit", "depth": 2}, {"affix": "Prefix", "family": "LocalEnergyShieldPercent", "depth": 2}, {"affix": "Prefix", "family": "LocalIncreasedEnergyShieldAndBase", "depth": 2}]},
-    {"id": "body-es-life", "cls": "Body Armours", "name": "Energy shield + life body armour", "stats": [{"affix": "Prefix", "family": "LocalEnergyShieldPercent", "depth": 2}, {"affix": "Prefix", "family": "LocalIncreasedEnergyShieldAndLife", "depth": 2}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 2}]},
-    {"id": "body-eva-life", "cls": "Body Armours", "name": "Evasion + life body armour", "stats": [{"affix": "Prefix", "family": "LocalEvasionRatingIncreasePercent", "depth": 2}, {"affix": "Prefix", "family": "LocalIncreasedEvasionAndLife", "depth": 2}, {"affix": "Prefix", "family": "IncreasedLife", "depth": 2}]},
-    {"id": "body-life-res", "cls": "Body Armours", "name": "Life + 2 res body armour", "stats": [{"affix": "Prefix", "family": "IncreasedLife", "depth": 2}, {"affix": "Suffix", "family": "FireResistance", "depth": 2}, {"affix": "Suffix", "family": "ColdResistance", "depth": 2}]},
-
-    {"id": "wand-spell", "cls": "Wands", "name": "+Spell levels wand", "stats": [{"affix": "Prefix", "family": "GlobalIncreaseSpellSkillGemLevelWeapon", "depth": 2}, {"affix": "Prefix", "family": "WandMoreSpellDamage", "depth": 2}, {"affix": "Suffix", "family": "IncreasedCastSpeed", "depth": 2}]},
-    {"id": "wand-lightning", "cls": "Wands", "name": "+Lightning spell levels wand", "stats": [{"affix": "Prefix", "family": "GlobalIncreaseLightningSpellSkillGemLevelWeapon", "depth": 2}, {"affix": "Prefix", "family": "WandMoreSpellDamage", "depth": 2}, {"affix": "Suffix", "family": "IncreasedCastSpeed", "depth": 2}]},
-    {"id": "wand-cold", "cls": "Wands", "name": "+Cold spell levels wand", "stats": [{"affix": "Prefix", "family": "GlobalIncreaseColdSpellSkillGemLevelWeapon", "depth": 2}, {"affix": "Prefix", "family": "WandMoreSpellDamage", "depth": 2}, {"affix": "Suffix", "family": "SpellCriticalStrikeMultiplier", "depth": 2}]},
-    {"id": "staff-spell", "cls": "Staves", "name": "+Spell levels staff", "stats": [{"affix": "Prefix", "family": "GlobalIncreaseSpellSkillGemLevelWeapon", "depth": 2}, {"affix": "Prefix", "family": "StaffMoreSpellDamage", "depth": 2}, {"affix": "Suffix", "family": "IncreasedCastSpeed", "depth": 2}]},
-    {"id": "staff-fire", "cls": "Staves", "name": "+Fire spell levels staff", "stats": [{"affix": "Prefix", "family": "GlobalIncreaseFireSpellSkillGemLevelWeapon", "depth": 2}, {"affix": "Prefix", "family": "StaffMoreSpellDamage", "depth": 2}, {"affix": "Suffix", "family": "IncreasedCastSpeed", "depth": 2}]},
-    {"id": "sceptre-minion", "cls": "Sceptres", "name": "Minion sceptre", "stats": [{"affix": "Prefix", "family": "GlobalIncreaseMinionSpellSkillGemLevelWeapon", "depth": 2}, {"affix": "Prefix", "family": "LocalIncreasedSpiritPercent", "depth": 2}, {"affix": "Suffix", "family": "MinionLife", "depth": 2}]},
-    {"id": "focus-spell", "cls": "Foci", "name": "+Spell level focus", "stats": [{"affix": "Prefix", "family": "GlobalIncreaseSpellSkillGemLevel", "depth": 1}, {"affix": "Prefix", "family": "LocalEnergyShieldPercent", "depth": 2}, {"affix": "Suffix", "family": "IncreasedCastSpeed", "depth": 2}]},
-    {"id": "quiver-proj", "cls": "Quivers", "name": "+Projectile level quiver", "stats": [{"affix": "Suffix", "family": "GlobalIncreaseProjectileSkillGemLevel", "depth": 1}, {"affix": "Suffix", "family": "IncreasedAttackSpeed", "depth": 2}, {"affix": "Prefix", "family": "DamageWithBowSkills", "depth": 2}]},
-
-    {"id": "bow-phys", "cls": "Bows", "name": "Physical bow", "stats": [{"affix": "Prefix", "family": "LocalPhysicalDamagePercent", "depth": 2}, {"affix": "Prefix", "family": "LocalPhysicalDamage", "depth": 2}, {"affix": "Suffix", "family": "LocalIncreasedAttackSpeed", "depth": 2}]},
-    {"id": "bow-levels", "cls": "Bows", "name": "+Projectile levels bow", "stats": [{"affix": "Suffix", "family": "GlobalIncreaseProjectileSkillGemLevelWeapon", "depth": 2}, {"affix": "Prefix", "family": "LocalPhysicalDamagePercent", "depth": 2}, {"affix": "Suffix", "family": "LocalIncreasedAttackSpeed", "depth": 2}]},
-    {"id": "xbow-phys", "cls": "Crossbows", "name": "Physical crossbow", "stats": [{"affix": "Prefix", "family": "LocalPhysicalDamagePercent", "depth": 2}, {"affix": "Prefix", "family": "LocalPhysicalDamage", "depth": 2}, {"affix": "Suffix", "family": "LocalIncreasedAttackSpeed", "depth": 2}]},
-    {"id": "spear-phys", "cls": "Spears", "name": "Physical spear", "stats": [{"affix": "Prefix", "family": "LocalPhysicalDamagePercent", "depth": 2}, {"affix": "Prefix", "family": "LocalPhysicalDamage", "depth": 2}, {"affix": "Suffix", "family": "LocalIncreasedAttackSpeed", "depth": 2}]},
-    {"id": "qstaff-phys", "cls": "Quarterstaves", "name": "Physical quarterstaff", "stats": [{"affix": "Prefix", "family": "LocalPhysicalDamagePercent", "depth": 2}, {"affix": "Prefix", "family": "LocalPhysicalDamage", "depth": 2}, {"affix": "Suffix", "family": "LocalIncreasedAttackSpeed", "depth": 2}]},
-    {"id": "mace2-phys", "cls": "Two Hand Maces", "name": "Physical two-hand mace", "stats": [{"affix": "Prefix", "family": "LocalPhysicalDamagePercent", "depth": 2}, {"affix": "Prefix", "family": "LocalPhysicalDamage", "depth": 2}, {"affix": "Suffix", "family": "LocalIncreasedAttackSpeed", "depth": 2}]},
-    {"id": "mace1-phys", "cls": "One Hand Maces", "name": "Physical one-hand mace", "stats": [{"affix": "Prefix", "family": "LocalPhysicalDamagePercent", "depth": 2}, {"affix": "Prefix", "family": "LocalPhysicalDamage", "depth": 2}, {"affix": "Suffix", "family": "LocalIncreasedAttackSpeed", "depth": 2}]},
-    {"id": "sword2-phys", "cls": "Two Hand Swords", "name": "Physical two-hand sword", "stats": [{"affix": "Prefix", "family": "LocalPhysicalDamagePercent", "depth": 2}, {"affix": "Prefix", "family": "LocalPhysicalDamage", "depth": 2}, {"affix": "Suffix", "family": "LocalIncreasedAttackSpeed", "depth": 2}]}
-  ]
+ "version": "1.0",
+ "note": "Starter list of crafts players keep buying (patch 1.0). Stats are what the planner crafts; prices are checked live when you click.",
+ "ideas": [
+  {
+   "id": "ring-life-fire-cold",
+   "cls": "Rings",
+   "name": "Life + fire + cold res ring",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "FireResistance",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "ColdResistance",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "ring-life-cold-light",
+   "cls": "Rings",
+   "name": "Life + cold + lightning res ring",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "ColdResistance",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "LightningResistance",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "ring-life-fire-light",
+   "cls": "Rings",
+   "name": "Life + fire + lightning res ring",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "FireResistance",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "LightningResistance",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "ring-rarity",
+   "cls": "Rings",
+   "name": "Rarity ring",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "ItemFoundRarityIncreasePrefix",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "ItemFoundRarityIncrease",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "AllResistances",
+     "depth": 3
+    }
+   ]
+  },
+  {
+   "id": "ring-attack",
+   "cls": "Rings",
+   "name": "Attack ring",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "PhysicalDamage",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedAccuracy",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 3
+    }
+   ]
+  },
+  {
+   "id": "ring-caster",
+   "cls": "Rings",
+   "name": "Caster ring",
+   "stats": [
+    {
+     "affix": "Suffix",
+     "family": "IncreasedCastSpeed",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedMana",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 3
+    }
+   ]
+  },
+  {
+   "id": "amu-spell-levels",
+   "cls": "Amulets",
+   "name": "+Spell levels amulet",
+   "stats": [
+    {
+     "affix": "Suffix",
+     "family": "GlobalIncreaseSpellSkillGemLevel",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 3
+    },
+    {
+     "affix": "Prefix",
+     "family": "BaseSpirit",
+     "depth": 3
+    }
+   ]
+  },
+  {
+   "id": "amu-minion-levels",
+   "cls": "Amulets",
+   "name": "+Minion levels amulet",
+   "stats": [
+    {
+     "affix": "Suffix",
+     "family": "GlobalIncreaseMinionSpellSkillGemLevel",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "BaseSpirit",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 3
+    }
+   ]
+  },
+  {
+   "id": "amu-projectile-levels",
+   "cls": "Amulets",
+   "name": "+Projectile levels amulet",
+   "stats": [
+    {
+     "affix": "Suffix",
+     "family": "GlobalIncreaseProjectileSkillGemLevel",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 3
+    },
+    {
+     "affix": "Suffix",
+     "family": "CriticalStrikeMultiplier",
+     "depth": 3
+    }
+   ]
+  },
+  {
+   "id": "amu-melee-levels",
+   "cls": "Amulets",
+   "name": "+Melee levels amulet",
+   "stats": [
+    {
+     "affix": "Suffix",
+     "family": "GlobalIncreaseMeleeSkillGemLevel",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 3
+    },
+    {
+     "affix": "Prefix",
+     "family": "MaximumLifeIncreasePercent",
+     "depth": 3
+    }
+   ]
+  },
+  {
+   "id": "amu-es",
+   "cls": "Amulets",
+   "name": "Energy shield amulet",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "GlobalEnergyShieldPercent",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "EnergyShield",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "BaseSpirit",
+     "depth": 3
+    }
+   ]
+  },
+  {
+   "id": "amu-rarity",
+   "cls": "Amulets",
+   "name": "Rarity amulet",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "ItemFoundRarityIncreasePrefix",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "ItemFoundRarityIncrease",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 3
+    }
+   ]
+  },
+  {
+   "id": "belt-life-res",
+   "cls": "Belts",
+   "name": "Life + 2 res belt",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "FireResistance",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "ColdResistance",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "belt-life-chaos",
+   "cls": "Belts",
+   "name": "Life + chaos res belt",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "ChaosResistance",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "LightningResistance",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "boots-ms-life-fire",
+   "cls": "Boots",
+   "name": "Movement speed + life + fire res boots",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "MovementVelocity",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "FireResistance",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "boots-ms-life-2res",
+   "cls": "Boots",
+   "name": "Movement speed + life + 2 res boots",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "MovementVelocity",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "ColdResistance",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "LightningResistance",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "boots-ms-rarity",
+   "cls": "Boots",
+   "name": "Movement speed + rarity boots",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "MovementVelocity",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "ItemFoundRarityIncrease",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 3
+    }
+   ]
+  },
+  {
+   "id": "gloves-attack",
+   "cls": "Gloves",
+   "name": "Attack gloves",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "PhysicalDamage",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "IncreasedAttackSpeed",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedAccuracy",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "gloves-melee-levels",
+   "cls": "Gloves",
+   "name": "+Melee levels gloves",
+   "stats": [
+    {
+     "affix": "Suffix",
+     "family": "GlobalIncreaseMeleeSkillGemLevel",
+     "depth": 1
+    },
+    {
+     "affix": "Suffix",
+     "family": "IncreasedAttackSpeed",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 3
+    }
+   ]
+  },
+  {
+   "id": "gloves-crit",
+   "cls": "Gloves",
+   "name": "Crit + attack speed gloves",
+   "stats": [
+    {
+     "affix": "Suffix",
+     "family": "CriticalStrikeChance",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "IncreasedAttackSpeed",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 3
+    }
+   ]
+  },
+  {
+   "id": "helm-minion-levels",
+   "cls": "Helmets",
+   "name": "+Minion levels helmet",
+   "stats": [
+    {
+     "affix": "Suffix",
+     "family": "GlobalIncreaseMinionSpellSkillGemLevel",
+     "depth": 1
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "FireResistance",
+     "depth": 3
+    }
+   ]
+  },
+  {
+   "id": "helm-life-res",
+   "cls": "Helmets",
+   "name": "Life + 2 res helmet",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "ColdResistance",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "LightningResistance",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "helm-es",
+   "cls": "Helmets",
+   "name": "Energy shield helmet",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "LocalEnergyShieldPercent",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalEnergyShield",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalIncreasedEnergyShieldAndLife",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "body-es-spirit",
+   "cls": "Body Armours",
+   "name": "Energy shield + spirit body armour",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "BaseSpirit",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalEnergyShieldPercent",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalIncreasedEnergyShieldAndBase",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "body-es-life",
+   "cls": "Body Armours",
+   "name": "Energy shield + life body armour",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "LocalEnergyShieldPercent",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalIncreasedEnergyShieldAndLife",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "body-eva-life",
+   "cls": "Body Armours",
+   "name": "Evasion + life body armour",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "LocalEvasionRatingIncreasePercent",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalIncreasedEvasionAndLife",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "body-life-res",
+   "cls": "Body Armours",
+   "name": "Life + 2 res body armour",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "FireResistance",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "ColdResistance",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "wand-spell",
+   "cls": "Wands",
+   "name": "+Spell levels wand",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "GlobalIncreaseSpellSkillGemLevelWeapon",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "WandMoreSpellDamage",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "IncreasedCastSpeed",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "wand-lightning",
+   "cls": "Wands",
+   "name": "+Lightning spell levels wand",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "GlobalIncreaseLightningSpellSkillGemLevelWeapon",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "WandMoreSpellDamage",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "IncreasedCastSpeed",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "wand-cold",
+   "cls": "Wands",
+   "name": "+Cold spell levels wand",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "GlobalIncreaseColdSpellSkillGemLevelWeapon",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "WandMoreSpellDamage",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "SpellCriticalStrikeMultiplier",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "staff-spell",
+   "cls": "Staves",
+   "name": "+Spell levels staff",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "GlobalIncreaseSpellSkillGemLevelWeapon",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "StaffMoreSpellDamage",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "IncreasedCastSpeed",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "staff-fire",
+   "cls": "Staves",
+   "name": "+Fire spell levels staff",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "GlobalIncreaseFireSpellSkillGemLevelWeapon",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "StaffMoreSpellDamage",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "IncreasedCastSpeed",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "sceptre-minion",
+   "cls": "Sceptres",
+   "name": "Minion sceptre",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "GlobalIncreaseMinionSpellSkillGemLevelWeapon",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalIncreasedSpiritPercent",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "MinionLife",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "focus-spell",
+   "cls": "Foci",
+   "name": "+Spell level focus",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "GlobalIncreaseSpellSkillGemLevel",
+     "depth": 1
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalEnergyShieldPercent",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "IncreasedCastSpeed",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "quiver-proj",
+   "cls": "Quivers",
+   "name": "+Projectile level quiver",
+   "stats": [
+    {
+     "affix": "Suffix",
+     "family": "GlobalIncreaseProjectileSkillGemLevel",
+     "depth": 1
+    },
+    {
+     "affix": "Suffix",
+     "family": "IncreasedAttackSpeed",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "DamageWithBowSkills",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "bow-phys",
+   "cls": "Bows",
+   "name": "Physical bow",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamagePercent",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamage",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "LocalIncreasedAttackSpeed",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "bow-levels",
+   "cls": "Bows",
+   "name": "+Projectile levels bow",
+   "stats": [
+    {
+     "affix": "Suffix",
+     "family": "GlobalIncreaseProjectileSkillGemLevelWeapon",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamagePercent",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "LocalIncreasedAttackSpeed",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "xbow-phys",
+   "cls": "Crossbows",
+   "name": "Physical crossbow",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamagePercent",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamage",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "LocalIncreasedAttackSpeed",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "spear-phys",
+   "cls": "Spears",
+   "name": "Physical spear",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamagePercent",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamage",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "LocalIncreasedAttackSpeed",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "qstaff-phys",
+   "cls": "Quarterstaves",
+   "name": "Physical quarterstaff",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamagePercent",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamage",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "LocalIncreasedAttackSpeed",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "mace2-phys",
+   "cls": "Two Hand Maces",
+   "name": "Physical two-hand mace",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamagePercent",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamage",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "LocalIncreasedAttackSpeed",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "mace1-phys",
+   "cls": "One Hand Maces",
+   "name": "Physical one-hand mace",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamagePercent",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamage",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "LocalIncreasedAttackSpeed",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "sword2-phys",
+   "cls": "Two Hand Swords",
+   "name": "Physical two-hand sword",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamagePercent",
+     "depth": 2
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamage",
+     "depth": 2
+    },
+    {
+     "affix": "Suffix",
+     "family": "LocalIncreasedAttackSpeed",
+     "depth": 2
+    }
+   ]
+  },
+  {
+   "id": "wand-spell-top",
+   "cls": "Wands",
+   "name": "Top +spell levels wand",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "GlobalIncreaseSpellSkillGemLevelWeapon",
+     "depth": 1
+    },
+    {
+     "affix": "Prefix",
+     "family": "WandMoreSpellDamage",
+     "depth": 1
+    }
+   ],
+   "note": "Two top stats: the part buyers pay for."
+  },
+  {
+   "id": "staff-light-top",
+   "cls": "Staves",
+   "name": "Top +lightning levels staff",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "GlobalIncreaseLightningSpellSkillGemLevelWeapon",
+     "depth": 1
+    },
+    {
+     "affix": "Prefix",
+     "family": "StaffMoreSpellDamage",
+     "depth": 2
+    }
+   ],
+   "note": "Two top stats: the part buyers pay for."
+  },
+  {
+   "id": "staff-spell-top",
+   "cls": "Staves",
+   "name": "Top +spell levels staff",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "GlobalIncreaseSpellSkillGemLevelWeapon",
+     "depth": 1
+    },
+    {
+     "affix": "Prefix",
+     "family": "StaffMoreSpellDamage",
+     "depth": 1
+    }
+   ],
+   "note": "Two top stats: the part buyers pay for."
+  },
+  {
+   "id": "bow-phys-top",
+   "cls": "Bows",
+   "name": "Top physical bow",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamagePercent",
+     "depth": 1
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamage",
+     "depth": 1
+    }
+   ],
+   "note": "Two top stats: the part buyers pay for."
+  },
+  {
+   "id": "xbow-phys-top",
+   "cls": "Crossbows",
+   "name": "Top physical crossbow",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamagePercent",
+     "depth": 1
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamage",
+     "depth": 1
+    }
+   ],
+   "note": "Two top stats: the part buyers pay for."
+  },
+  {
+   "id": "spear-phys-top",
+   "cls": "Spears",
+   "name": "Top physical spear",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamagePercent",
+     "depth": 1
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamage",
+     "depth": 1
+    }
+   ],
+   "note": "Two top stats: the part buyers pay for."
+  },
+  {
+   "id": "qstaff-top",
+   "cls": "Quarterstaves",
+   "name": "Top quarterstaff",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "LocalPhysicalDamagePercent",
+     "depth": 1
+    },
+    {
+     "affix": "Suffix",
+     "family": "LocalIncreasedAttackSpeed",
+     "depth": 1
+    }
+   ],
+   "note": "Two top stats: the part buyers pay for."
+  },
+  {
+   "id": "amu-spell-spirit",
+   "cls": "Amulets",
+   "name": "+Spell levels + spirit amulet",
+   "stats": [
+    {
+     "affix": "Suffix",
+     "family": "GlobalIncreaseSpellSkillGemLevel",
+     "depth": 1
+    },
+    {
+     "affix": "Prefix",
+     "family": "BaseSpirit",
+     "depth": 1
+    }
+   ],
+   "note": "Two top stats: the part buyers pay for."
+  },
+  {
+   "id": "amu-minion-spirit",
+   "cls": "Amulets",
+   "name": "+Minion levels + spirit amulet",
+   "stats": [
+    {
+     "affix": "Suffix",
+     "family": "GlobalIncreaseMinionSpellSkillGemLevel",
+     "depth": 1
+    },
+    {
+     "affix": "Prefix",
+     "family": "BaseSpirit",
+     "depth": 1
+    }
+   ],
+   "note": "Two top stats: the part buyers pay for."
+  },
+  {
+   "id": "boots-ms-life-top",
+   "cls": "Boots",
+   "name": "35% movement speed + top life boots",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "MovementVelocity",
+     "depth": 1
+    },
+    {
+     "affix": "Prefix",
+     "family": "IncreasedLife",
+     "depth": 1
+    }
+   ],
+   "note": "Two top stats: the part buyers pay for."
+  },
+  {
+   "id": "gloves-melee-as",
+   "cls": "Gloves",
+   "name": "+Melee levels + attack speed gloves",
+   "stats": [
+    {
+     "affix": "Suffix",
+     "family": "GlobalIncreaseMeleeSkillGemLevel",
+     "depth": 1
+    },
+    {
+     "affix": "Suffix",
+     "family": "IncreasedAttackSpeed",
+     "depth": 1
+    }
+   ],
+   "note": "Two top stats: the part buyers pay for."
+  },
+  {
+   "id": "sceptre-minion-top",
+   "cls": "Sceptres",
+   "name": "Top minion sceptre",
+   "stats": [
+    {
+     "affix": "Prefix",
+     "family": "GlobalIncreaseMinionSpellSkillGemLevelWeapon",
+     "depth": 1
+    },
+    {
+     "affix": "Prefix",
+     "family": "LocalIncreasedSpiritPercent",
+     "depth": 1
+    }
+   ],
+   "note": "Two top stats: the part buyers pay for."
+  }
+ ]
 }
