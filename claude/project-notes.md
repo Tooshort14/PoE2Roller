@@ -302,3 +302,15 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   `_keeps` keeps Well/essence stats on a base change. Tooltips don't show when something covers their widget.
 - PC restart script (claude_test\restart_live.ps1) posts WM_CLOSE to every visible app window, dialogs first, then
   "PoE2 Roller*" (CloseMainWindow hit the open picker and the app had to be forced).
+
+## Craft for profit (2026-12-19, local until the owner says push)
+- Page "Craft for profit" (Market, `_build_cfp_tab`, `_cfp_*`), engine `poe2_profit.py`, starter list
+  `data/PoE2_profit_ideas.json` (43 crafts, checked against the data), test `tests/smoke_profit.py`.
+- Pricing rule: instant-buyout rares with every crafted stat at its lowest accepted tier's floor; one price per seller;
+  average of the 3 cheapest sellers; 4+ sellers = solid, else one stat dropped = rough, else thin (hidden unless asked).
+  A stat the trade site can't search = not priced. Jewellery and caster weapons are priced across every base of the
+  type (category ids from api/trade2/data/filters, checked 2026-12-19); the craft uses the cheapest listed white base.
+- Up to 4 crafts per click (about 3 searches each). Build links: pobb.in, poe2db, pastebin (poe.ninja refused).
+- Live run 2026-12-19 (owner's prices): MS+life+fire boots, life+fire+cold ring, +spell levels wand all priced from
+  20 sellers and all big losses (rings sell ~5 Ex, cost ~69 Div): three exact T1/T2 stats cost far more to craft than
+  the market pays. The starter list needs crafts that pay; not found yet.
