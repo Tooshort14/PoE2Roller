@@ -33,6 +33,21 @@ for it in ideas:
           f"{it['id']}: fits 3+3")
     check(len({(f.affix, f.family) for f, _d in fams}) == len(fams), f"{it['id']}: no stat twice")
 
+# --- tier calibration: flattening keeps each stat's total chance, measured stats use their own setting
+raw = AX.ModPool(tier_alpha=1.0); cal = AX.ModPool()
+check(isinstance(cal.tier_alpha, dict) and cal.tier_alpha["default"] == 0.35, "calibration file loaded by default")
+for cls_, base_, fam_ in (("Wands", "Twisted Wand", "WandMoreSpellDamage"), ("Bows", "Fanatic Bow", "LocalPhysicalDamagePercent"),
+                          ("Rings", "Gold Ring", "IncreasedLife")):
+    r_ = [m for m in raw.data[cls_][base_]["prefix"] if m[0] == fam_]
+    c_ = [m for m in cal.data[cls_][base_]["prefix"] if m[0] == fam_]
+    check(abs(sum(m[3] for m in r_) - sum(m[3] for m in c_)) < 1e-6, f"{fam_}: total weight kept")
+    top_r, top_c = max(r_, key=lambda m: m[2]), max(c_, key=lambda m: m[2])
+    check(top_c[3] >= top_r[3] - 1e-9, f"{fam_}: top tier never rarer than before")
+w_raw = sorted(m[3] for m in raw.data["Wands"]["Twisted Wand"]["prefix"] if m[0] == "WandMoreSpellDamage")
+w_cal = sorted(m[3] for m in cal.data["Wands"]["Twisted Wand"]["prefix"] if m[0] == "WandMoreSpellDamage")
+check(abs(w_cal[0] / w_cal[-1] - (w_raw[0] / w_raw[-1]) ** 0.5) < 1e-6, "wand spell damage: measured setting 0.5")
+check(AX.flatten_tiers([["F", "a", 1, 100, []], ["F", "b", 2, 400, []]], 0.0)[0][3] == 250, "0 = tiers equally likely")
+
 # --- one price per seller, the average of the 3 cheapest sellers
 ls = [(10, "a"), (5, "b"), (6, "b"), (7, "c"), (None, "d"), (8, "e"), (30, "f")]
 p = PF.price_from(ls)

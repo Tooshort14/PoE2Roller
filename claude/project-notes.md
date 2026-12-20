@@ -314,3 +314,11 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
 - Live run 2026-12-19 (owner's prices): MS+life+fire boots, life+fire+cold ring, +spell levels wand all priced from
   20 sellers and all big losses (rings sell ~5 Ex, cost ~69 Div): three exact T1/T2 stats cost far more to craft than
   the market pays. The starter list needs crafts that pay; not found yet.
+- Roll weight calibration (2026-12-19): Craft of Exile's estimates made top tiers 10-20x rarer than low ones on
+  weapon/caster stats (bow 2xT1 cost ~13,000 Div vs 113 Div market). `data/PoE2_tier_calibration.json` + `AX.flatten_tiers`
+  raise the ratio between a family's tiers to a power (default 0.35, measured families their own), keeping each family's
+  total weight. Measured from counts of listed rares at item level 82+ (searches only), with boots movement speed and
+  gloves attack speed (even weights) as the listing-bias control. After: bow ~104 Div vs 113 market. Common rares
+  (rings, boots, wands) still cost far more to craft than they sell for: drops flood those markets.
+- Trade site limits seen 2026-12-19 (X-Rate-Limit-Ip): search 5/10s, 15/60s, 30/300s, 600/6h; penalties 60s, 300s,
+  1800s, 3600s. Fetch has its own tighter limits.

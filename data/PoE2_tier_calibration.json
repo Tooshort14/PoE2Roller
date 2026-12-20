@@ -1,0 +1,60 @@
+{
+ "note": "How much of Craft of Exile's gap between a stat's tiers to keep (1 = all, 0 = every tier equally likely). Measured 2026-12-19 from counts of listed rares at item level 82+ on the trade site, with boots movement speed and gloves attack speed (even weights in the data) as the control for listing bias (top tiers listed 5-11x more than bottom ones).",
+ "default": 0.35,
+ "families": {
+  "WandMoreSpellDamage": 0.5,
+  "StaffMoreSpellDamage": 0.3,
+  "LocalPhysicalDamagePercent": 0.4,
+  "GlobalIncreaseLightningSpellSkillGemLevelWeapon": 0.15
+ },
+ "measurements": {
+  "Wands WandMoreSpellDamage (T1..T6 listed)": [
+   818,
+   941,
+   1846,
+   1203,
+   1122,
+   677
+  ],
+  "Staves GlobalIncreaseLightningSpellSkillGemLevelWeapon (T1..T5)": [
+   2162,
+   2145,
+   1035,
+   207,
+   111
+  ],
+  "Bows LocalPhysicalDamagePercent (T1..T4)": [
+   761,
+   1159,
+   1142,
+   1338
+  ],
+  "Boots MovementVelocity control (T1..T6, 10000 = cap)": [
+   10000,
+   10000,
+   10000,
+   7891,
+   2908,
+   1801
+  ],
+  "Gloves IncreasedAttackSpeed control (T1..T4)": [
+   10000,
+   4356,
+   1085,
+   871
+  ],
+  "Staves StaffMoreSpellDamage (T1..T6)": [
+   1303,
+   1582,
+   2617,
+   1550,
+   1247,
+   582
+  ],
+  "Wands GlobalIncreaseSpellSkillGemLevelWeapon (T1..T3, mild in the data: kept at default)": [
+   1861,
+   1152,
+   1175
+  ]
+ }
+}

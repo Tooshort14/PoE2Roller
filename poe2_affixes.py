@@ -555,7 +555,7 @@ class ModPool:
     data[item class][base name] is that base's pool. The game files only say whether a mod can roll (weight 1/0);
     the real weights are hidden."""
 
-    def __init__(self, path=None, weights_path=None):
+    def __init__(self, path=None, weights_path=None, tier_alpha=None):
         self.path = path or pool_path()
         self.data, self.info, self.error = {}, {}, None
         self.weighted = {}              # (item class, base) -> Craft of Exile item type whose weights are used
@@ -575,6 +575,14 @@ class ModPool:
                         self.info[cls][name] = (group, lvl)
         except Exception as e:
             self.error = f"Could not read {self.path}: {e}"
+        self.tier_alpha = tier_alpha if tier_alpha is not None else TIER_ALPHA
+        if self.tier_alpha is None:
+            try:
+                import json as _j
+                with open(os.path.join(os.path.dirname(self.path), CALIBRATION_FILE), encoding="utf-8") as f:
+                    self.tier_alpha = _j.load(f)
+            except (OSError, ValueError):
+                self.tier_alpha = 1.0             # no calibration file: Craft of Exile's weights as they are
         self._apply_weights(weights_path or os.path.join(os.path.dirname(self.path), "PoE2_mod_weights.json"))
         raw = load_runes(os.path.join(os.path.dirname(self.path), RUNE_FILE))
         self.runes = raw.get("runes", {})          # rune name -> {"tag", "kind", "goes_in", "classes"}
@@ -620,7 +628,7 @@ class ModPool:
                         for m in rows:
                             w = 0 if m[3] <= 0 else table.get(m[1]) or median(by_fam.get(m[0]) or known)
                             out.append([m[0], m[1], m[2], w, m[4]] + list(m[5:]))
-                        new[kind] = out
+                        new[kind] = flatten_tiers(out, self.tier_alpha)
                     for k, v in pool.items():
                         new.setdefault(k, v)
                     cache[key] = new
@@ -691,6 +699,39 @@ class ModPool:
             if all(target_ids(t) & ids for t in targets):
                 return v
         return vs[0] if vs else ""
+
+
+# How much of Craft of Exile's gap between a stat's tiers to keep (1 = all of it, 0 = every tier equally likely).
+# Their estimates make top tiers 10-20x rarer than low ones; counts of listed rares (item level 82+, 2026-12-19:
+# wands' "more Spell Damage" T1 818, T2 941, T3 1846, T4 1203, T5 1122, T6 677 listed) show nothing like that.
+TIER_ALPHA = None              # None = data/PoE2_tier_calibration.json (default + measured families); a number = all
+CALIBRATION_FILE = "PoE2_tier_calibration.json"
+
+
+def flatten_tiers(rows, alpha):
+    """Weights with the ratio between a family's tiers raised to `alpha` (a number, or {"default", "families"}),
+    keeping each family's total weight (so the chance to roll the stat at all is unchanged; only which tier it
+    lands on moves)."""
+    if isinstance(alpha, dict):
+        fams, dflt = alpha.get("families", {}), alpha.get("default", 1.0)
+        a_of = lambda fam: fams.get(fam, dflt)
+    else:
+        if alpha is None or alpha >= 0.999:
+            return rows
+        a_of = lambda fam: alpha
+    fam_tot, fam_new = {}, {}
+    for m in rows:
+        if m[3] > 0:
+            fam_tot[m[0]] = fam_tot.get(m[0], 0) + m[3]
+            fam_new[m[0]] = fam_new.get(m[0], 0) + m[3] ** a_of(m[0])
+    out = []
+    for m in rows:
+        if m[3] > 0 and fam_new.get(m[0]):
+            w = (m[3] ** a_of(m[0])) * fam_tot[m[0]] / fam_new[m[0]]
+            out.append([m[0], m[1], m[2], w] + list(m[4:]))
+        else:
+            out.append(list(m))
+    return out
 
 
 def target_ids(target):
