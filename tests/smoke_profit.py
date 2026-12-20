@@ -66,7 +66,8 @@ def fake(plan):
 FakeIndex = lambda: TR.StatIndex(TR.parse_stats({"result": [{"id": "explicit", "entries": [
     {"id": "explicit.stat_3299347043", "text": "# to maximum Life", "type": "explicit"},
     {"id": "explicit.stat_3372524247", "text": "#% to Fire Resistance", "type": "explicit"},
-    {"id": "explicit.stat_4220027924", "text": "#% to Cold Resistance", "type": "explicit"}]}]}))
+    {"id": "explicit.stat_4220027924", "text": "#% to Cold Resistance", "type": "explicit"},
+    {"id": "explicit.stat_1671376347", "text": "#% to Lightning Resistance", "type": "explicit"}]}]}))
 
 
 def run(plan, n_stats=3):
@@ -91,6 +92,17 @@ none = run([(0, []), (0, [])])
 check(none["confidence"] == "none" and none["price"] is None, "no match never means valuable")
 two = run([(1, [(900, "x")])], n_stats=2)
 check(two["confidence"] == "thin" and len(calls) == 1, "two stats: no relaxing")
+
+# a stat the trade site can't search: not priced at all (a looser search would compare different items)
+part_idx = lambda: TR.StatIndex(TR.parse_stats({"result": [{"id": "explicit", "entries": [
+    {"id": "explicit.stat_3299347043", "text": "# to maximum Life", "type": "explicit"}]}]}))
+calls.clear()
+up = PF.price_idea("Rings", "Gold Ring", 82, fams, part_idx(), fake([(5, [])]), False)
+check(up["confidence"] == "unpriceable" and not calls, up)
+check(PF.cheapest_base([(1, "a", "X"), (2, "b", "Gold Ring"), (None, "c", "Gold Ring")], {"Gold Ring"})
+      == ("Gold Ring", 2), "cheapest usable base")
+check(PF.base_query("Boots", "Tasalian Greaves", 80)["query"]["type"] == "Tasalian Greaves", "armour keeps its base")
+check("Runeforged" not in " ".join(PF.craftable_bases(MP, "Boots", PF.families(ideas[14], A))), "no Runeforged bases")
 
 # --- verdicts: only solid or rough prices count, 30% over the average cost
 check(PF.verdict(10, 13.5, "solid") == "worth", "worth")
@@ -233,9 +245,12 @@ class FakeClient:
     wait_until = 0
     def listings(self, q, lg, n=20):
         asked.append(q)
-        if q["query"].get("type") and "stats" not in q["query"]:          # the white base
-            return 30, [({"amount": 2, "currency": "chaos"}, f"b{i}") for i in range(6)]
-        return 25, [({"amount": a_, "currency": "divine"}, f"s{a_}") for a_ in (3, 4, 5, 6, 9)]
+        if q["query"]["filters"]["type_filters"]["filters"].get("rarity") == {"option": "normal"}:   # white base
+            assert q["query"]["filters"]["type_filters"]["filters"]["category"] == {"option": "accessory.ring"}
+            return 30, [({"amount": 1, "currency": "chaos"}, "x", "Runemastered Ring"),
+                        ({"amount": 2, "currency": "chaos"}, "b1", "Gold Ring"),
+                        ({"amount": 3, "currency": "chaos"}, "b2", "Prismatic Ring")]
+        return 25, [({"amount": a_, "currency": "divine"}, f"s{a_}", "Gold Ring") for a_ in (3, 4, 5, 6, 9)]
 a._market = lambda: (FakeIndex(), FakeClient())
 a.cfp_tree.selection = lambda: ("ring-life-fire-light",)
 a._cfp_check()
@@ -243,6 +258,10 @@ r = a.cfp_results.get("ring-life-fire-light")
 check(r and r["conf"] == "solid" and abs(r["sell"] - 4.0) < 1e-9 and r["sellers"] == 5, r)
 check(r["cost"] and ((r["bad"] and r["bad"] >= r["cost"]) or r["bad_inf"]) and r["route"], ("cost and unlucky cost", r))
 check(r["verdict"] == PF.verdict(r["cost"], r["sell"], "solid"), r)
+check(r["base"] == "Gold Ring" and r["any_base"] and r["base_price"] == "1.0 Ex",
+      ("crafts on the cheapest listed base that rolls the stats", r))
+check("type" not in asked[1]["query"] and asked[1]["query"]["filters"]["type_filters"]["filters"]["category"]
+      == {"option": "accessory.ring"}, "rings priced across every ring base")
 check(len(asked) == 2, ("one base search + one finished-item search", len(asked)))
 check(not a._cfp_busy, "finished")
 print(f"{ok} checks passed")

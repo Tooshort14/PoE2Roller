@@ -32,6 +32,39 @@ TOP = 3                # the price is the average of this many cheapest sellers
 MARGIN = 0.30          # sells for at least 30% over the average crafting cost
 LISTINGS = 20          # listings fetched per price check (cheapest first)
 UA = "PoE2Roller/{ver} (+https://github.com/Tooshort14/PoE2Roller)"
+# Item types where the base only changes the implicit: price the finished item and the white base across every
+# base of the type (the trade site's category filter, ids from api/trade2/data/filters, checked 2026-12-19).
+ANY_BASE = {"Rings": "accessory.ring", "Amulets": "accessory.amulet", "Belts": "accessory.belt",
+            "Wands": "weapon.wand", "Staves": "weapon.staff", "Sceptres": "weapon.sceptre",
+            "Foci": "armour.focus", "Quivers": "armour.quiver"}
+
+
+def any_base(query, cls):
+    """The query for any base of the item type instead of one base (only for ANY_BASE types)."""
+    cat = ANY_BASE.get(cls)
+    if cat:
+        query["query"].pop("type", None)
+        tf = query["query"].setdefault("filters", {}).setdefault("type_filters", {"filters": {}})
+        tf.setdefault("filters", {})["category"] = {"option": cat}
+    return query
+
+
+def base_query(cls, base, ilvl):
+    """The white base search: that base, or any base of an ANY_BASE item type."""
+    return any_base(TR.base_query(base, ilvl), cls)
+
+
+def craftable_bases(modpool, cls, fams):
+    """Bases (not Runeforged) that can roll every stat, highest level first."""
+    targets = [_T(f, d) for f, d in fams]
+    out = []
+    for b in sorted(modpool.variants(cls), key=lambda b: -modpool.level(cls, b)):
+        if "Runeforged" in (modpool.group(cls, b) or "") or b.startswith(("Runeforged ", "Runemastered ")):
+            continue
+        ids = {m[1] for t in ("prefix", "suffix") for m in modpool.data[cls][b][t]}
+        if all({r["Mod ID"] for r in t.family.rows(t.tiers)} & ids for t in targets):
+            out.append(b)
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------- ideas
@@ -77,12 +110,10 @@ class _T:
 
 def pick_base(modpool, cls, fams, wanted=""):
     """The base to craft on: the idea's own base when it can roll every stat, else the highest-level base that can."""
-    targets = [_T(f, d) for f, d in fams]
-    if wanted and wanted in modpool.data.get(cls, {}):
-        ids = {m[1] for t in ("prefix", "suffix") for m in modpool.data[cls][wanted][t]}
-        if all({r["Mod ID"] for r in t.family.rows(t.tiers)} & ids for t in targets):
-            return wanted
-    return modpool.best_variant(cls, targets, "")
+    ok = craftable_bases(modpool, cls, fams)
+    if wanted and wanted in ok:
+        return wanted
+    return ok[0] if ok else modpool.best_variant(cls, [_T(f, d) for f, d in fams], "")
 
 
 def label(idea, affixes):
@@ -117,15 +148,24 @@ def target_lines(fams):
 
 
 def sellers(listings):
-    """[(chaos, seller)] -> one price per seller, cheapest first."""
+    """[(chaos, seller, ...)] -> one price per seller, cheapest first."""
     seen, out = set(), []
-    for chaos, who in sorted((l for l in listings if l[0] is not None), key=lambda l: l[0]):
+    for l in sorted((l for l in listings if l[0] is not None), key=lambda l: l[0]):
+        chaos, who = l[0], l[1]
         key = (who or "").lower() or f"?{len(out)}"
         if key in seen:
             continue
         seen.add(key)
         out.append((chaos, who))
     return out
+
+
+def cheapest_base(listings, ok_bases):
+    """(base type, chaos) of the cheapest white listing on a base that can roll the stats, or (None, None)."""
+    for l in sorted((l for l in listings if l[0] is not None), key=lambda l: l[0]):
+        if len(l) > 2 and l[2] in ok_bases:
+            return l[2], l[0]
+    return None, None
 
 
 def price_from(listings):
@@ -147,7 +187,8 @@ def price_idea(cls, base, ilvl, fams, index, ask, local):
                 "skipped": []}
     n = len(lines)
     q, used, skipped = TR.finished_query(cls, base, ilvl, lines, n, index, local)
-    if not used:
+    any_base(q, cls)
+    if not used or len(used) < n:
         return {"confidence": "unpriceable", "price": None, "sellers": 0, "total": 0, "need": n, "of": n,
                 "skipped": skipped}
     q["sort"] = {"price": "asc"}
@@ -160,6 +201,7 @@ def price_idea(cls, base, ilvl, fams, index, ask, local):
         return res
     if n >= 3:
         q2, used2, _sk = TR.finished_query(cls, base, ilvl, lines, n - 1, index, local)
+        any_base(q2, cls)
         if used2:
             q2["sort"] = {"price": "asc"}
             total2, ls2 = ask(q2)

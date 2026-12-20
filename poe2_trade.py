@@ -346,7 +346,8 @@ class TradeClient:
             for it in got.get("result") or []:
                 lst = (it or {}).get("listing") or {}
                 if lst.get("price"):
-                    out.append((lst["price"], (lst.get("account") or {}).get("name", "")))
+                    out.append((lst["price"], (lst.get("account") or {}).get("name", ""),
+                                ((it or {}).get("item") or {}).get("baseType", "")))
         return res.get("total", len(ids)), out
 
     def prices(self, query, league, n=10):

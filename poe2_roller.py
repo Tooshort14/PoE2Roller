@@ -2894,14 +2894,14 @@ class App(tk.Tk):
         self.cfp_ideas, self.cfp_results, self.cfp_removed = [], {}, set()
         root.columnconfigure(0, weight=1)
         head = tk.Frame(root, bg=BG)
-        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        head.grid(row=1, column=0, sticky="ew", pady=(0, 14))
         self._head(head, "Craft for profit", "Crafts worth making right now: what they cost, what they sell for.")
 
         c1, f1 = self._card(root, "CRAFTS")
-        c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        c1.grid(row=2, column=0, sticky="ew", pady=(0, 12))
         f1.columnconfigure(0, weight=1)
         top = ttk.Frame(f1, style="Card.TFrame")
-        top.grid(row=0, column=0, columnspan=2, sticky="ew")
+        top.grid(row=1, column=0, columnspan=2, sticky="ew")
         ttk.Label(top, text="Item type", style="Muted.TLabel").pack(side="left")
         self.cfp_cls = tk.StringVar(value="All")
         self.cfp_cls_box = ttk.Combobox(top, textvariable=self.cfp_cls, state="readonly", width=18)
@@ -2930,18 +2930,18 @@ class App(tk.Tk):
         tv.tag_configure("close", foreground=ACCENT)
         tv.tag_configure("loss", foreground=MUTED)
         tv.tag_configure("unsure", foreground="#5a606c")
-        tv.grid(row=1, column=0, sticky="ew", pady=(10, 0))
+        tv.grid(row=2, column=0, sticky="ew", pady=(10, 0))
         sb = ttk.Scrollbar(f1, orient="vertical", command=tv.yview)
-        sb.grid(row=1, column=1, sticky="ns", pady=(10, 0))
+        sb.grid(row=2, column=1, sticky="ns", pady=(10, 0))
         tv.configure(yscrollcommand=sb.set)
         tv.bind("<<TreeviewSelect>>", lambda e: self._cfp_detail())
         tv.bind("<Double-1>", lambda e: self._cfp_craft())
         self.cfp_tree = tv
         self.cfp_detail = tk.Label(f1, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left",
                                    anchor="w", wraplength=880)
-        self.cfp_detail.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        self.cfp_detail.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(8, 0))
         low = ttk.Frame(f1, style="Card.TFrame")
-        low.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        low.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 0))
         tipped(low, ttk.Button, "Opens the Craft planner with this craft's stats and base: Find routes there "
                                 "gives the full step-by-step craft.", text="Craft this",
                command=self._cfp_craft).pack(side="left")
@@ -2951,21 +2951,21 @@ class App(tk.Tk):
         self.cfp_note.pack(side="left", padx=(12, 0))
         ttk.Label(f1, text="Costs and prices are estimates: mod odds are community estimates (the game hides "
                            "them) and prices move. Green = sells for 30%+ over the average cost.",
-                  style="Muted.TLabel", wraplength=880).grid(row=4, column=0, columnspan=2, sticky="w", pady=(8, 0))
+                  style="Muted.TLabel", wraplength=880).grid(row=5, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
         c2, f2 = self._card(root, "ADD CRAFTS")
-        c2.grid(row=2, column=0, sticky="ew")
+        c2.grid(row=3, column=0, sticky="ew")
         f2.columnconfigure(1, weight=1)
-        ttk.Label(f2, text="Build", style="Muted.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(f2, text="Build", style="Muted.TLabel").grid(row=1, column=0, sticky="w")
         self.cfp_link = tk.StringVar()
-        ttk.Entry(f2, textvariable=self.cfp_link).grid(row=0, column=1, sticky="ew", padx=(12, 8))
-        ttk.Button(f2, text="Read build", command=self._cfp_add_build).grid(row=0, column=2, sticky="e")
+        ttk.Entry(f2, textvariable=self.cfp_link).grid(row=1, column=1, sticky="ew", padx=(12, 8))
+        ttk.Button(f2, text="Read build", command=self._cfp_add_build).grid(row=1, column=2, sticky="e")
         InfoIcon(f2, "Paste a pobb.in, poe2db or pastebin build link, or a Path of Building code. Each rare item the "
                      "build wears becomes a craft (its best stats, up to 4). poe.ninja doesn't let apps read its "
-                     "builds: copy the Path of Building code there and paste that.").grid(row=0, column=3,
+                     "builds: copy the Path of Building code there and paste that.").grid(row=1, column=3,
                                                                                           padx=(6, 0))
         bt = ttk.Frame(f2, style="Card.TFrame")
-        bt.grid(row=1, column=0, columnspan=4, sticky="w", pady=(10, 0))
+        bt.grid(row=2, column=0, columnspan=4, sticky="w", pady=(10, 0))
         tipped(bt, ttk.Button, "Copy an item in the game (Ctrl+Alt+C) or a guide's stat lines, then click: the "
                                "item's stats become a craft. For stat lines, pick the item type above first.",
                text="Add from clipboard", command=self._cfp_add_clip).pack(side="left")
@@ -3065,6 +3065,10 @@ class App(tk.Tk):
         if r:
             bits.append(f"Base: {r.get('base', '?')}" + (f" at {r['base_price']}" if r.get("base_price") else
                                                          " (no white base listed: cost unknown)"))
+            if r.get("any_base"):
+                bits.append(f"Sell price from any {it['cls'].rstrip('s').lower()} base")
+            if r.get("conf") == "unpriceable":
+                bits.append("The trade site can't search one of these stats, so it isn't priced.")
             if r.get("route"):
                 bits.append(f"Cheapest route: {r['route']}")
             if r.get("conf") == "rough":
@@ -3123,7 +3127,7 @@ class App(tk.Tk):
 
                 def ask(q):
                     total, ls = ask_raw(q)
-                    return total, [(conv(p), who) for p, who in ls]
+                    return total, [(conv(l[0]), l[1]) for l in ls]
                 for k, it in enumerate(todo):
                     if self._cfp_stop:
                         note, col = f"Stopped after {done} of {len(todo)}.", MUTED
@@ -3147,11 +3151,21 @@ class App(tk.Tk):
                     goal = GD.Goal([(len(wants), wants)])
                     need = GD.needed_ilvl(goal, pool) or ilvl
                     say(f"{k + 1}/{len(todo)} {name}: base price...")
-                    if base not in bases:
-                        _t, bl = ask(TR.base_query(base, need))
-                        bp = PF.price_from(bl)
-                        bases[base] = PR.chaos_to_div(bp["low"], cpd) if (bp and cpd) else None
-                    base_div = bases[base]
+                    key = (cls if cls in PF.ANY_BASE else base, need)
+                    if key not in bases:
+                        _t, raw = ask_raw(PF.base_query(cls, base, need))
+                        bl = [(conv(l[0]),) + tuple(l[1:]) for l in raw]
+                        if cls in PF.ANY_BASE:          # the cheapest white base of the type that rolls the stats
+                            b2, c2 = PF.cheapest_base(bl, PF.craftable_bases(self.pool, cls, fams))
+                        else:
+                            bp = PF.price_from(bl)
+                            b2, c2 = base, (bp["low"] if bp else None)
+                        bases[key] = (b2 or base, PR.chaos_to_div(c2, cpd) if (c2 is not None and cpd) else None)
+                    base, base_div = bases[key]
+                    pool = GD.Pool(self.pool.data[cls][base], ilvl, self.extra.desecrated_pool(cls, base),
+                                   self.extra.names, self.extra.blood_pool(cls, base))
+                    wants = [GD.make_want(pool, f.affix.lower(), f.family, d, f.label()) for f, d in fams]
+                    goal = GD.Goal([(len(wants), wants)])
                     say(f"{k + 1}/{len(todo)} {name}: selling price...")
                     local = cls in TR.LOCAL_CLASSES or self._is_weapon({"item_class": cls})
                     pr = PF.price_idea(cls, base, ilvl, fams, index, ask, local)
@@ -3179,7 +3193,8 @@ class App(tk.Tk):
                     self.cfp_results[it["id"]] = {
                         "base": base, "base_price": PR.fmt_div(base_div, cpd, self._rates()[1]) if base_div else None,
                         "cost": cost, "bad": bad, "bad_inf": bad_inf, "sell": sell, "conf": pr["confidence"], "sellers": pr["sellers"],
-                        "need": pr["need"], "of": pr["of"], "route": route,
+                        "need": pr["need"], "of": pr["of"], "route": route, "skipped": pr.get("skipped", []),
+                        "any_base": cls in PF.ANY_BASE,
                         "verdict": PF.verdict(cost, sell, pr["confidence"]), "checked": time.strftime("%b %d %H:%M")}
                     done += 1
                     self.after(0, self._cfp_show)
