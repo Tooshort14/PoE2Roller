@@ -334,3 +334,25 @@ cost far more again (bow 2xT1 ~3,400 Div vs 113 market). No starter craft beats 
 With corrected odds no common craft beat its market (drops flood it), so the page, poe2_profit.py, the starter list and
 TradeClient.listings came out; the app is back to v0.14.0 apart from the roll weight calibration (kept, tests in
 tests/smoke_calibration.py). The idea is in git history (commits 781b1bc..2612af2) if it's ever wanted again.
+
+## Crafting companion (2026-12-20, owner approved items 1-11; local, not pushed)
+Owner's direction: the best crafting companion (the niche no other tool owns: reading your item live). Research:
+1.0 has its own Market price check (Shift+Alt+click), Exiled Exchange 2 / Sidekick own overlays, 3+ websites plan crafts,
+GGG's developer docs: one clipboard/screen read per manual key press, one game action per macro, the trade2 API is not a
+supported endpoint, public tools must show "This product isn't affiliated with or endorsed by Grinding Gear Games in any way."
+- GGG_NOTICE on Home, Settings and both readmes. SAFE_NOTE says lowest risk, not a promise.
+- GuideHelper: no clipboard polling. F6 (item check key) feeds the open helper (Full: copies + reads; Safe: reads what the
+  player copied); "Read my item" button = one read per click.
+- Removed: Profit finder, Craft queue, Stash tools (+ poe2_automation.py), Quick sell, the two-command Thanks & kick (Thanks
+  is one whisper). Their DEFAULTS keys stay so saved settings are untouched. Loot filter card moved to the Craft planner.
+- Safe hides Net worth (needs the Stash scanner) and Custom route (SAFE_HIDDEN). Craft odds window aims at the Craft
+  planner's stats (App.odds_targets) when Chaos spam stats are for another item type.
+- What can still roll (Item check, OV.still_roll): open slots, each add-currency with hit chance toward the planner's stats
+  and cost per hit, best next orb, what one Exalted/Augment/Regal/Transmute can put on per side.
+- Waystone check (Item check + F6 popup, TL.waystone_check): Search regex choices (want / no-go / minimums) -> run it /
+  reroll it / don't run it (corrupted + no-go) / run it as it is (corrupted, only short).
+- Craft luck card (poe2_luck.py, LuckCard, LuckSession): Chaos spam hits (geometric share from the estimate) and the live
+  helper's finished crafts (share of simulated crafts that cost more). Copy for Discord.
+- Home: crafting-first tiles, stat strip = best next orb, last waystone, maps, last price check.
+- Tests: tests/smoke_companion.py (93). Screenshots checked on the PC (claude_test\companion_shot.bat, both editions): found
+  and fixed an F6-popup crash on a waystone with a no-go mod (loop variable shadowed the popup position). Not tried in the game.
