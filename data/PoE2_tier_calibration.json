@@ -1,11 +1,12 @@
 {
- "note": "How much of Craft of Exile's gap between a stat's tiers to keep (1 = all, 0 = every tier equally likely). Measured 2026-12-19 from counts of listed rares at item level 82+ on the trade site, with boots movement speed and gloves attack speed (even weights in the data) as the control for listing bias (top tiers listed 5-11x more than bottom ones).",
- "default": 0.35,
+ "note": "How much of Craft of Exile's gap between a stat's tiers to keep (1 = all, 0 = every tier equally likely). Measured 2026-12-19/20 from counts of listed rares at item level 82+ on the trade site, comparing each stat's top tier with the next one down and allowing for listing bias of 2x per step (gloves attack speed, even weights in the data, lists its top tier 2.3x+ more than the next). Lower tiers are not used: worthless rolls are rarely listed, which made the first (19 Dec) top-vs-bottom estimate far too flat. Most stats measured at 1 or steeper, so the default is 1 (Craft of Exile as-is); only stats measured flatter are listed.",
+ "default": 1.0,
  "families": {
-  "WandMoreSpellDamage": 0.5,
-  "StaffMoreSpellDamage": 0.3,
-  "LocalPhysicalDamagePercent": 0.4,
-  "GlobalIncreaseLightningSpellSkillGemLevelWeapon": 0.15
+  "GlobalIncreaseColdSpellSkillGemLevelWeapon": 0.35,
+  "LocalIncreasedAttackSpeed": 0.4,
+  "GlobalIncreaseFireSpellSkillGemLevelWeapon": 0.85,
+  "GlobalIncreaseLightningSpellSkillGemLevelWeapon": 0.75,
+  "GlobalIncreaseSpellSkillGemLevelWeapon": 0.55
  },
  "measurements": {
   "Wands WandMoreSpellDamage (T1..T6 listed)": [
@@ -55,6 +56,99 @@
    1861,
    1152,
    1175
+  ],
+  "Amulets GlobalIncreaseSpellSkillGemLevel (T1..)": [
+   4247,
+   10000,
+   3688
+  ],
+  "Amulets GlobalIncreaseMinionSpellSkillGemLevel (T1..)": [
+   5679,
+   10000,
+   2702
+  ],
+  "Amulets GlobalIncreaseProjectileSkillGemLevel (T1..)": [
+   5135,
+   10000,
+   3393
+  ],
+  "Amulets CriticalStrikeMultiplier (T1..)": [
+   1915,
+   3139,
+   4978,
+   6446,
+   2822,
+   2483
+  ],
+  "Amulets GlobalIncreaseMeleeSkillGemLevel (T1..)": [
+   2743,
+   7017,
+   2639
+  ],
+  "Wands GlobalIncreaseColdSpellSkillGemLevelWeapon (T1..)": [
+   2309,
+   1457,
+   196,
+   101
+  ],
+  "Wands SpellCriticalStrikeMultiplier (T1..)": [
+   751,
+   1184,
+   1400,
+   1274,
+   349,
+   352
+  ],
+  "Staves GlobalIncreaseFireSpellSkillGemLevelWeapon (T1..)": [
+   1787,
+   1927,
+   840,
+   144,
+   96
+  ],
+  "Sceptres GlobalIncreaseMinionSpellSkillGemLevelWeapon (T1..)": [
+   3921,
+   4898,
+   1879,
+   460
+  ],
+  "Sceptres LocalIncreasedSpiritPercent (T1..)": [
+   915,
+   1298,
+   1485,
+   1763,
+   1212,
+   1601
+  ],
+  "Bows LocalIncreasedAttackSpeed (T1..)": [
+   3088,
+   1682,
+   789,
+   396,
+   271
+  ],
+  "Bows GlobalIncreaseProjectileSkillGemLevelWeapon (T1..)": [
+   1878,
+   2401,
+   1401,
+   417
   ]
+ },
+ "top_step_values": {
+  "Amulets CriticalStrikeMultiplier": 1.71,
+  "Amulets GlobalIncreaseMeleeSkillGemLevel": 1.78,
+  "Amulets spell/minion/projectile levels": "steeper than the data (T2 at the 10000 cap)",
+  "Wands SpellCriticalStrikeMultiplier": 1.66,
+  "Sceptres GlobalIncreaseMinionSpellSkillGemLevelWeapon": 1.32,
+  "Sceptres LocalIncreasedSpiritPercent": 1.5,
+  "Bows GlobalIncreaseProjectileSkillGemLevelWeapon": 1.35,
+  "Wands WandMoreSpellDamage": 1.2,
+  "Staves StaffMoreSpellDamage": 1.28,
+  "Bows LocalPhysicalDamagePercent": 1.6,
+  "Wands GlobalIncreaseColdSpellSkillGemLevelWeapon": 0.34,
+  "Bows LocalIncreasedAttackSpeed": 0.38,
+  "Staves GlobalIncreaseFireSpellSkillGemLevelWeapon": 0.84,
+  "Staves GlobalIncreaseLightningSpellSkillGemLevelWeapon": 0.76,
+  "Wands GlobalIncreaseSpellSkillGemLevelWeapon": 0.53
  }
 }
