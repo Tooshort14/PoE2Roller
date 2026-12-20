@@ -13,12 +13,14 @@ def check(c, msg):
     ok += 1
 # sidebar: every page is listed in a known section, in build order
 names = [a.tabs.tab(i, "text") for i in range(a.tabs.index("end"))]
-check(names[0] == "Home" and names[1:9] == ["Chaos spam", "Transmute & Augment", "Craft planner", "Custom route", "Craft queue", "Search regex",
+check(names[0] == "Home" and names[1:8] == ["Chaos spam", "Transmute & Augment", "Craft planner", "Custom route", "Search regex",
                     "Waystone roller", "Stash scanner"], names)
+for gone in ("Profit finder", "Craft queue", "Stash tools"):
+    check(gone not in names and gone not in m.NAV_PAGES, f"{gone} removed (2026-12-20)")
 for n in names:
     check(n in m.NAV_PAGES, f"{n} has a section")
 check(names[a.check_tab_index] == "Item check", "check tab index")
-for want in ("Prices", "Profit finder", "Net worth", "Sales", "Map tracker", "Hotkeys", "Stash tools", "Settings"):
+for want in ("Prices", "Net worth", "Sales", "Map tracker", "Hotkeys", "Settings"):
     check(want in names, want)
 # price lines
 a.book.cpd, a.book.epc = 25.0, 6.0
@@ -40,7 +42,8 @@ a._log_event(ev)
 check(a.sales and a.sales[0]["who"] == "Buyer_One" and a.sales[0]["price"] == "1 divine", "sale added")
 a.sl_tree.selection.return_value = ()
 check(a._chat_lines("invite") == ["/invite Buyer_One"], a._chat_lines("invite"))
-check(a._chat_lines("thanks") == ["@Buyer_One Thanks!", "/kick Buyer_One"], "thanks and kick")
+check(a._chat_lines("thanks") == ["@Buyer_One Thanks!"], "thanks: one whisper, no kick (one action per key)")
+check("quicksell" not in [x[0] for x in a.HK_ACTIONS], "quick sell key removed")
 check(a._chat_lines("hideout") == ["/hideout"] and a._chat_lines("exit") == ["/exit"], "plain commands")
 a.vars["hk_custom_text"].set("/itemfilter"); check(a._chat_lines("custom") == ["/itemfilter"], "custom line")
 # hotkeys: clashes and program keys refused
@@ -65,8 +68,6 @@ a.set_targets(cls, t1, a.pool.best_variant(cls, t1), None)
 cls_, base, pool = a._pl_base_pool()
 r = a._pl_eval(pool, t1, 1, 82, None, [{"kind": "Transmutation"}, {"kind": "Augmentation"}], 300, None, 0.0)
 check(0 < r["p"] < 1 and r["finished_div"] is None or r["finished_div"] >= 0, r)
-cands = a._pf_candidates(cls, pool, False)
-check(len(cands) > 10 and any("Movement Speed" in t.family.label() for t in cands), len(cands))
 rows = [("A", [{"kind": "Transmutation"}], {"p": 0.5, "finished_div": 2.0, "missing": set()}),
         ("B", [{"kind": "Regal"}], {"p": 0.2, "finished_div": 1.0, "missing": {"x"}}),
         ("C", [{"kind": "Chaos"}], {"p": 0.0, "finished_div": None, "missing": set()})]
@@ -83,34 +84,10 @@ check((a._num("orb_x"), a._num("orb_y")) == (87, 598) and (a._num("ta_trans_x"),
 a.cal_screen = (1920, 1080)
 a.calibrate_all()
 check((a._num("inventory_x1"), a._num("inventory_y1")) == (1300, 614), "1080p inventory")
-# automation rules
-import poe2_automation as AU
-an = lambda t: AX.analyze_item(t, a.affixes, a.pool, a.extra)
-JUNK = "Item Class: Rings\r\nRarity: Rare\r\nDoom Loop\r\nSapphire Ring\r\n--------\r\nItem Level: 80\r\n--------\r\n+5 to Strength\r\n"
-UNI2 = "Item Class: Boots\r\nRarity: Unique\r\nBushwhack\r\nLizardscale Boots\r\n"
-FRAC = JUNK + "--------\r\nFractured Item\r\n"
-UNID = "Item Class: Rings\r\nRarity: Rare\r\nSapphire Ring\r\n--------\r\nUnidentified\r\n"
-check(AU.junk(JUNK, an, 1) and not AU.junk(UNI2, an, 1) and not AU.junk(FRAC, an, 1), "junk rules")
-check(AU.unidentified(UNID) and not AU.unidentified(JUNK), "unidentified")
-check(AU.matches(JUNK, {"rarities": ["Rare"], "cls": "ring"}) and not AU.matches(JUNK, {"rarities": ["Magic"]}), "rarity/class rule")
-check(AU.matches(JUNK, {"text": "strength"}) and not AU.matches(JUNK, {"text": "dexterity"}), "text rule")
-check(not AU.matches(JUNK, {"keepers": True, "min_t1": 1}, an), "keepers need T1")
-# queue: add the planner's setup, grid positions, round trip through settings
-a.qu_jobs = []
-a.vars["inventory_x1"].set(2613); a.vars["inventory_y1"].set(819); a.vars["inventory_x2"].set(3383); a.vars["inventory_y2"].set(1100)
-a.pl_steps = [{"kind": "Transmutation"}, {"kind": "Augmentation"}]
-a.pl_grid.selected = lambda area=None: {(0, 0), (0, 1)}
-a._qu_add()
-check(len(a.qu_jobs) == 1 and a.qu_jobs[0]["cells"] == [[0, 0], [0, 1]] and a.qu_jobs[0]["targets"], a.qu_jobs)
-check(AU.load_jobs(a.vars["queue_jobs"].get()) == a.qu_jobs, "jobs saved")
-xy = a._grid_xy("inventory", {(0, 0), (4, 11)})
-check(xy == [(0, 0, 2613, 819), (4, 11, 3383, 1100)], xy)
-# fracturing + quick sell position
+# fracturing
 import poe2_tools as TL
 check(TL.can_use({"kind": "Fracturing"}, {"rarity": "rare", "prefix": 2, "suffix": 2, "free_prefix": 2, "free_suffix": 2})[0], "fracture ok")
 check(not TL.can_use({"kind": "Fracturing"}, {"rarity": "rare", "prefix": 1, "suffix": 2, "free_prefix": 1, "free_suffix": 2})[0], "fracture needs 4 mods")
-a.vars["stash_x1"].set(41); a.vars["stash_y1"].set(189); a.vars["stash_x2"].set(845); a.vars["stash_y2"].set(992)
-check(a._sale_cell({"left": 1, "top": 1}) == (41, 189) and a._sale_cell({"left": None, "top": 3}) is None, "sale cell")
 # loot filter
 import tempfile, poe2_filter as FL
 d = tempfile.mkdtemp()

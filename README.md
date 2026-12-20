@@ -9,7 +9,7 @@ A Windows crafting helper for Path of Exile 2 (beta).
 There are two editions. Pick one:
 
 - **PoE2Roller** has everything, including the pages that click in the game for you (Chaos spam, Transmute &
-  Augment, Waystone roller, Craft queue, Stash scanner, Stash tools, chat keys, quick sell, reprice key).
+  Augment, Waystone roller, Stash scanner, chat keys, reprice key).
   Automating the game goes against GGG's rules: that part is your own risk.
 - **PoE2Roller-Safe** has no automation at all. It never clicks, presses a key or moves your mouse: you copy
   an item with Ctrl+Alt+C and it reads that. Planner, odds, Vaal, Item and Price check, regex, prices, shop
@@ -58,6 +58,10 @@ The planner's simulation, search regex, stash scanner, item check and price chec
 
 Automating the game goes against Grinding Gear Games' rules and can get an account banned. Use this at
 your own risk.
+The Safe edition is the lowest-risk way to use it, not a promise: it reads the trade site like every price
+checker does, and Grinding Gear Games never confirms that any tool is allowed.
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
 Found a bug? Open an [issue](https://github.com/Tooshort14/PoE2Roller/issues) with what you did, what you
 expected, and the text from the **Copy log** button.

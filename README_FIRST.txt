@@ -114,6 +114,10 @@ PLEASE NOTE
 -----------
 Automating the game goes against Grinding Gear Games' rules and can get an account banned.
 Use this at your own risk.
+The Safe edition is the lowest-risk way to use it, not a promise: it reads the trade site like every
+price checker does, and Grinding Gear Games never confirms that any tool is allowed.
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
 This is a beta. Please report bugs with "Report a problem" on the Settings tab (or on GitHub: what
 you did, what you expected, and the "Copy log" text).

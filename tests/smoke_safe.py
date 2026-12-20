@@ -27,7 +27,7 @@ actions.clear()
 
 # pages: the automation pages are built but never listed
 pages = {p["text"]: p for p in a.tabs._pages}
-for name in m.AUTO_PAGES:
+for name in m.SAFE_HIDDEN:
     check(name in pages and pages[name]["hidden"], f"{name} hidden")
 for name in ("Home", "Craft planner", "Item check", "Vaal", "Search regex", "Prices", "Sales", "My shop", "Hotkeys",
              "Settings", "Map tracker"):
@@ -46,7 +46,7 @@ calls = []
 for kind in (None, "chaos", "ta", "wr", "pl", "sc"):
     calls.append(("start", lambda k=kind: a.start(from_hotkey=True, kind=k)))
 for name in ("test_positions", "ta_test_positions", "wr_test_positions", "pl_test_positions", "test_read",
-             "st_dump", "st_pull", "st_junk", "st_identify", "_qu_run", "_quick_sell", "_shop_reprice", "open_wizard"):
+             "_shop_reprice", "open_wizard"):
     calls.append((name, getattr(a, name)))
 calls.append(("pick_position", lambda: a.pick_position("Chaos Orb", "orb_x", "orb_y")))
 for act, _l, _w in a.HK_ACTIONS + (("kick", "", ""),):
@@ -57,7 +57,7 @@ for name, fn in calls:
     except Exception as e:
         print("note:", name, "raised", type(e).__name__, e)
 for name, args in (("_copy_at", (1, 2, {})), ("_click_at", (1, 2, "left", {})), ("_apply_orb", (1, 2, 3, 4, {})),
-                   ("_use_chaos", ({},)), ("_ctrl_click", (1, 2, {})), ("_send_chat", (["/hideout"],)),
+                   ("_use_chaos", ({},)), ("_send_chat", (["/hideout"],)),
                    ("_read_result_raw", (1, 2, "", {}))):
     try:
         getattr(a, name)(*args)

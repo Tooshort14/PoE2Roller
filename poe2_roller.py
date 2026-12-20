@@ -27,7 +27,6 @@ import poe2_craftlog as CL
 import poe2_market as MK
 import poe2_clientlog as LG
 import poe2_calib as CB
-import poe2_automation as AU
 import poe2_filter as FL
 import poe2_build as BD
 import poe2_lang as LN
@@ -42,7 +41,10 @@ from poe2_edition import EDITION
 SAFE = EDITION == "safe"
 # Pages that click or type in the game. The Safe edition builds them (other pages share their settings) but
 # never shows them, and every function that sends input refuses to run (see App._no_input).
-AUTO_PAGES = ("Chaos spam", "Transmute & Augment", "Waystone roller", "Craft queue", "Stash scanner", "Stash tools")
+AUTO_PAGES = ("Chaos spam", "Transmute & Augment", "Waystone roller", "Stash scanner")
+# Pages the Safe edition also hides: Net worth only gets items from the Stash scanner, and the Custom route is the
+# older second planner (its Run in game card is Full-only anyway). Built, never listed.
+SAFE_HIDDEN = AUTO_PAGES + ("Custom route", "Net worth")
 
 try:
     if sys.platform == "win32":
@@ -116,8 +118,8 @@ DEFAULTS = {
     "build_code": "",                # Path of Building 2 export code (Build page)
     "game_lang": "English",          # the game client's language: copied items are translated to English
     "lang_learned": "{}",            # item types / bases the user named once (localized -> English, JSON)
-    "queue_jobs": "[]",              # Craft queue jobs (JSON, poe2_automation.make_job)
-    "st_from": "stash",              # Stash tools: the stash grid to pull from (stash / quad)
+    "queue_jobs": "[]",              # Craft queue (removed 2026-12-20): kept so saved settings stay as they are
+    "st_from": "stash",              # Stash tools (removed 2026-12-20): kept so saved settings stay as they are
     "st_rar": "Magic,Rare", "st_cls": "", "st_text": "", "st_keepers": False, "st_min_t1": 1,
     "st_junk_min_t1": 1,
     "log_watch": True,               # follow the game's Client.txt (sales, map tracker)
@@ -297,7 +299,11 @@ def affix_tag(parent, affix, bg=CARD):
 RISK_NOTE = ("Automating the game goes against Grinding Gear Games' rules and can get an account banned. "
              "Use this at your own risk.")
 SAFE_NOTE = ("Safe edition: this program never clicks, presses keys or moves your mouse in the game. It only reads "
-             "what you copy, the game's log file and the public trade and price sites.")
+             "what you copy, the game's log file and the public trade and price sites. That makes it the lowest-risk "
+             "way to use it, not a promise: it reads the trade site like every price checker does, and Grinding Gear "
+             "Games never confirms that any tool is allowed.")
+# Grinding Gear Games asks every public tool to show this, word for word (pathofexile.com/developer/docs).
+GGG_NOTICE = "This product isn't affiliated with or endorsed by Grinding Gear Games in any way."
 
 
 def fit_window(win, width, height, min_w=720, min_h=520):
@@ -442,17 +448,16 @@ def tipped(parent, cls, tip, **kw):
 
 # The sidebar: sections in their colour, and which section each page sits in.
 NAV_SECTIONS = (("craft", "CRAFT", ACCENT), ("items", "ITEMS", BLUE), ("market", "MARKET", GREEN),
-                ("trade", "TRADE & MAPS", SUFFIX_C), ("auto", "AUTOMATION", ORANGE))
+                ("trade", "TRADE & MAPS", SUFFIX_C))
 NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "Waystone roller": "⬢",
-             "Craft planner": "⎔", "Custom route": "✎", "Craft queue": "☰", "Item check": "◎", "Vaal": "Ψ", "Stash scanner": "▦", "Search regex": "⌕",
-             "Build": "⚔", "Prices": "◆", "Profit finder": "▲", "Net worth": "◔", "Sales": "✉", "My shop": "¤",
-             "Map tracker": "⌖", "Hotkeys": "⌨", "Stash tools": "⇅", "Settings": "⚙"}
+             "Craft planner": "⎔", "Custom route": "✎", "Item check": "◎", "Vaal": "Ψ", "Stash scanner": "▦", "Search regex": "⌕",
+             "Build": "⚔", "Prices": "◆", "Net worth": "◔", "Sales": "✉", "My shop": "¤",
+             "Map tracker": "⌖", "Hotkeys": "⌨", "Settings": "⚙"}
 NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
-             "Craft planner": "craft", "Custom route": "craft", "Craft queue": "craft",
+             "Craft planner": "craft", "Custom route": "craft",
              "Item check": "items", "Vaal": "items", "Stash scanner": "items", "Search regex": "items", "Build": "items",
-             "Prices": "market", "Profit finder": "market", "Net worth": "market",
+             "Prices": "market", "Net worth": "market",
              "Sales": "trade", "My shop": "trade", "Map tracker": "trade", "Hotkeys": "trade",
-             "Stash tools": "auto",
              "Settings": "bottom"}
 
 
@@ -563,7 +568,7 @@ class SideNav(tk.Frame):
         badge = tk.Label(row, text="", bg=NAV_BG, fg=g["color"], font=("Segoe UI", 9), padx=8)
         badge.pack(side="right")
         page = {"widget": child, "text": text, "row": row, "bar": bar, "label": lbl, "badge": badge,
-                "color": g["color"], "icon": icon, "hidden": SAFE and text in AUTO_PAGES}
+                "color": g["color"], "icon": icon, "hidden": SAFE and text in SAFE_HIDDEN}
         self._pages.append(page)
         if page["hidden"]:              # Safe edition: built for the settings it shares, never shown
             row.pack_forget()
@@ -715,10 +720,9 @@ class CraftOverlay:
         self.item["corrupted"] = any(l.strip() == "Corrupted" for l in text.splitlines())
         self.ilvl = res.get("ilvl") or 82
         self.photos = {}
-        same = app.vars["item_class"].get() == res.get("item_class")
-        self.targets = [AX.target_ids(t) for t in getattr(app, "targets", [])] if same else []
-        self.need = app._num("need", 1, max(1, len(self.targets))) if self.targets else 1
-        self.target_names = [t.family.label() for t in getattr(app, "targets", [])] if same else []
+        tg, self.need = app.odds_targets(res.get("item_class"))
+        self.targets = [AX.target_ids(t) for t in tg]
+        self.target_names = [t.family.label() for t in tg]
         self.cls, self.base = res.get("item_class"), res.get("base")
         self.unique = (res.get("rarity") or "").lower() == "unique"
         self.vinfo = app.vaal.read(text, self.cls, self.base)
@@ -800,8 +804,8 @@ class CraftOverlay:
                  wraplength=560, justify="left").pack(anchor="w")
         tools = tk.Frame(h, bg=BG)
         tools.pack(side="right", anchor="n")
-        for txt, tip, cmd in (("✕", "Close (Esc)", self.close), ("📌", "Keep on top", self.toggle_pin),
-                              ("＋", "Add this step to the Custom route", self.to_planner)):
+        for txt, tip, cmd in (("✕", "Close (Esc)", self.close), ("📌", "Keep on top", self.toggle_pin)) + (
+                () if SAFE else (("＋", "Add this step to the Custom route", self.to_planner),)):
             b = tk.Label(tools, text=txt, bg=CARD, fg=MUTED, font=("Segoe UI Symbol", 10), width=3, pady=3,
                          cursor="hand2")
             b.pack(side="right", padx=(6, 0))
@@ -1238,8 +1242,7 @@ class CraftOverlay:
             c.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 4, 0 if i == 3 else 4))
             tk.Label(c.inner, text=value, bg=CARD, fg=col, font=(OV_FONT, 15, "bold")).pack(anchor="w")
             tk.Label(c.inner, text=label, bg=CARD, fg=MUTED, font=(OV_FONT, 7, "bold")).pack(anchor="w")
-        tgt = ", ".join(self.target_names) if self.target_names else ("none yet: pick stats in the Custom route" if SAFE else
-                                                                         "none yet: pick stats on the Chaos spam page")
+        tgt = ", ".join(self.target_names) if self.target_names else "none yet: pick stats in the Craft planner"
         if done:
             tgt += "  ·  already on the item"
         if self.kind == "Vaal":
@@ -1318,7 +1321,7 @@ class App(tk.Tk):
         except (ValueError, TypeError):
             self.vaal_targets = []
         self.shop_rows, self.shop_raw, self._shop_busy, self._shop_next_ts, self._shop_done = [], [], False, 0.0, set()
-        self._mk_busy, self._pf_busy, self._pf_stop, self._mk_fetching = False, False, False, False
+        self._mk_busy, self._mk_fetching = False, False
         self._log_thread, self._log_stop = None, False
         self._build_ui()
         self.attributes("-topmost", self.vars["on_top"].get())
@@ -1591,7 +1594,6 @@ class App(tk.Tk):
         self._build_ta_tab()
         self._build_guide_tab()
         self._build_pl_tab()
-        self._build_queue_tab()
         self._build_rx_tab()
         self._build_wr_tab()
         self._build_sc_tab()
@@ -1600,13 +1602,11 @@ class App(tk.Tk):
         self._build_vaal_tab()
         self._build_build_tab()
         self._build_prices_tab()
-        self._build_profit_tab()
         self._build_networth_tab()
         self._build_sales_tab()
         self._build_shop_tab()
         self._build_maps_tab()
         self._build_hotkeys_tab()
-        self._build_stash_tools_tab()
         self._build_settings()
         self.tabs.finish()
 
@@ -2180,10 +2180,8 @@ class App(tk.Tk):
     # ---------- Home ----------
     HOME_TILES = (("Chaos spam", "Roll a rare with Chaos Orbs until it hits your stats"),
                   ("Craft planner", "Pick your stats, get the craft step by step"),
-                  ("Craft queue", "Line up crafts and run them back to back"),
                   ("Item check", "Tiers of any item with one key"),
                   ("Prices", "What anything is worth, at the mouse"),
-                  ("Profit finder", "Which craft makes money right now"),
                   ("Sales", "Buyers and one-click replies"),
                   ("Map tracker", "Map times, deaths, maps per hour"))
 
@@ -2192,7 +2190,6 @@ class App(tk.Tk):
                   ("Vaal", "What a Vaal Orb can do to an item"),
                   ("Search regex", "Stash search text for what you want"),
                   ("Prices", "What anything is worth"),
-                  ("Profit finder", "Which craft makes money right now"),
                   ("Sales", "Buyers and their whispers"),
                   ("Map tracker", "Map times, deaths, maps per hour"))
 
@@ -2223,6 +2220,8 @@ class App(tk.Tk):
             v.pack(anchor="w")
             tk.Label(card.inner, text=label, bg=CARD, fg=color, font=("Segoe UI", 9), anchor="w").pack(anchor="w")
             self.home_stats[key] = v
+        tk.Label(root, text=GGG_NOTICE, bg=BG, fg=MUTED, font=("Segoe UI", 8), anchor="w").grid(
+            row=3, column=0, sticky="w", pady=(14, 0))
         self.after(1500, self._home_tick)
 
     def _home_hero(self):
@@ -2712,177 +2711,6 @@ class App(tk.Tk):
         threading.Thread(target=work, daemon=True).start()
 
     # ---------- Market: profit finder ----------
-    def _build_profit_tab(self):
-        root = self._tab("Profit finder")
-        root.columnconfigure(0, weight=1)
-        head = tk.Frame(root, bg=BG)
-        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
-        self._head(head, "Profit finder", "Which stat is worth crafting on your base right now: cost vs what it sells for.")
-        c1, f1 = self._card(root, "WHAT TO CHECK")
-        c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
-        f1.columnconfigure(1, weight=1)
-        ttk.Label(f1, text="Base", style="Muted.TLabel").grid(row=1, column=0, sticky="w")
-        self.pf_base = ttk.Label(f1, text="")
-        self.pf_base.grid(row=1, column=1, sticky="w", padx=(12, 0))
-        ttk.Label(f1, text="Route", style="Muted.TLabel").grid(row=2, column=0, sticky="w", pady=(4, 0))
-        self.pf_route = ttk.Label(f1, text="")
-        self.pf_route.grid(row=2, column=1, sticky="w", padx=(12, 0), pady=(4, 0))
-        InfoIcon(f1, "Base, item level and route come from the Custom route: change them there. Each stat is "
-                     "simulated with the route (one stat needed), then the trade site is asked what such items sell "
-                     "for (the 5 cheapest). The trade site allows about 30 searches in 5 minutes, so a full check "
-                     "takes a few minutes; results appear as they come.").grid(row=1, column=2, rowspan=2, sticky="ne")
-        self.pf_t2 = tk.BooleanVar(value=False)
-        ttk.Checkbutton(f1, text="T1 or T2 counts (not only T1)", variable=self.pf_t2).grid(
-            row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
-        bt = ttk.Frame(f1, style="Card.TFrame")
-        bt.grid(row=4, column=0, columnspan=3, sticky="w", pady=(10, 0))
-        self.pf_go = ttk.Button(bt, text="Find profitable stats", style="Accent.TButton", command=self._pf_start)
-        self.pf_go.pack(side="left")
-        ttk.Button(bt, text="Stop", command=lambda: setattr(self, "_pf_stop", True)).pack(side="left", padx=(8, 0))
-        self.pf_note = ttk.Label(bt, text="", style="Muted.TLabel")
-        self.pf_note.pack(side="left", padx=(12, 0))
-
-        c2, f2 = self._card(root, "RESULTS")
-        c2.grid(row=2, column=0, sticky="ew")
-        f2.columnconfigure(0, weight=1)
-        cols = (("stat", "Stat", 330), ("kind", "", 60), ("chance", "Chance", 80),
-                ("cost", "Cost per item", 110), ("sell", "Sells for", 100), ("profit", "Profit", 100),
-                ("listed", "Listed", 60))
-        tv = ttk.Treeview(f2, columns=[c[0] for c in cols], show="headings", height=14, selectmode="browse")
-        for key, title, width in cols:
-            tv.heading(key, text=title)
-            tv.column(key, width=width, stretch=key == "stat", anchor="w" if key in ("stat", "kind") else "e")
-        tv.tag_configure("good", foreground=GREEN)
-        tv.tag_configure("bad", foreground=MUTED)
-        tv.grid(row=1, column=0, sticky="ew")
-        sb = ttk.Scrollbar(f2, orient="vertical", command=tv.yview)
-        sb.grid(row=1, column=1, sticky="ns")
-        tv.configure(yscrollcommand=sb.set)
-        self.pf_tree, self.pf_rows = tv, []
-        low = ttk.Frame(f2, style="Card.TFrame")
-        low.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
-        tipped(low, ttk.Button, "Makes the chosen stat the Chaos spam / Custom route target and opens the planner.",
-               text="Craft this", command=self._pf_use).pack(side="left")
-        self.after(800, self._pf_labels)
-
-    def _pf_labels(self):
-        cls, base, _p = self._pl_base_pool()
-        self.pf_base.config(text=f"{base or '(choose one in the Custom route)'}  ·  {cls}  ·  item level "
-                                 f"{self._num('est_ilvl', 1, 100)}")
-        names = [s.get("kind", "?") for s in getattr(self, "pl_steps", [])]
-        self.pf_route.config(text=" → ".join(names) if names else "(no route)")
-
-    def _pf_candidates(self, cls, pool, t2):
-        ids = {m[1] for k in ("prefix", "suffix") for m in pool.get(k, [])}
-        out = []
-        for fam in self.affixes.families(cls):
-            t = AX.Target(fam, ("T1", "T2") if t2 else ("T1",))
-            if AX.target_ids(t) & ids:
-                out.append(t)
-        return out
-
-    def _pf_start(self):
-        self._pf_labels()
-        cls, base, pool = self._pl_base_pool()
-        if not pool:
-            self.pf_note.config(text="Choose a base in the Custom route first.", foreground=RED)
-            return
-        if getattr(self, "_pf_busy", False):
-            return
-        steps = [dict(s) for s in getattr(self, "pl_steps", [])]
-        if not steps:
-            self.pf_note.config(text="Make a route in the Custom route first.", foreground=RED)
-            return
-        cands = self._pf_candidates(cls, pool, self.pf_t2.get())
-        ilvl, des = self._num("est_ilvl", 1, 100), self.extra.desecrated_pool(cls, base)
-        local = cls in TR.LOCAL_CLASSES or self._is_weapon({"item_class": cls})
-        self._pf_busy, self._pf_stop = True, False
-        self.pf_rows = []
-        self.pf_tree.delete(*self.pf_tree.get_children())
-        self.pf_note.config(text=f"Checking {len(cands)} stats...", foreground=MUTED)
-
-        def work():
-            done, note, col = 0, "", GREEN
-            try:
-                lg = self._league_now()
-                try:
-                    self.book.refresh(lg)
-                except Exception:
-                    pass
-                index, client = self._market()
-                conv, cpd = self._conv(), self._rates()[0]
-
-                def ask(q):
-                    for _ in range(3):
-                        try:
-                            return client.prices(q, lg)
-                        except TR.RateLimited:
-                            wait = max(5, min(150, client.wait_until - time.time()))
-                            self.after(0, lambda w=wait: self.pf_note.config(
-                                text=f"Trade site limit: waiting {int(w)} s...", foreground=MUTED))
-                            time.sleep(wait)
-                    raise TR.RateLimited("still limited")
-                bt, bp = ask(TR.base_query(base, ilvl))
-                bs = TR.price_summary([conv(p) for p in bp])
-                base_div = PR.chaos_to_div(bs["low"], cpd) if (bs and cpd) else 0.0
-                for t in cands:
-                    if self._pf_stop:
-                        note, col = f"Stopped after {done} of {len(cands)}.", MUTED
-                        break
-                    sim = self._pl_eval(pool, [t], 1, ilvl, des, steps, 700, None, base_div)
-                    rows = t.family.tiers.get(t.tiers[-1]) or t.family.tiers.get("T1") or []
-                    sell = None
-                    total = 0
-                    if rows and sim["p"]:
-                        fq, used, _sk = TR.finished_query(cls, base, ilvl, [TR.tier_line(rows[0]["Mod"])], 1,
-                                                          index, local)
-                        if used:
-                            total, ps = ask(fq)
-                            sm = TR.price_summary([conv(p) for p in ps])
-                            sell = PR.chaos_to_div(sm["low"], cpd) if (sm and cpd) else None
-                    row = {"t": t, "p": sim["p"], "cost": sim["finished_div"], "sell": sell, "total": total}
-                    row["profit"] = (sell - row["cost"]) if (sell is not None and row["cost"]) else None
-                    done += 1
-                    self.after(0, lambda r=row, d=done: self._pf_add(r, d, len(cands)))
-                else:
-                    note = f"Checked {done} stats on {base}."
-            except TR.RateLimited as e:
-                note, col = f"The trade site keeps asking to wait ({e}). Try again in a few minutes.", "#e0a050"
-            except Exception as e:
-                note, col = f"Stopped: {type(e).__name__}: {e}", RED
-            self._pf_busy = False
-            self.after(0, lambda: self.pf_note.config(text=note, foreground=col))
-        threading.Thread(target=work, daemon=True).start()
-
-    def _pf_add(self, row, done, total):
-        self.pf_rows.append(row)
-        self.pf_rows.sort(key=lambda r: -(r["profit"] if r["profit"] is not None else -1e9))
-        cpd, epc = self._rates()
-        f = lambda d: PR.fmt_div(d, cpd, epc) if d is not None else "—"
-        tv = self.pf_tree
-        tv.delete(*tv.get_children())
-        for r in self.pf_rows:
-            fam = r["t"].family
-            tag = "good" if (r["profit"] or 0) > 0 else "bad"
-            tv.insert("", "end", iid=str(id(r)), tags=(tag,), values=(
-                fam.label(), fam.affix.lower(), f"{r['p'] * 100:.1f}%" if r["p"] else "can't",
-                f(r["cost"]), f(r["sell"]), ("+" if (r["profit"] or 0) > 0 else "") + f(r["profit"])
-                if r["profit"] is not None else "—", str(r["total"] or "")))
-        self.pf_note.config(text=f"Checked {done} of {total}...", foreground=MUTED)
-
-    def _pf_use(self):
-        sel = self.pf_tree.selection()
-        row = next((r for r in self.pf_rows if sel and str(id(r)) == sel[0]), None)
-        if not row:
-            return
-        cls, base, _p = self._pl_base_pool()
-        self.set_targets(cls, [row["t"]], base, None)
-        self._save_config(quiet=True)
-        for i in range(self.tabs.index("end")):
-            if self.tabs.tab(i, "text") == "Custom route":
-                self.tabs.select(i)
-        self.pl_simulate()
-
     # ---------- Market: net worth ----------
     def _build_networth_tab(self):
         root = self._tab("Net worth")
@@ -3153,77 +2981,6 @@ class App(tk.Tk):
         cfg["dry_run"] = bool(self.vars["dry_run"].get())
         return cfg
 
-    def _auto_launch(self, name, work, note_lbl):
-        """Countdown, then work(cfg) in the background like every run: F8 or a screen corner stops it, dry run
-        never clicks. work returns a summary line."""
-        if self._no_input():
-            return
-        if INPUT_ERROR:
-            note_lbl.config(text=INPUT_ERROR, foreground=RED)
-            return
-        if self._running() or self._countdown_job:
-            note_lbl.config(text="Something is already running.", foreground="#e0a050")
-            return
-        cfg = self._auto_cfg()
-        self._auto_lbl = note_lbl
-        n = self._num("start_delay", 0, 10)
-
-        def go():
-            self.stop_event.clear()
-            self.pause_event.clear()
-            self.run_started = time.time()
-
-            def run():
-                try:
-                    summary, color = work(cfg), GREEN
-                except _Stopped:
-                    summary, color = "Stopped by you.", ACCENT
-                except Exception as e:
-                    if pyautogui and isinstance(e, pyautogui.FailSafeException):
-                        summary, color = "Mouse moved into a screen corner: stopped.", RED
-                    else:
-                        summary, color = f"{type(e).__name__}: {e}", RED
-                finally:
-                    try:
-                        pyautogui.keyUp("ctrl")
-                    except Exception:
-                        pass
-                self.q.put(("auto_done", name, summary + ("  (dry run: nothing clicked)" if cfg["dry_run"] else ""),
-                            color))
-            self.worker = threading.Thread(target=run, daemon=True)
-            self.worker.start()
-
-        def tick(k):
-            if k <= 0:
-                self._countdown_job = None
-                note_lbl.config(text=f"{name}: running... ({hk_show(HOTKEYS['stop'])} stops)", foreground=ACCENT)
-                go()
-                return
-            note_lbl.config(text=f"{name} in {k}... click into the game", foreground=ACCENT)
-            self._countdown_job = self.after(1000, lambda: tick(k - 1))
-        tick(n)
-
-    def _auto_done(self, name, summary, color):
-        lbl = getattr(self, "_auto_lbl", None)
-        if lbl is not None:
-            lbl.config(text=f"{name}: {summary}", foreground=color)
-        self._log(f"{name}: {summary}", color)
-        self.worker = None
-        self.run_started = None
-
-    def _ctrl_click(self, x, y, cfg):
-        if SAFE:
-            raise RuntimeError("The Safe edition never clicks or presses keys.")
-        pyautogui.moveTo(x, y)
-        self._sleep(35)
-        if not cfg["dry_run"]:
-            pyautogui.keyDown("ctrl")
-            try:
-                pyautogui.click(button="left")
-            finally:
-                pyautogui.keyUp("ctrl")
-        self._sleep(cfg["action_ms"])
-
     def _grid_xy(self, area, cells=None):
         cols, rows = TA_GRIDS[area]
         x1, y1, x2, y2 = (self._num(f"{area}_{k}") for k in ("x1", "y1", "x2", "y2"))
@@ -3234,258 +2991,22 @@ class App(tk.Tk):
         return [(r, c, int(round(x1 + c * px)), int(round(y1 + r * py))) for r in range(rows) for c in range(cols)
                 if (r, c) in pick]
 
-    def _each_item(self, area, cells, cfg):
-        """Yields (r, c, x, y, text) for every chosen cell holding a new item (big items once)."""
-        seen = {}
-        for r, c, x, y in self._grid_xy(area, cells):
-            self._wait_if_paused()
-            text = self._copy_at(x, y, cfg, quick=True)
-            if not text:
-                continue
-            if TL.same_item((r, c), text, seen):
-                seen[(r, c)] = text
-                continue
-            seen[(r, c)] = text
-            yield r, c, x, y, text
-
-    # ---------- Automation: Stash tools ----------
-    def _build_stash_tools_tab(self):
-        root = self._tab("Stash tools")
-        root.columnconfigure(1, weight=1)
-        head = tk.Frame(root, bg=BG)
-        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
-        self._head(head, "Stash tools", "Move, sort, sell, salvage and identify with one button. Your risk: see Settings.")
-        left = tk.Frame(root, bg=BG)
-        left.grid(row=1, column=0, sticky="nw", padx=(0, 14))
-        c1, f1 = self._card(left, "INVENTORY CELLS TO USE")
-        c1.pack(fill="x", pady=(0, 12))
-        self.st_grid = CellGrid(self, f1, self.st_cells, lambda: "inventory",
-                                legend=(("Chosen", "sel"), ("Working", "work"), ("Moved", "hit"), ("Kept", "skip"),
-                                        ("Not used", "off")))
-        ttk.Label(f1, text="Unchosen cells are never touched.", style="Muted.TLabel").grid(
-            row=5, column=0, columnspan=2, sticky="w", pady=(8, 0))
-        self.after(200, self.st_grid.draw)
-        self.st_note = tk.Label(left, text="Positions: Settings > Screen calibration > Fill all positions.",
-                                bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=420, justify="left", anchor="w")
-        self.st_note.pack(fill="x", pady=(0, 6))
-
-        right = tk.Frame(root, bg=BG)
-        right.grid(row=1, column=1, sticky="nsew")
-        right.columnconfigure(0, weight=1)
-
-        def action_card(row, title, desc, button, cmd, tip):
-            c, f = self._card(right, title)
-            c.grid(row=row, column=0, sticky="ew", pady=(0, 12))
-            f.columnconfigure(0, weight=1)
-            ttk.Label(f, text=desc, style="Muted.TLabel", wraplength=420, justify="left").grid(
-                row=1, column=0, columnspan=2, sticky="w")
-            b = ttk.Button(f, text=button, style="Accent.TButton", command=cmd)
-            b.grid(row=9, column=0, sticky="w", pady=(10, 0))
-            Tooltip(b, tip)
-            return f
-
-        action_card(0, "DUMP TO STASH", "Ctrl+clicks every item in the chosen inventory cells into the open "
-                                        "stash tab.", "Dump inventory", self.st_dump,
-                    "Open the stash tab you want them in first.")
-        fp = action_card(1, "PULL FROM STASH", "Ctrl+clicks the open stash tab's items that match into your "
-                                               "inventory: sort by pulling, switching tab, dumping.", "Pull matching",
-                         self.st_pull, "Uses the stash grid corners from calibration.")
-        rr = ttk.Frame(fp, style="Card.TFrame")
-        rr.grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
-        ttk.Label(rr, text="Tab", style="Muted.TLabel").pack(side="left", padx=(0, 6))
-        for key, text in (("stash", "Normal"), ("quad", "Quad")):
-            ttk.Radiobutton(rr, text=text, value=key, variable=self.vars["st_from"]).pack(side="left", padx=(0, 6))
-        rr2 = ttk.Frame(fp, style="Card.TFrame")
-        rr2.grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        ttk.Label(rr2, text="Rarity", style="Muted.TLabel").pack(side="left", padx=(0, 6))
-        self.st_rar_vars = {}
-        have = set((self.vars["st_rar"].get() or "").split(","))
-        for r in AU.RARITIES:
-            v = tk.BooleanVar(value=r in have)
-            self.st_rar_vars[r] = v
-            ttk.Checkbutton(rr2, text=r, variable=v, command=self._st_save_rar).pack(side="left", padx=(0, 4))
-        r2 = ttk.Frame(fp, style="Card.TFrame")
-        r2.grid(row=4, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        ttk.Label(r2, text="Item type has", style="Muted.TLabel").pack(side="left", padx=(0, 6))
-        ttk.Entry(r2, textvariable=self.vars["st_cls"], width=12).pack(side="left")
-        ttk.Label(r2, text="Text has", style="Muted.TLabel").pack(side="left", padx=(12, 6))
-        e = ttk.Entry(r2, textvariable=self.vars["st_text"], width=14)
-        e.pack(side="left")
-        Tooltip(e, "Any words or a regex from the item's text, e.g. 'Movement Speed' or 'life|mana'.")
-        r3 = ttk.Frame(fp, style="Card.TFrame")
-        r3.grid(row=5, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        ttk.Checkbutton(r3, text="Keepers only (enough T1 mods, see Stash scanner)", variable=self.vars["st_keepers"]
-                        ).pack(side="left")
-        fj = action_card(2, "SELL OR SALVAGE JUNK", "With a vendor's sell window or the Salvage Bench open: "
-                                                    "Ctrl+clicks the junk in. You press Accept or Salvage yourself.",
-                         "Move junk", self.st_junk, "Junk: normal, magic or rare items with fewer T1 mods than "
-                                                    "below. Uniques, currency and fractured items are never junk.")
-        jr = ttk.Frame(fj, style="Card.TFrame")
-        jr.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
-        ttk.Label(jr, text="Junk = fewer T1 mods than", style="Muted.TLabel").pack(side="left", padx=(0, 6))
-        ttk.Spinbox(jr, textvariable=self.vars["st_junk_min_t1"], from_=1, to=6, width=4).pack(side="left")
-        action_card(3, "IDENTIFY", "Uses a Scroll of Wisdom on every unidentified item in the chosen cells. "
-                                   "Open the stash on the Currency tab.", "Identify all", self.st_identify,
-                    "The scroll's position comes from calibration (Currency tab).")
-        self.st_status = ttk.Label(right, text="", style="Muted.TLabel", wraplength=520, justify="left")
-        self.st_status.grid(row=4, column=0, sticky="w")
-
-    def _st_save_rar(self):
-        self.vars["st_rar"].set(",".join(r for r, v in self.st_rar_vars.items() if v.get()))
-        self._save_config(quiet=True)
-
-    def _st_cells(self):
-        return self.st_grid.selected("inventory")
-
-    def _st_paint(self, r, c, state):
-        self.q.put(("wcell_st", r, c, state))
-
-    def st_dump(self):
-        cells = self._st_cells()
-
-        def work(cfg):
-            n = 0
-            for r, c, x, y, text in self._each_item("inventory", cells, cfg):
-                self._ctrl_click(x, y, cfg)
-                self._st_paint(r, c, "hit")
-                n += 1
-            return f"moved {n} item(s) into the stash."
-        self._auto_launch("Dump", work, self.st_status)
-
-    def st_pull(self):
-        area = self.vars["st_from"].get() if self.vars["st_from"].get() in ("stash", "quad") else "stash"
-        rule = {"rarities": [r for r, v in self.st_rar_vars.items() if v.get()], "cls": self.vars["st_cls"].get(),
-                "text": self.vars["st_text"].get(), "keepers": bool(self.vars["st_keepers"].get()),
-                "min_t1": self._num("sc_min_t1", 1, 6)}
-        an = lambda t: AX.analyze_item(t, self.affixes, self.pool, self.extra)
-
-        def work(cfg):
-            n = seen = 0
-            for r, c, x, y, text in self._each_item(area, None, cfg):
-                seen += 1
-                if AU.matches(text, rule, an):
-                    self._ctrl_click(x, y, cfg)
-                    n += 1
-            return f"pulled {n} of {seen} item(s) into your inventory."
-        self._auto_launch("Pull", work, self.st_status)
-
-    def st_junk(self):
-        cells = self._st_cells()
-        mn = self._num("st_junk_min_t1", 1, 6)
-        an = lambda t: AX.analyze_item(t, self.affixes, self.pool, self.extra)
-
-        def work(cfg):
-            n = kept = 0
-            for r, c, x, y, text in self._each_item("inventory", cells, cfg):
-                if AU.junk(text, an, mn):
-                    self._ctrl_click(x, y, cfg)
-                    self._st_paint(r, c, "hit")
-                    n += 1
-                else:
-                    self._st_paint(r, c, "skip")
-                    kept += 1
-            return f"moved {n} junk item(s) in, kept {kept}. Press Accept or Salvage in the game."
-        self._auto_launch("Junk", work, self.st_status)
-
-    def st_identify(self):
-        cells = self._st_cells()
-        sw, sh, ui = self._cal_args()
-        scroll = CB.currency_slot("scroll of wisdom", sw, sh, ui)
-        if not scroll:
-            self.st_status.config(text="The Scroll of Wisdom's slot isn't known.", foreground=RED)
-            return
-
-        def work(cfg):
-            n = 0
-            for r, c, x, y, text in self._each_item("inventory", cells, cfg):
-                if not AU.unidentified(text):
-                    continue
-                self._click_at(scroll[0], scroll[1], "right", cfg)
-                self._click_at(x, y, "left", cfg)
-                after = self._copy_at(x, y, cfg)
-                if not cfg["dry_run"] and AU.unidentified(after):
-                    return f"identified {n}, then a scroll didn't work: out of scrolls or the Currency tab isn't open."
-                n += 1
-            return f"identified {n} item(s)."
-        self._auto_launch("Identify", work, self.st_status)
-
-    # ---------- Craft: queue ----------
-    def _build_queue_tab(self):
-        root = self._tab("Craft queue")
-        root.columnconfigure(0, weight=1)
-        head = tk.Frame(root, bg=BG)
-        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
-        self._head(head, "Craft queue", "Line up crafting jobs and run them one after another.")
-        self.qu_jobs = AU.load_jobs(self.vars["queue_jobs"].get())
-        c1, f1 = self._card(root, "JOBS")
-        c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
-        f1.columnconfigure(0, weight=1)
-        cols = (("n", "#", 36), ("job", "Job", 300), ("steps", "Route", 260), ("cells", "Cells", 60),
-                ("max", "Max uses", 80), ("status", "Status", 160))
-        tv = ttk.Treeview(f1, columns=[c[0] for c in cols], show="headings", height=8, selectmode="browse")
-        for key, title, width in cols:
-            tv.heading(key, text=title)
-            tv.column(key, width=width, stretch=key in ("job", "steps"), anchor="w")
-        tv.tag_configure("hit", foreground=GREEN)
-        tv.tag_configure("work", foreground=ACCENT)
-        tv.grid(row=1, column=0, sticky="ew")
-        self.qu_tree = tv
-        bt = ttk.Frame(f1, style="Card.TFrame")
-        bt.grid(row=2, column=0, sticky="w", pady=(10, 0))
-        tipped(bt, ttk.Button, "Adds the Custom route's current stats, base, route, inventory cells, use limit and "
-                               "'stop at the first hit' as a job.", text="+ Add the planner's setup",
-               style="Accent.TButton", command=self._qu_add).pack(side="left")
-        for text, cmd in (("↑", lambda: self._qu_move(-1)), ("↓", lambda: self._qu_move(1)),
-                          ("Remove", self._qu_remove), ("Clear", self._qu_clear)):
-            ttk.Button(bt, text=text, command=cmd, width=8 if len(text) > 1 else 3).pack(side="left", padx=(8, 0))
-
-        c2, f2 = self._card(root, "RUN")
-        c2.grid(row=2, column=0, sticky="ew")
-        f2.columnconfigure(0, weight=1)
-        rl = ttk.Frame(f2, style="Card.TFrame")
-        rl.grid(row=1, column=0, sticky="w")
-        ttk.Label(rl, text="Bases in your inventory, orbs from the Currency tab (keep it open).",
-                  style="Muted.TLabel").pack(side="left")
-        InfoIcon(rl, "Each job crafts its own inventory cells with its own route and stats, up to its use limit. "
-                     "Running out of an orb or a wrong position stops the whole queue; a job's hit only stops that "
-                     "job when it was set to stop at the first hit. F8 or a screen corner stops everything. "
-                     "Positions: Settings > Screen calibration.").pack(side="left", padx=(6, 0))
-        bt2 = ttk.Frame(f2, style="Card.TFrame")
-        bt2.grid(row=2, column=0, sticky="w", pady=(10, 0))
-        ttk.Button(bt2, text="▶ Run the queue", style="Start.TButton", command=self._qu_run).pack(side="left")
-        self.qu_note = ttk.Label(bt2, text="", style="Muted.TLabel")
-        self.qu_note.pack(side="left", padx=(12, 0))
-
-        c3, f3 = self._card(root, "LOOT FILTER")
-        c3.grid(row=3, column=0, sticky="ew", pady=(12, 0))
-        f3.columnconfigure(0, weight=1)
-        ttk.Label(f3, text="Makes a copy of your filter that highlights the bases of these jobs (and the planner's "
-                           "base) on the ground: big text, gold border, a sound and a minimap star.",
-                  style="Muted.TLabel", wraplength=720, justify="left").grid(row=1, column=0, columnspan=2, sticky="w")
-        fr = ttk.Frame(f3, style="Card.TFrame")
-        fr.grid(row=2, column=0, sticky="w", pady=(10, 0))
-        ttk.Label(fr, text="Your filter", style="Muted.TLabel").pack(side="left", padx=(0, 8))
-        self.fl_var = tk.StringVar(value="")
-        self.fl_box = ttk.Combobox(fr, textvariable=self.fl_var, values=FL.list_filters(), state="readonly", width=30)
-        self.fl_box.pack(side="left")
-        self.fl_box.bind("<Button-1>", lambda e: self.fl_box.config(values=FL.list_filters()))
-        Tooltip(self.fl_box, f"Filters in {FL.filter_folder()}. Yours is never changed: the copy is "
-                             "'<name> + PoE2Roller'. Pick it in the game: Options > Game > Item Filter.")
-        tipped(fr, ttk.Button, "Writes the copy now (again after you change the jobs).", text="Write filter",
-               style="Accent.TButton", command=self._fl_write).pack(side="left", padx=(10, 0))
-        self.fl_note = ttk.Label(f3, text="", style="Muted.TLabel", wraplength=720, justify="left")
-        self.fl_note.grid(row=3, column=0, sticky="w", pady=(8, 0))
-        self._qu_fill()
-
+    # ---------- Loot filter: highlight the bases you craft on ----------
     def _fl_write(self):
-        bases = {j.get("base") for j in self.qu_jobs}
-        cls, base, _p = self._pl_base_pool()
-        bases.add(base)
-        bases = {b for b in bases if b}
+        """The Craft planner's base and the Custom route's base, at the lower of their item levels."""
+        bases, levels = set(), []
+        g_base = (self.vars["g_base"].get() or "").strip()
+        if g_base:
+            bases.add(g_base)
+            levels.append(self._num("g_ilvl", 1, 100))
+        _cls, base, _p = self._pl_base_pool()
+        if base and not SAFE:                  # the Custom route is hidden in the Safe edition
+            bases.add(base)
+            levels.append(self._num("est_ilvl", 1, 100))
         if not bases:
-            self.fl_note.config(text="No bases yet: add a job or choose a base in the Custom route.", foreground=RED)
+            self.fl_note.config(text="No base yet: choose one in the Craft planner.", foreground=RED)
             return
-        ilvl = min([j.get("ilvl", 1) for j in self.qu_jobs] + [self._num("est_ilvl", 1, 100)])
+        ilvl = min(levels)
         try:
             path = FL.write(self.fl_var.get(), bases, ilvl)
         except Exception as e:
@@ -3493,111 +3014,6 @@ class App(tk.Tk):
             return
         self.fl_note.config(text=f"Wrote {os.path.basename(path)} ({len(bases)} base(s), item level {ilvl}+). In the "
                                  "game: Options > Game > Item Filter, pick it (or reload it).", foreground=GREEN)
-
-    def _qu_save(self):
-        self.vars["queue_jobs"].set(json.dumps(self.qu_jobs))
-        self._save_config(quiet=True)
-
-    def _qu_fill(self, status=None):
-        tv = self.qu_tree
-        tv.delete(*tv.get_children())
-        status = status or {}
-        for i, j in enumerate(self.qu_jobs):
-            st = status.get(i, ("waiting", ""))
-            tv.insert("", "end", iid=str(i), tags=(st[0],), values=(
-                i + 1, AU.job_label(j), " → ".join(s.get("kind", "?") for s in j["steps"]), len(j["cells"]),
-                j["max_total"], st[1] or "waiting"))
-
-    def _qu_add(self):
-        if not self.targets or not self.pl_steps:
-            self.qu_note.config(text="Choose stats and a route in the Custom route first.", foreground=RED)
-            return
-        cls, base, _p = self._pl_base_pool()
-        cells = self.pl_grid.selected("inventory") if hasattr(self, "pl_grid") else set()
-        job = AU.make_job(base, cls, base, self._num("est_ilvl", 1, 100), [t.to_json() for t in self.targets],
-                          self._num("need", 1, len(self.targets)), self.pl_steps, cells or
-                          {(r, c) for r in range(5) for c in range(12)}, self._num("pl_max_total", 1, 5000),
-                          self.vars["pl_stop_hit"].get())
-        self.qu_jobs.append(job)
-        self._qu_save()
-        self._qu_fill()
-        self.qu_note.config(text=f"Added job {len(self.qu_jobs)}.", foreground=GREEN)
-
-    def _qu_sel(self):
-        sel = self.qu_tree.selection()
-        return int(sel[0]) if sel else None
-
-    def _qu_move(self, d):
-        i = self._qu_sel()
-        if i is None or not 0 <= i + d < len(self.qu_jobs):
-            return
-        self.qu_jobs[i], self.qu_jobs[i + d] = self.qu_jobs[i + d], self.qu_jobs[i]
-        self._qu_save()
-        self._qu_fill()
-        self.qu_tree.selection_set(str(i + d))
-
-    def _qu_remove(self):
-        i = self._qu_sel()
-        if i is not None:
-            del self.qu_jobs[i]
-            self._qu_save()
-            self._qu_fill()
-
-    def _qu_clear(self):
-        self.qu_jobs = []
-        self._qu_save()
-        self._qu_fill()
-
-    def _qu_mark(self, i, state, text):
-        try:
-            self.qu_tree.item(str(i), tags=(state,))
-            vals = list(self.qu_tree.item(str(i), "values"))
-            vals[-1] = text
-            self.qu_tree.item(str(i), values=vals)
-        except Exception:
-            pass
-
-    def _qu_run(self):
-        if not self.qu_jobs:
-            self.qu_note.config(text="Add a job first.", foreground=RED)
-            return
-        if any(self._num(f"inventory_{k}") <= 0 for k in ("x1", "y1", "x2", "y2")):
-            self.qu_note.config(text="Inventory corners missing: Settings > Fill all positions.", foreground=RED)
-            return
-        pos = self._pl_positions()
-        missing = sorted({n for j in self.qu_jobs for n, _w in TL.run_slots(j["steps"])
-                          if n != "Item" and pos.get(n, (0, 0))[0] <= 0})
-        if missing:
-            self.qu_note.config(text="No position for: " + ", ".join(missing) + " (Fill all positions or Pick them "
-                                     "in the Custom route).", foreground=RED)
-            return
-        jobs = [dict(j) for j in self.qu_jobs]
-        self._qu_fill()
-
-        def work(cfg):
-            cfg = dict(cfg, pos=pos)
-            lines = []
-            for i, j in enumerate(jobs):
-                targets = []
-                for t in j["targets"]:
-                    fam = self.affixes.family(t["cls"], t["affix"], t["family"])
-                    if fam:
-                        targets.append(AX.Target(fam, tuple(t.get("tiers", ["T1"]))))
-                if not targets:
-                    self.q.put(("queue_job", i, "skip", "no stats"))
-                    continue
-                jc = dict(cfg, need=min(j["need"], len(targets)), max_total=j["max_total"], stop_hit=j["stop_hit"])
-                cells = self._grid_xy("inventory", {tuple(c) for c in j["cells"]})
-                self.q.put(("queue_job", i, "work", "running"))
-                cnt = {"total": 0, "item": 0, "items": len(cells), "hits": 0}
-                label, color, detail = self._pl_cells(jc, j["steps"], targets, cells, {}, cnt)
-                state = "hit" if cnt["hits"] else "done"
-                self.q.put(("queue_job", i, state, f"{cnt['hits']} hit(s), {cnt['total']} use(s)"))
-                lines.append(f"job {i + 1}: {cnt['hits']} hit(s)")
-                if label not in ("DONE", "DRY RUN DONE", "MATCH FOUND"):
-                    return f"stopped at job {i + 1}: {detail}"
-            return "queue finished: " + ", ".join(lines) + "."
-        self._auto_launch("Queue", work, self.qu_note)
 
     # ---------- Trade & maps: the game's log ----------
     def _log_start(self):
@@ -3683,16 +3099,11 @@ class App(tk.Tk):
         acts = ttk.Frame(f1, style="Card.TFrame")
         acts.grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
         ttk.Label(acts, text="Chosen buyer", style="Muted.TLabel").pack(side="left", padx=(0, 10))
-        for text, action, tip in (("Quick sell", "quicksell", "Invites the buyer, Ctrl+clicks the item out of the "
-                                                              "open stash tab (the position from their whisper) and "
-                                                              "opens trade. You check the currency and accept."),
-                                  ("Invite", "invite", "/invite <buyer> in the game chat."),
+        for text, action, tip in (("Invite", "invite", "/invite <buyer> in the game chat."),
                                   ("Trade", "trade", "/tradewith <buyer>."),
-                                  ("Thanks & kick", "thanks", "Whispers 'Thanks!' and kicks them from the party."),
+                                  ("Thanks", "thanks", "Whispers 'Thanks!' to them."),
                                   ("Kick", "kick", "/kick <buyer>.")):
             if SAFE:                    # nothing is typed for you: the command goes on the clipboard
-                if action == "quicksell":
-                    continue
                 text = {"thanks": "Copy thanks"}.get(action, f"Copy /{'tradewith' if action == 'trade' else action}")
                 tip = {"thanks": "Copies the whisper @<buyer> Thanks!"}.get(
                     action, "Copies " + tip.split(" in the game")[0].rstrip(".") + ".")
@@ -3766,10 +3177,7 @@ class App(tk.Tk):
             r = self._sale_pick()
             if not r:
                 return []
-            out = [cmd.format(who=r["who"])]
-            if action == "thanks":
-                out.append(f"/kick {r['who']}")
-            return out
+            return [cmd.format(who=r["who"])]     # one chat line per key press (GGG's macro rule)
         return [cmd]
 
     def _game_focus(self):
@@ -3799,50 +3207,6 @@ class App(tk.Tk):
             return True
         except Exception:
             return False
-
-    def _sale_cell(self, sale):
-        """Screen position of a buyer's item: the whisper's stash position (1-based left/top) in the open stash tab
-        (quad when it's beyond 12). None if unknown or the grid isn't calibrated."""
-        left, top = sale.get("left"), sale.get("top")
-        if not left or not top:
-            return None
-        area = "quad" if left > 12 or top > 12 else "stash"
-        pts = {(r, c): (x, y) for r, c, x, y in self._grid_xy(area, {(top - 1, left - 1)})}
-        return pts.get((top - 1, left - 1))
-
-    def _quick_sell(self, from_game=False):
-        if self._no_input():
-            return
-        r = self._sale_pick()
-        if not r:
-            self.sl_note.config(text="No buyer yet.", foreground="#e0a050")
-            return
-        cell = self._sale_cell(r)
-        cfg = self._auto_cfg()
-
-        def work():
-            try:
-                if not from_game and not self._game_focus():
-                    self.q.put(("log", "Couldn't find the game window.", RED))
-                    return
-                self._send_chat([f"/invite {r['who']}"])
-                if cell and not cfg["dry_run"]:
-                    time.sleep(0.3)
-                    pyautogui.moveTo(*cell)
-                    time.sleep(0.08)
-                    pyautogui.keyDown("ctrl")
-                    try:
-                        pyautogui.click()
-                    finally:
-                        pyautogui.keyUp("ctrl")
-                    time.sleep(0.3)
-                self._send_chat([f"/tradewith {r['who']}"])
-                self.q.put(("log", f"Quick sell: invited {r['who']}" + (", took the item from the stash" if cell else
-                            " (no stash position in the whisper: take the item yourself)") + ", opened trade. Check "
-                            "the currency before you accept.", GREEN))
-            except Exception as e:
-                self.q.put(("log", f"Quick sell failed: {e}", RED))
-        threading.Thread(target=work, daemon=True).start()
 
     def _send_chat(self, lines):
         """Type chat lines into the game (worker thread; the game must be in front)."""
@@ -3888,8 +3252,6 @@ class App(tk.Tk):
         """Send one chat command (or paste a stash search) to the game. One key or click = one command."""
         if INPUT_ERROR or self._running():
             return
-        if action == "quicksell":
-            return self._quick_sell(from_game)
         if action == "reprice":
             return self._shop_reprice(from_game)
         if action == "odds":
@@ -4331,8 +3693,9 @@ class App(tk.Tk):
         tv.configure(yscrollcommand=sb.set)
         tv.bind("<Button-1>", self._vaal_click)
         self.vl_tree = tv
-        ttk.Label(f3, text="Click a row to want it. Wanted enchantments are starred in the craft odds window and "
-                           "count for a Vaal step in the Custom route.", style="Muted.TLabel", wraplength=760,
+        ttk.Label(f3, text="Click a row to want it. Wanted enchantments are starred in the craft odds window" +
+                           ("." if SAFE else " and count for a Vaal step in the Custom route."), style="Muted.TLabel",
+                  wraplength=760,
                   justify="left").grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.vl_sum = tk.Label(f3, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 12), anchor="w",
                                justify="left")
@@ -4593,9 +3956,7 @@ class App(tk.Tk):
     # ---------- Hotkeys ----------
     HK_ACTIONS = (("hideout", "Go to your hideout", "/hideout"), ("kingsmarch", "Go to Kingsmarch", "/kingsmarch"),
                   ("exit", "Exit to character select", "/exit"), ("invite", "Invite the last buyer", "/invite"),
-                  ("trade", "Trade with the last buyer", "/tradewith"), ("thanks", "Thank and kick the last buyer",
-                                                                         "@buyer Thanks!, /kick"),
-                  ("quicksell", "Quick sell to the last buyer", "invite, take from stash, trade"),
+                  ("trade", "Trade with the last buyer", "/tradewith"), ("thanks", "Thank the last buyer", "@buyer Thanks!"),
                   ("search", "Paste a saved stash search", "Ctrl+F + paste"),
                   ("reprice", "Reprice the next shop item", "see My shop"),
                   ("odds", "Craft odds on the copied item" if SAFE else "Craft odds on the hovered item", "overlay"), ("custom", "Your own chat line", ""))
@@ -5426,7 +4787,8 @@ class App(tk.Tk):
         try:
             kind, e = TL.read_code(self._clip_get())
             if kind != "search":
-                raise ValueError("That's a route code: paste it on the Custom route page.")
+                raise ValueError("That's a route code, not a search." + ("" if SAFE else
+                                 " Paste it on the Custom route page."))
             if e.get("mode") not in ("Waystones", "Tablet", "Gear"):
                 raise ValueError("The code has no search in it.")
             if e.get("mode") == "Gear" and e.get("cls") not in self.affixes.classes:
@@ -5986,6 +5348,25 @@ class App(tk.Tk):
     # =====================================================================
     # Craft planner: tell it what you want, it writes the craft step by step (poe2_guide)
     # =====================================================================
+    def odds_targets(self, cls):
+        """The stats the craft odds window aims at for an item type, and how many are needed: the Chaos spam /
+        Custom route stats when they're for this item type (Full edition), else the Craft planner's stats."""
+        if not SAFE and self.vars["item_class"].get() == cls and getattr(self, "targets", None):
+            tg = list(self.targets)
+            return tg, self._num("need", 1, max(1, len(tg)))
+        if self.vars["g_class"].get() != cls:
+            return [], 1
+        tg, must, anys = [], 0, 0
+        for fam, depth, group in self.guide_chosen():
+            names = fam.tier_names()
+            tg.append(AX.Target(fam, tuple(names[:depth] if depth > 0 else names)))
+            if group == "Must have":
+                must += 1
+            else:
+                anys += 1
+        need = must + (min(anys, self._num("g_any_need", 1, 10)) if anys else 0)
+        return tg, max(1, need)
+
     def guide_chosen(self):
         """[(family, depth, group)] from the saved Craft planner stats."""
         try:
@@ -6185,6 +5566,26 @@ class App(tk.Tk):
         self.g_steps = tk.Frame(root, bg=BG)
         self.g_steps.grid(row=4, column=0, sticky="ew", pady=(14, 0))
         self.g_steps.columnconfigure(0, weight=1)
+        # loot filter: the base you're crafting on stands out on the ground (moved here from the Craft queue)
+        c3, f3 = self._card(root, "LOOT FILTER")
+        c3.grid(row=5, column=0, sticky="ew", pady=(14, 0))
+        f3.columnconfigure(0, weight=1)
+        ttk.Label(f3, text="Makes a copy of your loot filter that shows the base you're crafting on in big text with a "
+                           "gold border, a sound and a minimap star.",
+                  style="Muted.TLabel", wraplength=720, justify="left").grid(row=1, column=0, columnspan=2, sticky="w")
+        fr = ttk.Frame(f3, style="Card.TFrame")
+        fr.grid(row=2, column=0, sticky="w", pady=(10, 0))
+        ttk.Label(fr, text="Your filter", style="Muted.TLabel").pack(side="left", padx=(0, 8))
+        self.fl_var = tk.StringVar(value="")
+        self.fl_box = ttk.Combobox(fr, textvariable=self.fl_var, values=FL.list_filters(), state="readonly", width=30)
+        self.fl_box.pack(side="left")
+        self.fl_box.bind("<Button-1>", lambda e: self.fl_box.config(values=FL.list_filters()))
+        Tooltip(self.fl_box, f"Filters in {FL.filter_folder()}. Yours is never changed: the copy is "
+                             "'<name> + PoE2Roller'. Pick it in the game: Options > Game > Item Filter.")
+        tipped(fr, ttk.Button, "Writes the copy now (again after you change the base).", text="Write filter",
+               style="Accent.TButton", command=self._fl_write).pack(side="left", padx=(10, 0))
+        self.fl_note = ttk.Label(f3, text="", style="Muted.TLabel", wraplength=720, justify="left")
+        self.fl_note.grid(row=3, column=0, sticky="w", pady=(8, 0))
         self._g_show_goal()
         self._g_show_routes()
 
@@ -6850,6 +6251,13 @@ class App(tk.Tk):
         if self.vars["g_route"].get() == "essence" and R.get("essence"):
             return R["essence"][0]["res"]
         return R.get(self.vars["g_route"].get()) or R.get("cheapest")
+
+    def _helper_open(self):
+        h = getattr(self, "g_helper", None)
+        try:
+            return bool(h is not None and h.winfo_exists())
+        except Exception:
+            return False
 
     def _g_helper(self):
         res = self._g_picked()
@@ -8314,6 +7722,8 @@ class App(tk.Tk):
         c2.pack(fill="x")
         self._fit_wrap(ttk.Label(f2, text=SAFE_NOTE if SAFE else RISK_NOTE, style="Muted.TLabel", wraplength=300,
                                  justify="left")).grid(row=1, column=0, sticky="w")
+        self._fit_wrap(ttk.Label(f2, text=GGG_NOTICE, style="Muted.TLabel", wraplength=300, justify="left")
+                       ).grid(row=3, column=0, sticky="w", pady=(8, 0))
         self._fit_wrap(ttk.Label(f2, text=("Roll weights: " + self.pool.weight_source + ". PoE2's game files don't "
                                            "hold the real weights, so every odds and cost figure is an estimate.")
                                  if self.pool.weight_source else
@@ -10110,8 +9520,12 @@ class App(tk.Tk):
                 elif kind.startswith("upd_"):
                     self._update_msg(kind, msg[1:])
                 elif kind == "check":
-                    self.tabs.select(self.check_tab_index)
-                    self.check_text(msg[1], popup=True)
+                    if self._helper_open():          # the live helper is what the player is looking at
+                        self.g_helper.read(msg[1])
+                        self.check_text(msg[1])
+                    else:
+                        self.tabs.select(self.check_tab_index)
+                        self.check_text(msg[1], popup=True)
                 elif kind == "check_price":
                     self.check_text(msg[1])
                     if "Rarity:" in (msg[1] or ""):
@@ -10122,15 +9536,6 @@ class App(tk.Tk):
                     self._mk_show(msg[1], msg[2])
                 elif kind == "log_event":
                     self._log_event(msg[1])
-                elif kind == "wcell_st":
-                    try:
-                        self.st_grid.set_cell(msg[1], msg[2], msg[3])
-                    except Exception:
-                        pass
-                elif kind == "auto_done":
-                    self._auto_done(*msg[1:])
-                elif kind == "queue_job":
-                    self._qu_mark(*msg[1:])
                 elif kind == "chat_key":
                     self._chat_action(msg[1], from_game=True)
                 elif kind == "shop_result":
@@ -10608,10 +10013,10 @@ class SetupWizard(tk.Toplevel):
 
 
 class GuideHelper(tk.Toplevel):
-    """Craft planner's live helper: reads the item you copy (Ctrl+Alt+C in the game) and says which step you're on
-    and what to use next. It only reads the clipboard, so it works the same in the Safe edition."""
-
-    POLL_MS = 600
+    """Craft planner's live helper: says which step you're on and what to use next. It reads your item once per key
+    press (the item check key) or click on "Read my item", never by itself: Grinding Gear Games allows one
+    clipboard read per manual key press. Full edition: the key copies the hovered item and reads it. Safe edition:
+    the player copies with Ctrl+Alt+C, then presses the key."""
 
     def __init__(self, app, res):
         super().__init__(app)
@@ -10626,16 +10031,16 @@ class GuideHelper(tk.Toplevel):
         self.last_text = None
         self.res = None
         self.policy = None
-        self._job = None
         outer = tk.Frame(self, bg=BG, padx=18, pady=16)
         outer.pack(fill="both", expand=True)
         outer.columnconfigure(1, weight=1)
         head = tk.Frame(outer, bg=BG)
         head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 12))
         tk.Label(head, text="Live helper", bg=BG, fg=TEXT, font=("Segoe UI Semibold", 15)).pack(anchor="w")
-        self.status = tk.Label(head, text="Waiting: press Ctrl+Alt+C on your item in the game.", bg=BG, fg=MUTED,
-                               font=("Segoe UI", 9))
-        self.status.pack(anchor="w")
+        self.status = tk.Label(head, text=self.how_to(), bg=BG, fg=MUTED, font=("Segoe UI", 9))
+        self.status.pack(side="left", anchor="w")
+        tipped(head, ttk.Button, "Reads the item on your clipboard once (copy it in the game with Ctrl+Alt+C first).",
+               text="Read my item", command=self.read_clipboard).pack(side="right")
         lc = tk.Frame(outer, bg=BORDER)
         lc.grid(row=1, column=0, sticky="nsew", padx=(0, 14))
         self.item_box = tk.Frame(lc, bg=CARD, padx=14, pady=12)
@@ -10653,8 +10058,13 @@ class GuideHelper(tk.Toplevel):
         self.route_box.pack(fill="both", expand=True, padx=1, pady=1)
         self.set_route(res)
         self.protocol("WM_DELETE_WINDOW", self.close)
-        self._poll()
 
+    @staticmethod
+    def how_to():
+        key = HOTKEYS["check"].upper()
+        if SAFE:
+            return f"Copy your item in the game ({COPY_NAME}), then press {key} or click Read my item."
+        return f"Hover your item in the game and press {key} (or copy it and click Read my item)."
     def set_route(self, res):
         self.res = res
         self.policy = res.policy
@@ -10665,25 +10075,22 @@ class GuideHelper(tk.Toplevel):
         self._show(None)
 
     def close(self):
-        if self._job:
-            try:
-                self.after_cancel(self._job)
-            except Exception:
-                pass
         self.destroy()
 
-    def _poll(self):
+    def read_clipboard(self):
+        """The Read my item button: one clipboard read per click."""
         try:
             text = self.app._clip_get()
         except Exception:
             text = ""
-        if text and text != self.last_text and ("Item Class:" in text or "Rarity:" in text):
-            self.last_text = text
-            self.read(text)
-        self._job = self.after(self.POLL_MS, self._poll)
+        self.read(text)
 
     def read(self, text):
         app = self.app
+        if not text or ("Item Class:" not in text and "Rarity:" not in text):
+            self.status.config(text="Nothing copied. " + self.how_to(), fg=ORANGE)
+            return
+        self.last_text = text
         info = AX.analyze_item(text, app.affixes, app.pool, app.extra)
         cls = app.g_routes["cls"]
         if info.get("item_class") != cls:
@@ -10691,8 +10098,8 @@ class GuideHelper(tk.Toplevel):
                                     f"you're crafting.", fg=ORANGE)
             return
         item = GD.item_from_analysis(info, self.policy.pool)
-        self.status.config(text=f"Read your item at {time.strftime('%H:%M:%S')}. Copy it again after each step.",
-                           fg=GREEN)
+        self.status.config(text=f"Read your item at {time.strftime('%H:%M:%S')}. After each step: "
+                                + self.how_to()[0].lower() + self.how_to()[1:], fg=GREEN)
         self._show(item, info)
 
     def _step_n(self, sid):
@@ -10750,7 +10157,7 @@ class GuideHelper(tk.Toplevel):
         if item is None:
             tk.Label(self.next_box, text="DO THIS NEXT", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 9)).pack(
                 anchor="w")
-            tk.Label(self.next_box, text="Copy your item (Ctrl+Alt+C) and the next step shows here.", bg=CARD,
+            tk.Label(self.next_box, text=self.how_to() + " The next step shows here.", bg=CARD,
                      fg=TEXT, font=("Segoe UI", 11), wraplength=480, justify="left").pack(anchor="w", pady=(6, 0))
             cur = None
         else:
