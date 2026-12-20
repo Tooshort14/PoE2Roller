@@ -294,7 +294,8 @@ def ideas_from_build(code, affixes, modpool, source="build", max_stats=4):
             continue
         ranked = []
         for f in fams:
-            line = next((m for m in mods if set(f.template_sets(f.tier_names())[0] or ()) & {_tmpl(m)}), "")
+            tmpls = set().union(*[set(x) for x in f.template_sets(f.tier_names()) if x])
+            line = next((m for m in mods if _tmpl(m) in tmpls), "")
             t = tier_of(f, line) if line else None
             rank = int(t[1:]) if t else 9
             ranked.append((rank, f))
@@ -308,6 +309,19 @@ def ideas_from_build(code, affixes, modpool, source="build", max_stats=4):
 def _tmpl(line):
     import poe2_affixes as AX
     return AX.template(line)
+
+
+def base_from_text(text):
+    """The base type of a copied item (the line after the name for rares, the name line otherwise), or ''."""
+    lines = [l.strip() for l in (text or "").replace("\r", "").split("\n") if l.strip()]
+    for i, l in enumerate(lines):
+        if l.lower().startswith("rarity:"):
+            rar = l.split(":", 1)[1].strip().lower()
+            rest = [x for x in lines[i + 1:i + 3] if not x.startswith("--")]
+            if rar in ("rare", "unique") and len(rest) > 1:
+                return rest[1]
+            return rest[0] if rest else ""
+    return ""
 
 
 def ideas_from_text(text, cls, affixes, modpool, base=""):

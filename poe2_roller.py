@@ -35,6 +35,7 @@ import poe2_prices as PR
 import poe2_shop as SH
 import poe2_overlay as OV
 import poe2_vaal as VA
+import poe2_profit as PF
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -445,12 +446,12 @@ NAV_SECTIONS = (("craft", "CRAFT", ACCENT), ("items", "ITEMS", BLUE), ("market",
                 ("trade", "TRADE & MAPS", SUFFIX_C), ("auto", "AUTOMATION", ORANGE))
 NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "Waystone roller": "⬢",
              "Craft planner": "⎔", "Custom route": "✎", "Craft queue": "☰", "Item check": "◎", "Vaal": "Ψ", "Stash scanner": "▦", "Search regex": "⌕",
-             "Build": "⚔", "Prices": "◆", "Profit finder": "▲", "Net worth": "◔", "Sales": "✉", "My shop": "¤",
+             "Build": "⚔", "Prices": "◆", "Craft for profit": "★", "Profit finder": "▲", "Net worth": "◔", "Sales": "✉", "My shop": "¤",
              "Map tracker": "⌖", "Hotkeys": "⌨", "Stash tools": "⇅", "Settings": "⚙"}
 NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
              "Craft planner": "craft", "Custom route": "craft", "Craft queue": "craft",
              "Item check": "items", "Vaal": "items", "Stash scanner": "items", "Search regex": "items", "Build": "items",
-             "Prices": "market", "Profit finder": "market", "Net worth": "market",
+             "Prices": "market", "Craft for profit": "market", "Profit finder": "market", "Net worth": "market",
              "Sales": "trade", "My shop": "trade", "Map tracker": "trade", "Hotkeys": "trade",
              "Stash tools": "auto",
              "Settings": "bottom"}
@@ -1600,6 +1601,7 @@ class App(tk.Tk):
         self._build_vaal_tab()
         self._build_build_tab()
         self._build_prices_tab()
+        self._build_cfp_tab()
         self._build_profit_tab()
         self._build_networth_tab()
         self._build_sales_tab()
@@ -2183,7 +2185,7 @@ class App(tk.Tk):
                   ("Craft queue", "Line up crafts and run them back to back"),
                   ("Item check", "Tiers of any item with one key"),
                   ("Prices", "What anything is worth, at the mouse"),
-                  ("Profit finder", "Which craft makes money right now"),
+                  ("Craft for profit", "Crafts worth making right now"),
                   ("Sales", "Buyers and one-click replies"),
                   ("Map tracker", "Map times, deaths, maps per hour"))
 
@@ -2192,7 +2194,7 @@ class App(tk.Tk):
                   ("Vaal", "What a Vaal Orb can do to an item"),
                   ("Search regex", "Stash search text for what you want"),
                   ("Prices", "What anything is worth"),
-                  ("Profit finder", "Which craft makes money right now"),
+                  ("Craft for profit", "Crafts worth making right now"),
                   ("Sales", "Buyers and their whispers"),
                   ("Map tracker", "Map times, deaths, maps per hour"))
 
@@ -2882,6 +2884,404 @@ class App(tk.Tk):
             if self.tabs.tab(i, "text") == "Custom route":
                 self.tabs.select(i)
         self.pl_simulate()
+
+    # ---------- Market: craft for profit ----------
+    CFP_MAX = 4            # ideas priced per click: up to 3 trade searches each, kept well under the site's limits
+
+    def _build_cfp_tab(self):
+        root = self._tab("Craft for profit")
+        self._cfp_busy, self._cfp_stop = False, False
+        self.cfp_ideas, self.cfp_results, self.cfp_removed = [], {}, set()
+        root.columnconfigure(0, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        self._head(head, "Craft for profit", "Crafts worth making right now: what they cost, what they sell for.")
+
+        c1, f1 = self._card(root, "CRAFTS")
+        c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        f1.columnconfigure(0, weight=1)
+        top = ttk.Frame(f1, style="Card.TFrame")
+        top.grid(row=0, column=0, columnspan=2, sticky="ew")
+        ttk.Label(top, text="Item type", style="Muted.TLabel").pack(side="left")
+        self.cfp_cls = tk.StringVar(value="All")
+        self.cfp_cls_box = ttk.Combobox(top, textvariable=self.cfp_cls, state="readonly", width=18)
+        self.cfp_cls_box.pack(side="left", padx=(8, 14))
+        self.cfp_cls_box.bind("<<ComboboxSelected>>", lambda e: self._cfp_show())
+        self.cfp_unsure = tk.BooleanVar(value=False)
+        ttk.Checkbutton(top, text="Show uncertain prices", variable=self.cfp_unsure,
+                        command=self._cfp_show).pack(side="left")
+        InfoIcon(top, "A price counts when at least 4 different sellers list a matching item (instant buyout). "
+                      "With fewer, the craft is uncertain: nobody may buy it at that price. Uncertain crafts are "
+                      "hidden unless you tick this.").pack(side="left", padx=(6, 0))
+        self.cfp_go = ttk.Button(top, text="Check prices", style="Accent.TButton", command=self._cfp_check)
+        self.cfp_go.pack(side="right")
+        InfoIcon(top, f"Prices the selected crafts (or the first {self.CFP_MAX} unchecked ones you can see): the "
+                      "trade site for the base and the finished item, and the planner for the crafting cost. "
+                      f"Up to {self.CFP_MAX} at a time, so the trade site's limits are never hit. Nothing is "
+                      "bought, listed or clicked.").pack(side="right", padx=(0, 6))
+
+        cols = (("craft", "Craft", 300), ("cls", "Item type", 110), ("cost", "Cost", 80), ("bad", "Unlucky", 80),
+                ("sell", "Sells for", 80), ("profit", "Profit", 80), ("sure", "Price from", 110))
+        tv = ttk.Treeview(f1, columns=[c[0] for c in cols], show="headings", height=14, selectmode="extended")
+        for key, title, width in cols:
+            tv.heading(key, text=title)
+            tv.column(key, width=width, stretch=key == "craft", anchor="w" if key in ("craft", "cls", "sure") else "e")
+        tv.tag_configure("worth", foreground=GREEN)
+        tv.tag_configure("close", foreground=ACCENT)
+        tv.tag_configure("loss", foreground=MUTED)
+        tv.tag_configure("unsure", foreground="#5a606c")
+        tv.grid(row=1, column=0, sticky="ew", pady=(10, 0))
+        sb = ttk.Scrollbar(f1, orient="vertical", command=tv.yview)
+        sb.grid(row=1, column=1, sticky="ns", pady=(10, 0))
+        tv.configure(yscrollcommand=sb.set)
+        tv.bind("<<TreeviewSelect>>", lambda e: self._cfp_detail())
+        tv.bind("<Double-1>", lambda e: self._cfp_craft())
+        self.cfp_tree = tv
+        self.cfp_detail = tk.Label(f1, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left",
+                                   anchor="w", wraplength=880)
+        self.cfp_detail.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        low = ttk.Frame(f1, style="Card.TFrame")
+        low.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        tipped(low, ttk.Button, "Opens the Craft planner with this craft's stats and base: Find routes there "
+                                "gives the full step-by-step craft.", text="Craft this",
+               command=self._cfp_craft).pack(side="left")
+        ttk.Button(low, text="Stop", command=lambda: setattr(self, "_cfp_stop", True)).pack(side="left", padx=(8, 0))
+        ttk.Button(low, text="Remove", command=self._cfp_remove).pack(side="left", padx=(8, 0))
+        self.cfp_note = ttk.Label(low, text="", style="Muted.TLabel")
+        self.cfp_note.pack(side="left", padx=(12, 0))
+        ttk.Label(f1, text="Costs and prices are estimates: mod odds are community estimates (the game hides "
+                           "them) and prices move. Green = sells for 30%+ over the average cost.",
+                  style="Muted.TLabel", wraplength=880).grid(row=4, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
+        c2, f2 = self._card(root, "ADD CRAFTS")
+        c2.grid(row=2, column=0, sticky="ew")
+        f2.columnconfigure(1, weight=1)
+        ttk.Label(f2, text="Build", style="Muted.TLabel").grid(row=0, column=0, sticky="w")
+        self.cfp_link = tk.StringVar()
+        ttk.Entry(f2, textvariable=self.cfp_link).grid(row=0, column=1, sticky="ew", padx=(12, 8))
+        ttk.Button(f2, text="Read build", command=self._cfp_add_build).grid(row=0, column=2, sticky="e")
+        InfoIcon(f2, "Paste a pobb.in, poe2db or pastebin build link, or a Path of Building code. Each rare item the "
+                     "build wears becomes a craft (its best stats, up to 4). poe.ninja doesn't let apps read its "
+                     "builds: copy the Path of Building code there and paste that.").grid(row=0, column=3,
+                                                                                          padx=(6, 0))
+        bt = ttk.Frame(f2, style="Card.TFrame")
+        bt.grid(row=1, column=0, columnspan=4, sticky="w", pady=(10, 0))
+        tipped(bt, ttk.Button, "Copy an item in the game (Ctrl+Alt+C) or a guide's stat lines, then click: the "
+                               "item's stats become a craft. For stat lines, pick the item type above first.",
+               text="Add from clipboard", command=self._cfp_add_clip).pack(side="left")
+        self.cfp_add_note = ttk.Label(bt, text="", style="Muted.TLabel")
+        self.cfp_add_note.pack(side="left", padx=(12, 0))
+        self.after(900, self._cfp_load)
+
+    def _cfp_file(self):
+        return os.path.join(DATA_DIR, "craft_profit.json")
+
+    def _cfp_load(self):
+        """The starter list, the player's own ideas and the last prices (craft_profit.json in the data folder)."""
+        path = os.path.join(os.path.dirname(self.pool.path), PF.IDEAS_FILE)
+        self.cfp_ideas = PF.load_ideas(path)
+        try:
+            with open(self._cfp_file(), encoding="utf-8") as f:
+                saved = json.load(f)
+        except (OSError, ValueError):
+            saved = {}
+        have = {PF.idea_key(i) for i in self.cfp_ideas}
+        for it in saved.get("ideas", []):
+            if it.get("cls") and it.get("stats") and PF.idea_key(it) not in have:
+                self.cfp_ideas.append(it)
+                have.add(PF.idea_key(it))
+        hidden = set(saved.get("removed", []))
+        self.cfp_ideas = [i for i in self.cfp_ideas if i["id"] not in hidden]
+        self.cfp_removed = hidden
+        self.cfp_results = dict(saved.get("results", {}))
+        self._cfp_show()
+
+    def _cfp_save(self):
+        data = {"ideas": [i for i in self.cfp_ideas if i.get("source") != "starter"],
+                "removed": sorted(self.cfp_removed), "results": self.cfp_results}
+        try:
+            with open(self._cfp_file(), "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=1)
+        except OSError:
+            pass
+
+    def _cfp_show(self):
+        ideas = getattr(self, "cfp_ideas", [])
+        classes = sorted({i["cls"] for i in ideas})
+        self.cfp_cls_box.config(values=["All"] + classes)
+        want = self.cfp_cls.get()
+        cpd, epc = self._rates()
+        money = lambda d: PR.fmt_div(d, cpd, epc) if d is not None else "?"
+        order = {"worth": 0, "close": 1, "loss": 2, "unsure": 3, None: 4}
+        rows = []
+        for it in ideas:
+            if want not in ("All", "", it["cls"]):
+                continue
+            r = self.cfp_results.get(it["id"])
+            v = r.get("verdict") if r else None
+            if v == "unsure" and r.get("conf") in ("thin", "none") and not self.cfp_unsure.get():
+                continue
+            prof = (r["sell"] - r["cost"]) if (r and r.get("sell") is not None and r.get("cost")) else None
+            rows.append((order.get(v, 4), -(prof if prof is not None else -1e9), it, r, prof))
+        rows.sort(key=lambda x: (x[0], x[1], x[2]["cls"], x[2].get("name", "")))
+        tv = self.cfp_tree
+        keep = set(tv.selection())
+        tv.delete(*tv.get_children())
+        for _o, _p, it, r, prof in rows:
+            name = it.get("name") or PF.label(it, self.affixes)
+            if not r:
+                vals = (name, it["cls"], "", "", "", "", "not checked")
+                tag = ()
+            else:
+                sure = {"solid": f"{r.get('sellers', 0)} sellers", "rough": f"{r.get('sellers', 0)} sellers*",
+                        "thin": f"only {r.get('sellers', 0)} seller" + ("s" if r.get("sellers", 0) != 1 else ""),
+                        "none": "no listings", "unpriceable": "can't search"}.get(r.get("conf"), "?")
+                bad = "very high" if r.get("bad_inf") else money(r.get("bad"))
+                vals = (name, it["cls"], money(r.get("cost")), bad, money(r.get("sell")),
+                        (("+" if prof > 0 else "") + money(prof)) if prof is not None else "?", sure)
+                tag = (r.get("verdict") or "unsure",)
+            tv.insert("", "end", iid=it["id"], values=vals, tags=tag)
+        for iid in keep:
+            if tv.exists(iid):
+                tv.selection_add(iid)
+        n = len(rows)
+        hidden = sum(1 for it in ideas if (self.cfp_results.get(it["id"]) or {}).get("conf") in ("thin", "none")
+                     and want in ("All", "", it["cls"])) if not self.cfp_unsure.get() else 0
+        self.cfp_note.config(text=f"{n} crafts" + (f" ({hidden} uncertain hidden)" if hidden else ""))
+
+    def _cfp_idea(self, iid):
+        return next((i for i in getattr(self, "cfp_ideas", []) if i["id"] == iid), None)
+
+    def _cfp_detail(self):
+        sel = self.cfp_tree.selection()
+        it = self._cfp_idea(sel[0]) if sel else None
+        if not it:
+            self.cfp_detail.config(text="")
+            return
+        fams = PF.families(it, self.affixes) or []
+        stats = ", ".join(f"{f.label()} ({PF.depth_text(d)})" for f, d in fams)
+        r = self.cfp_results.get(it["id"]) or {}
+        bits = [stats]
+        if r:
+            bits.append(f"Base: {r.get('base', '?')}" + (f" at {r['base_price']}" if r.get("base_price") else
+                                                         " (no white base listed: cost unknown)"))
+            if r.get("route"):
+                bits.append(f"Cheapest route: {r['route']}")
+            if r.get("conf") == "rough":
+                bits.append(f"* Price from items with {r.get('need')} of the {r.get('of')} stats: too few "
+                            "sellers have all of them.")
+            if r.get("checked"):
+                bits.append(f"Checked {r['checked']}.")
+        if it.get("note"):
+            bits.append(it["note"])
+        self.cfp_detail.config(text="   ·   ".join(bits))
+
+    def _cfp_check(self):
+        if getattr(self, "_cfp_busy", False):
+            return
+        if not self._g_prices():
+            self.cfp_note.config(text="No currency prices yet: click Load prices on the Craft planner first.",
+                                 foreground=RED)
+            return
+        sel = list(self.cfp_tree.selection())
+        if not sel:
+            sel = [iid for iid in self.cfp_tree.get_children() if iid not in self.cfp_results]
+        todo = [self._cfp_idea(i) for i in sel[:self.CFP_MAX] if self._cfp_idea(i)]
+        if not todo:
+            self.cfp_note.config(text="Select crafts to check (Ctrl+click picks several).", foreground=MUTED)
+            return
+        self._cfp_busy, self._cfp_stop = True, False
+        self.cfp_go.state(["disabled"])
+        omen_prices = [p for k, p in self._g_prices().items() if k.startswith("omen")]
+        ess = self._g_essences()
+
+        def say(text, col=MUTED):
+            self.after(0, lambda: self.cfp_note.config(text=text, foreground=col))
+
+        def work():
+            low_priority_thread()
+            done, note, col = 0, "", GREEN
+            try:
+                lg = self._league_now()
+                try:
+                    self.book.refresh(lg)
+                except Exception:
+                    pass
+                index, client = self._market()
+                conv, cpd = self._conv(), self._rates()[0]
+                bases = {}
+
+                def ask_raw(q):
+                    for _ in range(3):
+                        try:
+                            return client.listings(q, lg)
+                        except TR.RateLimited:
+                            wait = max(5, min(150, client.wait_until - time.time()))
+                            say(f"Trade site limit: waiting {int(wait)} s...")
+                            time.sleep(wait)
+                    raise TR.RateLimited("still limited")
+
+                def ask(q):
+                    total, ls = ask_raw(q)
+                    return total, [(conv(p), who) for p, who in ls]
+                for k, it in enumerate(todo):
+                    if self._cfp_stop:
+                        note, col = f"Stopped after {done} of {len(todo)}.", MUTED
+                        break
+                    name = it.get("name") or it["cls"]
+                    fams = PF.families(it, self.affixes)
+                    if not fams:
+                        self.cfp_results[it["id"]] = {"conf": "unpriceable", "verdict": "unsure",
+                                                      "checked": time.strftime("%b %d %H:%M")}
+                        continue
+                    cls = it["cls"]
+                    base = PF.pick_base(self.pool, cls, fams, it.get("base", ""))
+                    ilvl = 82
+                    pool = GD.Pool(self.pool.data[cls][base], ilvl, self.extra.desecrated_pool(cls, base),
+                                   self.extra.names, self.extra.blood_pool(cls, base))
+                    wants = [GD.make_want(pool, f.affix.lower(), f.family, d, f.label()) for f, d in fams]
+                    if any(w is None for w in wants):
+                        self.cfp_results[it["id"]] = {"conf": "unpriceable", "verdict": "unsure", "base": base,
+                                                      "checked": time.strftime("%b %d %H:%M")}
+                        continue
+                    goal = GD.Goal([(len(wants), wants)])
+                    need = GD.needed_ilvl(goal, pool) or ilvl
+                    say(f"{k + 1}/{len(todo)} {name}: base price...")
+                    if base not in bases:
+                        _t, bl = ask(TR.base_query(base, need))
+                        bp = PF.price_from(bl)
+                        bases[base] = PR.chaos_to_div(bp["low"], cpd) if (bp and cpd) else None
+                    base_div = bases[base]
+                    say(f"{k + 1}/{len(todo)} {name}: selling price...")
+                    local = cls in TR.LOCAL_CLASSES or self._is_weapon({"item_class": cls})
+                    pr = PF.price_idea(cls, base, ilvl, fams, index, ask, local)
+                    say(f"{k + 1}/{len(todo)} {name}: crafting cost (about a minute)...")
+
+                    def price(nm):
+                        p = self._g_price(nm)
+                        if p is None and self.vars["g_all_omens"].get() and nm.startswith("Omen") and omen_prices:
+                            return sorted(omen_prices)[len(omen_prices) // 2]
+                        return p
+                    cost = bad = None
+                    bad_inf = False
+                    route = ""
+                    if base_div is not None:
+                        R_ = GD.best_routes(goal, pool, cls, price=price, base_price=base_div, essences=ess,
+                                            screen_runs=12, final_runs=120, allowed=lambda nm: price(nm) is not None)
+                        best = R_.get("cheapest")
+                        if best and best.done:
+                            cost, bad = best.mean_cost(), best.pct_cost()
+                            cost = None if cost == float("inf") else cost
+                            bad_inf = bad == float("inf")       # some tries never finish: no 9-in-10 cost
+                            bad = None if bad_inf else bad
+                            route = GD.summary(best)
+                    sell = PR.chaos_to_div(pr["price"], cpd) if (pr.get("price") is not None and cpd) else None
+                    self.cfp_results[it["id"]] = {
+                        "base": base, "base_price": PR.fmt_div(base_div, cpd, self._rates()[1]) if base_div else None,
+                        "cost": cost, "bad": bad, "bad_inf": bad_inf, "sell": sell, "conf": pr["confidence"], "sellers": pr["sellers"],
+                        "need": pr["need"], "of": pr["of"], "route": route,
+                        "verdict": PF.verdict(cost, sell, pr["confidence"]), "checked": time.strftime("%b %d %H:%M")}
+                    done += 1
+                    self.after(0, self._cfp_show)
+                else:
+                    note = f"Checked {done} craft{'s' if done != 1 else ''}."
+            except TR.RateLimited as e:
+                note, col = f"The trade site asks to wait ({e}). Try again in a few minutes.", ORANGE
+            except Exception as e:
+                note, col = f"Stopped: {type(e).__name__}: {e}", RED
+            self._cfp_busy = False
+            self.after(0, lambda: (self.cfp_go.state(["!disabled"]), self._cfp_save(), self._cfp_show(),
+                                   self.cfp_note.config(text=note, foreground=col)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _cfp_craft(self):
+        sel = self.cfp_tree.selection()
+        it = self._cfp_idea(sel[0]) if sel else None
+        fams = PF.families(it, self.affixes) if it else None
+        if not fams:
+            return
+        base = (self.cfp_results.get(it["id"]) or {}).get("base") or PF.pick_base(self.pool, it["cls"], fams,
+                                                                                   it.get("base", ""))
+        self.guide_set(it["cls"], [(f, d, "Must have") for f, d in fams], base, "", 1)
+        for i in range(self.tabs.index("end")):
+            if self.tabs.tab(i, "text").strip() == "Craft planner":
+                self.tabs.select(i)
+
+    def _cfp_remove(self):
+        for iid in self.cfp_tree.selection():
+            it = self._cfp_idea(iid)
+            if not it:
+                continue
+            if it.get("source") == "starter":
+                self.cfp_removed.add(iid)
+            self.cfp_ideas = [i for i in self.cfp_ideas if i["id"] != iid]
+            self.cfp_results.pop(iid, None)
+        self._cfp_save()
+        self._cfp_show()
+
+    def _cfp_add(self, new, where):
+        have = {PF.idea_key(i) for i in self.cfp_ideas}
+        added = 0
+        for it in new:
+            if PF.idea_key(it) in have:
+                continue
+            it["id"] = f"{it['id']}:{int(time.time() * 1000) % 10 ** 8}:{added}"
+            self.cfp_ideas.append(it)
+            have.add(PF.idea_key(it))
+            added += 1
+        self._cfp_save()
+        self.cfp_cls.set("All")
+        self._cfp_show()
+        self.cfp_add_note.config(text=f"Added {added} craft{'s' if added != 1 else ''} from {where}."
+                                 if added else f"Nothing new in {where}: those crafts are already listed.",
+                                 foreground=GREEN if added else MUTED)
+
+    def _cfp_add_build(self):
+        text = self.cfp_link.get().strip()
+        if not text:
+            self.cfp_add_note.config(text="Paste a build link or a Path of Building code first.", foreground=MUTED)
+            return
+        url, why = PF.build_url(text)
+        if why:
+            self.cfp_add_note.config(text=why, foreground=ORANGE)
+            return
+        self.cfp_add_note.config(text="Reading the build..." if url else "", foreground=MUTED)
+
+        def work():
+            try:
+                code = PF.fetch_build(url, APP_VERSION) if url else text
+                new = PF.ideas_from_build(code, self.affixes, self.pool)
+                self.after(0, lambda: self._cfp_add(new, "the build") if new else self.cfp_add_note.config(
+                    text="No rare gear with craftable stats in that build.", foreground=MUTED))
+            except Exception as e:
+                msg = f"{type(e).__name__}: {str(e)[:80]}"
+                self.after(0, lambda: self.cfp_add_note.config(
+                    text=f"Couldn't read that build ({msg}). Paste the Path of Building code instead.",
+                    foreground=RED))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _cfp_add_clip(self):
+        try:
+            text = self.clipboard_get()
+        except Exception:
+            text = ""
+        if not text.strip():
+            self.cfp_add_note.config(text="The clipboard is empty.", foreground=MUTED)
+            return
+        info = AX.parse_item(text)
+        cls = info.get("item_class") or ""
+        base = PF.base_from_text(text)
+        if cls not in self.pool.data:
+            cls = self.cfp_cls.get()
+            if cls in ("All", "") or cls not in self.pool.data:
+                self.cfp_add_note.config(text="Pick the item type above first (the text has no item class).",
+                                         foreground=ORANGE)
+                return
+        it = PF.ideas_from_text(text, cls, self.affixes, self.pool, base if base in self.pool.data[cls] else "")
+        if not it:
+            self.cfp_add_note.config(text=f"No craftable {cls} stats found in the clipboard.", foreground=MUTED)
+            return
+        self._cfp_add([it], "the clipboard")
 
     # ---------- Market: net worth ----------
     def _build_networth_tab(self):
