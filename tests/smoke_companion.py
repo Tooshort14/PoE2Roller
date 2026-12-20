@@ -143,3 +143,76 @@ check([t.family.family for t in tg] == ["MovementVelocity", "IncreasedLife", "Fi
 check(tg[0].tiers == ("T1",) and tg[1].tiers == ("T1", "T2"), [t.tiers for t in tg])
 check(a.odds_targets("Gloves") == ([], 1), "no stats for another item type")
 print(f"ok part 1 ({ok} checks)")
+
+# ---- 8. What can still roll: every orb that fits the item, its hit chance toward the planner's stats, cost per
+# hit (estimate), the best next orb, and what can land in each open slot
+import poe2_overlay as OV
+BOOTS = ("Item Class: Boots\nRarity: Rare\nDoom Tread\nTasalian Greaves\n--------\nItem Level: 82\n--------\n"
+         "{ Prefix Modifier \"Hellion's\" (Tier: 1) — Speed }\n35% increased Movement Speed\n")
+res = m.AX.analyze_item(BOOTS, a.affixes, a.pool, a.extra)
+pool_one = a.pool.with_rune("Boots", "Tasalian Greaves", "")
+item = OV.item_from(res, pool_one)
+tg, need = a.odds_targets("Boots")                    # MS (must) + life or fire res (any 1) from part 1
+ids = [m.AX.target_ids(t) for t in tg]
+PRICES = {("Exalted", "Orb"): 0.003, ("Exalted", "Greater"): 0.02, ("Exalted", "Perfect"): 0.5,
+          ("Chaos", "Orb"): 0.01, ("Chaos", "Greater"): 0.05, ("Chaos", "Perfect"): None}
+sr = OV.still_roll(item, pool_one, 82, a.extra.names, ids, need, lambda k, t: PRICES.get((k, t)))
+check(sr["open"] == {"prefix": 2, "suffix": 3}, sr["open"])
+kinds = {(o["kind"], o["tier"]) for o in sr["options"]}
+check(("Exalted", "Orb") in kinds and ("Chaos", "Orb") in kinds and ("Regal", "Orb") not in kinds, kinds)
+ex = next(o for o in sr["options"] if (o["kind"], o["tier"]) == ("Exalted", "Orb"))
+check(0 < ex["hit"] < 1 and abs(ex["cost_per_hit"] - 0.003 / ex["hit"]) < 1e-12, ex)
+nopr = next(o for o in sr["options"] if (o["kind"], o["tier"]) == ("Chaos", "Perfect"))
+check(nopr["cost_per_hit"] is None, "no price: cost unknown, never free")
+best = sr["best"]
+check(best is not None and best["cost_per_hit"] == min(o["cost_per_hit"] for o in sr["options"]
+                                                       if o["cost_per_hit"] is not None and o["hit"]), best)
+check(sr["adds_with"] == ("Exalted", "Orb") and sr["adds"]["prefix"] and sr["adds"]["suffix"], sr["adds_with"])
+check(abs(sum(r["p"] for s in ("prefix", "suffix") for r in sr["adds"][s]) - 1) < 1e-6, "slot chances add up to 1")
+check(any(r["target"] for r in sr["adds"]["suffix"]), "fire res is marked as one of your stats")
+check(not any("Movement Speed" in r["text"] for r in sr["adds"]["prefix"]), "a stat already on the item can't land")
+# no planner stats for this item type: what can land still shows, but no hit chances and no best orb
+sr2 = OV.still_roll(item, pool_one, 82, a.extra.names, [], 1, lambda k, t: 0.01)
+check(sr2["best"] is None and all(o["hit"] is None for o in sr2["options"]) and sr2["adds"]["prefix"], sr2["best"])
+# a corrupted or full item: nothing adds
+full = dict(item, corrupted=True)
+sr3 = OV.still_roll(full, pool_one, 82, a.extra.names, ids, need, lambda k, t: 0.01)
+check(sr3["options"] == [] and sr3["why"], sr3)
+# the Item check page shows it (stubbed widgets: the card is filled without errors)
+check(getattr(m.App, "_cr_show", None) is not None, "Item check has a What can still roll card")
+a.check_text(BOOTS)
+cr = a.__dict__.get("cr_last")
+check(isinstance(cr, dict) and cr["best"] is not None and cr["open"] == {"prefix": 2, "suffix": 3}, cr)
+a.check_text("Item Class: Waystones\nRarity: Rare\nX\nWaystone (Tier 15)\n--------\n")
+check(a.__dict__.get("cr_last") is None, "nothing to roll for a waystone in this card")
+print(f"ok part 2 ({ok} checks)")
+
+# ---- 9. Waystone check: a copied waystone against your Search regex choices (no-go mods, wanted mods, minimums)
+import poe2_tools as TL
+W = a.mapmods["Waystones"]
+NOGO, WANT = "suffix|MapPlayerRecoveryRate|", "prefix|MapMonsterAdditionalProjectiles|"
+WAY = ("Item Class: Waystones\nRarity: Rare\nDread Roads\nWaystone (Tier 15)\n--------\nWaystone Tier: 15\n"
+       "Item Rarity: +52%\nPack Size: +9%\nWaystone Drop Chance: +40%\n--------\nItem Level: 79\n--------\n"
+       "Monsters fire 3 additional Projectiles\nMonsters deal 20% of Damage as Extra Cold\n")
+BAD = WAY + "Players have 30% less Recovery Rate of Life and Energy Shield\n"
+r = TL.waystone_check(W, WAY, [WANT], [NOGO], False, {"rarity": 40, "pack": 0, "waystones": 0})
+check(r["tier"] == 15 and r["verdict"] == "run" and not r["nogo"] and r["totals"]["rarity"] == 52, r)
+check([x["status"] for x in r["lines"] if x["key"] == WANT] == ["want"], r["lines"])
+r = TL.waystone_check(W, BAD, [WANT], [NOGO], False, {"rarity": 40})
+check(r["verdict"] == "reroll" and [x["key"] for x in r["nogo"]] == [NOGO], r)
+check(TL.waystone_check(W, BAD + "--------\nCorrupted\n", [WANT], [NOGO], False, {})["verdict"] == "skip", "corrupted + no-go")
+r = TL.waystone_check(W, WAY, [WANT], [NOGO], False, {"rarity": 80})
+check(r["verdict"] == "reroll" and r["short"] == {"rarity": 28}, r["short"])
+check(TL.waystone_check(W, WAY + "--------\nCorrupted\n", [WANT], [NOGO], False, {"rarity": 80})["verdict"] == "as_is",
+      "corrupted, only short: run it as it is")
+r = TL.waystone_check(W, WAY, [], [], False, {})
+check(r["verdict"] is None and r["lines"], "no choices yet: no verdict, mods still listed")
+# the Item check page: a waystone shows the WAYSTONE CHECK card with your Search regex choices
+a.rx_sel["Waystones"] = {NOGO: "avoid", WANT: "want"}
+a.vars["rx_min_rarity"].set(40)
+a.check_text(BAD)
+wc = a.__dict__.get("wc_last")
+check(isinstance(wc, dict) and wc["verdict"] == "reroll", wc)
+a.check_text(BOOTS)
+check(a.__dict__.get("wc_last") is None, "gear: no waystone card")
+print(f"ok part 3 ({ok} checks)")

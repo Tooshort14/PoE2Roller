@@ -255,6 +255,51 @@ def outcomes(item, pool_one, ilvl, kind, tier, omen, names, targets=(), need=1, 
             "lock_p": {mid: p for mid, (p, g) in locked.items()}}
 
 
+ADD_KINDS = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos")   # currencies that put a mod on
+
+
+def still_roll(item, pool_one, ilvl, names, targets=(), need=1, price_of=None):
+    """What can still roll on an item: each currency that fits it (no omens) with its chance to finish the target
+    stats in one use, the cost per hit (price / chance, an estimate; None when the price is unknown), the best next
+    orb (lowest cost per hit), and per open prefix/suffix every mod that can land with the first fitting currency
+    that adds without removing (Exalted, Augmentation, Regal, Transmutation; Chaos when the item is full).
+    price_of(kind, tier) -> Divine Orbs or None."""
+    open_ = {"prefix": 0, "suffix": 0}
+    cap = {"rare": 3, "magic": 1}.get(item["rarity"], 0)
+    for side in open_:
+        open_[side] = max(0, cap - sum(1 for m in item["mods"] if m[5] == side))
+    if item.get("corrupted"):
+        return {"open": open_, "options": [], "best": None, "adds": {"prefix": [], "suffix": []},
+                "adds_with": None, "why": "The item is corrupted: no currency changes it."}
+    options = []
+    for kind in ADD_KINDS:
+        ok, _why = check(item, kind)
+        if not ok:
+            continue
+        for tier in TIERS:
+            r = outcomes(item, pool_one, ilvl, kind, tier, None, names, targets, need, top=None)
+            if not r["ok"]:
+                continue
+            hit = r.get("hit") if targets else None
+            price = price_of(kind, tier) if price_of else None
+            options.append({"kind": kind, "tier": tier, "name": currency_name(kind, tier), "hit": hit,
+                            "price": price, "cost_per_hit": (price / hit) if (hit and price) else None})
+    priced = [o for o in options if o["cost_per_hit"] is not None]
+    best = min(priced, key=lambda o: o["cost_per_hit"]) if priced else None
+    adds, adds_with = {"prefix": [], "suffix": []}, None
+    for kind in ("Exalted", "Augmentation", "Regal", "Transmutation", "Chaos"):
+        if check(item, kind)[0]:
+            r = outcomes(item, pool_one, ilvl, kind, "Orb", None, names, targets, need, top=None)
+            if r["ok"]:
+                adds_with = (kind, "Orb")
+                for row in r["rows"]:
+                    if row["kind"] in adds:
+                        adds[row["kind"]].append(row)
+                break
+    why = "" if options else "Nothing can be added: the item is full or can't take currency."
+    return {"open": open_, "options": options, "best": best, "adds": adds, "adds_with": adds_with, "why": why}
+
+
 def describe(kind, omen, removes, n):
     side = side_of(omen)
     if kind == "Exalted":

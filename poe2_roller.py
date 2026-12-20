@@ -2108,6 +2108,20 @@ class App(tk.Tk):
         self.chk_box.grid(row=1, column=0, sticky="ew")
         tk.Label(self.chk_box, text="Tiers show here: T1 is the best tier a mod can have on this base.", bg=CARD,
                  fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w")
+        self.wc_card, wcf = self._card(root, "WAYSTONE CHECK")
+        wcf.columnconfigure(0, weight=1)
+        self.wc_box = tk.Frame(wcf, bg=CARD)
+        self.wc_box.grid(row=1, column=0, sticky="ew")
+        self.wc_card.grid(row=6, column=0, sticky="ew", pady=(0, 12))
+        self.wc_card.grid_remove()
+        self.wc_last = None
+        self.cr_card, crf = self._card(root, "WHAT CAN STILL ROLL")
+        crf.columnconfigure(0, weight=1)
+        self.cr_box = tk.Frame(crf, bg=CARD)
+        self.cr_box.grid(row=1, column=0, sticky="ew")
+        self.cr_card.grid(row=5, column=0, sticky="ew", pady=(0, 12))
+        self.cr_card.grid_remove()
+        self.cr_last = None
         self.vs_card, vf = self._card(root, "VS YOUR BUILD")
         vf.columnconfigure(0, weight=1)
         self.vs_title = tk.Label(vf, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10), anchor="w")
@@ -2116,6 +2130,158 @@ class App(tk.Tk):
         self.vs_box.grid(row=2, column=0, sticky="ew", pady=(6, 0))
         self.chk_last = None
         self.chk_lines = []
+
+    WC_VERDICT = {"run": ("Run it", GREEN), "reroll": ("Reroll it", ORANGE), "skip": ("Don't run it", RED),
+                  "as_is": ("Run it as it is", ACCENT)}
+
+    def _wc_show(self, text, res):
+        """Item check's WAYSTONE CHECK card: a waystone or tablet against your Search regex choices."""
+        box, card = self.wc_box, self.wc_card
+        for w in box.winfo_children():
+            w.destroy()
+        table = {"Waystones": "Waystones", "Tablet": "Tablet", "Tablets": "Tablet"}.get(res.get("item_class") or "")
+        if not table or not getattr(self, "mapmods", None):
+            self.wc_last = None
+            card.grid_remove()
+            return
+        want, avoid, want_all, mins = self.rx_goal(table)
+        r = TL.waystone_check(self.mapmods[table], text, want, avoid, want_all, mins)
+        self.wc_last = r
+        card.grid()
+        label, col = self.WC_VERDICT.get(r["verdict"], ("No choices yet", MUTED))
+        why = []
+        if r["nogo"]:
+            why.append(f"{len(r['nogo'])} no-go mod" + ("s" if len(r["nogo"]) > 1 else ""))
+        if r["missing_want"]:
+            why.append("no wanted mod" if not want_all else "a wanted mod is missing")
+        names = {"rarity": "Item Rarity", "pack": "Pack Size", "waystones": "Waystone Drop Chance"}
+        for k, v in r["short"].items():
+            why.append(f"{names.get(k, k)} {v}% short")
+        if r["corrupted"]:
+            why.append("corrupted: it can't be changed")
+        if r["verdict"] is None:
+            why = [f"Mark your no-go and wanted mods on the Search regex page ({table}) and set minimums there."]
+        head = tk.Frame(box, bg=CARD)
+        head.pack(anchor="w", fill="x")
+        tk.Label(head, text=label, bg=CARD, fg=col, font=("Segoe UI Semibold", 15)).pack(side="left")
+        tk.Label(head, text="   " + "  ·  ".join(why), bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
+        tot = r["totals"]
+        tk.Label(box, text="  ·  ".join(f"{lbl} +{tot.get(k, 0)}%" for k, lbl in (
+            ("rarity", "Item Rarity"), ("pack", "Pack Size"), ("waystones", "Waystone Drop Chance"),
+            ("magic_rare", "Monster Rarity")) if k in tot) or "No reward totals on this item.",
+                 bg=CARD, fg=TEXT, font=("Segoe UI", 10)).pack(anchor="w", pady=(6, 6))
+        for x in r["lines"]:
+            row = tk.Frame(box, bg=CARD)
+            row.pack(fill="x", pady=1)
+            mark, fg = {"nogo": ("✗ no-go", RED), "want": ("✓ wanted", GREEN)}.get(x["status"], ("", MUTED))
+            tk.Label(row, text=mark, bg=CARD, fg=fg, font=("Segoe UI Semibold", 9), width=9, anchor="w").pack(side="left")
+            tk.Label(row, text=x["text"][:90], bg=CARD, fg=RED if x["status"] == "nogo" else TEXT,
+                     font=("Segoe UI", 9), anchor="w").pack(side="left")
+        tk.Label(box, text="Your choices live on the Search regex page: click a mod once to want it, twice for no-go.",
+                 bg=CARD, fg="#5f6570", font=("Segoe UI", 8), anchor="w").pack(anchor="w", pady=(8, 0))
+
+    CR_SHOW = 8                # mods listed per open side before "+ N more"
+
+    def _cr_show(self, text, res):
+        """Item check's WHAT CAN STILL ROLL card: open slots, each orb that fits with its chance to finish the Craft
+        planner's stats and cost per hit (estimates), the best next orb, and what can land in each side."""
+        box, card = self.cr_box, self.cr_card
+        for w in box.winfo_children():
+            w.destroy()
+        cls, base = res.get("item_class"), res.get("base")
+        rarity = (res.get("rarity") or "").lower()
+        pool_one = self.pool.with_rune(cls, base, res.get("rune", "")) if cls in self.pool.data else None
+        if rarity not in ("normal", "magic", "rare") or not pool_one or cls in ("Waystones", "Tablets"):
+            self.cr_last = None
+            card.grid_remove()
+            return
+        if not res.get("advanced", True) and rarity != "normal":    # plain Ctrl+C: prefix or suffix is unknown
+            self.cr_last = None
+            card.grid()
+            tk.Label(box, text=f"Copy the item with {COPY_NAME} (the advanced copy) to see what can still roll: "
+                               "a plain copy doesn't say which mods are prefixes.", bg=CARD, fg=MUTED,
+                     font=("Segoe UI", 9), anchor="w").pack(anchor="w")
+            return
+        item = OV.item_from(res, pool_one)
+        item["corrupted"] = any(l.strip() == "Corrupted" for l in (text or "").splitlines())
+        tg, need = self.odds_targets(cls)
+        ids = [AX.target_ids(t) for t in tg]
+
+        def price_of(kind, tier):
+            price, missing = self._pl_price_div({"kind": kind, "tier": tier, "omen": "None"})
+            return price if price and not missing else None
+
+        sr = OV.still_roll(item, pool_one, res.get("ilvl") or 82, self.extra.names, ids, need, price_of)
+        self.cr_last = sr
+        card.grid()
+        cpd, epc = self._rates()
+        op = sr["open"]
+        tk.Label(box, text=f"Open: {op['prefix']} prefix  ·  {op['suffix']} suffix", bg=CARD, fg=TEXT,
+                 font=("Segoe UI Semibold", 10), anchor="w").pack(anchor="w")
+        if not sr["options"]:
+            tk.Label(box, text=sr["why"], bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w").pack(anchor="w")
+            return
+        b = sr["best"]
+        if not tg:
+            line, col = "Pick stats for this item type in the Craft planner to see which orb is best.", MUTED
+        elif b:
+            line = (f"Best next orb: {b['name']}  ·  {b['hit'] * 100:.1f}% to finish your stats  ·  about "
+                    f"{PR.fmt_div(b['cost_per_hit'], cpd, epc)} per hit (estimate)")
+            col = GREEN
+        elif any(o["hit"] for o in sr["options"]):
+            line, col = "No prices yet for these orbs: press Load prices in the Craft planner.", ORANGE
+        else:
+            line, col = "One orb can't finish your stats from here: see the Craft planner for a route.", ORANGE
+        tk.Label(box, text=line, bg=CARD, fg=col, font=("Segoe UI", 10), anchor="w", justify="left",
+                 wraplength=820).pack(anchor="w", pady=(4, 8))
+        if tg:
+            tbl = tk.Frame(box, bg=CARD)
+            tbl.pack(anchor="w", pady=(0, 10))
+            for c, (h, w) in enumerate((("Orb", 26), ("Chance", 10), ("Cost per hit (est.)", 18))):
+                tk.Label(tbl, text=h, bg=CARD, fg=MUTED, font=("Segoe UI", 8), width=w, anchor="w").grid(
+                    row=0, column=c, sticky="w")
+            for r, o in enumerate(sr["options"], start=1):
+                is_best = b is not None and o is b
+                fg = GREEN if is_best else TEXT
+                chance = "—" if not o["hit"] else f"{o['hit'] * 100:.1f}%"
+                cost = "unknown" if o["cost_per_hit"] is None else PR.fmt_div(o["cost_per_hit"], cpd, epc)
+                if not o["hit"]:
+                    cost = "can't finish"
+                for c, (v, w) in enumerate(((("★ " if is_best else "   ") + o["name"], 26), (chance, 10),
+                                            (cost, 18))):
+                    tk.Label(tbl, text=v, bg=CARD, fg=fg if c == 0 else (fg if o["hit"] else MUTED),
+                             font=("Segoe UI", 9), width=w, anchor="w").grid(row=r, column=c, sticky="w")
+        kind, tier = sr["adds_with"] or ("", "")
+        if kind:
+            tk.Label(box, text=f"What one {OV.currency_name(kind, tier)} can put on (chance per use):", bg=CARD,
+                     fg=MUTED, font=("Segoe UI", 9), anchor="w").pack(anchor="w")
+            cols = tk.Frame(box, bg=CARD)
+            cols.pack(fill="x", pady=(4, 0))
+            for i, side in enumerate(("prefix", "suffix")):
+                cols.columnconfigure(i, weight=1, uniform="cr")
+                col_f = tk.Frame(cols, bg=CARD)
+                col_f.grid(row=0, column=i, sticky="nw", padx=(0, 16))
+                rows = sr["adds"][side]
+                affix_tag(col_f, side.title()).pack(anchor="w")
+                if not rows:
+                    tk.Label(col_f, text="no open slot" if not op[side] else "nothing can land",
+                             bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
+                for row in rows[:self.CR_SHOW]:
+                    line = tk.Frame(col_f, bg=CARD)
+                    line.pack(fill="x")
+                    tk.Label(line, text=("★ " if row["target"] else "") + row["text"][:52], bg=CARD,
+                             fg=ACCENT if row["target"] else TEXT, font=("Segoe UI", 9), anchor="w").pack(side="left")
+                    tk.Label(line, text=f"{row['tier']}  {row['p'] * 100:.1f}%", bg=CARD, fg=MUTED,
+                             font=("Segoe UI", 9)).pack(side="right")
+                if len(rows) > self.CR_SHOW:
+                    rest = rows[self.CR_SHOW:]
+                    tk.Label(col_f, text=f"+ {len(rest)} more ({sum(r['p'] for r in rest) * 100:.0f}%)", bg=CARD,
+                             fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
+        weighted = self.pool.is_weighted(cls, base)
+        tk.Label(box, text="★ = one of your Craft planner stats. Chances use " + ("community weight estimates"
+                 if weighted else "equal weights (no estimates for this base)") + "; costs use poe.ninja prices.",
+                 bg=CARD, fg="#5f6570", font=("Segoe UI", 8), anchor="w", wraplength=820, justify="left").pack(
+            anchor="w", pady=(8, 0))
 
     @staticmethod
     def tier_colors(tier):
@@ -4163,6 +4329,16 @@ class App(tk.Tk):
         if not mods and not other and not vaal["enchants"]:
             tk.Label(self.chk_box, text="No mods to show.", bg=CARD, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w")
         self._vs_show(text, res)
+        try:
+            self._cr_show(text, res)
+        except Exception as e:                  # never let this card break Item check
+            self.cr_last = None
+            self._log(f"What can still roll: {e}", MUTED)
+        try:
+            self._wc_show(text, res)
+        except Exception as e:
+            self.wc_last = None
+            self._log(f"Waystone check: {e}", MUTED)
         if popup and self.vars["check_popup"].get():
             self._check_popup(res)
         return res
@@ -4327,6 +4503,13 @@ class App(tk.Tk):
         if op.get("cap") and res["advanced"]:
             tk.Label(inner, text=f"Open: {op['prefix']} prefix, {op['suffix']} suffix", bg=CARD, fg=MUTED,
                      font=("Segoe UI", 8)).pack(anchor="w", pady=(4, 0))
+        wc = getattr(self, "wc_last", None)
+        if isinstance(wc, dict) and wc.get("verdict"):
+            label, col = self.WC_VERDICT[wc["verdict"]]
+            tk.Label(inner, text=label + (f"  ·  {len(wc['nogo'])} no-go" if wc["nogo"] else ""), bg=CARD, fg=col,
+                     font=("Segoe UI Semibold", 11)).pack(anchor="w", pady=(4, 0))
+            for x in wc["nogo"][:3]:
+                tk.Label(inner, text="✗ " + x["text"][:60], bg=CARD, fg=RED, font=("Segoe UI", 9)).pack(anchor="w")
         pop.update_idletasks()
         pop.geometry(f"+{int(x) + 24}+{int(y) + 16}")
         pop.bind("<Button-1>", lambda e: pop.destroy())

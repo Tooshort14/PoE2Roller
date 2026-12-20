@@ -83,6 +83,39 @@ COMMON_LINES = ["item class: waystones", "item class: tablet", "rarity: normal",
                 "rare monsters have more chance of monster modifiers", "monsters have more effectiveness"]
 
 
+def waystone_check(mapmods, text, want=(), avoid=(), want_all=False, minimums=None):
+    """A copied waystone or tablet against the player's choices (Search regex: wanted mods, no-go mods, minimum
+    header totals). verdict: "run" (fits), "reroll" (a no-go mod, a wanted mod missing or a total short),
+    "skip" (corrupted with a no-go mod: it can't be fixed), "as_is" (corrupted, only short: run it as it is),
+    None when nothing is chosen yet. Totals come from the item's header lines, else its mods' listed bonuses."""
+    rd = mapmods.read(text)
+    m = re.search(r"Waystone \(Tier (\d+)\)|Waystone Tier:\s*(\d+)", text or "")
+    tier = int(m.group(1) or m.group(2)) if m else None
+    avoid, want = set(avoid), set(want)
+    lines = []
+    for key in rd["have"]:
+        f = mapmods.by_key[key]
+        lines.append({"key": key, "text": f["text"], "kind": f["kind"], "desecrated": f["desecrated"],
+                      "bonus": dict(f["bonus"]),
+                      "status": "nogo" if key in avoid else "want" if key in want else "other"})
+    lines.sort(key=lambda x: ({"nogo": 0, "want": 1, "other": 2}[x["status"]], x["kind"]))
+    nogo = [x for x in lines if x["status"] == "nogo"]
+    have_want = sum(1 for k in want if k in rd["have"])
+    missing_want = bool(want) and (have_want < len(want) if want_all else have_want == 0)
+    short = {k: v - rd["totals"].get(k, 0) for k, v in (minimums or {}).items() if v and rd["totals"].get(k, 0) < v}
+    chosen = bool(want or avoid or any(v for v in (minimums or {}).values()))
+    if not chosen:
+        verdict = None
+    elif nogo:
+        verdict = "skip" if rd["corrupted"] else "reroll"
+    elif missing_want or short:
+        verdict = "as_is" if rd["corrupted"] else "reroll"
+    else:
+        verdict = "run"
+    return {"tier": tier, "rarity": rd["rarity"], "corrupted": rd["corrupted"], "lines": lines, "nogo": nogo,
+            "missing_want": missing_want, "short": short, "totals": rd["totals"], "verdict": verdict}
+
+
 class MapMods:
     """The waystone or tablet mod table, grouped by mod type (family)."""
 
