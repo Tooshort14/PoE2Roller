@@ -12,7 +12,18 @@ foreach ($f in $Files) {
     $def = "not run"
     if (Test-Path $mp) {
         $out = & $mp -Scan -ScanType 3 -File (Resolve-Path $f) -DisableRemediation 2>&1 | Out-String
-        if ($LASTEXITCODE -eq 0) { $def = "clean" } elseif ($LASTEXITCODE -eq 2) { $def = "**threat found**" } else { $def = "could not scan (code $LASTEXITCODE)" }
+        # Judge by what Defender says, not only its exit code: a scan that can't start (0x800106BA = the Defender
+        # service is off on the build machine) also exits with 2, which once read as "threat found" (v0.15.0).
+        $code = $LASTEXITCODE
+        if ($out -match "Failed with hr = (0x[0-9a-fA-F]+)") {
+            $def = "could not scan (Defender wasn't running on the build machine, $($Matches[1]))"
+        } elseif ($out -match "found (\d+) threats?" -and [int]$Matches[1] -gt 0) {
+            $def = "**threat found**"
+        } elseif ($code -eq 0 -or $out -match "found no threats") {
+            $def = "clean"
+        } else {
+            $def = "could not scan (code $code)"
+        }
         Write-Host $out
     }
     $vt = ""
