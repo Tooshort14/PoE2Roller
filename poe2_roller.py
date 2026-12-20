@@ -3038,7 +3038,7 @@ class App(tk.Tk):
                         "none": "no listings", "unpriceable": "can't search"}.get(r.get("conf"), "?")
                 bad = "very high" if r.get("bad_inf") else money(r.get("bad"))
                 vals = (name, it["cls"], money(r.get("cost")), bad, money(r.get("sell")),
-                        (("+" if prof > 0 else "") + money(prof)) if prof is not None else "?", sure)
+                        (("+" if prof > 0 else "-") + money(abs(prof))) if prof is not None else "?", sure)
                 tag = (r.get("verdict") or "unsure",)
             tv.insert("", "end", iid=it["id"], values=vals, tags=tag)
         for iid in keep:
@@ -3169,7 +3169,7 @@ class App(tk.Tk):
                     say(f"{k + 1}/{len(todo)} {name}: selling price...")
                     local = cls in TR.LOCAL_CLASSES or self._is_weapon({"item_class": cls})
                     pr = PF.price_idea(cls, base, ilvl, fams, index, ask, local)
-                    say(f"{k + 1}/{len(todo)} {name}: crafting cost (about a minute)...")
+                    say(f"{k + 1}/{len(todo)} {name}: crafting cost...")
 
                     def price(nm):
                         p = self._g_price(nm)

@@ -192,6 +192,12 @@ first = inserted[0]
 check(first[0] == "ring-life-fire-cold" and first[2] == ("worth",) and "6 sellers" in first[1][6], first)
 check(not any(i == "ring-rarity" for i, _v, _t in inserted), "uncertain hidden")
 check(first[1][5].startswith("+"), ("profit shown", first[1]))
+a.cfp_results["ring-attack"] = {"cost": 68.7, "bad": None, "bad_inf": True, "sell": 0.27, "conf": "solid",
+                                "sellers": 20, "verdict": "loss"}
+inserted.clear(); a._cfp_show()
+row = next(v for i, v, t in inserted if i == "ring-attack")
+check(row[5] == "-68.4 Div" and row[3] == "very high", ("a loss reads in Divines", row))
+a.cfp_results.pop("ring-attack")
 inserted.clear(); a.cfp_unsure.get = lambda: True; a._cfp_show()
 check(any(i == "ring-rarity" and t == ("unsure",) for i, _v, t in inserted), "uncertain shown when asked")
 # Craft this: the planner gets the craft's stats and base
