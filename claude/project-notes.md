@@ -322,3 +322,10 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   (rings, boots, wands) still cost far more to craft than they sell for: drops flood those markets.
 - Trade site limits seen 2026-12-19 (X-Rate-Limit-Ip): search 5/10s, 15/60s, 30/300s, 600/6h; penalties 60s, 300s,
   1800s, 3600s. Fetch has its own tighter limits.
+
+### Roll weight calibration, second pass (2026-12-20)
+12 more stats measured (4 paced rounds, 52 searches, no limit hit). Method changed: compare each top tier with the next
+one down, allowing 2x listing bias per step (gloves control). The first pass compared top with bottom tiers, but worthless
+low rolls are rarely listed, which made every stat look far flatter than it is. Most stats measured at 1 or steeper, so the
+default went back to 1 (Craft of Exile as-is); 5 stats measured flatter keep their own value. Effect: 2-stat top-tier crafts
+cost far more again (bow 2xT1 ~3,400 Div vs 113 market). No starter craft beats its market; the loss is real (drops flood it).
