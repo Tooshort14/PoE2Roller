@@ -3118,7 +3118,7 @@ class App(tk.Tk):
                 def ask_raw(q):
                     for _ in range(3):
                         try:
-                            return client.listings(q, lg)
+                            return client.listings(q, lg, PF.LISTINGS)
                         except TR.RateLimited:
                             wait = max(5, min(150, client.wait_until - time.time()))
                             say(f"Trade site limit: waiting {int(wait)} s...")

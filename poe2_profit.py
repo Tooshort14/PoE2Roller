@@ -30,7 +30,8 @@ IDEAS_FILE = "PoE2_profit_ideas.json"
 MIN_SELLERS = 4        # different sellers needed before a price counts as solid
 TOP = 3                # the price is the average of this many cheapest sellers
 MARGIN = 0.30          # sells for at least 30% over the average crafting cost
-LISTINGS = 20          # listings fetched per price check (cheapest first)
+LISTINGS = 10          # listings fetched per price check, cheapest first: one fetch request (the site's
+                       # fetch limit is tight; 20 = two fetches each got the owner paused on 2026-12-19)
 UA = "PoE2Roller/{ver} (+https://github.com/Tooshort14/PoE2Roller)"
 # Item types where the base only changes the implicit: price the finished item and the white base across every
 # base of the type (the trade site's category filter, ids from api/trade2/data/filters, checked 2026-12-19).
