@@ -1,4 +1,4 @@
-"""PoE2 Roller tools without GUI: stash search regex, waystone/tablet checks, craft planner simulation.
+"""Rolls of Exile tools without GUI: stash search regex, waystone/tablet checks, craft planner simulation.
 
 Facts used here (checked against the game data export and poe2db):
 - Stash search is case-insensitive and takes a regular expression. Quoted groups are ANDed, '|' inside quotes is OR,
@@ -305,7 +305,7 @@ def read_code(text):
     Raises ValueError with a plain message when it isn't one."""
     m = re.search(SHARE_PREFIX + r"-([A-Z])-([A-Za-z0-9_\-\s]+?)(?:~|$)", text or "")
     if not m:
-        raise ValueError("That isn't a PoE2 Roller code (they start with " + SHARE_PREFIX + "-).")
+        raise ValueError("That isn't a Rolls of Exile code (they start with " + SHARE_PREFIX + "-).")
     kind = {v: k for k, v in SHARE_KINDS.items()}.get(m.group(1))
     body = re.sub(r"\s+", "", m.group(2))
     try:
@@ -313,7 +313,7 @@ def read_code(text):
     except Exception:
         raise ValueError("The code is cut off or damaged: copy all of it.")
     if kind is None or not isinstance(payload, dict):
-        raise ValueError("Unknown kind of code: update PoE2 Roller.")
+        raise ValueError("Unknown kind of code: update Rolls of Exile.")
     return kind, payload
 
 
@@ -482,7 +482,7 @@ REPORT_SECRET_KEYS = ("alert_discord",)          # never in a report
 def problem_report(info, settings, log_lines, item_text="", max_log=150):
     """Plain-text report for a GitHub issue. info: {name: value} about the program and PC; settings: the saved
     config (secret keys left out); log_lines: newest last (the last max_log are kept)."""
-    out = ["PoE2 Roller problem report", ""]
+    out = ["Rolls of Exile problem report", ""]
     out += [f"{k}: {v}" for k, v in info.items()]
     out += ["", "Settings:"]
     for k in sorted(settings):
@@ -499,7 +499,7 @@ def problem_report(info, settings, log_lines, item_text="", max_log=150):
     return "\n".join(out)
 
 
-def issue_url(title, body, repo="Tooshort14/PoE2Roller"):
+def issue_url(title, body, repo="Tooshort14/RollsOfExile"):
     """A GitHub 'new issue' link with the title and a short body filled in."""
     from urllib.parse import urlencode
     return f"https://github.com/{repo}/issues/new?" + urlencode({"title": title, "body": body})

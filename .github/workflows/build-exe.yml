@@ -4,9 +4,11 @@ name: Build exe
 # APP_VERSION in poe2_roller.py has no release yet, it also builds the exe and the script zip and publishes
 # release v<APP_VERSION>; the in-app updater then offers it to everyone. Pushes that keep the version only test.
 # Release files include data/PoE2_mod_weights.json (owner's decision, 2026-12-14).
-# Two editions (owner's decision, 2026-12-18): PoE2Roller.exe / PoE2Roller-<v>.zip with everything, and
-# PoE2Roller-Safe.exe / PoE2Roller-Safe-<v>.zip with no automation: poe2_edition.py says "safe" and pyautogui
+# Two editions (owner's decision, 2026-12-18): RollsOfExile.exe / RollsOfExile-<v>.zip with everything, and
+# RollsOfExile-Safe.exe / RollsOfExile-Safe-<v>.zip with no automation: poe2_edition.py says "safe" and pyautogui
 # (the library that presses keys and clicks) is left out of the exe.
+# Renamed from PoE2 Roller (owner's decision, 2026-12-20): every file is also published under its old name
+# (PoE2Roller.exe, PoE2Roller-<v>.zip, ...), byte-identical, for apps that still have the old updater.
 on:
   push:
     branches: [main]
@@ -58,7 +60,8 @@ jobs:
         if: steps.ver.outputs.new == 'true'
         run: >
           pyinstaller --noconfirm --clean --onefile --windowed --noupx
-          --name PoE2Roller
+          --name RollsOfExile
+          --icon RollsOfExile.ico
           --hidden-import pynput.keyboard._win32
           --hidden-import pynput.mouse._win32
           --add-data "data;data"
@@ -67,16 +70,17 @@ jobs:
         if: steps.ver.outputs.new == 'true'
         shell: bash
         run: |
-          printf '"""This copy is the Safe edition of PoE2 Roller: it never presses a key, clicks or moves the mouse."""\nEDITION = "safe"\n' > poe2_edition.py
+          printf '"""This copy is the Safe edition of Rolls of Exile: it never presses a key, clicks or moves the mouse."""\nEDITION = "safe"\n' > poe2_edition.py
           pyinstaller --noconfirm --clean --onefile --windowed --noupx \
-            --name PoE2Roller-Safe \
+            --name RollsOfExile-Safe \
+            --icon RollsOfExile.ico \
             --hidden-import pynput.keyboard._win32 \
             --hidden-import pynput.mouse._win32 \
             --exclude-module pyautogui --exclude-module pymsgbox --exclude-module pytweening \
             --exclude-module pyscreeze --exclude-module mouseinfo --exclude-module pygetwindow \
             --add-data "data;data" \
             poe2_roller.py
-          pyi-archive_viewer --list --recursive dist/PoE2Roller-Safe.exe > safe_contents.txt 2>&1 || true
+          pyi-archive_viewer --list --recursive dist/RollsOfExile-Safe.exe > safe_contents.txt 2>&1 || true
           if grep -q poe2_tools safe_contents.txt; then
             if grep -qi pyautogui safe_contents.txt; then echo "pyautogui got into the Safe exe"; exit 1; fi
             echo "Checked: no pyautogui in the Safe exe."
@@ -88,17 +92,21 @@ jobs:
         if: steps.ver.outputs.new == 'true'
         shell: pwsh
         run: |
-          foreach ($n in "PoE2Roller.exe", "PoE2Roller-Safe.exe") {
+          # the rename bridge: the exes are also published under their old names, because apps that still have the
+          # updater from before the rename (0.15.0 and older) only look for PoE2Roller.exe / PoE2Roller-Safe.exe
+          Copy-Item dist/RollsOfExile.exe dist/PoE2Roller.exe
+          Copy-Item dist/RollsOfExile-Safe.exe dist/PoE2Roller-Safe.exe
+          foreach ($n in "RollsOfExile.exe", "RollsOfExile-Safe.exe", "PoE2Roller.exe", "PoE2Roller-Safe.exe") {
             $h = (Get-FileHash "dist/$n" -Algorithm SHA256).Hash.ToLower()
             "$h  $n" | Out-File -Encoding ascii "dist/$n.sha256"
           }
       - uses: actions/upload-artifact@v4
         if: steps.ver.outputs.new == 'true'
         with:
-          name: PoE2Roller-exe
+          name: RollsOfExile-exe
           path: |
-            dist/PoE2Roller.exe
-            dist/PoE2Roller-Safe.exe
+            dist/RollsOfExile.exe
+            dist/RollsOfExile-Safe.exe
       - name: Virus scan (Windows Defender; VirusTotal too when the VT_API_KEY secret is set)
         if: steps.ver.outputs.new == 'true'
         shell: pwsh
@@ -107,19 +115,28 @@ jobs:
         continue-on-error: true
         run: |
           "### Virus scan`n`nThe scan did not finish for this release." | Set-Content -Encoding utf8 dist/scan.md
-          ./tools/virus_scan.ps1 -Files dist/PoE2Roller.exe, dist/PoE2Roller-Safe.exe, dist/PoE2Roller-${{ steps.ver.outputs.v }}.zip, dist/PoE2Roller-Safe-${{ steps.ver.outputs.v }}.zip
+          ./tools/virus_scan.ps1 -Files dist/RollsOfExile.exe, dist/RollsOfExile-Safe.exe, dist/RollsOfExile-${{ steps.ver.outputs.v }}.zip, dist/RollsOfExile-Safe-${{ steps.ver.outputs.v }}.zip
+          "`n_Rolls of Exile was called PoE2 Roller. The PoE2Roller-named files are identical copies (same SHA-256) so older versions can still update themselves; new downloads: take the RollsOfExile files._" | Add-Content -Encoding utf8 dist/scan.md
           exit 0
       - name: Publish release
         if: steps.ver.outputs.new == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.v }}
-          name: PoE2 Roller v${{ steps.ver.outputs.v }}
+          name: Rolls of Exile v${{ steps.ver.outputs.v }}
           target_commitish: ${{ github.sha }}
           body_path: dist/scan.md
           generate_release_notes: true
           make_latest: true
           files: |
+            dist/RollsOfExile.exe
+            dist/RollsOfExile.exe.sha256
+            dist/RollsOfExile-${{ steps.ver.outputs.v }}.zip
+            dist/RollsOfExile-${{ steps.ver.outputs.v }}.zip.sha256
+            dist/RollsOfExile-Safe.exe
+            dist/RollsOfExile-Safe.exe.sha256
+            dist/RollsOfExile-Safe-${{ steps.ver.outputs.v }}.zip
+            dist/RollsOfExile-Safe-${{ steps.ver.outputs.v }}.zip.sha256
             dist/PoE2Roller.exe
             dist/PoE2Roller.exe.sha256
             dist/PoE2Roller-${{ steps.ver.outputs.v }}.zip

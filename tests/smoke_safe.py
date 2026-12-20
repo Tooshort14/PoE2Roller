@@ -13,7 +13,7 @@ def check(c, msg):
     ok += 1
 
 check(m.SAFE and m.EDITION == "safe" and m.pyautogui is None and m.INPUT_ERROR is None, "Safe start without pyautogui")
-check(m.APP_NAME == "PoE2 Roller Safe", m.APP_NAME)
+check(m.APP_NAME == "Rolls of Exile Safe", m.APP_NAME)
 a = m.App()
 a.clog.enabled = False
 
@@ -141,19 +141,22 @@ if "poe2_edition.py" in tracked:
     mrz = importlib.util.module_from_spec(spec); spec.loader.exec_module(mrz)
     out = tempfile.mkdtemp()
     paths = mrz.main(out)
-    check(len(paths) == 2 and "Safe" in os.path.basename(paths[1]), paths)
-    with zipfile.ZipFile(paths[1]) as z:
+    by = {os.path.basename(p): p for p in paths}
+    safe_zip = next(p for n, p in by.items() if n.startswith("RollsOfExile-Safe-"))
+    full_zip = next(p for n, p in by.items() if n.startswith("RollsOfExile-") and "Safe" not in n)
+    check(len(paths) == 4, paths)                       # the two editions, and each again under the old name
+    with zipfile.ZipFile(safe_zip) as z:
         names = z.namelist()
-        check(all(n.startswith("PoE2Roller-Safe/") for n in names), names[:3])
-        ed = z.read("PoE2Roller-Safe/poe2_edition.py").decode()
+        check(all(n.startswith("RollsOfExile-Safe/") for n in names), names[:3])
+        ed = z.read("RollsOfExile-Safe/poe2_edition.py").decode()
         check('EDITION = "safe"' in ed and "environ" not in ed, ed)
-        for f in ("requirements.txt", "Start-PoE2Roller.ps1", "Start_PoE2Roller.command"):
-            check("pyautogui" not in z.read("PoE2Roller-Safe/" + f).decode(), f)
-        files = UP.zip_files(paths[1])
+        for f in ("requirements.txt", "Start-RollsOfExile.ps1", "Start_RollsOfExile.command"):
+            check("pyautogui" not in z.read("RollsOfExile-Safe/" + f).decode(), f)
+        files = UP.zip_files(safe_zip)
         check("poe2_edition.py" in files, "an update writes the edition file")
-    with zipfile.ZipFile(paths[0]) as z:
-        check("pyautogui" in z.read("PoE2Roller/requirements.txt").decode(), "full zip unchanged")
-        check("environ" in z.read("PoE2Roller/poe2_edition.py").decode(), "full edition file")
+    with zipfile.ZipFile(full_zip) as z:
+        check("pyautogui" in z.read("RollsOfExile/requirements.txt").decode(), "full zip unchanged")
+        check("environ" in z.read("RollsOfExile/poe2_edition.py").decode(), "full edition file")
 else:
     print("note: poe2_edition.py not committed yet: release zip not checked")
 

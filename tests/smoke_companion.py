@@ -58,7 +58,7 @@ a.vars["g_base"].set("Sapphire Ring"); a.vars["g_ilvl"].set(81)
 a._pl_base_pool = lambda: ("Rings", "", None)
 a._fl_write()
 check(wrote.get("bases") == {"Sapphire Ring"} and wrote.get("ilvl") == 81, wrote)
-check(os.path.exists(os.path.join(d, "Mine + PoE2Roller.filter")), "filter copy written")
+check(os.path.exists(os.path.join(d, "Mine + RollsOfExile.filter")), "filter copy written")
 m.FL.write = real_write
 # craft odds window aims at the Craft planner's stats when the Chaos spam stats are for another item type
 fams = {f.family: f for f in a.affixes.families("Boots")}
@@ -129,7 +129,7 @@ a.vars["g_base"].set("Sapphire Ring"); a.vars["g_ilvl"].set(81)
 a._pl_base_pool = lambda: ("Rings", "", None)
 a._fl_write()
 check(wrote.get("bases") == {"Sapphire Ring"} and wrote.get("ilvl") == 81, wrote)
-check(os.path.exists(os.path.join(d, "Mine + PoE2Roller.filter")), "filter copy written")
+check(os.path.exists(os.path.join(d, "Mine + RollsOfExile.filter")), "filter copy written")
 m.FL.write = real_write
 # craft odds window aims at the Craft planner's stats when the Chaos spam stats are for another item type
 fams = {f.family: f for f in a.affixes.families("Boots")}
@@ -285,8 +285,8 @@ check(LK.share_text(0.823) == "luckier than 82% of crafts like it" and
       LK.share_text(0.05) == "unluckier than 95% of crafts like it", (LK.share_text(0.823), LK.share_text(0.05)))
 card = LK.card("Doom Tread  ·  Tasalian Greaves", "Hit in 14 Chaos Orbs", "Average: 27 (estimate)", 0.823)
 txt = LK.discord_text(card)
-check("Hit in 14 Chaos Orbs" in txt and "82%" in txt and "(estimate)" in txt and "PoE2 Roller" in txt
-      and "github.com/Tooshort14/PoE2Roller" in txt, txt)
+check("Hit in 14 Chaos Orbs" in txt and "82%" in txt and "(estimate)" in txt and "Rolls of Exile" in txt
+      and "github.com/Tooshort14/RollsOfExile" in txt, txt)
 check(LK.discord_text(LK.card("X", "Done", "", None)).count("luck") == 0, "no share: no luck line")
 # Full edition: a Chaos spam hit opens the card with the run's orbs and the estimate
 shown = []

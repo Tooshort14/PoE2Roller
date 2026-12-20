@@ -899,7 +899,7 @@ NINJA = "https://poe.ninja/poe2/api/economy"
 def fetch_json(url, timeout=10):
     import json
     import urllib.request
-    req = urllib.request.Request(url, headers={"User-Agent": "PoE2Roller (crafting helper; on button press only)"})
+    req = urllib.request.Request(url, headers={"User-Agent": "RollsOfExile (crafting helper; on button press only)"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 

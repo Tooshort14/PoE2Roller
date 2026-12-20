@@ -1,31 +1,36 @@
-# PoE2 Roller
+# Rolls of Exile
 
-A Windows crafting helper for Path of Exile 2 (beta).
+Your crafting buddy for Path of Exile 2 (Windows, beta).
+
+*Formerly PoE2 Roller. Same app, new name: if you already have it, it updates itself as usual and keeps your
+settings.*
 
 ## Download
 
-**[Download the latest version](https://github.com/Tooshort14/PoE2Roller/releases/latest)**
+**[Download the latest version](https://github.com/Tooshort14/RollsOfExile/releases/latest)**
 
 There are two editions. Pick one:
 
-- **PoE2Roller** has everything, including the pages that click in the game for you (Chaos spam, Transmute &
+- **RollsOfExile** has everything, including the pages that click in the game for you (Chaos spam, Transmute &
   Augment, Waystone roller, Stash scanner, chat keys, reprice key).
   Automating the game goes against GGG's rules: that part is your own risk.
-- **PoE2Roller-Safe** has no automation at all. It never clicks, presses a key or moves your mouse: you copy
+- **RollsOfExile-Safe** has no automation at all. It never clicks, presses a key or moves your mouse: you copy
   an item with Ctrl+Alt+C and it reads that. Planner, odds, Vaal, Item and Price check, regex, prices, shop
   watch and map tracker all work the same. Replies and prices go on your clipboard to paste yourself.
 
 Each edition updates itself to the same edition.
 
-- **Windows, easiest:** take **PoE2Roller.exe** (or **PoE2Roller-Safe.exe**) and double-click it. Nothing to install, no Python needed.
+- **Windows, easiest:** take **RollsOfExile.exe** (or **RollsOfExile-Safe.exe**) and double-click it. Nothing to install, no Python needed.
   If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
-- **Windows, from the script:** take **PoE2Roller-x.y.z.zip** (or **PoE2Roller-Safe-x.y.z.zip**), unzip it anywhere and double-click
-  `Start_PoE2Roller.bat` (it sets up Python by itself). Use this if your antivirus blocks the exe.
+- **Windows, from the script:** take **RollsOfExile-x.y.z.zip** (or **RollsOfExile-Safe-x.y.z.zip**), unzip it anywhere and double-click
+  `Start_RollsOfExile.bat` (it sets up Python by itself). Use this if your antivirus blocks the exe.
 - **Mac (new, untested):** take the zip, install Python from python.org, then double-click
-  `Start_PoE2Roller.command`. See README_FIRST.txt for the permissions macOS asks for.
+  `Start_RollsOfExile.command`. See README_FIRST.txt for the permissions macOS asks for.
 
 New here? Click **Setup wizard** on the Chaos spam tab: it walks you through every screen position.
 The app tells you when a new version is out and updates itself with one click. Your settings are kept.
+For a while each release also has the same files under the old PoE2Roller names, so older copies can update
+themselves; they are identical (same SHA-256). New downloads: take the RollsOfExile files.
 
 ## What it does
 
@@ -77,7 +82,7 @@ checker does, and Grinding Gear Games never confirms that any tool is allowed.
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
-Found a bug? Open an [issue](https://github.com/Tooshort14/PoE2Roller/issues) with what you did, what you
+Found a bug? Open an [issue](https://github.com/Tooshort14/RollsOfExile/issues) with what you did, what you
 expected, and the text from the **Copy log** button.
 
 ## Developers

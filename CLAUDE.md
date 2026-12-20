@@ -1,6 +1,7 @@
-# PoE2 Roller
+# Rolls of Exile (formerly PoE2 Roller)
 
-Path of Exile 2 crafting helper for Windows (Python, tkinter). Public repo: github.com/Tooshort14/PoE2Roller.
+Path of Exile 2 crafting helper for Windows (Python, tkinter). Public repo: github.com/Tooshort14/RollsOfExile
+(renamed from PoE2Roller; never create a repo with the old name again, or GitHub's redirect for old apps breaks).
 Real players use it and spend real currency on what it says, so a wrong number costs them. Two editions:
 **Full** (can click in the game) and **Safe** (never clicks, types or moves the mouse).
 
@@ -43,7 +44,7 @@ also help the owner think of new ideas, so they matter as much as the answers.
    `for t in tests/smoke_*.py; do python3 "$t" >/tmp/o 2>&1 && echo "ok $t" || { echo "FAIL $t"; tail -5 /tmp/o; }; done`
    For a screen change, also look at it with `--shots DIR` and check for cut-off text.
 6. **Install.** Close the running app, copy the changed files to the owner's PC (`Desktop\poestuff\PoE2Roller`),
-   and start it with `Start_PoE2Roller.bat`. Do this without being asked. If the PC can't be reached, say so.
+   and start it with `Start_RollsOfExile.bat`. Do this without being asked. If the PC can't be reached, say so.
 7. **Report.** What changed, what was tested and the result, what was NOT tested (say "not tried in the game"
    when true), and any other problems found.
 

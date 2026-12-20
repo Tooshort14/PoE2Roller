@@ -400,7 +400,7 @@ def describe(kind, omen, removes, n):
 # ---------------------------------------------------------------------------------------------------------------
 STATIC_URL = "https://www.pathofexile.com/api/trade2/data/static"
 IMAGE_HOST = "https://web.poecdn.com"
-UA = "PoE2Roller (+https://github.com/Tooshort14/PoE2Roller)"
+UA = "RollsOfExile (+https://github.com/Tooshort14/RollsOfExile)"
 
 
 def icon_index(static):

@@ -1,5 +1,5 @@
 """
-Prices for PoE2 Roller: a cached price book from poe.ninja's PoE2 exchange (currency, omens, essences,
+Prices for Rolls of Exile: a cached price book from poe.ninja's PoE2 exchange (currency, omens, essences,
 runes, fragments...), price formatting, stack sizes and net-worth snapshots.
 
 Values are kept in Divine Orbs; rates turn them into Chaos and Exalted. Nothing here touches the game.

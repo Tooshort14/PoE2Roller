@@ -18,7 +18,7 @@ import poe2_affixes as AX
 STATS_URL = "https://www.pathofexile.com/api/trade2/data/stats"
 SEARCH_URL = "https://www.pathofexile.com/trade2/search/poe2/{league}?q={q}"
 CACHE_DAYS = 7
-UA = "PoE2Roller (crafting helper; price check opens one search page)"
+UA = "RollsOfExile (crafting helper; price check opens one search page)"
 LOCAL_CLASSES = {"Body Armours", "Boots", "Gloves", "Helmets", "Shields", "Tower Shields", "Crest Shields", "Targes",
                  "Bucklers", "Foci", "Quivers"}   # + every weapon (Category Weapons): their own stats are "(Local)"
 TYPE_FOR_FLAG = {"fractured": "fractured", "desecrated": "desecrated", "crafted": "crafted", "rune": "rune",
@@ -192,7 +192,7 @@ def search_url(query, league):
 # market prices (Craft planner: is crafting worth it?)
 # ---------------------------------------------------------------------------------------------------------------
 TRADE_API = "https://www.pathofexile.com/api/trade2"
-TRADE_UA = "PoE2Roller/{ver} (+https://github.com/Tooshort14/PoE2Roller)"
+TRADE_UA = "RollsOfExile/{ver} (+https://github.com/Tooshort14/RollsOfExile)"
 # trade currency ids -> lowercase poe.ninja names (prices in Divine Orbs in the app's orb_prices)
 TRADE_CURRENCY = {"regal": "regal orb", "alch": "orb of alchemy", "annul": "orb of annulment", "vaal": "vaal orb",
                   "aug": "orb of augmentation", "transmute": "orb of transmutation", "mirror": "mirror of kalandra",

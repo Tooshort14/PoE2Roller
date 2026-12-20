@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 echo ============================================================
-echo  Building PoE2Roller.exe and PoE2Roller-Safe.exe  (a few minutes the first time)
+echo  Building RollsOfExile.exe and RollsOfExile-Safe.exe  (a few minutes the first time)
 echo ============================================================
 
 set PY=
@@ -23,7 +23,8 @@ python -m pip install --upgrade pip || goto :fail
 pip install -r requirements.txt || goto :fail
 
 pyinstaller --noconfirm --clean --onefile --windowed --noupx ^
-    --name PoE2Roller ^
+    --name RollsOfExile ^
+    --icon RollsOfExile.ico ^
     --hidden-import pynput.keyboard._win32 ^
     --hidden-import pynput.mouse._win32 ^
     --add-data "data;data" ^
@@ -33,7 +34,8 @@ rem The Safe edition: no automation, and without pyautogui (the library that pre
 copy /y poe2_edition.py poe2_edition.full >nul
 > poe2_edition.py echo EDITION = "safe"
 pyinstaller --noconfirm --clean --onefile --windowed --noupx ^
-    --name PoE2Roller-Safe ^
+    --name RollsOfExile-Safe ^
+    --icon RollsOfExile.ico ^
     --hidden-import pynput.keyboard._win32 ^
     --hidden-import pynput.mouse._win32 ^
     --exclude-module pyautogui --exclude-module pymsgbox --exclude-module pytweening ^
@@ -47,8 +49,8 @@ if not "%SAFE_ERR%"=="0" goto :fail
 echo.
 echo ============================================================
 echo  Finished. Two files, send either one:
-echo  %~dp0dist\PoE2Roller.exe        (everything)
-echo  %~dp0dist\PoE2Roller-Safe.exe   (no automation)
+echo  %~dp0dist\RollsOfExile.exe        (everything)
+echo  %~dp0dist\RollsOfExile-Safe.exe   (no automation)
 echo ============================================================
 pause
 exit /b 0

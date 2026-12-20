@@ -1,11 +1,14 @@
-"""Updates for PoE2 Roller from its GitHub releases (no GUI).
+"""Updates for Rolls of Exile from its GitHub releases (no GUI).
 
 A release is tagged like v0.6.3 and has these files attached:
-- PoE2Roller-<version>.zip   the program folder (what testers unzip); used by the script version
-- PoE2Roller.exe             optional, for the single-file version
-- PoE2Roller-Safe-<version>.zip and PoE2Roller-Safe.exe: the same for the Safe edition (no automation). Each
+- RollsOfExile-<version>.zip   the program folder; used by the script version
+- RollsOfExile.exe             the single-file version
+- RollsOfExile-Safe-<version>.zip and RollsOfExile-Safe.exe: the same for the Safe edition (no automation). Each
   edition only ever downloads its own files, so an update never turns one into the other.
-- <file>.sha256              optional checksum next to either file; checked when present
+- <file>.sha256                checksum next to each file; checked when present
+The rename bridge (from 0.16.0): each release also carries byte-identical copies under the old names
+(PoE2Roller-<version>.zip, PoE2Roller.exe, PoE2Roller-Safe...), because apps that still have the old updater only
+look for those. This updater prefers the new names and the new repository and falls back to the old ones.
 
 The script version replaces its own files (program, data, launcher, readme) from the zip and keeps the user's
 settings; the files it replaces are copied to a backup folder first. Nothing is checked or downloaded unless
@@ -23,21 +26,27 @@ import urllib.error
 import urllib.request
 import zipfile
 
-GITHUB_REPO = "Tooshort14/PoE2Roller"
+GITHUB_REPO = "Tooshort14/RollsOfExile"
+OLD_REPO = "Tooshort14/PoE2Roller"            # before the rename; GitHub forwards it once the repository is renamed
 RELEASES_PAGE = f"https://github.com/{GITHUB_REPO}/releases/latest"
-EXE_ASSET = "PoE2Roller.exe"
-ZIP_RE = re.compile(r"^PoE2Roller-[\d.]+\.zip$", re.I)
-ASSETS = {"full": (EXE_ASSET, ZIP_RE),
-          "safe": ("PoE2Roller-Safe.exe", re.compile(r"^PoE2Roller-Safe-[\d.]+\.zip$", re.I))}
+EXE_ASSET = "RollsOfExile.exe"
+ZIP_RE = re.compile(r"^RollsOfExile-[\d.]+\.zip$", re.I)
+OLD_NAME = "PoE2Roller"                       # the release files' name before the rename
+# each edition's (exe, zip pattern) choices, new name first, then the old one (an older release)
+ASSETS = {"full": ((EXE_ASSET, ZIP_RE),
+                   (OLD_NAME + ".exe", re.compile(r"^" + OLD_NAME + r"-[\d.]+\.zip$", re.I))),
+          "safe": (("RollsOfExile-Safe.exe", re.compile(r"^RollsOfExile-Safe-[\d.]+\.zip$", re.I)),
+                   (OLD_NAME + "-Safe.exe", re.compile(r"^" + OLD_NAME + r"-Safe-[\d.]+\.zip$", re.I)))}
+LAUNCHERS = ("Start_RollsOfExile", "Start_" + OLD_NAME)    # .bat / .command, new name first
 # files and folders an update may write in the program folder; anything else in the zip is ignored
-UPDATABLE = re.compile(r"^(poe2_[a-z_]+\.py|data/[A-Za-z0-9_.-]+\.(json|csv)|Start_PoE2Roller\.bat|Start-PoE2Roller\.ps1|"
-                       r"Start_PoE2Roller\.command|"
+UPDATABLE = re.compile(r"^(poe2_[a-z_]+\.py|data/[A-Za-z0-9_.-]+\.(json|csv|png)|"
+                       r"Start_(RollsOfExile|" + OLD_NAME + r")\.(bat|command)|Start-(RollsOfExile|" + OLD_NAME + r")\.ps1|"
                        r"README_FIRST\.txt|README\.md|LICENSE|requirements\.txt)$")
 NEVER = {"poe2_roller_config.json"}
 
 
 def _get(url, timeout=12):
-    req = urllib.request.Request(url, headers={"User-Agent": "PoE2Roller-updater",
+    req = urllib.request.Request(url, headers={"User-Agent": "RollsOfExile-updater",
                                                "Accept": "application/vnd.github+json"})
     return urllib.request.urlopen(req, timeout=timeout)
 
@@ -52,20 +61,26 @@ def is_newer(remote, local):
     return parse_version(remote) > parse_version(local)
 
 
-def fetch_latest_release(repo=GITHUB_REPO, edition="full"):
+def fetch_latest_release(repo=None, edition="full"):
     """{version, zip_url, zip_sha, exe_url, exe_sha, notes, page} for the newest release, or None if there is
-    no release yet. The urls are the given edition's files (None when the release doesn't have them).
+    no release yet. The urls are the given edition's files (None when the release doesn't have them), new names
+    first. Without a repo: the new repository, then the old one (before it is renamed the new one answers 404).
     Raises on network errors."""
-    exe_asset, zip_re = ASSETS.get(edition, ASSETS["full"])
-    try:
-        with _get(f"https://api.github.com/repos/{repo}/releases/latest") as r:
-            data = json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return None
-        raise
+    choices = ASSETS.get(edition, ASSETS["full"])
+    data = None
+    for rp in ([repo] if repo else [GITHUB_REPO, OLD_REPO]):
+        try:
+            with _get(f"https://api.github.com/repos/{rp}/releases/latest") as r:
+                data = json.loads(r.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+    if data is None:
+        return None
     assets = {a.get("name", ""): a.get("browser_download_url") for a in data.get("assets", []) or []}
-    zip_name = next((n for n in assets if zip_re.match(n)), None)
+    exe_asset = next((x for x, _z in choices if x in assets), choices[0][0])
+    zip_name = next((n for _x, zre in choices for n in assets if zre.match(n)), None)
     return {"version": str(data.get("tag_name", "")).lstrip("vV"),
             "zip_url": assets.get(zip_name) if zip_name else None,
             "zip_sha": assets.get(f"{zip_name}.sha256") if zip_name else None,
@@ -102,7 +117,7 @@ def download(url, dest, sha_url=None, progress=None, min_size=1000):
 
 def zip_files(zip_path):
     """{relative path inside the program folder: zip member} of the files an update may write.
-    The zip holds one top folder (PoE2Roller/...) or the files at its root."""
+    The zip holds one top folder (RollsOfExile/..., or PoE2Roller/... before the rename) or the files at its root."""
     with zipfile.ZipFile(zip_path) as z:
         names = [n for n in z.namelist() if not n.endswith("/")]
     main = next((n for n in names if n.rsplit("/", 1)[-1] == "poe2_roller.py"), None)
@@ -120,7 +135,7 @@ def zip_files(zip_path):
             continue
         out[rel] = n
     if "poe2_roller.py" not in out:
-        raise RuntimeError("The download is not a PoE2 Roller program folder.")
+        raise RuntimeError("The download is not a Rolls of Exile program folder.")
     return out
 
 
@@ -157,13 +172,16 @@ def apply_zip(zip_path, app_dir, old_version):
 def restart_script(script):
     """Start the program again (run after this one has saved and is closing). The launcher is used when it is
     there, so a library a new version needs gets installed; otherwise the same Python runs the script."""
-    launcher = os.path.join(os.path.dirname(script), "Start_PoE2Roller.bat")
-    if os.name == "nt" and os.path.exists(launcher):
+    here = os.path.dirname(script)
+    launcher = next((os.path.join(here, n + ".bat") for n in LAUNCHERS if os.path.exists(os.path.join(here, n + ".bat"))),
+                    None)
+    if os.name == "nt" and launcher:
         subprocess.Popen(["cmd", "/c", launcher], cwd=os.path.dirname(script),
                          creationflags=0x08000000 | 0x00000008, close_fds=True)   # no window, detached
         return
-    mac = os.path.join(os.path.dirname(script), "Start_PoE2Roller.command")
-    if sys.platform == "darwin" and os.path.exists(mac):
+    mac = next((os.path.join(here, n + ".command") for n in LAUNCHERS
+                if os.path.exists(os.path.join(here, n + ".command"))), None)
+    if sys.platform == "darwin" and mac:
         try:
             os.chmod(mac, 0o755)                           # a zip update can drop the run permission
         except Exception:
@@ -181,7 +199,7 @@ def restart_script(script):
 
 def swap_exe(new_exe, old_exe):
     """Exe version: a helper waits for this program to exit, replaces the exe and starts it again."""
-    bat = os.path.join(os.path.dirname(new_exe), "PoE2Roller_update.bat")
+    bat = os.path.join(os.path.dirname(new_exe), "RollsOfExile_update.bat")
     with open(bat, "w", encoding="utf-8") as f:
         f.write(f'''@echo off
 set /a n=0

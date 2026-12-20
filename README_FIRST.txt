@@ -1,23 +1,24 @@
-PoE2 Roller (beta)
-==================
+Rolls of Exile (beta)
+=====================
+Your crafting buddy for PoE2. Formerly PoE2 Roller: same app, new name.
 
 A crafting helper for Path of Exile 2 (Windows; Mac support is new and untested, see ON A MAC).
 
 
 TWO EDITIONS
 ------------
-PoE2Roller has everything, including pages that click in the game for you (your own risk: automating
-the game goes against GGG's rules). PoE2Roller-Safe has no automation: it never clicks, presses a key or
+RollsOfExile has everything, including pages that click in the game for you (your own risk: automating
+the game goes against GGG's rules). RollsOfExile-Safe has no automation: it never clicks, presses a key or
 moves your mouse. Copy an item in the game with Ctrl+Alt+C and it reads that. Each one updates to itself.
 
 
 GETTING STARTED
 ---------------
-Easiest on Windows: download PoE2Roller.exe (or PoE2Roller-Safe.exe) from the release page instead and
+Easiest on Windows: download RollsOfExile.exe (or RollsOfExile-Safe.exe) from the release page instead and
 double-click it (no Python needed). This folder is the script version, for when an antivirus blocks the exe:
 
 1. Unzip this folder anywhere (do not run it from inside the zip).
-2. Double-click  Start_PoE2Roller.bat
+2. Double-click  Start_RollsOfExile.bat
 
 The first time, it may download Python (about 26 MB) and a few small libraries. That needs an
 internet connection and takes a minute or two. After that it opens straight away.
@@ -37,7 +38,7 @@ ON A MAC
 --------
 1. Install Python 3.9 or newer from python.org (the macOS installer; Homebrew's Python usually
    lacks tkinter, which the window needs).
-2. Double-click  Start_PoE2Roller.command  (if macOS blocks it: right-click > Open > Open).
+2. Double-click  Start_RollsOfExile.command  (if macOS blocks it: right-click > Open > Open).
 3. macOS asks for permissions the first time something is clicked or a hotkey is pressed: allow
    Terminal (or Python) in System Settings > Privacy & Security > Accessibility AND Input Monitoring,
    then start the program again.

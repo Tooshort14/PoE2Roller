@@ -94,7 +94,7 @@ d = tempfile.mkdtemp()
 open(os.path.join(d, "Mine.filter"), "w").write("Show\n    Rarity Unique\n")
 pth = FL.write("Mine", {"Luxurious Slippers", "Sapphire Ring"}, 80, d)
 txt = open(pth).read()
-check(pth.endswith("Mine + PoE2Roller.filter") and 'BaseType == "Luxurious Slippers" "Sapphire Ring"' in txt
+check(pth.endswith("Mine + RollsOfExile.filter") and 'BaseType == "Luxurious Slippers" "Sapphire Ring"' in txt
       and txt.index("ItemLevel >= 80") < txt.index("Rarity Unique"), "filter block first")
 FL.write("Mine", {"Sapphire Ring"}, 70, d)
 check(open(pth).read().count(FL.MARK_START) == 1 and FL.list_filters(d) == ["Mine"], "rewrites, original kept")

@@ -1,4 +1,4 @@
-"""Craft luck card for PoE2 Roller: how lucky a finished craft was compared with the estimate, as a short card the
+"""Craft luck card for Rolls of Exile: how lucky a finished craft was compared with the estimate, as a short card the
 player can paste on Discord.
 
 Two ways to know "how lucky":
@@ -11,7 +11,7 @@ Both rest on the app's roll weights, which are community estimates (the game hid
 is labelled an estimate. Nothing here touches the game.
 """
 
-APP_LINE = "PoE2 Roller · github.com/Tooshort14/PoE2Roller"
+APP_LINE = "Rolls of Exile · github.com/Tooshort14/RollsOfExile"
 
 
 def geometric_share(p, n):

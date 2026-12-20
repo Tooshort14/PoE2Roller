@@ -1,5 +1,5 @@
 """
-PoE2 Roller - crafting helper for Path of Exile 2.
+Rolls of Exile (formerly PoE2 Roller) - crafting helper for Path of Exile 2.
 
 Tabs: Chaos spam (use Chaos Orbs on one item until it has the T1/T2 stats you picked), Settings.
 Look: claude/ui-style.md. Mod data and matching: poe2_affixes.py.
@@ -66,11 +66,13 @@ try:
     import pyperclip
     from pynput import keyboard  # only its Listener is used: it hears the player's own key presses
 except Exception as _e:          # pragma: no cover - depends on the PC
-    INPUT_ERROR = (f"Missing library ({_e}). Start the program with Start_PoE2Roller.bat, which installs "
+    INPUT_ERROR = (f"Missing library ({_e}). Start the program with Start_RollsOfExile.bat, which installs "
                    "pyautogui, pyperclip and pynput.")
     pyautogui = pyperclip = keyboard = None
 
-APP_NAME = "PoE2 Roller Safe" if SAFE else "PoE2 Roller"
+APP_NAME = "Rolls of Exile Safe" if SAFE else "Rolls of Exile"
+TAGLINE = "Your crafting buddy for PoE2."
+FORMERLY = "Formerly PoE2 Roller"           # shown for a few releases after the rename (2026-12-20)
 APP_VERSION = "0.15.0"
 IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform.startswith("win")
@@ -696,7 +698,7 @@ def hk_show(name):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Craft odds overlay: PoE2 Roller's own window over the game
+# Craft odds overlay: the program's own window over the game
 # ---------------------------------------------------------------------------------------------------------------
 OV_RARE, OV_MAGIC, OV_FRAC, OV_UNIQUE = "#f0d98a", "#9aa6ff", "#d4b06a", "#d9894a"
 OV_FONT = "Segoe UI" if IS_WIN else "Helvetica"
@@ -1278,10 +1280,29 @@ class CraftOverlay:
 
 
 class App(tk.Tk):
+    @staticmethod
+    def _icon_path(name):
+        """A picture of the program's icon (data/RollsOfExile*.png), or None when it isn't there (an install the old
+        updater updated skips new picture files: the drawn logo is used then)."""
+        p = os.path.join(APP_DIR, "data", name)
+        return p if os.path.exists(p) else None
+
+    def _set_icon(self):
+        """The window and taskbar icon: the gold die with an orb (RollsOfExile.png)."""
+        p = self._icon_path("RollsOfExile.png")
+        if not p:
+            return
+        try:
+            self._icon_img = tk.PhotoImage(file=p)
+            self.iconphoto(True, self._icon_img)
+        except Exception:
+            pass
+
     def __init__(self):
         super().__init__()
         self.title(f"{APP_NAME} {APP_VERSION}")
         self.configure(bg=BG)
+        self._set_icon()
         fit_window(self, 1300, 940, 1240, 800)
         self.vars = {}
         self.log_lines = []
@@ -1335,7 +1356,7 @@ class App(tk.Tk):
         if INPUT_ERROR:
             self._log(INPUT_ERROR, RED, kind="all")
             for k in self.views:
-                self._set_status("NOT READY", RED, "Start the program with Start_PoE2Roller.bat.", kind=k)
+                self._set_status("NOT READY", RED, "Start the program with Start_RollsOfExile.bat.", kind=k)
         else:
             self.hotkeys = keyboard.Listener(on_press=self._on_key)
             self.hotkeys.daemon = True
@@ -2430,15 +2451,27 @@ class App(tk.Tk):
                 t = math.radians(k)
                 pts += [x0 + sx * (r + r * math.cos(t)), y0 + sy * (r + r * math.sin(t))]
             c.create_polygon(pts, fill=BG, outline=BG)
-        # logo: a gold diamond with an inner facet
+        # logo: the icon (a gold die with an orb); a drawn gold diamond if the picture isn't there
         cx, cy = 70, h // 2
-        c.create_polygon(cx, cy - 34, cx + 30, cy, cx, cy + 34, cx - 30, cy, fill=ACCENT, outline="")
-        c.create_polygon(cx, cy - 20, cx + 17, cy, cx, cy + 20, cx - 17, cy, fill="#7a5f2c", outline="")
-        c.create_polygon(cx, cy - 34, cx + 30, cy, cx, cy, fill="#e2c27c", outline="")
+        img = None
+        p = self._icon_path("RollsOfExile_64.png")
+        if p:
+            try:
+                if getattr(self, "_hero_img", None) is None:
+                    self._hero_img = tk.PhotoImage(file=p)
+                img = self._hero_img
+            except Exception:
+                img = None
+        if img is not None:
+            c.create_image(cx, cy, image=img)
+        else:
+            c.create_polygon(cx, cy - 34, cx + 30, cy, cx, cy + 34, cx - 30, cy, fill=ACCENT, outline="")
+            c.create_polygon(cx, cy - 20, cx + 17, cy, cx, cy + 20, cx - 17, cy, fill="#7a5f2c", outline="")
+            c.create_polygon(cx, cy - 34, cx + 30, cy, cx, cy, fill="#e2c27c", outline="")
         c.create_text(124, cy - 22, text=APP_NAME, anchor="w", fill=TEXT, font=("Segoe UI Semibold", 26))
-        c.create_text(126, cy + 16, text="Your crafting companion for Path of Exile 2.", anchor="w", fill="#d9c9a3",
-                      font=("Segoe UI", 12))
-        c.create_text(126, cy + 40, text=f"v{APP_VERSION}", anchor="w", fill=MUTED, font=("Segoe UI", 9))
+        c.create_text(126, cy + 16, text=TAGLINE, anchor="w", fill="#d9c9a3", font=("Segoe UI", 12))
+        c.create_text(126, cy + 40, text=f"v{APP_VERSION}  ·  {FORMERLY}", anchor="w", fill=MUTED,
+                      font=("Segoe UI", 9))
         # right: price chips
         cpd, epc = self._rates()
         chips = []
@@ -3202,8 +3235,12 @@ class App(tk.Tk):
         except Exception as e:
             self.fl_note.config(text=f"Couldn't write the filter: {e}", foreground=RED)
             return
-        self.fl_note.config(text=f"Wrote {os.path.basename(path)} ({len(bases)} base(s), item level {ilvl}+). In the "
-                                 "game: Options > Game > Item Filter, pick it (or reload it).", foreground=GREEN)
+        msg = (f"Wrote {os.path.basename(path)} ({len(bases)} base(s), item level {ilvl}+). In the "
+               "game: Options > Game > Item Filter, pick it (or reload it).")
+        old = os.path.join(os.path.dirname(path), self.fl_var.get() + FL.OLD_SUFFIX + ".filter")
+        if self.fl_var.get() and os.path.exists(old):      # made before the rename; left alone, it no longer changes
+            msg += f" The old '{os.path.basename(old)}' copy isn't updated any more: you can delete it."
+        self.fl_note.config(text=msg, foreground=GREEN)
 
     # ---------- Trade & maps: the game's log ----------
     def _log_start(self):
@@ -5790,7 +5827,7 @@ class App(tk.Tk):
         self.fl_box.pack(side="left")
         self.fl_box.bind("<Button-1>", lambda e: self.fl_box.config(values=FL.list_filters()))
         Tooltip(self.fl_box, f"Filters in {FL.filter_folder()}. Yours is never changed: the copy is "
-                             "'<name> + PoE2Roller'. Pick it in the game: Options > Game > Item Filter.")
+                             "'<name> + RollsOfExile'. Pick it in the game: Options > Game > Item Filter.")
         tipped(fr, ttk.Button, "Writes the copy now (again after you change the base).", text="Write filter",
                style="Accent.TButton", command=self._fl_write).pack(side="left", padx=(10, 0))
         self.fl_note = ttk.Label(f3, text="", style="Muted.TLabel", wraplength=720, justify="left")
@@ -7585,12 +7622,12 @@ class App(tk.Tk):
             try:
                 if frozen:
                     old_exe = sys.executable
-                    new_exe = os.path.join(os.path.dirname(old_exe), "PoE2Roller.update.exe")
+                    new_exe = os.path.join(os.path.dirname(old_exe), "RollsOfExile.update.exe")
                     UP.download(url, new_exe, sha, prog, min_size=1_000_000)
                     self._upd_exe = (new_exe, old_exe)
                     self.q.put(("upd_ready", 1, os.path.dirname(old_exe)))
                 else:
-                    tmp = os.path.join(tempfile.gettempdir(), f"PoE2Roller-{info['version']}.zip")
+                    tmp = os.path.join(tempfile.gettempdir(), f"RollsOfExile-{info['version']}.zip")
                     UP.download(url, tmp, sha, prog)
                     n, backup = UP.apply_zip(tmp, APP_DIR, APP_VERSION)
                     try:
@@ -9556,7 +9593,7 @@ class App(tk.Tk):
                           ACCENT)
                 hook = ""
             sound, toast = bool(self.vars["alert_sound"].get()), bool(self.vars["alert_toast"].get())
-            AL.send(event, f"PoE2 Roller: {label}" if not test else "PoE2 Roller: test alert", detail,
+            AL.send(event, f"{APP_NAME}: {label}" if not test else f"{APP_NAME}: test alert", detail,
                     sound=sound, toast=toast, webhook=hook, report=lambda m: self._alert_problem(m, test))
             if test:
                 ways = [w for w, on in (("sound", sound), ("Windows notification", toast), ("Discord", hook)) if on]

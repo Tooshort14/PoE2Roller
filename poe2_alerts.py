@@ -11,9 +11,9 @@ IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
 # Notifications go out under the program's own name. Windows learns that name from one registry key
 # in the user's own part of the registry (no admin, nothing installed), so the notification shows as
-# "PoE2 Roller" with its own switch in Windows Settings > System > Notifications.
-APP_ID = "PoE2Roller.Alerts"
-APP_NAME = "PoE2 Roller"
+# "Rolls of Exile" with its own switch in Windows Settings > System > Notifications.
+APP_ID = "RollsOfExile.Alerts"
+APP_NAME = "Rolls of Exile"
 APP_KEY = r"Software\Classes\AppUserModelId" + "\\" + APP_ID
 # Fallback when that key can't be written: an id Windows already knows (it is often switched off).
 PS_APP_ID = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"
@@ -145,9 +145,9 @@ def valid_webhook(url):
 def _discord(url, title, text):
     if not valid_webhook(url):
         return
-    body = json.dumps({"username": "PoE2 Roller", "content": f"**{title}**\n{text}"[:1900]}).encode("utf-8")
+    body = json.dumps({"username": APP_NAME, "content": f"**{title}**\n{text}"[:1900]}).encode("utf-8")
     req = urllib.request.Request(url.strip(), data=body, method="POST",
-                                 headers={"Content-Type": "application/json", "User-Agent": "PoE2Roller-alerts"})
+                                 headers={"Content-Type": "application/json", "User-Agent": "RollsOfExile-alerts"})
     urllib.request.urlopen(req, timeout=15).close()
     return ""
 

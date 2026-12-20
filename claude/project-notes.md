@@ -363,3 +363,20 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   tablets no longer show the Advanced Mod Descriptions / no tier data hints. Readmes list every page.
   Divines-per-hour tracker: dropped (owner, 2026-12-20): without stash API access (GGG takes no new apps) every
   essence/rune/omen type would need typing or a key press per stack.
+
+## Rename to Rolls of Exile (owner's decision, 2026-12-20)
+- Name "Rolls of Exile", tagline "Your crafting buddy for PoE2." Home shows "Formerly PoE2 Roller" for a few releases.
+  New icon: gold die with a blue orb (tools/make_icon.py -> RollsOfExile.ico, data/RollsOfExile.png, _64.png).
+- Renamed what players see: window title, exe (RollsOfExile.exe / -Safe.exe), zips (RollsOfExile-<v>.zip, top folder
+  RollsOfExile/), launchers (Start_RollsOfExile.bat/.command, Start-RollsOfExile.ps1), filter copy
+  "<name> + RollsOfExile.filter", alerts name, user agents, issue links, readmes.
+- Kept: the hidden folders (%APPDATA%\PoE2Roller, %LOCALAPPDATA%\PoE2Roller, poe2_roller_config.json), so nobody's
+  settings move. Module names poe2_*.py stay (players don't see them).
+- Bridge: every release also ships byte-identical copies under the old names (PoE2Roller.exe, PoE2Roller-<v>.zip, Safe
+  too), because the updater in 0.15.0 and older only looks for those. Drop them only when the owner says so.
+  The new updater: GITHUB_REPO RollsOfExile, then OLD_REPO PoE2Roller on 404; new asset names first, old ones second;
+  Safe never takes full files; restart prefers Start_RollsOfExile.bat, then Start_PoE2Roller.bat.
+- An install updated by the 0.15.0 updater keeps its old launcher and gets no icon PNGs (its UPDATABLE doesn't match
+  them) until the next update. Exe users keep their file name (swap replaces the running exe; shortcuts keep working).
+- Repo rename: the owner does it in GitHub Settings. GitHub redirects the old API and web URLs; never recreate PoE2Roller.
+- Tests: tests/smoke_rename.py.

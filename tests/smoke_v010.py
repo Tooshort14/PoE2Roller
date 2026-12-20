@@ -54,10 +54,10 @@ check(AL.valid_webhook("https://discord.com/api/webhooks/1/abc") and not AL.vali
 ps = AL.toast_script("It's done", "a 'b' c")
 check("'It''s done'" in ps and "'a ''b'' c'" in ps, "notification text quoted safely")
 ps2 = AL.toast_script("t", "x", AL.APP_ID)
-check("CreateToastNotifier('PoE2Roller.Alerts')" in ps2 and "'SETTING=' + $notifier.Setting" in ps2,
+check("CreateToastNotifier('RollsOfExile.Alerts')" in ps2 and "'SETTING=' + $notifier.Setting" in ps2,
       "notification sent under the program's own name, and Windows' setting printed")
 check(AL.toast_problem("SETTING=Enabled\n") == "" and AL.toast_problem("") == "", "no problem when Windows takes it")
-check("switched off for PoE2 Roller" in AL.toast_problem("SETTING=DisabledForApplication"),
+check("switched off for Rolls of Exile" in AL.toast_problem("SETTING=DisabledForApplication"),
       "says when Windows has the program's notifications off")
 check("switched off" in AL.toast_problem("SETTING=DisabledForUser") and
       "Odd" in AL.toast_problem("SETTING=Odd"), "other Windows settings named")
@@ -116,7 +116,7 @@ check("SECRET" not in rep and "alert_discord" not in rep, "webhook never in a re
 check("orb_x = 5" in rep and "l299" in rep and "l149" not in rep and "(400 characters)" in rep,
       "report: settings, last 150 log lines, long values cut")
 u = TL.issue_url("Problem in 0.10.0: ", "What happened:\n")
-check(u.startswith("https://github.com/Tooshort14/PoE2Roller/issues/new?title=Problem") and "%0A" in u, "issue link")
+check(u.startswith("https://github.com/Tooshort14/RollsOfExile/issues/new?title=Problem") and "%0A" in u, "issue link")
 
 # ---- keeper search ----
 rows = [{"keep": True, "name": "Doom Song", "t1": 1, "t2": 0}, {"keep": True, "name": "Grim Bane", "t1": 2, "t2": 1},
@@ -171,7 +171,7 @@ cl = TR.TradeClient("0.10.0", gap=1.5, opener=opener, sleep=lambda s: (slept.app
 total, ps = cl.prices(bq, "Conquerors of Wraeclast")
 check(total == 15 and len(ps) == 10 and calls[0][0] == "POST" and "Conquerors%20of%20Wraeclast" in calls[0][1]
       and calls[1][1].endswith("query=Q1&realm=poe2") and calls[1][1].count(",") == 9, "search then fetch 10")
-check(calls[0][2].startswith("PoE2Roller/0.10.0"), "identifies itself to the trade site")
+check(calls[0][2].startswith("RollsOfExile/0.10.0"), "identifies itself to the trade site")
 check(slept and slept[-1] >= 9, "nearly used-up rate window: waits before the next request")
 def busy(req, timeout=20):
     raise urllib.error.HTTPError(req.full_url, 429, "Too Many", {"Retry-After": "30"}, io.BytesIO(b""))

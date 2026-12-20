@@ -1,4 +1,4 @@
-"""Vaal corruption for PoE2 Roller: the corruption enchantments each item type and base can get (from the 1.0 game
+"""Vaal corruption for Rolls of Exile: the corruption enchantments each item type and base can get (from the 1.0 game
 data in data/PoE2_corruption.json), what a Vaal Orb can do to an item and how likely each result is, the new
 ranges of a unique's modifiers, and the Vaal enchantments on a copied item.
 

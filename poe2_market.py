@@ -1,5 +1,5 @@
 """
-Market brain for PoE2 Roller: what is a copied item worth?
+Market brain for Rolls of Exile: what is a copied item worth?
 
 - Exchange items (currency, omens, essences, runes...): poe.ninja, instantly (poe2_prices.PriceBook).
 - Uniques: the trade site, by name: the floor price of any copy, and the price of copies that roll at least
