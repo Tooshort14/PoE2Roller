@@ -33,6 +33,7 @@ import poe2_lang as LN
 import poe2_prices as PR
 import poe2_shop as SH
 import poe2_overlay as OV
+import poe2_luck as LK
 import poe2_vaal as VA
 
 # Game input. Missing libraries leave the window usable and say what to do.
@@ -6435,6 +6436,22 @@ class App(tk.Tk):
             return R["essence"][0]["res"]
         return R.get(self.vars["g_route"].get()) or R.get("cheapest")
 
+    def _luck_show(self, c):
+        try:
+            LuckCard(self, c)
+        except Exception as e:
+            self._log(f"Luck card: {e}", MUTED)
+
+    def _luck_after_chaos(self, used, label):
+        """Chaos spam hit: the luck card from the run's orbs and the estimate (1 / average orbs per hit)."""
+        mean = getattr(self, "_est_mean", None)
+        if label != "MATCH FOUND" or self.vars["dry_run"].get() or not used:
+            return
+        share = LK.geometric_share(1 / mean, used) if mean and mean > 1 else None
+        title = "  ·  ".join(x for x in (self.vars["est_variant"].get(), self.vars["item_class"].get()) if x)
+        sub = f"Average: {mean:,.0f} Chaos Orbs (estimate)" if mean else ""
+        self._luck_show(LK.card(title, f"Hit in {used} Chaos Orb{'s' if used != 1 else ''}", sub, share))
+
     def _helper_open(self):
         h = getattr(self, "g_helper", None)
         try:
@@ -9619,6 +9636,7 @@ class App(tk.Tk):
                               GREEN if label == "MATCH FOUND" else color)
                     self._alert("Chaos spam", label, detail)
                     self.clog.end_run(label, int(label == "MATCH FOUND"))
+                    self._luck_after_chaos(used, label)
                     self._run_finished()
                 elif kind == "ta_done":
                     _, label, color, detail = msg
@@ -10195,6 +10213,77 @@ class SetupWizard(tk.Toplevel):
         ttk.Button(bar, text="Start over", command=self._choose).pack(side="left")
 
 
+class LuckSession:
+    """The live helper's tally for a luck card: each time the copied item has changed since the last read, one use
+    of the currency the helper told you to use is counted (an estimate: the helper can't see what you really used)."""
+
+    def __init__(self, price, base_div=0.0, fmt=None):
+        self.price, self.spent, self.uses = price, base_div or 0.0, 0
+        self.fmt = fmt or (lambda d: f"{d:.2f} Div")
+        self.unknown, self.pending, self.last, self.shown = set(), [], None, False
+
+    def saw(self, text, names):
+        if text == self.last:
+            return
+        if self.last is not None:
+            self.uses += 1
+            for n in self.pending:
+                v = self.price(n)
+                if v is None:
+                    self.unknown.add(n)
+                else:
+                    self.spent += v
+        self.pending, self.last = list(names or []), text
+
+    def card(self, title, R):
+        share = None if self.unknown else LK.sample_share(R.costs, R.runs - R.done, self.spent)
+        mean = R.mean_cost()
+        sub = (f"Spent about {self.fmt(self.spent)}" + (f"  ·  average {self.fmt(mean)}" if mean != float("inf") else "")
+               + " (estimate)")
+        if self.unknown:
+            sub += "  ·  no price for " + ", ".join(sorted(self.unknown))
+        return LK.card(title, f"Crafted in {self.uses} use{'s' if self.uses != 1 else ''}", sub, share)
+
+
+class LuckCard(tk.Toplevel):
+    """A finished craft's luck card: the result, how lucky it was (estimate), Copy for Discord."""
+
+    def __init__(self, app, c):
+        super().__init__(app)
+        self.app, self.c = app, c
+        self.title("Craft luck card")
+        self.configure(bg=ACCENT)
+        try:
+            self.attributes("-topmost", True)
+        except Exception:
+            pass
+        inner = tk.Frame(self, bg=CARD, padx=22, pady=18)
+        inner.pack(padx=2, pady=2)
+        tk.Label(inner, text=c.get("title") or "", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
+        tk.Label(inner, text=c["headline"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 20)).pack(anchor="w")
+        if c.get("luck"):
+            good = (c.get("share") or 0) >= 0.5
+            tk.Label(inner, text=c["luck"][0].upper() + c["luck"][1:] + " (estimate)", bg=CARD,
+                     fg=GREEN if good else ORANGE, font=("Segoe UI Semibold", 12)).pack(anchor="w", pady=(4, 0))
+        if c.get("sub"):
+            tk.Label(inner, text=c["sub"], bg=CARD, fg=MUTED, font=("Segoe UI", 9), wraplength=420,
+                     justify="left").pack(anchor="w", pady=(4, 0))
+        tk.Label(inner, text=LK.APP_LINE, bg=CARD, fg="#5f6570", font=("Segoe UI", 8)).pack(anchor="w", pady=(10, 0))
+        bar = tk.Frame(inner, bg=CARD)
+        bar.pack(fill="x", pady=(12, 0))
+        self.note = tk.Label(bar, text="", bg=CARD, fg=GREEN, font=("Segoe UI", 9))
+        ttk.Button(bar, text="Copy for Discord", style="Accent.TButton", command=self.copy).pack(side="left")
+        ttk.Button(bar, text="Close", command=self.destroy).pack(side="right")
+        self.note.pack(side="left", padx=(10, 0))
+
+    def copy(self):
+        try:
+            self.app._clip_put(LK.discord_text(self.c))
+            self.note.config(text="Copied: paste it on Discord.")
+        except Exception as e:
+            self.note.config(text=f"Couldn't copy: {e}", fg=RED)
+
+
 class GuideHelper(tk.Toplevel):
     """Craft planner's live helper: says which step you're on and what to use next. It reads your item once per key
     press (the item check key) or click on "Read my item", never by itself: Grinding Gear Games allows one
@@ -10251,6 +10340,12 @@ class GuideHelper(tk.Toplevel):
     def set_route(self, res):
         self.res = res
         self.policy = res.policy
+        app = self.app
+        try:
+            base_div = app._g_ex_to_div(float(str(app.vars["g_base_price"].get() or 0).replace(",", "")))
+        except Exception:
+            base_div = 0.0
+        self.luck = LuckSession(app._g_price, base_div, app._g_money)
         R = self.app.g_routes
         self.steps = GD.guide(res, R["base"], R["ilvl"],
                               start_label=R.get("part_label") if res is R.get("part") else None)
@@ -10281,6 +10376,14 @@ class GuideHelper(tk.Toplevel):
                                     f"you're crafting.", fg=ORANGE)
             return
         item = GD.item_from_analysis(info, self.policy.pool)
+        try:
+            adv = GD.advise(self.policy, item)
+            self.luck.saw(text, adv.get("names") or [])
+            if adv.get("step") == "done" and self.luck.uses and not self.luck.shown:
+                self.luck.shown = True
+                app._luck_show(self.luck.card(info.get("name") or info.get("base") or "", self.res))
+        except Exception as e:                  # the card must never break the helper
+            app._log(f"Luck card: {e}", MUTED)
         self.status.config(text=f"Read your item at {time.strftime('%H:%M:%S')}. After each step: "
                                 + self.how_to()[0].lower() + self.how_to()[1:], fg=GREEN)
         self._show(item, info)

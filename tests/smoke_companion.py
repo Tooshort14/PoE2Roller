@@ -216,3 +216,44 @@ check(isinstance(wc, dict) and wc["verdict"] == "reroll", wc)
 a.check_text(BOOTS)
 check(a.__dict__.get("wc_last") is None, "gear: no waystone card")
 print(f"ok part 3 ({ok} checks)")
+
+# ---- 10. Craft luck card: how lucky a finished craft was against the estimate, and a Discord-ready text
+import poe2_luck as LK
+check(abs(LK.geometric_share(0.1, 5) - 0.9 ** 5) < 1e-12, "share of crafters needing more than 5 uses")
+check(LK.geometric_share(0, 5) is None and LK.geometric_share(0.1, 0) is None, "no estimate: no share")
+check(LK.sample_share([1, 2, 3, 4], 2, 3.5) == 3 / 6, "simulated crafts costing more (2 failed runs count as more)")
+check(LK.sample_share([], 0, 1.0) is None, "no simulation: no share")
+check(LK.share_text(0.823) == "luckier than 82% of crafts like it" and
+      LK.share_text(0.05) == "unluckier than 95% of crafts like it", (LK.share_text(0.823), LK.share_text(0.05)))
+card = LK.card("Doom Tread  ·  Tasalian Greaves", "Hit in 14 Chaos Orbs", "Average: 27 (estimate)", 0.823)
+txt = LK.discord_text(card)
+check("Hit in 14 Chaos Orbs" in txt and "82%" in txt and "(estimate)" in txt and "PoE2 Roller" in txt
+      and "github.com/Tooshort14/PoE2Roller" in txt, txt)
+check(LK.discord_text(LK.card("X", "Done", "", None)).count("luck") == 0, "no share: no luck line")
+# Full edition: a Chaos spam hit opens the card with the run's orbs and the estimate
+shown = []
+a._luck_show = lambda c: shown.append(c)
+a._est_mean = 27.0
+a.vars["dry_run"].set(False)
+a.run_started = None
+a._luck_after_chaos(14, "MATCH FOUND")
+check(shown and shown[-1]["headline"] == "Hit in 14 Chaos Orbs" and abs(shown[-1]["share"] - (1 - 1 / 27) ** 14) < 1e-9,
+      shown[-1] if shown else None)
+n0 = len(shown)
+a._luck_after_chaos(30, "STOPPED")
+check(len(shown) == n0, "no card when it didn't hit")
+# the live helper counts each changed item as one use of the orb it told you to use; done = card from the route
+from types import SimpleNamespace as NS
+sess = m.LuckSession(price=lambda n: {"Exalted Orb": 0.004, "Chaos Orb": 0.02}.get(n), base_div=0.5)
+sess.saw("item A", ["Exalted Orb"])
+sess.saw("item A", ["Exalted Orb"])                # the same copy twice: not a use
+sess.saw("item B", ["Chaos Orb"])                  # changed: one Exalted Orb was used
+sess.saw("item C", [])                             # changed: one Chaos Orb
+check(sess.uses == 2 and abs(sess.spent - (0.5 + 0.004 + 0.02)) < 1e-12 and not sess.unknown, vars(sess))
+R = NS(costs=[0.3, 0.6, 1.0, 2.0], runs=5, done=4, mean_cost=lambda: 1.2)
+c = sess.card("Doom Tread", R)
+check(c["share"] == LK.sample_share([0.3, 0.6, 1.0, 2.0], 1, 0.524) and "2 uses" in c["headline"], c)
+sess2 = m.LuckSession(price=lambda n: None, base_div=0.0)
+sess2.saw("a", ["Mystery Orb"]); sess2.saw("b", [])
+check(sess2.card("X", R)["share"] is None and sess2.unknown == {"Mystery Orb"}, "unknown price: no luck figure")
+print(f"ok part 4 ({ok} checks)")
