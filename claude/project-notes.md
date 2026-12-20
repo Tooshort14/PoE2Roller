@@ -356,3 +356,9 @@ supported endpoint, public tools must show "This product isn't affiliated with o
 - Home: crafting-first tiles, stat strip = best next orb, last waystone, maps, last price check.
 - Tests: tests/smoke_companion.py (93). Screenshots checked on the PC (claude_test\companion_shot.bat, both editions): found
   and fixed an F6-popup crash on a waystone with a no-go mod (loop variable shadowed the popup position). Not tried in the game.
+- Follow-up (same day): best next orb also weighs omens (Sinistral/Dextral/Greater Exaltation, Erasure, Whittling) and
+  essences (magic: Lesser/normal/Greater; rare: Perfect, Alloys, specials, with Crystallisation omens), only those
+  poe.ninja prices, best first (OV.essence_options). Essences that can't finish the stats are hidden. Waystones and
+  tablets no longer show the Advanced Mod Descriptions / no tier data hints. Readmes list every page.
+  Divines-per-hour tracker: dropped (owner, 2026-12-20): without stash API access (GGG takes no new apps) every
+  essence/rune/omen type would need typing or a key press per stack.

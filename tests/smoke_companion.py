@@ -156,10 +156,12 @@ tg, need = a.odds_targets("Boots")                    # MS (must) + life or fire
 ids = [m.AX.target_ids(t) for t in tg]
 PRICES = {("Exalted", "Orb"): 0.003, ("Exalted", "Greater"): 0.02, ("Exalted", "Perfect"): 0.5,
           ("Chaos", "Orb"): 0.01, ("Chaos", "Greater"): 0.05, ("Chaos", "Perfect"): None}
-sr = OV.still_roll(item, pool_one, 82, a.extra.names, ids, need, lambda k, t: PRICES.get((k, t)))
+sr = OV.still_roll(item, pool_one, 82, a.extra.names, ids, need,
+                  lambda o: None if (o["omen"] or o["essence"]) else PRICES.get((o["kind"], o["tier"])))
 check(sr["open"] == {"prefix": 2, "suffix": 3}, sr["open"])
 kinds = {(o["kind"], o["tier"]) for o in sr["options"]}
 check(("Exalted", "Orb") in kinds and ("Chaos", "Orb") in kinds and ("Regal", "Orb") not in kinds, kinds)
+check(not any(o["omen"] for o in sr["options"]), "an omen without a price is left out")
 ex = next(o for o in sr["options"] if (o["kind"], o["tier"]) == ("Exalted", "Orb"))
 check(0 < ex["hit"] < 1 and abs(ex["cost_per_hit"] - 0.003 / ex["hit"]) < 1e-12, ex)
 nopr = next(o for o in sr["options"] if (o["kind"], o["tier"]) == ("Chaos", "Perfect"))
@@ -172,11 +174,49 @@ check(abs(sum(r["p"] for s in ("prefix", "suffix") for r in sr["adds"][s]) - 1) 
 check(any(r["target"] for r in sr["adds"]["suffix"]), "fire res is marked as one of your stats")
 check(not any("Movement Speed" in r["text"] for r in sr["adds"]["prefix"]), "a stat already on the item can't land")
 # no planner stats for this item type: what can land still shows, but no hit chances and no best orb
-sr2 = OV.still_roll(item, pool_one, 82, a.extra.names, [], 1, lambda k, t: 0.01)
+sr2 = OV.still_roll(item, pool_one, 82, a.extra.names, [], 1, lambda o: 0.01)
 check(sr2["best"] is None and all(o["hit"] is None for o in sr2["options"]) and sr2["adds"]["prefix"], sr2["best"])
+check(not any(o["omen"] or o["essence"] for o in sr2["options"]), "no stats chosen: plain orbs only")
+# omens with a price: Exalted + Sinistral Exaltation (prefix only) can land life but never fire res
+sr4 = OV.still_roll(item, pool_one, 82, a.extra.names, ids, need, lambda o: 0.01)
+sin = [o for o in sr4["options"] if o["kind"] == "Exalted" and o["tier"] == "Orb" and o["omen"]
+       and o["omen"].startswith("Sinistral")]
+plain = next(o for o in sr4["options"] if (o["kind"], o["tier"], o["omen"]) == ("Exalted", "Orb", None))
+check(sin and sin[0]["hit"] > plain["hit"] and "Omen of Sinistral Exaltation" in sin[0]["name"],
+      (sin[0] if sin else None, plain["hit"]))
+check(sr4["options"][0] is sr4["best"], "the table lists the best option first")
+# essences: magic -> rare with the guaranteed mod; Perfect on a rare removes a random mod (Crystallisation omens pick
+# the side); never when the item already has a mod of that group
+ESS = {"Essence of Insulation": {"tier": "Normal", "on": "magic", "classes": {"Boots": [
+           ["suffix", "FireResist4", "FireResistance", 36, ["FireResistance"], "+(21-25)% to Fire Resistance", True]]}},
+       "Essence of the Body": {"tier": "Normal", "on": "magic", "classes": {"Boots": [
+           ["prefix", "IncreasedLife6", "IncreasedLife", 38, ["IncreasedLife"], "+(60-69) to maximum Life", True]]}},
+       "Perfect Essence of Testing": {"tier": "Perfect", "on": "rare", "classes": {"Boots": [
+           ["suffix", "FireResist6", "FireResistance", 60, ["FireResistance"], "+(31-35)% to Fire Resistance", True]]}}}
+any_ms = {mm[1] for mm in pool_one["prefix"] if mm[0] == "MovementVelocity"}
+any_fire = {mm[1] for mm in pool_one["suffix"] if mm[0] == "FireResistance"}
+MAGIC = BOOTS.replace("Rarity: Rare\nDoom Tread\n", "Rarity: Magic\n")
+mres = m.AX.analyze_item(MAGIC, a.affixes, a.pool, a.extra)
+mitem = OV.item_from(mres, pool_one)
+srm = OV.still_roll(mitem, pool_one, 82, a.extra.names, [any_ms, any_fire], 2, lambda o: 0.01, ESS, "Boots")
+ess = {o["essence"]: o for o in srm["options"] if o["essence"]}
+check(set(ess) == {"Essence of Insulation"}, ("an essence that can't finish is left out", set(ess)))
+check(ess["Essence of Insulation"]["hit"] == 1.0, ess)
+check(srm["best"]["essence"] == "Essence of Insulation", srm["best"])
+RARE2 = BOOTS + '{ Suffix Modifier "of Renewal" (Tier: 5) — Life }\n6.1(5-7) Life Regeneration per second\n'
+r2 = OV.item_from(m.AX.analyze_item(RARE2, a.affixes, a.pool, a.extra), pool_one)
+pe = {(o["essence"], o["omen"]): o["hit"] for o in OV.still_roll(r2, pool_one, 82, a.extra.names, [any_ms, any_fire], 2,
+                                                                 lambda o: 0.01, ESS, "Boots")["options"] if o["essence"]}
+check(abs(pe[("Perfect Essence of Testing", None)] - 0.5) < 1e-9, pe)
+check(pe[("Perfect Essence of Testing", "Dextral Crystallisation (removes a suffix)")] == 1.0, pe)
+check(not pe.get(("Perfect Essence of Testing", "Sinistral Crystallisation (removes a prefix)")), pe)
+FIRE = BOOTS + '{ Suffix Modifier "of the Volcano" (Tier: 2) — Elemental, Fire, Resistance }\n+38(36-40)% to Fire Resistance\n'
+r3 = OV.item_from(m.AX.analyze_item(FIRE, a.affixes, a.pool, a.extra), pool_one)
+check(not any(o["essence"] for o in OV.still_roll(r3, pool_one, 82, a.extra.names, [any_ms, any_fire], 2,
+                                                  lambda o: 0.01, ESS, "Boots")["options"]), "same group: no essence")
 # a corrupted or full item: nothing adds
 full = dict(item, corrupted=True)
-sr3 = OV.still_roll(full, pool_one, 82, a.extra.names, ids, need, lambda k, t: 0.01)
+sr3 = OV.still_roll(full, pool_one, 82, a.extra.names, ids, need, lambda o: 0.01)
 check(sr3["options"] == [] and sr3["why"], sr3)
 # the Item check page shows it (stubbed widgets: the card is filled without errors)
 check(getattr(m.App, "_cr_show", None) is not None, "Item check has a What can still roll card")
@@ -212,6 +252,8 @@ a.rx_sel["Waystones"] = {NOGO: "avoid", WANT: "want"}
 a.vars["rx_min_rarity"].set(40)
 a.check_text(BAD)
 wc = a.__dict__.get("wc_last")
+summary = a.chk_sum.config.call_args.kwargs.get("text", "")
+check("Advanced Mod Descriptions" not in summary and "No tier data" not in summary, ("waystone: no tier hints", summary))
 check(isinstance(wc, dict) and wc["verdict"] == "reroll", wc)
 geo = []
 real_top = m.tk.Toplevel

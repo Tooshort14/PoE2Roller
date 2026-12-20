@@ -2182,6 +2182,7 @@ class App(tk.Tk):
                  bg=CARD, fg="#5f6570", font=("Segoe UI", 8), anchor="w").pack(anchor="w", pady=(8, 0))
 
     CR_SHOW = 8                # mods listed per open side before "+ N more"
+    CR_OPTIONS = 8             # orbs / omens / essences listed before "+ N more"
 
     def _cr_show(self, text, res):
         """Item check's WHAT CAN STILL ROLL card: open slots, each orb that fits with its chance to finish the Craft
@@ -2208,11 +2209,20 @@ class App(tk.Tk):
         tg, need = self.odds_targets(cls)
         ids = [AX.target_ids(t) for t in tg]
 
-        def price_of(kind, tier):
-            price, missing = self._pl_price_div({"kind": kind, "tier": tier, "omen": "None"})
+        def price_of(o):
+            if o["essence"]:
+                p = self._g_price(o["essence"])
+                if p is None:
+                    return None
+                if o["omen"]:
+                    q = self._g_price(TL.OMEN_PRICE_NAME.get(o["omen"], ""))
+                    return None if q is None else p + q
+                return p
+            price, missing = self._pl_price_div({"kind": o["kind"], "tier": o["tier"], "omen": o["omen"] or "None"})
             return price if price and not missing else None
 
-        sr = OV.still_roll(item, pool_one, res.get("ilvl") or 82, self.extra.names, ids, need, price_of)
+        sr = OV.still_roll(item, pool_one, res.get("ilvl") or 82, self.extra.names, ids, need, price_of,
+                           self._g_essences(), cls)
         self.cr_last = sr
         card.grid()
         cpd, epc = self._rates()
@@ -2238,20 +2248,26 @@ class App(tk.Tk):
         if tg:
             tbl = tk.Frame(box, bg=CARD)
             tbl.pack(anchor="w", pady=(0, 10))
-            for c, (h, w) in enumerate((("Orb", 26), ("Chance", 10), ("Cost per hit (est.)", 18))):
+            for c, (h, w) in enumerate((("Orb, omen or essence (best first)", 52), ("Chance", 10),
+                                        ("Cost per hit (est.)", 18))):
                 tk.Label(tbl, text=h, bg=CARD, fg=MUTED, font=("Segoe UI", 8), width=w, anchor="w").grid(
                     row=0, column=c, sticky="w")
-            for r, o in enumerate(sr["options"], start=1):
+            shown = sr["options"][:self.CR_OPTIONS]
+            for r, o in enumerate(shown, start=1):
                 is_best = b is not None and o is b
                 fg = GREEN if is_best else TEXT
                 chance = "—" if not o["hit"] else f"{o['hit'] * 100:.1f}%"
                 cost = "unknown" if o["cost_per_hit"] is None else PR.fmt_div(o["cost_per_hit"], cpd, epc)
                 if not o["hit"]:
                     cost = "can't finish"
-                for c, (v, w) in enumerate(((("★ " if is_best else "   ") + o["name"], 26), (chance, 10),
+                for c, (v, w) in enumerate(((("★ " if is_best else "   ") + o["name"], 52), (chance, 10),
                                             (cost, 18))):
                     tk.Label(tbl, text=v, bg=CARD, fg=fg if c == 0 else (fg if o["hit"] else MUTED),
                              font=("Segoe UI", 9), width=w, anchor="w").grid(row=r, column=c, sticky="w")
+            if len(sr["options"]) > len(shown):
+                tk.Label(tbl, text=f"+ {len(sr['options']) - len(shown)} more (cheaper ones are listed first)",
+                         bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w").grid(row=len(shown) + 1, column=0,
+                                                                                    columnspan=3, sticky="w")
         kind, tier = sr["adds_with"] or ("", "")
         if kind:
             tk.Label(box, text=f"What one {OV.currency_name(kind, tier)} can put on (chance per use):", bg=CARD,
@@ -2279,7 +2295,8 @@ class App(tk.Tk):
                     tk.Label(col_f, text=f"+ {len(rest)} more ({sum(r['p'] for r in rest) * 100:.0f}%)", bg=CARD,
                              fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
         weighted = self.pool.is_weighted(cls, base)
-        tk.Label(box, text="★ = one of your Craft planner stats. Chances use " + ("community weight estimates"
+        tk.Label(box, text="★ = one of your Craft planner stats. Omens and essences are listed when poe.ninja has a "
+                 "price for them. Chances use " + ("community weight estimates"
                  if weighted else "equal weights (no estimates for this base)") + "; costs use poe.ninja prices.",
                  bg=CARD, fg="#5f6570", font=("Segoe UI", 8), anchor="w", wraplength=820, justify="left").pack(
             anchor="w", pady=(8, 0))
@@ -4256,9 +4273,10 @@ class App(tk.Tk):
             lines.append(f"Rolls (where each number sits in its range): {round(100 * sum(rolls) / len(rolls))}% "
                          "on average"
                          + (f", {top} of {len(rolls)} at the top." if top else "."))
-        if not res.get("described", res["advanced"]):
+        waystone = res["item_class"] in ("Waystones", "Tablet", "Tablets")   # checked below, no tiers needed
+        if not res.get("described", res["advanced"]) and not waystone:
             lines.append("No tier names in the text: turn on Advanced Mod Descriptions (Options > UI) for tiers.")
-        if not res["known_class"] and not other:
+        if not res["known_class"] and not other and not waystone:
             lines.append(f"No tier data for {res['item_class']}.")
         self.chk_sum.config(text="   ".join(lines))
         for w in self.chk_box.winfo_children():
@@ -4334,7 +4352,8 @@ class App(tk.Tk):
             self.chk_sum.config(text=self.chk_sum.cget("text") + f"   Vaal Orb: {pe * 100:.0f}% to add one of {npool} "
                                                                   "enchantments (Vaal page).")
         if not mods and not other and not vaal["enchants"]:
-            tk.Label(self.chk_box, text="No mods to show.", bg=CARD, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w")
+            tk.Label(self.chk_box, text="Its mods are in the Waystone check below." if waystone else "No mods to show.",
+                     bg=CARD, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w")
         self._vs_show(text, res)
         try:
             self._cr_show(text, res)

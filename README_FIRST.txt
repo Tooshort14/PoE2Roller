@@ -94,6 +94,32 @@ Item check
   finish your Craft planner stats and the best next orb. On a waystone or tablet, "Waystone check"
   marks your no-go mods (set on the Search regex tab) and says run it or reroll it.
 
+Vaal
+  What a Vaal Orb can do to an item: every corruption enchantment it can get and the chance of each.
+
+Build
+  Paste your Path of Building 2 code: Item check then compares items with the gear your build wears.
+
+Prices
+  What anything is worth: currency, omens, essences and runes from poe.ninja; uniques and rares from
+  the trade site, with how many listings the price comes from.
+
+Net worth (full edition)
+  Add your Stash scanner scans and track your wealth over the league.
+
+Sales
+  Everyone who whispers to buy from you, with replies (Safe edition: copied for you to paste).
+
+My shop
+  Watches what you sell with Ange: undercut, not selling, sold. It only reads the trade site.
+
+Map tracker
+  Times every map from the game's log: how long, how many deaths, maps per hour.
+
+Hotkeys
+  Chat keys (hideout, invite, trade, thanks...): one chat command per key press (full edition). The
+  craft odds key works in both editions.
+
 Settings
   Craft log: every orb a run uses goes into craft_rolls.csv / craft_runs.csv in the program's data
   folder; the table shows what your crafts really cost per finished item next to the estimate.

@@ -48,6 +48,16 @@ The app tells you when a new version is out and updates itself with one click. Y
   **What can still roll** lists every mod that can land in the open slots, each orb's chance to finish your
   planner stats, and the best next orb. On a waystone or tablet, **Waystone check** marks your no-go mods
   (from Search regex) and says run it or reroll it.
+- **Vaal**: what a Vaal Orb can do to an item, with every corruption enchantment it can add and the chance of each.
+- **Build**: paste your Path of Building 2 code, and Item check compares items with the gear your build wears.
+- **Prices**: what anything is worth: currency, omens, essences and runes from poe.ninja, uniques and rares from
+  the trade site (with how many listings the price comes from), shown at the mouse.
+- **Net worth** (full edition): add your Stash scanner scans and track your wealth over the league.
+- **Sales**: everyone who whispers to buy from you, with replies (Safe edition: copied for you to paste).
+- **My shop**: watches what you sell with Ange: undercut, not selling, sold. It only reads the trade site.
+- **Map tracker**: times every map from the game's log: how long, how many deaths, maps per hour.
+- **Hotkeys**: chat keys (hideout, invite, trade, thanks...), one chat command per key press (full edition), and
+  the craft odds key in both editions.
 - **Share codes**: copy a craft route or a search as one line to paste on Discord or Reddit.
 - **Craft log**: every orb a run uses is logged (CSV), and the Settings tab compares what your crafts really
   cost with the estimate.

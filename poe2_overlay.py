@@ -258,12 +258,14 @@ def outcomes(item, pool_one, ilvl, kind, tier, omen, names, targets=(), need=1, 
 ADD_KINDS = ("Transmutation", "Augmentation", "Regal", "Exalted", "Chaos")   # currencies that put a mod on
 
 
-def still_roll(item, pool_one, ilvl, names, targets=(), need=1, price_of=None):
-    """What can still roll on an item: each currency that fits it (no omens) with its chance to finish the target
-    stats in one use, the cost per hit (price / chance, an estimate; None when the price is unknown), the best next
-    orb (lowest cost per hit), and per open prefix/suffix every mod that can land with the first fitting currency
-    that adds without removing (Exalted, Augmentation, Regal, Transmutation; Chaos when the item is full).
-    price_of(kind, tier) -> Divine Orbs or None."""
+def still_roll(item, pool_one, ilvl, names, targets=(), need=1, price_of=None, essences=None, cls=None):
+    """What can still roll on an item. Options: each currency that fits it (plain, and with each omen that has a
+    price), and each essence for the item type (`essences`: poe2_guide.load_essences()), with the chance to finish
+    the target stats in one use, the cost per hit (price / chance, an estimate; None when the price is unknown) and
+    the best one (lowest cost per hit), best first. Omens and essences only when there are target stats. Also,
+    per open prefix/suffix, every mod that can land with the first fitting currency that adds without removing
+    (Exalted, Augmentation, Regal, Transmutation; Chaos when the item is full).
+    price_of(option) -> Divine Orbs or None; an option is {"kind", "tier", "omen", "essence", ...}."""
     open_ = {"prefix": 0, "suffix": 0}
     cap = {"rare": 3, "magic": 1}.get(item["rarity"], 0)
     for side in open_:
@@ -272,20 +274,32 @@ def still_roll(item, pool_one, ilvl, names, targets=(), need=1, price_of=None):
         return {"open": open_, "options": [], "best": None, "adds": {"prefix": [], "suffix": []},
                 "adds_with": None, "why": "The item is corrupted: no currency changes it."}
     options = []
+
+    def add(opt, hit):
+        opt["hit"] = hit if targets else None
+        opt["price"] = price_of(opt) if price_of else None
+        if (opt["omen"] or opt["essence"]) and opt["price"] is None:
+            return                               # only omens and essences poe.ninja has a price for
+        if opt["essence"] and not hit:
+            return                               # an essence that can't finish the stats is only noise
+        opt["cost_per_hit"] = (opt["price"] / hit) if (hit and opt["price"]) else None
+        options.append(opt)
+
     for kind in ADD_KINDS:
-        ok, _why = check(item, kind)
-        if not ok:
+        if not check(item, kind)[0]:
             continue
         for tier in TIERS:
-            r = outcomes(item, pool_one, ilvl, kind, tier, None, names, targets, need, top=None)
-            if not r["ok"]:
-                continue
-            hit = r.get("hit") if targets else None
-            price = price_of(kind, tier) if price_of else None
-            options.append({"kind": kind, "tier": tier, "name": currency_name(kind, tier), "hit": hit,
-                            "price": price, "cost_per_hit": (price / hit) if (hit and price) else None})
-    priced = [o for o in options if o["cost_per_hit"] is not None]
-    best = min(priced, key=lambda o: o["cost_per_hit"]) if priced else None
+            for omen in [None] + (omens_for(kind) if targets else []):
+                r = outcomes(item, pool_one, ilvl, kind, tier, omen, names, targets, need, top=None)
+                if not r["ok"]:
+                    continue
+                name = currency_name(kind, tier) + (f" + {omen_name(omen)}" if omen else "")
+                add({"kind": kind, "tier": tier, "omen": omen, "essence": None, "name": name}, r.get("hit"))
+    if targets and essences and cls:
+        for opt, hit in essence_options(item, pool_one, cls, essences, targets, need):
+            add(opt, hit)
+    options.sort(key=lambda o: (o["cost_per_hit"] is None, o["cost_per_hit"] or 0.0, -(o["hit"] or 0.0)))
+    best = options[0] if options and options[0]["cost_per_hit"] is not None else None
     adds, adds_with = {"prefix": [], "suffix": []}, None
     for kind in ("Exalted", "Augmentation", "Regal", "Transmutation", "Chaos"):
         if check(item, kind)[0]:
@@ -298,6 +312,64 @@ def still_roll(item, pool_one, ilvl, names, targets=(), need=1, price_of=None):
                 break
     why = "" if options else "Nothing can be added: the item is full or can't take currency."
     return {"open": open_, "options": options, "best": best, "adds": adds, "adds_with": adds_with, "why": why}
+
+
+CRYSTAL = {"prefix": "Sinistral Crystallisation (removes a prefix)", "suffix": "Dextral Crystallisation (removes a suffix)"}
+
+
+def essence_options(item, pool_one, cls, essences, targets, need):
+    """[(option, chance to finish the targets)] for each essence of this item type (docs/crafting_mechanics.md):
+    Lesser / normal / Greater turn a magic item rare with the guaranteed mod; Perfect, Alloys and the specials remove
+    a random mod of a rare (from the essence's side when that side is full; a Crystallisation omen picks the side;
+    fractured mods stay) and add the guaranteed mod. Never when the item has a mod of the same group already."""
+    mods, rarity = item["mods"], item["rarity"]
+    have = _groups(mods)
+    targets = [set(t) for t in targets]
+
+    def done(ids):
+        return sum(1 for t in targets if t & ids) >= need
+
+    def counts_as(row):
+        side, mid, _fam, lvl, grps = row[:5]
+        if any(mid in t for t in targets):
+            return mid
+        same = [m for m in pool_one.get(side, []) if m[2] == lvl and set(grps) & set(m[4])]
+        return same[0][1] if len(same) == 1 else mid
+
+    out = []
+    for name, e in essences.items():
+        rows = (e.get("classes") or {}).get(cls) or []
+        if not rows:
+            continue
+        row = rows[0]
+        side, grps = row[0], set(row[4])
+        if grps & have:
+            continue
+        new_id = counts_as(row)
+        base = {"kind": "Essence", "tier": e.get("tier", ""), "omen": None, "essence": name, "name": name}
+        if e.get("on") == "magic":
+            if rarity == "magic" and len(mods) <= 2:
+                out.append((base, 1.0 if done({m[1] for m in mods} | {new_id}) else 0.0))
+            continue
+        if rarity != "rare":
+            continue
+        removable = [m for m in mods if m[1] not in item["locked"]]
+        side_full = sum(1 for m in mods if m[5] == side) >= 3
+        for omen_side in (None, "prefix", "suffix"):
+            if omen_side is None:
+                pick = [m for m in removable if m[5] == side] if side_full else removable
+            else:
+                if side_full and omen_side != side:
+                    continue                     # the essence's side must lose a mod to make room
+                pick = [m for m in removable if m[5] == omen_side]
+            if not pick:
+                continue
+            hit = sum(1 for m in pick if done({x[1] for x in mods if x is not m} | {new_id})) / len(pick)
+            opt = dict(base, omen=CRYSTAL[omen_side] if omen_side else None)
+            if omen_side:
+                opt["name"] = f"{name} + {omen_name(CRYSTAL[omen_side])}"
+            out.append((opt, hit))
+    return out
 
 
 def describe(kind, omen, removes, n):
