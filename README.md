@@ -31,19 +31,23 @@ The app tells you when a new version is out and updates itself with one click. Y
 
 - **Chaos spam**: rolls Chaos Orbs until your chosen T1/T2 stats land, with cost estimates from live
   poe.ninja prices. It reads the item after every orb and never uses another before the last roll shows.
+  A hit shows a luck card (how lucky it was against the estimate) to copy to Discord.
 - **Transmute & Augment**: crafts magic bases in your inventory, a stash tab or a quad tab.
-- **Craft planner**: plan a route with orbs, essences, omens and the league's Forgemark reforging, including
-  fractured items, see the chance and cost of each step, and whether crafting beats buying. Ready-made
-  routes to start from. **Run route** then clicks through it on your item: each step only when it fits the
-  item, stopping the moment your stats land, on one item or every base in your inventory or a stash tab.
-  Desecrate and Forgemark steps pause for you to do by hand. **Check market** asks the trade site what the
-  plain base and the finished item cost now, so you see whether crafting pays.
+- **Craft planner**: pick the stats you want and get the craft step by step: the cheapest, safest and simplest
+  routes with chances and costs (estimates). The **live helper** reads your item once each time you press F6
+  (Safe edition: copy it with Ctrl+Alt+C first, then press F6) and tells you the next orb. When the craft is
+  done it shows a **luck card** you can copy to Discord. **Loot filter** makes your base stand out on the ground.
+- **Custom route** (full edition): build your own route of orbs, essences and omens; **Run route** clicks
+  through it on your item, stopping the moment your stats land.
 - **Search regex**: stash search text for waystones, tablets and gear stats, with saved searches.
 - **Waystone roller**: rolls waystones or tablets until they have the mods you want.
 - **Stash scanner**: hovers every cell of your inventory or a stash tab and lists each item's tiers, marking
   keepers, with price check (one item or all keepers), a stash search text that lights the keepers up in the
   game, and copy-to-spreadsheet. It only moves the mouse: nothing is clicked.
 - **Item check**: press F6 on an item to see every mod's tier (on uniques: how well each mod rolled), or F7 to also open its trade search (**Price check**).
+  **What can still roll** lists every mod that can land in the open slots, each orb's chance to finish your
+  planner stats, and the best next orb. On a waystone or tablet, **Waystone check** marks your no-go mods
+  (from Search regex) and says run it or reroll it.
 - **Share codes**: copy a craft route or a search as one line to paste on Discord or Reddit.
 - **Craft log**: every orb a run uses is logged (CSV), and the Settings tab compares what your crafts really
   cost with the estimate.

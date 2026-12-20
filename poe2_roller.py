@@ -2345,18 +2345,21 @@ class App(tk.Tk):
         threading.Thread(target=work, daemon=True).start()
 
     # ---------- Home ----------
-    HOME_TILES = (("Chaos spam", "Roll a rare with Chaos Orbs until it hits your stats"),
-                  ("Craft planner", "Pick your stats, get the craft step by step"),
-                  ("Item check", "Tiers of any item with one key"),
-                  ("Prices", "What anything is worth, at the mouse"),
-                  ("Sales", "Buyers and one-click replies"),
+    HOME_TILES = (("Craft planner", "Pick your stats, get the craft step by step"),
+                  ("Item check", "Tiers, what can still roll and the best next orb"),
+                  ("Chaos spam", "Roll a rare with Chaos Orbs until it hits your stats"),
+                  ("Vaal", "What a Vaal Orb can do to an item"),
+                  ("Search regex", "Stash search text and your waystone no-go list"),
+                  ("Waystone roller", "Roll waystones until they fit"),
+                  ("Prices", "What anything is worth"),
                   ("Map tracker", "Map times, deaths, maps per hour"))
 
     SAFE_TILES = (("Craft planner", "Pick your stats, get the craft step by step"),
-                  ("Item check", "Tiers of any item you copy"),
+                  ("Item check", "Tiers, what can still roll and the best next orb"),
                   ("Vaal", "What a Vaal Orb can do to an item"),
-                  ("Search regex", "Stash search text for what you want"),
+                  ("Search regex", "Stash search text and your waystone no-go list"),
                   ("Prices", "What anything is worth"),
+                  ("Build", "Compare items with your Path of Building gear"),
                   ("Sales", "Buyers and their whispers"),
                   ("Map tracker", "Map times, deaths, maps per hour"))
 
@@ -2379,8 +2382,10 @@ class App(tk.Tk):
         for i in range(4):
             strip.columnconfigure(i, weight=1, uniform="stat")
         self.home_stats = {}
-        for i, (key, label, color) in enumerate((("maps", "Maps this session", SUFFIX_C), ("buyers", "Buyers today", SUFFIX_C),
-                                                 ("worth", "Net worth", GREEN), ("last", "Last price check", GREEN))):
+        for i, (key, label, color) in enumerate((("orb", "Best next orb (last item)", ACCENT),
+                                                 ("waystone", "Last waystone", ACCENT),
+                                                 ("maps", "Maps this session", SUFFIX_C),
+                                                 ("last", "Last price check", GREEN))):
             card = RoundCard(strip, padding=14)
             card.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 7, 0 if i == 3 else 7))
             v = tk.Label(card.inner, text="—", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 18), anchor="w")
@@ -2414,7 +2419,7 @@ class App(tk.Tk):
         c.create_polygon(cx, cy - 20, cx + 17, cy, cx, cy + 20, cx - 17, cy, fill="#7a5f2c", outline="")
         c.create_polygon(cx, cy - 34, cx + 30, cy, cx, cy, fill="#e2c27c", outline="")
         c.create_text(124, cy - 22, text=APP_NAME, anchor="w", fill=TEXT, font=("Segoe UI Semibold", 26))
-        c.create_text(126, cy + 16, text="Craft, price and trade in one place.", anchor="w", fill="#d9c9a3",
+        c.create_text(126, cy + 16, text="Your crafting companion for Path of Exile 2.", anchor="w", fill="#d9c9a3",
                       font=("Segoe UI", 12))
         c.create_text(126, cy + 40, text=f"v{APP_VERSION}", anchor="w", fill=MUTED, font=("Segoe UI", 9))
         # right: price chips
@@ -2472,12 +2477,13 @@ class App(tk.Tk):
 
     def _home_tick(self):
         try:
+            cr, wc = getattr(self, "cr_last", None), getattr(self, "wc_last", None)
+            best = cr.get("best") if isinstance(cr, dict) else None
+            self.home_stats["orb"].config(text=best["name"] if best else "—")
+            self.home_stats["waystone"].config(text=self.WC_VERDICT[wc["verdict"]][0] if isinstance(wc, dict)
+                                               and wc.get("verdict") else "—")
             st = self.maps.stats() if hasattr(self, "maps") else {"maps": 0}
             self.home_stats["maps"].config(text=str(st["maps"]))
-            self.home_stats["buyers"].config(text=str(len(getattr(self, "sales", []))))
-            hist = PR.nw_history(DATA_DIR, self.book.league or None)
-            cpd, epc = self._rates()
-            self.home_stats["worth"].config(text=PR.fmt_div(hist[-1]["divine"], cpd, epc) if hist else "—")
             last = getattr(self, "mk_last", None)
             self.home_stats["last"].config(text=self._mk_lines(last)[1] if last else "—")
         except Exception:

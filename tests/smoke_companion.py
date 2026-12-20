@@ -257,3 +257,19 @@ sess2 = m.LuckSession(price=lambda n: None, base_div=0.0)
 sess2.saw("a", ["Mystery Orb"]); sess2.saw("b", [])
 check(sess2.card("X", R)["share"] is None and sess2.unknown == {"Mystery Orb"}, "unknown price: no luck figure")
 print(f"ok part 4 ({ok} checks)")
+
+# ---- 11. Home: crafting first (tiles and the stat strip)
+check([n for n, _d in a.HOME_TILES][:2] == ["Craft planner", "Item check"], a.HOME_TILES)
+check([n for n, _d in a.SAFE_TILES][:2] == ["Craft planner", "Item check"], a.SAFE_TILES)
+check(all(n in m.NAV_PAGES for n, _d in a.HOME_TILES + a.SAFE_TILES), "every tile opens a page")
+check(not any(n in m.SAFE_HIDDEN for n, _d in a.SAFE_TILES), "Safe tiles only show Safe pages")
+check("what can still roll" in dict(a.HOME_TILES)["Item check"].lower(), dict(a.HOME_TILES)["Item check"])
+check(set(a.home_stats) == {"orb", "waystone", "maps", "last"}, set(a.home_stats))
+for k in a.home_stats:
+    a.home_stats[k] = mock.MagicMock()
+a.cr_last = {"best": {"name": "Greater Exalted Orb", "hit": 0.07}}
+a.wc_last = {"verdict": "reroll"}
+a._home_tick()
+check(a.home_stats["orb"].config.call_args.kwargs["text"] == "Greater Exalted Orb", "best next orb on Home")
+check(a.home_stats["waystone"].config.call_args.kwargs["text"] == "Reroll it", "last waystone verdict on Home")
+print(f"ok part 5 ({ok} checks)")

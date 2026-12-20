@@ -58,15 +58,17 @@ Transmute & Augment
   your stats. Up to 4 stacks of each orb for stash crafting.
 
 Craft planner
-  Build a route (Transmute, Augment, Regal, Exalt, Chaos, Annul, Essence, Desecrate, with omens)
-  and see the chance and cost of each step. Can start from a fractured item. Simulating clicks
-  nothing. "Run route" clicks through the route on one item: give it a position for the item and
-  for every orb, essence and omen it uses (Pick). Each step is used only when it fits the item,
-  and the run stops as soon as your stats land. Omens must be in your inventory and switched off
-  before you start. Desecrate and Forgemark steps pause the run: do them, then press Resume (F10).
-  Choose Inventory or a stash tab instead of One item to run the route on every base in the cells
-  you pick (keep the orbs outside those cells). "Check market" asks the trade site what the plain
-  base and the finished item cost now and fills in the prices.
+  Pick the stats you want: it finds the cheapest, safest and simplest routes, with chances and
+  costs (estimates), and writes the craft step by step. "Live helper" reads your item once each
+  time you press F6 (Safe edition: copy the item with Ctrl+Alt+C first, then press F6) and says
+  the next orb. A finished craft shows a luck card you can copy to Discord. "Loot filter" makes a
+  copy of your filter that shows the base you craft on in big text.
+
+Custom route (full edition)
+  Build your own route (Transmute, Augment, Regal, Exalt, Chaos, Annul, Essence, Desecrate, with
+  omens) and see the chance and cost of each step. "Run route" clicks through it on one item or
+  every base in the cells you pick, stopping as soon as your stats land. Desecrate and Forgemark
+  steps pause the run: do them, then press Resume (F10).
 
 Search regex
   Builds stash search text for waystones, tablets or gear stats. Click a mod to want it, again
@@ -88,6 +90,9 @@ Item check
   Hover an item in the game and press F6: shows the tier of every mod (T1 = best), and the open
   prefix and suffix slots. On a unique it shows how well each mod rolled (100% = top of its range).
   F7 does the same and opens a trade search for it (uniques are searched by name).
+  "What can still roll" lists every mod that can land in the open slots, each orb's chance to
+  finish your Craft planner stats and the best next orb. On a waystone or tablet, "Waystone check"
+  marks your no-go mods (set on the Search regex tab) and says run it or reroll it.
 
 Settings
   Craft log: every orb a run uses goes into craft_rolls.csv / craft_runs.csv in the program's data
