@@ -1,7 +1,7 @@
 # Crafting companion release (2026-12-20): GGG's notice, the live helper reading once per key press, honest Safe
 # wording, removed pages and keys, What can still roll, Waystone check, the craft luck card, the new Home tiles.
 # Stubbed tkinter (smoke_chaos's harness), no game, no network. Run: python tests/smoke_companion.py
-import os, inspect
+import os, inspect, json
 __file__ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smoke_chaos.py")
 exec(open(__file__).read().split("a=m.App()")[0])
 ok = 0
@@ -220,6 +220,12 @@ sr3 = OV.still_roll(full, pool_one, 82, a.extra.names, ids, need, lambda o: 0.01
 check(sr3["options"] == [] and sr3["why"], sr3)
 # the Item check page shows it (stubbed widgets: the card is filled without errors)
 check(getattr(m.App, "_cr_show", None) is not None, "Item check has a What can still roll card")
+a.vars["orb_prices"].set("{}")                   # a fresh install: no prices yet -> no best orb, and it says so
+a.cr_box = mock.MagicMock()
+a.check_text(BOOTS)
+check(a.__dict__.get("cr_last") is not None and a.cr_last["best"] is None, "no prices: no best orb")
+a.vars["orb_prices"].set(json.dumps({"exalted orb": 0.004, "greater exalted orb": 0.02, "perfect exalted orb": 0.4,
+                                     "chaos orb": 0.03, "greater chaos orb": 0.1, "perfect chaos orb": 0.6}))
 a.check_text(BOOTS)
 cr = a.__dict__.get("cr_last")
 check(isinstance(cr, dict) and cr["best"] is not None and cr["open"] == {"prefix": 2, "suffix": 3}, cr)
