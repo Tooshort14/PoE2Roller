@@ -213,6 +213,16 @@ a.vars["rx_min_rarity"].set(40)
 a.check_text(BAD)
 wc = a.__dict__.get("wc_last")
 check(isinstance(wc, dict) and wc["verdict"] == "reroll", wc)
+geo = []
+real_top = m.tk.Toplevel
+class PopTop(real_top):
+    def geometry(self, g=None):
+        geo.append(g)
+m.tk.Toplevel = PopTop
+a.vars["check_popup"].set(True)
+a.check_text(BAD, popup=True)                     # F6 on a waystone with a no-go mod: the popup must open
+m.tk.Toplevel = real_top
+check(geo and geo[-1].startswith("+"), ("popup placed at the mouse", geo))
 a.check_text(BOOTS)
 check(a.__dict__.get("wc_last") is None, "gear: no waystone card")
 print(f"ok part 3 ({ok} checks)")

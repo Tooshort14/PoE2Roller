@@ -2261,7 +2261,7 @@ class App(tk.Tk):
             for i, side in enumerate(("prefix", "suffix")):
                 cols.columnconfigure(i, weight=1, uniform="cr")
                 col_f = tk.Frame(cols, bg=CARD)
-                col_f.grid(row=0, column=i, sticky="nw", padx=(0, 16))
+                col_f.grid(row=0, column=i, sticky="new", padx=(0, 16))
                 rows = sr["adds"][side]
                 affix_tag(col_f, side.title()).pack(anchor="w")
                 if not rows:
@@ -4515,8 +4515,8 @@ class App(tk.Tk):
             label, col = self.WC_VERDICT[wc["verdict"]]
             tk.Label(inner, text=label + (f"  ·  {len(wc['nogo'])} no-go" if wc["nogo"] else ""), bg=CARD, fg=col,
                      font=("Segoe UI Semibold", 11)).pack(anchor="w", pady=(4, 0))
-            for x in wc["nogo"][:3]:
-                tk.Label(inner, text="✗ " + x["text"][:60], bg=CARD, fg=RED, font=("Segoe UI", 9)).pack(anchor="w")
+            for bad in wc["nogo"][:3]:          # (not x: x and y hold the popup's position)
+                tk.Label(inner, text="✗ " + bad["text"][:60], bg=CARD, fg=RED, font=("Segoe UI", 9)).pack(anchor="w")
         pop.update_idletasks()
         pop.geometry(f"+{int(x) + 24}+{int(y) + 16}")
         pop.bind("<Button-1>", lambda e: pop.destroy())
