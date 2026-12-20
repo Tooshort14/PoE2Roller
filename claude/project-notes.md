@@ -1,0 +1,304 @@
+# PoE2 Roller: project notes (feature history, moved from the old CLAUDE.md on 2026-12-19)
+
+A new Path of Exile 2 crafting helper. It keeps the look of the PoE1 PoE Roller
+(github.com/Tooshort14/PoERoller) but is being built from scratch, because PoE2 crafting is very different.
+
+**Before doing anything else, read `claude/roller-handoff.md`, then `claude/ui-style.md`.**
+The handoff explains how the PoE1 Roller worked, the lessons learned and the policy decisions.
+The style guide is the look to keep: colours, fonts, buttons, layout and wording.
+
+## Where this project stands
+
+- `poe2_roller.py` (v0.10.0, local only; v0.9.0 is the latest release) has these tabs (Chaos spam, Transmute &
+  Augment, Craft planner, Search regex, Waystone roller, Stash scanner, Item check, Settings):
+  - **Chaos spam**: right-clicks the Chaos Orb stack, left-clicks the item, copies it with Ctrl+Alt+C and repeats
+    until 1-3 chosen stats (T1, or T1 or T2) are on the item, or a limit is hit. F9 start, F10 pause, F8 stop,
+    mouse to a screen corner aborts. Stops on: match, max orbs, the item not changing (stall limit), wrong item
+    type, non-rare item, no item text. Dry run moves the mouse without clicking. Fixed waits, no randomisation.
+    "Regex: choose stats..." opens `StatPicker`: item types in a collapsible side menu (open by default), the
+    T1/T2 list with odds per Chaos Orb, up to 3 chosen stats, and a ROLL COST panel (simulated average, median,
+    90% Chaos Orbs; Divine and Exalted cost from poe.ninja prices or typed ones). The main tab shows the estimate.
+    The Chaos picker has a Chaos Orb tier (Orb/Greater/Perfect = added mod level 0/35/50) for odds and price.
+    The Chaos picker's Fractured box takes "unknown prefix/suffix" or the exact mod: it fills one slot of its
+    kind, blocks its mod group, and a target it blocks is reported as impossible.
+  - **Transmute & Augment**: normal bases -> one Transmutation, then one Augmentation only when it can still
+    complete the target (magic = 1 prefix + 1 suffix; PoE2 has no Alteration, so a base is crafted once).
+    Bases: one item, inventory (12x5), stash tab (12x12) or quad tab (24x24), with a cell grid to pick cells.
+    Stash and quad modes have 4 Transmutation + 4 Augmentation stacks (blank = unused); when an orb does not
+    apply, the next stack is tried on the same base, and the run stops only when all are empty
+    (top-left/bottom-right cell centres picked once). Orb tiers Orb/Greater/Perfect = min mod level 0/44/70 (Transmute, Augment) and 0/35/50 (Regal, Exalted, Chaos),
+    a mod type's top tier never excluded. Stop on hit or keep going (hits marked green). Exact odds per base
+    (`transaug_odds`), cost from poe.ninja orb prices. Empty cells are read once, quickly.
+  - **Craft planner**: a route of steps (Transmutation, Augmentation, Regal, Exalted, Chaos, Annulment, Essence,
+    Desecrate) with orb tier, omen (Sinistral/Dextral Exaltation, Greater Exaltation, Erasure, Annulment,
+    Crystallisation, Necromancy) and repeat (once / until a stat lands / until done, max N). Monte Carlo
+    (`poe2_tools.Planner`) on the Chaos spam tab's stats, base and item level: chance per try, uses per step,
+    cost per try and per finished item from poe.ninja prices (Currency, Ritual = omens, Essences, Abyss) or
+    typed essence/bone prices. Presets. Nothing is clicked.
+  - **Search regex**: stash search text. Waystones/Tablets: the mod table with each type's bonuses
+    (waystones, rarity, pack size, magic/rare, effectiveness), click to want -> avoid -> off, sort by a bonus,
+    want any/all, minimum header totals (Item Rarity, Pack Size, Waystone Drop Chance). Gear: item type, click a
+    stat for T1 or T2 / T1 only -> number-range regex on the shortest unique text. Character count vs a settable
+    limit (default 250). Snippets are at least 4 letters, never across a number, and avoid common tooltip lines.
+  - **Waystone roller**: goal = the Search regex tab's choices for Waystones or Tablets. One item / inventory /
+    stash / quad (own cell grid, shared corner positions), Alchemy, Chaos and optional Exalted stacks (4 each in
+    stash modes). Skips corrupted, magic, wrong item types; gives up on an item after N Chaos; total cap.
+    Header label names ("Item Rarity: +X%" etc.) are inferred: confirm with a real Ctrl+Alt+C waystone copy.
+  - **Item check**: F6 copies the hovered item (no click) and shows each mod's tier (T# of N on that base),
+    prefix/suffix, fractured/desecrated, open slots; optional popup at the mouse. "Read clipboard" too.
+  - **Settings**: always on top, click/copy waits, start countdown, dry run, risk notice.
+- `poe2_tools.py`: no-GUI logic for the regex builder (`num_ge`, `unique_snippet`, `stat_regex`, `MapMods`),
+  waystone reading and goals, and the craft planner. `data/PoE2_mod_extra.json` (`tools/build_mod_extra.py`):
+  mod names, desecrated pools per base, waystone (130) and tablet (86) mods with bonuses; checked against the
+  owner's poe2db list (105 of 106 identical).
+- `poe2_affixes.py`: loads `data/PoE2_T1_T2_affixes.csv` and matches copied item text. With Advanced Mod
+  Descriptions on, a mod matches by its affix name (e.g. "Merciless" = T1 % increased Physical Damage on bows);
+  the few names shared by two families on one item type also need the mod text to match. Without the headers it
+  falls back to the mod text and the value ranges. Not yet tested against real PoE2 copy text: check the
+  header format (`{ Prefix Modifier "Name" (Tier: N) ... }`) the first time it runs live.
+- All PoE1 features and game data were removed. Do not port or rebuild PoE1 crafting features
+  (map rolling and the rest are useless in PoE2); design each PoE2 feature fresh from the PoE2 wiki or game. The PoE1 code was removed from this repo's
+  history (2026-12-06); it is in the PoE1 repo if a generic piece is worth rebuilding (Pick/Find, clipboard item reader,
+  regex matching, hotkeys, updater).
+- Data folder `%APPDATA%\PoE2Roller` (exe) or next to the script; config `poe2_roller_config.json`;
+  launcher data in `%LOCALAPPDATA%\PoE2Roller`; exe `PoE2Roller.exe`.
+- `data/PoE2_T1_T2_affixes.csv`: T1 and T2 of every rollable PoE2 mod, from the game data (1.0.0.2.8).
+- `data/PoE2_mod_pool.json`: per item type, every released base by name (1,774; [DNT] placeholders and
+  unique-only bases left out) with a group (armour type, spell element, Runeforged, Golden, jewel type), drop
+  level and its own mod pool (prefix/suffix with item level and mod groups). Built by `tools/build_mod_pool.py`
+  from the RePoE PoE2 export. Some item types have bases with different pools (Wands/Staves by spell element,
+  Crossbows vs Cannons, Waystones, Tablets, Relics), so the pool always comes from the chosen base. PoE2's game
+  files only say whether a mod can roll (weight 1/0); real weights are hidden.
+- Roll weights (v0.8.0, owner's decision 2026-12-06): `data/PoE2_mod_weights.json` holds Craft of Exile's PoE2
+  community estimates, imported by `tools/build_coe_weights.py` from their public `poec_data.json` (matched to
+  game mods by affix, mod groups, level and value ranges: 7,852 of 8,012 estimated tiers). `ModPool` applies
+  them per base (mods they miss get their type's median). Claws, daggers, flails, one/two-hand axes and
+  swords come from the Craft of Exile beta (beta.craftofexile.com, data 0.5.5.5, keyed by game mod id; packed
+  file merged with COE_BETA_EXTRA=path). Tablets and waystones have no estimates: equal tiers + warnings.
+  Since 2026-12-14 the owner wants the weights in releases: the file is tracked in git, so the exe and the
+  script zip built by the workflow include it. Without it the app falls back to equal tiers automatically.
+- **1.0 data (game 1.0.0.2.8, RePoE export of 2026-12-12 20:05 UTC; 1.0.0.2.4 kept in /home/claude/data/poe2_1.0.0.2.4)**: CSV, pools and extra data are rebuilt
+  from the 1.0 game files (`/home/claude/data/poe2_1.0/data`; the 0.5.5.10 files stay in `/home/claude/data/poe2`).
+  Rebuild: `python tools/build_tiers.py && python tools/build_mod_pool.py && python tools/build_mod_extra.py`,
+  then `COE_BETA_EXTRA=/home/claude/coe/beta_missing.json python tools/build_coe_weights.py
+  /home/claude/coe/poec_data.json /home/claude/data/poe2_1.0/data/mods.json` (POE2_DATA overrides the folder).
+  `build_tiers.py` (moved into the repo from work/tiers.py) adds the Category column and now keeps Traps; the
+  Coin class (league material, unnamed mods) is skipped. New item classes: Tower Shields, Crest Shields, Targes,
+  Traps. Weights now come from Craft of Exile's 1.0.0 file (main site, updated 2026-12-13), fetched 2026-12-14 through the browser pane on the owner's PC (the workspace can't reach craftofexile.com): only the parts the builder reads (bases, prefix/suffix modifiers, tiers) were packed, checksummed and saved as /home/claude/coe/coe10_compact.json and rebuilt into /home/claude/coe/poec_data_1.0.json (the 0.5.5.5 file stays as /home/claude/coe/poec_data.json). Rebuild with poec_data_1.0.json in the command above. Result: weights for shared mods are unchanged, 147 mods new in 1.0 now have estimates (was 9), rollable-mod coverage 95.3% (was 92.1%), fewer loose matches (ambiguous 1,775 vs 2,390). Still median: the new bleed/poison duration body armour suffixes, three-attribute (Armour/Evasion/ES) bases, cannon grenade mods. Tower/Crest/Targe use CoE's Str, Str/Int, Str/Dex shields; Traps, Charms, Flasks, Relics, Waystones, Tablets have no estimates. The game files still list the Stout
+  Crossbow as released (patch-notes sites say it's no longer obtainable).
+  Code: saved settings/stats survive renames: `CLASS_RENAMES` (Shields -> Tower/Crest/Targes) and
+  `FAMILY_RENAMES` (weapon crit, caster spell damage, caster element prefixes) in `AffixData.family`, and
+  prefix<->suffix moves; config item-type keys are migrated on load. A tier name the data doesn't know counts by
+  the game's `(Tier: N)` plus an exact match of the stat's lines (`target_hit` known/ambiguous). Prices follow
+  poe.ninja's current league unless the user picked one (`pick_league`, `league_manual`).
+  Test: `tests/smoke_patch10.py`.
+- **v0.9.0 (2026-12-14, owner asked for ideas 1-10)**:
+  - Roll verification: `_read_result` copies after every orb until the text differs from before and two copies
+    agree (up to Settings "Wait for a roll to show", `verify_ms` 1500); unchanged = not applied. Used by Chaos
+    spam, Transmute & Augment and the Waystone roller; after F10 pause the item is re-read before the next click.
+    `_copy_at` writes a unique marker and stops if the clipboard can't be written. Test: `tests/smoke_verify.py`
+    (late copies, identical roll, hit on the last orb, stuck clipboard; fails on the 0.8.1 code).
+  - Price check (Item check tab): `poe2_trade.py` downloads the trade site's stat list (api/trade2/data/stats,
+    cached a week as `trade_stats.json` in the data folder), matches each mod line (local stats for weapons/
+    armour), and opens trade2/search/poe2/<league>?q=<query> (base type for rares, each stat >= `trade_pct`%).
+    Checked live 2026-12-14 against the real list (api/trade2/data/stats, leagues "Conquerors of Wraeclast",
+    "HC ...", Standard, Hardcore): texts have no "+" sign (matching ignores a leading sign); only some local stats
+    say "(Local)"; some texts appear twice with no mark (local/global "#% increased Critical Hit Chance" =
+    2375316951/587431675, "# to Spirit"...), so `find_all` returns every id and `build_query` puts them in a
+    trade "count" group (min 1). The query was POSTed to api/trade2/search and accepted (200). Not checkable: the
+    ?q= page itself (Cloudflare blocks the browser pane on trade pages). Test: `tests/smoke_trade.py` (real entries).
+  - Craft planner: "Sells for" price -> worth it / not worth it per finished item; Reforge (Forgemark / Greater
+    35+ / Perfect 50+: every non-target mod becomes a random fractured mod of the same kind; one material per
+    mark) and Upgrade (Forgemark) (one target stat up a tier, fractured); both refuse items with a fractured
+    mod; fractured mods are safe from Chaos/Annul/Whittling (`Planner.locked`). Materials per item type in
+    `TL.FORGE_MATERIALS` (typed prices). New presets incl. three league routes. Assumption: a mark is replaced
+    by the same affix kind.
+  - Share codes: `TL.make_code`/`read_code` ("P2R1-P-..." plan, "P2R1-S-..." search, zlib+base64, ends in ~).
+    Buttons on the Craft planner and Search regex tabs. Test: `tests/smoke_share.py`.
+  - Setup wizard (`SetupWizard`, button on the Chaos spam positions card): Chaos / Trans&Aug / Waystone, one
+    position per page with a 3 s capture. Test: `tests/smoke_wizard.py`.
+  - Mac (untested on a Mac): `COPY_KEYS` Cmd+Option+C, Application Support data folder for a frozen app,
+    `Start_PoE2Roller.command` (python.org Python, venv in ~/Library/Application Support/PoE2Roller), updater
+    restarts through it; zip keeps its run bit. README_FIRST has the macOS permission steps.
+  - Languages: not done. The RePoE export's stat_translations have empty text for every language (English too),
+    and it has no client strings, translated class/base/mod names. Needs another source or real copied items.
+  - Exe: README/README_FIRST lead with PoE2Roller.exe; the manual workflow now runs the smoke tests and also
+    attaches the script zip. `make_release_zip.py` includes poe2_trade.py and the .command.
+- **Run route (Craft planner, 2026-12-14, owner's idea 3)**: "RUN IN GAME" card. Positions per name from
+  `TL.run_slots(steps)` ("Item", each orb with its tier, "Essence (step N)", each omen), stored as JSON in
+  `pl_pos`. `_pl_run` walks the route on one item: before each use `TL.can_use(step, TL.item_state(text))`
+  (same rules as `Planner.apply`: rarity, open slots, omen side, fractured mods can't be removed, corrupted)
+  -> skip without a click; repeat Once / Until a stat lands / Until done (max N); `pl_max_total` cap. Omens:
+  the omen stack is copied first (stop if it isn't there: an empty stack would let the orb go through without
+  it), then right-clicked (switches it on). After each use `_read_result`; unchanged = out of currency or
+  wrong position -> stop (mentions a possibly still active omen). Desecrate/Reforge/Upgrade (`TL.RUN_BY_HAND`)
+  set the pause and ask the user to do the step, Resume (F10) re-reads the item. Dry run: one look per step,
+  no clicks. Assumes omens are toggled by right-click in the inventory (poe2wiki, 2026-12-14).
+- **Stash scanner tab (2026-12-14, owner's idea 5)**: inventory / stash / quad, shared corner positions, own
+  `CellGrid` (sc_cells). `_sc_run` hovers and copies each chosen cell (quick copy, never clicks), skips a cell
+  whose text equals the cell left or above (`TL.same_item`: big items read once), `AX.analyze_item` ->
+  `TL.scan_row` (T1/T2 counts, open slots, best mods; keeper = rare/magic, item type filter `sc_cls`, at least
+  `sc_min_t1` T1 mods). Results Treeview (sort by column, keepers only, Copy list tab-separated, Price check,
+  double-click = Item check).
+  Test for both: `tests/smoke_route.py` (fake game: routes, skips, omen order, empty omen stack, out of
+  currency, by-hand pause, dry run, cap, scanner dedupe/keepers/no clicks).
+- **v0.10.0 (2026-12-16, owner picked ideas 1,3-9; local, not pushed)**:
+  - Game 1.0.0.5 (RePoE export 2026-12-17 06:33 UTC): rollable item mods identical to 1.0.0.2.8 (1,590, no
+    changes); only the Upgrading Forgemark materials were renamed: `TL.FORGE_MATERIALS` 4th entries are now
+    Sanguar Resin / Thread / Oil. The data files were not rebuilt (nothing in them changed).
+  - Report a problem (Settings): `TL.problem_report` (version, PC, settings minus `REPORT_SECRET_KEYS`/webhooks,
+    last 150 log lines, last item) -> clipboard + `problem_report.txt` + `TL.issue_url` new-issue link.
+  - Run route on a grid: `pl_where` single/inventory/stash/quad, `CellGrid` `pl_cells`, shared corner positions,
+    `pl_stop_hit`. `_pl_one` crafts one item and returns hit/end/empty/wrong/fatal; `_pl_run(cells)` loops:
+    empty or other item types are skipped, fatal (out of currency/omen, limit, a different item) stops the
+    whole run. No "Item" position on a grid (`_pl_slots`).
+  - Craft log (`poe2_craftlog.py`): `_read_result` (wrapper around `_read_result_raw`) logs every orb read-back
+    with `self._use_ctx` = (tool, currency) set by each tool just before its click -> `craft_rolls.csv`
+    (mods after, mods added). Runs (`_clog_start` at launch, `clog.end_run` in the done handlers) ->
+    `craft_runs.csv` with the estimate (Chaos spam `_est_mean`, route `_pl_last_mean` = uses per finished
+    item). Settings card: real uses per hit vs estimate, Copy summary, Export mod counts
+    (`craft_mod_counts.csv`, for weights), Open folder, Clear. Setting `craft_log`. Dry runs are not logged.
+  - Alerts (`poe2_alerts.py`): `event_of` hit/end/None (never on "Stopped by you" or dry runs), `alert_when`
+    Hits only / Hits and stops, `alert_sound` (winsound / afplay), `alert_toast` (PowerShell WinRT toast with
+    PowerShell's registered app id / osascript), `alert_discord` webhook (Discord URLs only). Test alert button.
+  - F7 (`HOTKEYS["price"]`): `check_hovered(price=True)` -> Item check + `price_check()`.
+  - Stash scanner: name column; "Search text" (`TL.keeper_search`: keepers' item names, best first, within
+    `rx_limit`); "Price check keepers" (`price_check(texts)`: one trade search per keeper, up to 10,
+    `PRICE_GAP_S` 2 s apart).
+  - Check market (Craft planner): `TR.TradeClient` (api/trade2 search + fetch, User-Agent
+    "PoE2Roller/<ver> (+github)", min gap 1.5 s, follows X-Rate-Limit-Ip/-State, 429 -> `RateLimited`),
+    `TR.base_query` (normal base, ilvl min), `TR.finished_query` (made-up rare with each target at its lowest
+    accepted tier's lowest roll via `tier_line`; need < stats -> one count group), `TR.to_chaos` (chaos /
+    divine via chaos_per_div / exalted via ex_per_chaos / other orbs via orb_prices), `price_summary` (average of
+    the 5 cheapest). Fills Base price and Sells for and simulates again. Request formats checked live in the
+    browser pane 2026-12-16 (search 5/10 s, fetch 12/4 s limits); whether Python's own requests pass the
+    site's Cloudflare check is only known from a live run on the PC.
+  - Tests: `tests/smoke_v010.py` (30), `tests/smoke_route.py` now 30 (grid runs, craft log rows; the fake game
+    writes realistic normal/magic/rare name lines).
+- Both stat pickers have a searchable Base dropdown (`BaseMenu`: search box, collapsible groups open by default)
+  at the top; only stats whose mods are in that base's pool are listed, and chosen stats that can't roll there
+  are dropped.
+- Prices: poe.ninja `/poe2/api/economy/leagues` and `/exchange/current/overview?league=..&type=Currency`
+  (primary currency is Divine; `primaryValue` per currency id). core.items names only chaos/divine/exalted;
+  other lines are known by id (`perfect-chaos-orb`, `transmute`, `aug`...): see `ninja_name`. Fetched only on the button.
+- Updater (`poe2_update.py`, v0.7.0+): on start (Settings: "Check for updates", on by default) and with
+  "Check for updates now", it reads `api.github.com/repos/Tooshort14/PoE2Roller/releases/latest`. A newer tag
+  shows a bar with Update / What's new / Later. Script version: downloads the release's `PoE2Roller-<ver>.zip`
+  (checks `<zip>.sha256` if attached), backs up the files it replaces to `backup_v<old>/`, writes only app files
+  (`poe2_*.py`, `data/*.json|csv`, launcher, readmes; never the config), and restarts through the launcher.
+  Exe version: downloads `PoE2Roller.exe` and swaps it like PoE1. 404/no release = quiet.
+  Release steps: bump APP_VERSION, commit, push: the workflow builds and publishes v<ver> by itself (see
+  Standing rules). The repo must be public.
+
+## Standing rules
+
+- After every change to the app: close the running PoE2 Roller, copy the changed files to the owner's PC
+  (`Desktop\poestuff\PoE2Roller`), and start it again with `Start_PoE2Roller.bat`. Don't wait to be asked.
+
+- GitHub: github.com/Tooshort14/PoE2Roller (public, created 2026-12-06; v0.7.0 released by the owner).
+  The owner decides every push: on 2026-12-14 they had v0.9.0 published and then one more push (10:58,
+  "only push and update this single time"). Commit locally only; push or release ONLY when the owner says so
+  for that change. The build workflow runs on each push to main: always the smoke tests; when APP_VERSION
+  has no release tag yet it also builds the exe + script zip (with weights) and publishes v<APP_VERSION>,
+  which the in-app updater offers to everyone. So an approved release = bump APP_VERSION, commit, push.
+  Push with `git -c push.negotiate=true push origin main`; check runs with `env -u GH_TOKEN gh api ...`
+  (REST only).
+- No input randomization or anything meant to evade detection. Keep the plain at-your-own-risk notice.
+- Any feature that clicks in the game needs an emergency stop hotkey (PoE1 used F9/F10).
+- New screens follow `claude/ui-style.md`: use `_tab`, `_card`, `tipped`, `InfoIcon`, the button styles.
+- Smoke-test with stubbed tkinter before any live testing.
+
+- Owner keeps Chrome open on the other monitor. Before any screenshot of the PC, check Chrome is in the granted apps (view-only) so it is not hidden; never click, type in or close it.
+
+## Overnight build, 2026-12-17 (v0.11 work, NOT pushed; owner approves each push)
+Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,21,22,23,24,26 + virus scan + a tidy UI
+("organized, color coded, space, not a vomit of text"); check every new window for cut-off/ill-fitting text.
+- Done: sidebar `SideNav` (stands in for ttk.Notebook; sections in NAV_SECTIONS/NAV_PAGES), `_head()` page headers,
+  section-coloured card titles (`Title.<sec>.TLabel`), two-column Settings, `--shots DIR` layout check mode
+  (run_shots), release virus scan (tools/virus_scan.ps1; VirusTotal needs repo secret VT_API_KEY).
+- PC test rig: C:\Users\Bmo\Desktop\poestuff\claude_test\ — dev\ (dev copy + owner's config copy), watch.bat
+  (minimized watcher; drop go_shots.txt -> screenshots in shots\, go_app.txt -> start dev app, stop.txt -> quit).
+  Owner's real install (poestuff\PoE2Roller) untouched until the end. Dry run on for any in-game test.
+- New features go in new modules (poe2_prices, poe2_clientlog, poe2_market, poe2_calib, poe2_automation...) and
+  new sidebar pages; keep text short, details in InfoIcon/Tooltip.
+- Progress 2026-12-17 15:48 (owner paused the list): done 1,2,3,4,5,7,8,9,12,16,17,18,19,20,21,22,23 (+ virus scan,
+  layout). Code-only so far for 19-23 (Craft queue, Stash tools): not yet tried in the game. Left: 24 (more route
+  steps), 26 (quick sell), 10, 11, 13, 14, live tests. NEW owner request (later): the app "looks like a basic
+  Python app" -> a real visual overhaul. Owner is playing League: don't take over the PC until they say so.
+- 2026-12-17 ~16:50: every listed item is coded and smoke-tested (tests/smoke_v011.py 69, smoke_market 18,
+  smoke_clientlog 22). New since 15:48: Fracturing step + preset, Quick sell, Profiles, Loot filter (poe2_filter),
+  Build page (poe2_build, PoB2 import + gear comparison on Item check), Game languages (poe2_lang: trade-site word
+  lists; mods/rarity/ilvl by stat id; item types and bases taught once by the user because the language lists are
+  sorted differently). Live-checked on the PC: layout at 1300x940 and 1240x800, calibration, currency tab map,
+  F7 price popup (unique). Not live-tested: Craft queue, Stash tools (owner's inventory is empty), Sales/Map tracker
+  in real use, languages in a non-English client. Still open: the visual overhaul (task: "looks like a basic
+  Python app"). APP_VERSION 0.11.0: released 2026-12-17 on the owner's go (19:15). 0.12.0 (My shop + error-message fix) released 2026-12-17 21:58 on the owner's go.
+  0.13.0 (Vaal, craft odds window, Safe edition) released 2026-12-18 on the owner's go.
+  0.13.1 (layout fixes, ranges low to high, Omen of Corruption removed) released 2026-12-18 14:28 on the owner's go.
+  0.14.0 (step-by-step Craft planner: desecration, Forgemarks, Bloodmarks, Arcane Flux, upgrades, live base prices,
+  faster Find routes) released 2026-12-19 on the owner's go.
+- 2026-12-17 evening, after v0.11.0 (not pushed): **My shop** page (Trade & Maps, `poe2_shop.py`, test
+  `tests/smoke_shop.py` 37). Owner asked for Ange price help; the unattended timed price drop was refused by the
+  owner's choice ("leave out the bad thing"): never add it. Reads the trade site only: `my_query(account)` (status
+  "any": offline merchant listings show; "online" returns none), fetch gives explicitMods as dicts
+  (description with [tag|text] markup, hash "stat.explicit.stat_N"), listing.stash x/y 0-based, indexed time.
+  Compares with "securable" (instant buyout) listings from others, own account left out; undercut / not selling
+  (stale hours) / gone = sold alerts via AL.send once each (ShopState in shop.json; one empty answer ignored).
+  Suggested price: whole number in the same currency, never below half, under 1 Chaos not watched. Reprice key
+  (HK action "reprice", one key = one item, owner confirms in game): Ctrl+click item (stash/quad calibration grid)
+  + Ctrl+A, Ctrl+V the price. NOT live-tested in game (Ange's panel position and the price box focus are
+  assumptions). Live-tested against a public shop on the trade site: works, ~3 s per comparison.
+
+## Two editions (owner's decision, 2026-12-18; local until the owner says push)
+- `poe2_edition.py`: EDITION "full" (env POE2ROLLER_EDITION=safe only for tests) or "safe" (the Safe builds
+  write a one-line file). `SAFE` in poe2_roller.py: pyautogui is never imported, `AUTO_PAGES` (Chaos spam,
+  Transmute & Augment, Waystone roller, Craft queue, Stash scanner, Stash tools) are built but hidden
+  (SideNav `hidden`), `_no_input()` guards every run/test/wizard/reprice/quick-sell entry, the low-level input
+  functions raise RuntimeError, hotkeys only do Item check / Price check / Craft odds and read the clipboard
+  (`_clipboard_item`: the player copies with Ctrl+Alt+C; owner chose "the app never presses a key at all"),
+  Sales replies and My shop prices go on the clipboard (`_chat_copy`, `_shop_copy_price`), the planner hides
+  its RUN IN GAME card, Settings hides clicking, calibration, craft log and run alerts.
+- Any NEW feature that clicks, types or moves the mouse must be guarded the same way and added to
+  tests/smoke_safe.py (it plants a recording pyautogui and fails on any input in Safe).
+- Releases: PoE2Roller.exe + PoE2Roller-<v>.zip (full), PoE2Roller-Safe.exe (built with --exclude-module
+  pyautogui...) + PoE2Roller-Safe-<v>.zip (`make_release_zip.safe_file`: edition file, requirements and launchers
+  without pyautogui). The updater takes only its own edition's files (`UP.ASSETS`). Same data folder and config.
+- PC test windows: the owner works on the MAIN monitor. Test/screenshot windows must open on the LEFT side of the
+  second monitor (above the main one: work area x -828..4292, y -1440..0). claude_test\mon.py prints the spot
+  (-798,-1410); run_shots.bat sets POE2ROLLER_SHOTS_AT from it (run_shots and the shot scripts use R.SHOTS_AT) and
+  starts its console minimized. Never open test windows at +40+40.
+
+## Craft planner rebuilt as a step-by-step guide (2026-12-18, v0.14 work, local until the owner says push)
+- `poe2_guide.py` (no GUI): Goal = groups (must have / any K) of Want (side, family, accepted mod ids = the N best
+  tiers the item level allows, `make_want`). `Policy.next_action(item)` decides the next step from the item
+  (orb tiers, side omens, fix annul/chaos/whittle, magic miss = new base or annul, essence, perfect essence/alloy,
+  Hinekora's Lock, seed "hard" = the hardest must-have stat on the magic base first). `simulate` plays it like a
+  player (bad bases put aside, cost counts everything; work caps), `best_routes` = cheapest / safest (90% cost,
+  give-ups count as endless) / simplest (fewest currency kinds); `same` flags when one route wins twice.
+  `guide()` writes the steps (hit/miss branches, step 2 says where each stat goes), `advise()` = live helper.
+- Data: `data/PoE2_essences.json` (`tools/build_essences.py`, poe2db tables in `data/PoE2_essences_raw.json` + RePoE
+  mods.json). Mechanics reference with sources: `docs/crafting_mechanics.md`.
+- App: page "Craft planner" (`_build_guide_tab`, `_g_*`), the old planner is "Custom route" (Run in game kept).
+  StatPicker mode "guide" (up to 10 stats, Must have / Any of, depth T1/T1-T2/T1-T3/any). Paste item (copied item or
+  stat lines -> goal), Paste stats + number-proof search in the picker (`AffixData.families_from_text`).
+  `GuideHelper` window polls the clipboard (Safe-edition friendly). Omens only used when poe.ninja prices them
+  (setting g_all_omens). `_refit_page`: ScrollFrame doesn't resize when a page grows after build; call it.
+- Fixed with it: Greater/Perfect minimum modifier levels (Transmute/Augment 44/70, Regal/Exalted/Chaos 35/50).
+- Tests: `tests/smoke_guide.py` (75). PC check script: claude_test\guide_shot.py + guide.bat.
+
+## Planner: desecration, Forgemarks, live base prices (2026-12-18 night, local until the owner says push)
+- Desecration model, Forgemarks (Reforge step), Fracturing Orb, essence-only stats: see docs/crafting_playbook.md
+  section 4 and poe2_guide.py docstrings. Policy._hardest ignores stats Exalts can't roll (a Well of Souls stat was
+  picked as "hardest": KeyError in the base lookup and restart loops with seed "hard").
+- Live base prices (`App._g_trade_bases`): trade queries use status "securable" (instant buyout; "online" finds
+  almost nothing because merchant tabs are offline). Lookups: white at the chosen item level, white at
+  `GD.needed_ilvl` (same odds, cheaper wins), white at `GD.lowest_ilvl` (worse odds; if under half the price a full
+  route is worked out on those bases = card L, `R["lowil"]`), magic base with the hardest stat (card D). The value
+  the lookup fills in is kept in setting g_base_auto so it is refreshed, never treated as typed.
+  `_g_best_key` = cheapest of A/D/L (essence card excluded: it may accept a lower tier); picked first, marked.
+- Careful with the trade site: a diagnostic that ran ~15 searches got the IP rate-limited for several minutes.
+  The app makes at most 4 searches per Find routes.
+- Picker: base menu picks on press; the stat table now needs press+release on the same row (was a click-through).
+  `_keeps` keeps Well/essence stats on a base change. Tooltips don't show when something covers their widget.
+- PC restart script (claude_test\restart_live.ps1) posts WM_CLOSE to every visible app window, dialogs first, then
+  "PoE2 Roller*" (CloseMainWindow hit the open picker and the app had to be forced).
