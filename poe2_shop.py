@@ -220,6 +220,9 @@ class ShopState:
             try:
                 d = json.load(open(self.path, encoding="utf-8"))
                 self.seen, self.markets, self.pinged = d.get("seen", {}), d.get("markets", {}), d.get("pinged", {})
+                # numbers saved before 0.17 counted listings, not sellers (no "fixed" key): check those again
+                self.markets = {k: v for k, v in self.markets.items()
+                                if not isinstance(v, dict) or v.get("mk") is None or "fixed" in v["mk"]}
                 self.account = d.get("account", "")
             except (OSError, ValueError):
                 pass

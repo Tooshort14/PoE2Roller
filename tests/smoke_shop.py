@@ -101,6 +101,14 @@ st, why, new, cur = SH.suggest(SH.row_of(mine), 80, mk1, 2)
 check(st == "ok" and new is None and "only 1 seller" in why, (st, why, new))
 st, why, new, cur = SH.suggest(SH.row_of(mine), 80, {"n": 9, "min": 40, "low": 45, "fixed": True}, 2)
 check(st == "ok" and new is None and "price-fixed" in why, (st, why, new))
+# market numbers saved before 0.17 counted listings, not sellers: they're dropped and fetched again
+d0 = tempfile.mkdtemp()
+json.dump({"account": "Me#1", "seen": {}, "pinged": {}, "markets": {
+    "old": {"ts": 1, "mk": {"label": "x", "total": 10, "min": 40, "low": 45, "n": 10}},
+    "new": {"ts": 1, "mk": {"label": "x", "total": 10, "min": 40, "low": 45, "n": 10, "fixed": False}},
+    "none": {"ts": 1, "mk": None}}}, open(os.path.join(d0, "shop.json"), "w"))
+s0 = SH.ShopState(d0)
+check(set(s0.markets) == {"new", "none"}, ("old market numbers are dropped", s0.markets))
 
 # memory: gone = sold, new account starts fresh, one empty answer not trusted
 d = tempfile.mkdtemp()

@@ -52,7 +52,30 @@ check(c == m.ORANGE and any("Only 2 sellers" in x for x in l) and any(x.startswi
 a._pl_market_show("L", "Vile Robe", 30, {"low": 5.0, "min": 4.0, "n": 2}, 12, {"low": 50.0, "min": 40.0, "n": 9}, [],
                   fixed=True)
 txt = a.pl_market_lbl.config.call_args_list[-1][1]["text"]
-check("2 sellers" in txt and "only 2 sellers" in txt and "9 sellers" in txt and "price-fixed" in txt, txt)
+check("2 sellers" in txt and "9 sellers" in txt and "price-fixed" in txt, txt)
+check("2 sellers; only" not in txt and "only 2 sellers" in txt, ("said once", txt))
+# a price from 1-2 sellers, or a price-fixed page, isn't filled into Base price / Sells for (it would set the profit)
+a.vars["pl_base_price"].set(""); a.vars["pl_sell_price"].set("")
+a._pl_market_show("L", "Vile Robe", 30, {"low": 5.0, "min": 4.0, "n": 2}, 12, {"low": 50.0, "min": 40.0, "n": 9}, [],
+                  fixed=True)
+txt = a.pl_market_lbl.config.call_args_list[-1][1]["text"]; fg = a.pl_market_lbl.config.call_args_list[-1][1]["fg"]
+check(a.vars["pl_base_price"].get() == "" and a.vars["pl_sell_price"].get() == "" and "not filled in" in txt.lower()
+      and fg == m.ORANGE, (txt, fg, a.vars["pl_sell_price"].get()))
+a._pl_market_show("L", "Vile Robe", 30, {"low": 5.0, "min": 4.0, "n": 6}, 12, {"low": 50.0, "min": 40.0, "n": 9}, [])
+check(a.vars["pl_base_price"].get() == "5" and a.vars["pl_sell_price"].get() == "50", "enough sellers: filled in")
+# held back: an old Sells for is cleared (it would still set the profit); a base price is kept and named
+a.vars["pl_base_price"].set("7"); a.vars["pl_sell_price"].set("500")
+a._pl_market_show("L", "Vile Robe", 30, {"low": 5.0, "min": 4.0, "n": 1}, 12, {"low": 80.0, "min": 80.0, "n": 1}, [])
+txt = a.pl_market_lbl.config.call_args_list[-1][1]["text"]
+check(a.vars["pl_sell_price"].get() == "" and a.vars["pl_base_price"].get() == "7" and "7 from before" in txt, txt)
+# 3 sellers, every stat matching: rough because of few sellers, not "several stats differ"
+t, h, c, l = a._mk_lines({"kind": "rare", "need": 3, "of": 3, "total": 3, "confidence": "rough",
+                           "summary": {"min": 25, "low": 30, "median": 30, "n": 3}})
+check("several stats differ" not in l[0] and "3 sellers" in l[0], l)
+# listed, but every seller uses a currency without a price here: say so, and keep the price-fixing warning
+t, h, c, l = a._mk_lines({"kind": "rare", "need": 3, "of": 3, "total": 40, "confidence": "rough", "summary": None,
+                           "fixed": True})
+check("No similar items listed" not in h + " ".join(l) and any(x.startswith("⚠") for x in l), (h, l))
 check(a._mk_lines({"kind": "none"})[1] == "No market price", "none")
 # sales + chat lines
 a.vars["sale_alert"].set(False)

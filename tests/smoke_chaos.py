@@ -179,6 +179,17 @@ done, cfg, clicks = run2(0, dry_run=True)
 assert not clicks and done[2] == "NO CHAOS ORB", ("a dry run checks the orb position too", done)
 done, cfg, clicks = run2(30, max_chaos=4)
 assert GAME.n == 4 and done[2] == "STOPPED" and not GAME.lifted, done
+# a dry run stopped by hand says nothing was used (it said "after 3 Chaos Orb(s)")
+GAME = StackGame(5); actions.clear(); a.stop_event.set()
+a._run(dict(orb_x=ORB[0], orb_y=ORB[1], item_x=ITEM[0], item_y=ITEM[1], max_chaos=10, stall_limit=3, action_ms=1,
+            copy_ms=1, need=1, dry_run=True), [phys])
+msgs = []
+while True:
+    try: msgs.append(a.q.get_nowait())
+    except queue.Empty: break
+d = [x for x in msgs if x[0] == "done"][0]
+assert d[2] == "STOPPED" and "Chaos Orb" not in d[4] and "dry run" in d[4].lower(), d
+a.stop_event.clear()
 print("orb stack read before clicking OK:", done[4])
 print("stack text:", m.orb_stack("Item Class: Stackable Currency\nRarity: Currency\nChaos Orb\n--------\n"
                                  "Stack Size: 1,234/5,000\n"), m.orb_stack(RARE), m.orb_stack(""))

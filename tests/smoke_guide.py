@@ -724,6 +724,29 @@ _ft = a._g_trade
 a._g_trade = FakeTrade4()
 bx10, px10, note10 = a._g_trade_bases(c8, b8, il8, gp8, None)
 check(bx10 == 2 and "only 2 sellers" in note10, ("a base price from 2 sellers is marked rough", note10))
+class FakeTrade5(FakeTrade):
+    """1 seller for the magic base with the hard stat, and for the cheaper lower item level whites"""
+    def prices(self, query, league, n=10):
+        self.q.append(query)
+        lv = query["query"]["filters"].get("misc_filters", {}).get("filters", {}).get("ilvl", {}).get("min")
+        rar = query["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"]
+        if rar == "normal":
+            return (1, [{"amount": 1, "currency": "exalted"}]) if lv == lo8 else (5, [{"amount": 200, "currency": "exalted"}] * 5)
+        return 1, [{"amount": 3, "currency": "exalted"}]
+a._g_trade = FakeTrade5()
+a._g_alt_base = None
+bx11, px11, note11 = a._g_trade_bases(c8, b8, il8, gp8, hard8, need=need8, goal=g8)
+check(a._g_alt_base is None, ("a cheaper base from 1 seller isn't offered", a._g_alt_base))
+check(px11 == 3 and "only 1 seller" in note11 and "magic" in note11.lower(), ("magic base from 1 seller: rough", note11))
+check("[" not in note11, ("plain text, not a list", note11))
+# no Exalted rate: base prices are unknown, never 0 (free)
+_epc = a.vars["ex_per_chaos"].get(); a.vars["ex_per_chaos"].set("")
+a._g_trade = FakeTrade()
+a._g_alt_base = (40, 1.0, [])          # left over from an earlier run
+bx12, px12, note12 = a._g_trade_bases(c8, b8, il8, gp8, hard8)
+check(bx12 is None and px12 is None and "rate" in note12.lower(), (bx12, px12, note12))
+check(a._g_alt_base is None, "no rate: an older cheaper-base offer isn't reused")
+a.vars["ex_per_chaos"].set(_epc)
 a._g_trade = _ft
 a.vars["g_base_price"].set(""); a.vars["g_part"].set(False)
 MOD.threading.Thread = SyncThread

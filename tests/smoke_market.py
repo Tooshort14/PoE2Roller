@@ -116,4 +116,12 @@ u = MK.price_any(UNI, IDX, OddFake([72, 6]), "L", conv, book)
 check(u["fixed"] is True, "unique: price-fixed flag")
 u = MK.price_any(UNI, IDX, Fake([72, 6]), "L", conv, book)
 check(u["fixed"] is False, "unique: normal currencies")
+
+# numbers check 2026-12-21: a unique's headline comes from "rolled like yours": that page is checked for price fixing too
+class LikeOddFake(Fake):
+    def prices(self, q, league, n=10):
+        self.queries.append(q); a = self.answers.pop(0)
+        return a, ([{"amount": 50 + k, "currency": "chaos"} for k in range(10)] if len(self.queries) == 1 else list(odd))
+u = MK.price_any(UNI, IDX, LikeOddFake([72, 10]), "L", conv, book)
+check(u["fixed"] is True and u["like"], ("the headline's page looks price-fixed", u.get("fixed")))
 print(f"{ok} checks passed")

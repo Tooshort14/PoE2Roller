@@ -491,3 +491,9 @@ supported endpoint, public tools must show "This product isn't affiliated with o
 - Tried in the game 2026-12-21: F7 on the rare sceptre -> "11 Ex – 12 Ex · From 7 sellers with 5 of its 5 stats
   (close matches) · Cheapest 1.2 Ex · 7 listed in all", nothing cut off. Not seen live yet: the orange
   1-2 seller line, the price-fixing warning, My shop and the planner market check (stub-tested).
+- Numbers check (numbers-checker review, 2026-12-21) found and fixed: uniques also check the "rolled like yours"
+  page for price fixing; My shop drops market numbers saved before 0.17 (they counted listings); the planner
+  market check fills Base price / Sells for only from 3+ sellers and no price fixing (a held-back Sells for is
+  cleared, a base price is kept and named); lower item level whites need 3+ sellers; the magic base from 1-2
+  sellers is noted rough; no Exalted rate -> base prices unknown, not 0; "rough: few sellers" wording; unpriced
+  currencies say so; a stopped dry run says nothing was used; My shop's Similar column shows sellers.

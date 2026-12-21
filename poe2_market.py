@@ -86,6 +86,7 @@ def unique_value(text, index, client, league, conv, pct=90):
         out["like"], out["like_total"] = TR.price_summary(v2), t2
         if out["like"]:
             out["values"] = sorted(v for v in v2 if v is not None)
+        out["fixed"] = out["fixed"] or TR.looks_price_fixed(p2)      # the headline comes from this page
     others = info.get("other") or []
     rq = [AX.roll_quality(b["lines"]) for b in others]
     rq = [r for r in rq if r is not None]

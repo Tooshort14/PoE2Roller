@@ -2883,6 +2883,10 @@ class App(tk.Tk):
                 return title, "No estimate", "#e0a050", [res["error"]]
             sm = res.get("summary")
             if not sm:
+                if res.get("total"):              # listed, but in currencies with no price here
+                    return title, "No estimate", "#e0a050", [
+                        f"{res['total']} listed with {res['need']} of its {res['of']} stats, but in currencies without a "
+                        "price here."] + ([PRICE_FIXED] if res.get("fixed") else [])
                 return title, "No similar items listed", "#e0a050", [
                     f"Searched with {res['need']} of its {res['of']} stats."]
             stats = f"{res['need']} of its {res['of']} stats"
@@ -2892,6 +2896,8 @@ class App(tk.Tk):
                 return title, f"≈ {fc(sm['low'])}", ORANGE, lines + ([PRICE_FIXED] if res.get("fixed") else [])
             conf = {"good": (GREEN, "close matches"), "fair": (ACCENT, "one stat may differ"),
                     "rough": (ORANGE, "rough: several stats differ")}[res["confidence"]]
+            if res["confidence"] == "rough" and res["of"] - res["need"] <= 1:
+                conf = (ORANGE, "rough: few sellers")          # rough because of the seller count, not the stats
             head = fc(sm["low"]) if abs(sm["median"] - sm["low"]) < 0.05 * max(sm["low"], 1) else \
                 f"{fc(sm['low'])} – {fc(sm['median'])}"
             return title, head, conf[0], [
@@ -3732,7 +3738,7 @@ class App(tk.Tk):
         c3, f3 = self._card(root, "LISTINGS")
         c3.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(0, 12))
         f3.columnconfigure(0, weight=1)
-        cols = (("item", "Item", 260), ("price", "Your price", 90), ("similar", "Similar for", 100),
+        cols = (("item", "Item", 230), ("price", "Your price", 90), ("similar", "Similar for", 130),
                 ("age", "Listed", 70), ("status", "Status", 200), ("new", "Suggested", 90))
         tv = ttk.Treeview(f3, columns=[c[0] for c in cols], show="headings", height=9, selectmode="browse")
         for key, title, width in cols:
@@ -3872,7 +3878,8 @@ class App(tk.Tk):
         for r in sorted(self.shop_rows, key=lambda r: (order.get(r["status"], 9), -(r["my"] or 0))):
             done = r["id"] in self._shop_done
             price = f"{SH.nice_amount(r['amount'])} {r['currency']}" if r["amount"] is not None else "?"
-            sim = self._fmt_chaos(r["mk"]["min"]) if r.get("mk") else "—"
+            sim = (f"{self._fmt_chaos(r['mk']['min'])} · {self._sellers(r['mk'].get('n', 0))}" if r.get("mk")
+                   else "—")
             age = f"{int(r['hours'])} h" if r["hours"] is not None else "?"
             word = self.SHOP_WORDS.get(r["status"], r["status"])
             status = f"{word}: {r['reason']}" if r["reason"] else word
@@ -7898,6 +7905,8 @@ class App(tk.Tk):
         bx = px = None
         note = ""
         self._g_alt_base = None       # (item level, white price ex, [(stat, x rarer)]): cheaper lower-level bases
+        if not epc:                    # without the rate every price would come out as 0 ex: free. Unknown instead.
+            return None, None, "No Exalted per Chaos rate yet (Load prices): base prices are unknown."
         try:
             client = getattr(self, "_g_trade", None) or TR.TradeClient(APP_VERSION)
             self._g_trade = client
@@ -7926,7 +7935,7 @@ class App(tk.Tk):
                 if bx is not None and lo2 and lo2 < (low or ilvl):
                     _n, ps = client.prices(TR.base_query(base, lo2), league)
                     s3 = TR.price_summary(to_ex(ps))
-                    if s3 and s3["low"] < bx / 2:
+                    if s3 and s3["n"] >= TR.MIN_SELLERS and s3["low"] < bx / 2:
                         hit = GD.ilvl_odds(goal, pool, lo2)
                         if hit and all(r != float("inf") for _lb, r in hit):
                             self._g_alt_base = (lo2, s3["low"], hit)
@@ -7948,6 +7957,11 @@ class App(tk.Tk):
                         s_ = TR.price_summary(to_ex(ps))
                         if s_:
                             px = s_["low"]
+                            if s_["n"] < TR.MIN_SELLERS:
+                                note = (note + " " if note else "") + (
+                                    f"Magic {base} with {'; '.join(TR.tier_line(text))}: only "
+                                    f"{self._sellers(s_['n'])}, so its "
+                                    "price is rough (not a market price yet).")
         except TR.RateLimited as e:
             note = f"Trade site busy ({e}): base prices not checked."
         except Exception as e:
@@ -9309,27 +9323,49 @@ class App(tk.Tk):
         threading.Thread(target=work, daemon=True).start()
 
     def _pl_market_show(self, league, base, base_total, base_s, fin_total, fin_s, skipped, fixed=False):
+        few = lambda s: bool(s) and s["n"] < TR.MIN_SELLERS
+
         def fmt(s):
             if not s:
                 return "no prices"
-            out = f"{s['low']:,.1f} Chaos (cheapest {s['min']:,.1f}, {self._sellers(s['n'])}"
-            if s["n"] < TR.MIN_SELLERS:
-                out += f"; only {self._sellers(s['n'])}: rough, not a market price yet"
-            return out + ")"
+            if few(s):
+                return (f"{s['low']:,.1f} Chaos (cheapest {s['min']:,.1f}; only {self._sellers(s['n'])}: rough, "
+                        "not a market price yet)")
+            return f"{s['low']:,.1f} Chaos (cheapest {s['min']:,.1f}, {self._sellers(s['n'])})"
         parts = [f"Market ({league}): plain {base}: {fmt(base_s)}, {base_total} listed.",
                  f"Finished item: {fmt(fin_s)}, {fin_total} listed."]
         if fixed:
             parts.append("⚠ The cheapest finished items look price-fixed (odd currencies): check the trade site.")
         if skipped:
             parts.append("Not searchable: " + "; ".join(skipped[:3]))
+        filled, held = [], []                      # a price from 1-2 sellers or a price-fixed page never sets the profit
         if base_s:
-            self.vars["pl_base_price"].set(f"{base_s['low']:g}")
+            if few(base_s):
+                held.append("Base price")
+            else:
+                self.vars["pl_base_price"].set(f"{base_s['low']:g}")
+                filled.append("Base price")
         if fin_s:
-            self.vars["pl_sell_price"].set(f"{fin_s['low']:g}")
-            parts.append("Base price and Sells for are filled in (average of the 5 cheapest).")
+            if few(fin_s) or fixed:
+                held.append("Sells for")
+            else:
+                self.vars["pl_sell_price"].set(f"{fin_s['low']:g}")
+                filled.append("Sells for")
         elif not fin_total:
             parts.append("Nobody sells it: you'd set the price.")
-        self.pl_market_lbl.config(text="  ".join(parts), fg=TEXT)
+        if filled:
+            parts.append(" and ".join(filled) + (" is" if len(filled) == 1 else " are")
+                         + " filled in (average of the 5 cheapest sellers).")
+        if "Sells for" in held:
+            self.vars["pl_sell_price"].set("")             # an older number would still set the profit
+            parts.append("Sells for is cleared, not filled in: too few sellers or price-fixed. Type a price if you "
+                         "trust it.")
+        if "Base price" in held:
+            old_b = str(self.vars["pl_base_price"].get() or "").strip()
+            parts.append("Base price is not filled in: too few sellers."
+                         + (f" It still says {old_b} from before: change it if that's not right." if old_b else
+                            " Type a price if you trust it."))
+        self.pl_market_lbl.config(text="  ".join(parts), fg=ORANGE if (held or fixed) else TEXT)
         self._save_config(quiet=True)
         self.pl_simulate()
 
@@ -11036,7 +11072,8 @@ class App(tk.Tk):
             else:
                 result = ("NO CHAOS ORB", RED, e.text() + " Nothing was clicked.")
         except _Stopped:
-            result = ("STOPPED", ACCENT, f"Stopped by you after {used} Chaos Orb(s).")
+            result = ("STOPPED", ACCENT, f"Stopped by you after {used} round(s) of the dry run: nothing was used."
+                      if cfg.get("dry_run") else f"Stopped by you after {used} Chaos Orb(s).")
         except Exception as e:
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
