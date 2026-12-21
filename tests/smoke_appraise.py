@@ -90,6 +90,19 @@ check([(f.family, n) for f, n in cnt][:2] == [("LocalArmourAndEvasion", 3), ("Co
       [(f.family, n) for f, n in cnt][:2] == [("ColdResistance", 3), ("LocalArmourAndEvasion", 3)], cnt)
 check(not any(f.family == "ItemFoundRarityIncreasePrefix" for f, n in cnt), "rarity isn't on the helmet list")
 check(not any((f.side, f.family) in keep for f, n in cnt), "the item's own stats aren't extras")
+# the PoE2 trade site's real shape (seen 2026-12-20): dict lines with [link|text] markup and the affix name
+import poe2_trade as TR
+check(TR.mod_line({"description": "40% increased [Armour|Armour] and [Evasion|Evasion]", "mods": [{"name": "Predator's",
+                   "tier": "P1"}]}) == ("40% increased Armour and Evasion", "Predator's"), "dict line")
+check(TR.mod_line({"description": "18% increased [ItemRarity|Rarity of Items] found"})[0] ==
+      "18% increased Rarity of Items found", "link text after the bar")
+check(TR.mod_line({"description": "+50 to all [Attributes]"})[0] == "+50 to all Attributes", "link with no bar")
+check(TR.mod_line("+43 to maximum Life") == ("+43 to maximum Life", None), "plain text still works")
+hyb = by["LocalIncreasedArmourAndEvasionAndLife"]
+hname = a.extra.names[hyb.tiers[0][0]][0]
+c2 = AP.extra_counts([[("40% increased Armour and Evasion", hname), ("+43 to maximum Life", hname)]] * 3, fams,
+                     "Helmets", keep, a.extra.names)
+check([(f.family, n) for f, n in c2] == [("LocalIncreasedArmourAndEvasionAndLife", 3)], ("a hybrid stays a hybrid", c2))
 fin = AP.finishes(cnt, len(L), {"prefix": 2, "suffix": 2})
 check(len(fin) == 2 and len(fin[0]) == 2 and len(fin[1]) == 1, fin)
 check(AP.finishes(cnt, len(L), {"prefix": 0, "suffix": 0}) == [], "no room: no targets")
@@ -150,7 +163,8 @@ class FakeClient:
     def __init__(self, *x, **k): pass
     def items(self, q, lg, n=20):
         queries.append(("items", q))
-        return 30, [({"amount": 9, "currency": "divine"}, f"d{i}", DEAR[i]) for i in range(STATE["n"])]
+        return 30, [({"amount": 9, "currency": "divine"}, f"d{i}", [TR.mod_line({"description": l}) for l in DEAR[i]])
+                    for i in range(STATE["n"])]
     def listings(self, q, lg, n=20):
         queries.append(("listings", q))
         rar = q["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"]

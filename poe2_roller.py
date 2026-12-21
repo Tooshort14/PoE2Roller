@@ -4865,7 +4865,7 @@ class App(tk.Tk):
             rows = [r for r in rows if r[0]]
             out["n"] = len(rows)
             keep_set = {(f.side, f.family) for f, _t in job["keep"]}
-            out["counts"] = AP.extra_counts([r[2] for r in rows], job["fams"], job["cls"], keep_set)
+            out["counts"] = AP.extra_counts([r[2] for r in rows], job["fams"], job["cls"], keep_set, names)
             # 2. what it sells for as it is
             say("Pricing it as it is...")
             q2, _sk = self._ap_query(job, keep_lines, rarity=job["rarity"] if job["rarity"] in ("magic", "rare")

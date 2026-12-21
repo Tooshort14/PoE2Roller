@@ -143,24 +143,28 @@ def hint(info, side_of=None):
                                                  f"{noun(cls)}."}
 
 
-def family_of_text(text, fams):
-    """The Fam (poe2_pobcraft) a listed mod line belongs to, by its pattern, or None."""
+def family_of_text(text, fams, name=None, names=None):
+    """The Fam (poe2_pobcraft) a listed mod line belongs to, or None. With the affix name the site sends ("Fecund")
+    and the game's names ({mod id: [affix name, text]}), a hybrid line goes to the hybrid stat, not the plain one."""
     t = template(text)
-    for f in fams:
-        if t in f.temps:
-            return f
-    return None
+    hits = [f for f in fams if t in f.temps]
+    if name and names and len(hits) > 1:
+        named = [f for f in hits if any((names.get(mid) or [""])[0] == name for mid, _l, _w, _p in f.tiers)]
+        if named:
+            return named[0]
+    return hits[0] if hits else None
 
 
-def extra_counts(listings, fams, cls, keep):
+def extra_counts(listings, fams, cls, keep, names=None):
     """[(Fam, count)] most common first: stats from the list that the dearest listings carry, besides the ones the
-    item already has (`keep`: set of (side, family)). listings: [[explicit mod lines]]. Each listing counts a stat
-    once."""
+    item already has (`keep`: set of (side, family)). listings: [[mod line, or (line, affix name)]]. Each listing
+    counts a stat once."""
     c = Counter()
     for mods in listings:
         seen = set()
-        for line in mods:
-            f = family_of_text(line, fams)
+        for entry in mods:
+            line, name = entry if isinstance(entry, tuple) else (entry, None)
+            f = family_of_text(line, fams, name, names)
             if f is None or (f.side, f.family) in keep or (f.side, f.family) in seen or wanted_label(cls, line) is None:
                 continue
             seen.add((f.side, f.family))

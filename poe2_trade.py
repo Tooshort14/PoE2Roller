@@ -271,6 +271,19 @@ def price_summary(values):
             "median": round(v[len(v) // 2], 1)}
 
 
+_MARKUP = re.compile(r"\[([^\]|]*)\|?([^\]]*)\]")
+
+
+def mod_line(mod):
+    """(plain text, affix name or None) of one listed mod: a string, or the PoE2 site's dict whose description has
+    '[Armour|Armour]' links (the text after the bar is what the game shows)."""
+    if isinstance(mod, dict):
+        text = _MARKUP.sub(lambda m: m.group(2) or m.group(1), mod.get("description") or "")
+        names = [x.get("name") for x in mod.get("mods") or [] if isinstance(x, dict) and x.get("name")]
+        return text, (names[0] if names else None)
+    return str(mod or ""), None
+
+
 def seller_summary(rows):
     """{n, sellers, min, low} from [(price in one currency or None, seller)]: each seller's cheapest copy only, so
     one seller with ten copies is one price; low = the average of the 5 cheapest sellers. None when nothing has a
@@ -367,8 +380,9 @@ class TradeClient:
         return res.get("total", len(ids)), out
 
     def items(self, query, league, n=20):
-        """(total listings, [(price dict or None, seller, [stat lines])] of the first n): Appraise reads which stats
-        the listed items carry (explicit, fractured and essence lines)."""
+        """(total listings, [(price dict or None, seller, [(stat line, affix name or None)])] of the first n):
+        Appraise reads which stats the listed items carry (explicit, fractured and essence lines). The PoE2 site
+        sends each line as {"description": "+43 to maximum [Life|Life]", "mods": [{"name": "Fecund", ...}]}."""
         lg = urllib.parse.quote(league)
         res = self._req(f"{TRADE_API}/search/poe2/{lg}", query)
         ids = (res.get("result") or [])[:n]
@@ -377,7 +391,8 @@ class TradeClient:
             got = self._req(f"{TRADE_API}/fetch/{','.join(ids[i:i + 10])}?query={res.get('id', '')}&realm=poe2")
             for it in got.get("result") or []:
                 lst, item = (it or {}).get("listing") or {}, (it or {}).get("item") or {}
-                lines = [l for k in ("explicitMods", "fracturedMods", "craftedMods") for l in item.get(k) or []]
+                lines = [mod_line(l) for k in ("explicitMods", "fracturedMods", "craftedMods")
+                         for l in item.get(k) or []]
                 out.append((lst.get("price"), (lst.get("account") or {}).get("name") or "?", lines))
         return res.get("total", len(ids)), out
 
