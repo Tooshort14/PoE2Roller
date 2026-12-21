@@ -35,6 +35,7 @@ import poe2_shop as SH
 import poe2_overlay as OV
 import poe2_luck as LK
 import poe2_vaal as VA
+import poe2_pobcraft as PC
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -118,7 +119,8 @@ DEFAULTS = {
     "check_popup": True,             # Item check: popup near the mouse after F6
     "price_open_trade": False,       # F7: also open the trade site (the price shows at the mouse either way)
     "calib_ui": 100,                 # the game's UI scale in %, for auto-calibration
-    "build_code": "",                # Path of Building 2 export code (Build page)
+    "build_code": "",                # Path of Building 2 export code (Build page and the planner's My build)
+    "pb_stage": "",                  # My build: the stage (PoB item set) last shown
     "game_lang": "English",          # the game client's language: copied items are translated to English
     "lang_learned": "{}",            # item types / bases the user named once (localized -> English, JSON)
     "queue_jobs": "[]",              # Craft queue (removed 2026-12-20): kept so saved settings stay as they are
@@ -2608,8 +2610,14 @@ class App(tk.Tk):
         for i, slot in enumerate(sorted(b.slots)):
             ttk.Label(self.bd_gear, text=slot, style="Muted.TLabel").grid(row=i + 1, column=0, sticky="w", pady=2)
             ttk.Label(self.bd_gear, text=b.item_name(slot)).grid(row=i + 1, column=1, sticky="w", padx=(16, 0))
+        if getattr(self, "pb_box", None) is not None and getattr(self, "_pb_code", None) != code:
+            self._pb_load(code, quiet=True)            # the planner's My build shows the same build
 
     def _bd_clear(self):
+        if getattr(self, "pb", None) is not None:      # the planner's My build forgets it too
+            self.pb, self.pb_sel, self._pb_code = None, None, None
+            self.pb_head.config(text="")
+            self._pb_show()
         self.build = None
         self.vars["build_code"].set("")
         self.bd_text.delete("1.0", "end")
@@ -5627,8 +5635,21 @@ class App(tk.Tk):
             except Exception:
                 fam = None
             if fam is not None:
-                out.append((fam, int(r.get("depth", 2)), r.get("group", "Must have")))
+                depth = int(r.get("depth", 2))
+                if r.get("floor"):
+                    depth = self._g_floor_depth(cls, r["affix"], r["family"], int(r["floor"]), depth)
+                out.append((fam, depth, r.get("group", "Must have")))
         return out
+
+    def _g_floor_depth(self, cls, affix, family, floor, fallback):
+        """The planner's depth (best tiers this item level can roll) for 'T<floor> or better' from My build."""
+        base = self.vars["g_base"].get()
+        one = self.pool.data.get(cls, {}).get(base)
+        if not one:
+            return fallback
+        f = next((x for x in PC.families(one, self.extra.names) if x.side == affix.lower() and x.family == family),
+                 None)
+        return max(1, f.depth_at(floor, self._num("g_ilvl", 1, 100))) if f else fallback
 
     def guide_set(self, cls, rows, base, rune, need):
         self.vars["g_class"].set(cls)
@@ -5731,8 +5752,9 @@ class App(tk.Tk):
         ttk.Button(hb, text="Copy share code", command=self._g_copy_code).pack(side="left", padx=(0, 6))
         ttk.Button(hb, text="Load prices", command=self._g_load_prices).pack(side="left")
 
+        self._build_pb_card(root, 1)
         c1, f1 = self._card(root, "THE ITEM AND THE STATS YOU WANT")
-        c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        c1.grid(row=2, column=0, sticky="ew", pady=(0, 12))
         f1.columnconfigure(1, weight=1)
         left = ttk.Frame(f1, style="Card.TFrame")
         left.grid(row=1, column=0, sticky="nw", padx=(0, 26))
@@ -5801,20 +5823,20 @@ class App(tk.Tk):
         self.g_status.grid(row=0, column=1, sticky="w", padx=(14, 0))
 
         rh = tk.Frame(root, bg=BG)
-        rh.grid(row=2, column=0, sticky="ew", pady=(4, 6))
+        rh.grid(row=3, column=0, sticky="ew", pady=(4, 6))
         tk.Label(rh, text="ROUTES", bg=BG, fg=ACCENT, font=("Segoe UI Semibold", 9)).pack(side="left")
         tk.Label(rh, text="   Costs come from poe.ninja prices. Odds come from the app's mod weights (estimates).",
                  bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
         self.g_cards = tk.Frame(root, bg=BG)
-        self.g_cards.grid(row=3, column=0, sticky="ew")
+        self.g_cards.grid(row=4, column=0, sticky="ew")
         for i in range(4):
             self.g_cards.columnconfigure(i, weight=1, uniform="gcard")
         self.g_steps = tk.Frame(root, bg=BG)
-        self.g_steps.grid(row=4, column=0, sticky="ew", pady=(14, 0))
+        self.g_steps.grid(row=5, column=0, sticky="ew", pady=(14, 0))
         self.g_steps.columnconfigure(0, weight=1)
         # loot filter: the base you're crafting on stands out on the ground (moved here from the Craft queue)
         c3, f3 = self._card(root, "LOOT FILTER")
-        c3.grid(row=5, column=0, sticky="ew", pady=(14, 0))
+        c3.grid(row=6, column=0, sticky="ew", pady=(14, 0))
         f3.columnconfigure(0, weight=1)
         ttk.Label(f3, text="Makes a copy of your loot filter that shows the base you're crafting on in big text with a "
                            "gold border, a sound and a minimap star.",
@@ -5834,6 +5856,222 @@ class App(tk.Tk):
         self.fl_note.grid(row=3, column=0, sticky="w", pady=(8, 0))
         self._g_show_goal()
         self._g_show_routes()
+        self.after(350, self._pb_restore)
+
+    # ---------- Craft planner: My build (Path of Building 2 stages and items) ----------
+    PB_RARITY = {"rare": "#e9d58a", "unique": "#d4884a", "relic": "#82ad6a", "magic": "#8888ff"}
+    PB_TILE = "#191c22"
+    PB_TILE_SEL = "#1f1d19"
+
+    def _build_pb_card(self, root, row):
+        self.pb, self.pb_sel, self.pb_tiles, self._pb_cache = None, None, [], {}
+        c, f = self._card(root, "MY BUILD")
+        c.grid(row=row, column=0, sticky="ew", pady=(0, 12))
+        f.columnconfigure(0, weight=1)
+        hb = ttk.Frame(f, style="Card.TFrame")
+        hb.grid(row=0, column=1, sticky="e")
+        tipped(hb, ttk.Button, "In Path of Building 2: Import/Export Build > Generate, then Copy. Or copy a pobb.in "
+                               "link. Then click this: the build's items show here, one tab per item set.",
+               text="Paste PoB code or pobb.in link", command=self._pb_paste).pack(side="left")
+        ttk.Button(hb, text="Forget build", command=self._pb_forget).pack(side="left", padx=(6, 0))
+        self.pb_head = tk.Label(f, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 12), anchor="w")
+        self.pb_head.grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self.pb_note = tk.Label(f, text="Copy a Path of Building 2 code or a pobb.in link and click Paste: the "
+                                        "build's items show here. Click one to plan a craft like it.",
+                                bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=760)
+        self.pb_note.grid(row=2, column=0, columnspan=2, sticky="w")
+        self.pb_tabs = tk.Frame(f, bg=CARD)
+        self.pb_tabs.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        self.pb_box = tk.Frame(f, bg=CARD)
+        self.pb_box.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        for i in range(4):
+            self.pb_box.columnconfigure(i, weight=1, uniform="pbt")
+
+    def _pb_thread(self, fn):
+        threading.Thread(target=fn, daemon=True).start()
+
+    def _pb_paste(self):
+        text = (self._clip_get() or "").strip()
+        if not text:
+            self.pb_note.config(text="The clipboard is empty: copy the build's code or pobb.in link first.", fg=RED)
+            return
+        url, why = PC.build_link(text)
+        if why:
+            self.pb_note.config(text=why, fg=RED)
+            return
+        if not url:
+            self._pb_load(text)
+            return
+        self.pb_note.config(text="Reading the build from pobb.in...", fg=MUTED)
+
+        def work():
+            try:
+                code = PC.fetch_code(url, APP_VERSION)
+                self.after(0, lambda: self._pb_load(code))
+            except Exception as e:
+                msg = f"Couldn't read that link ({type(e).__name__}). Paste the build's code instead."
+                self.after(0, lambda: self.pb_note.config(text=msg, fg=RED))
+        self._pb_thread(work)
+
+    def _pb_load(self, code, quiet=False):
+        try:
+            b = PC.PobBuild(code)
+        except Exception as e:
+            if not quiet:
+                self.pb_note.config(text=f"That isn't a Path of Building code ({type(e).__name__}).", fg=RED)
+            return False
+        if not b.stages:
+            if not quiet:
+                self.pb_note.config(text="That build has no items.", fg=RED)
+            return False
+        self.pb, self.pb_sel, self._pb_cache, self._pb_code = b, None, {}, code
+        if self.vars["build_code"].get() != code:
+            self.vars["build_code"].set(code)
+            if getattr(self, "bd_text", None) is not None:          # the Build page shows the same build
+                self._bd_load(code, quiet=True)
+        if self.vars["pb_stage"].get() not in [s.title for s in b.stages]:
+            self.vars["pb_stage"].set(b.stages[b.active].title)
+        self._save_config(quiet=True)
+        n = sum(len(s.items) for s in b.stages)
+        self.pb_head.config(text=f"{b.cls or 'Character'}  ·  level {b.level}")
+        self.pb_note.config(text=f"{len(b.stages)} stage{'s' if len(b.stages) != 1 else ''}, {n} items. Click an "
+                                 "item to plan a craft like it.", fg=MUTED)
+        self._pb_show()
+        return True
+
+    def _pb_restore(self):
+        code = self.vars["build_code"].get()
+        if code and self.pb is None:
+            self._pb_load(code, quiet=True)
+
+    def _pb_forget(self):
+        self.pb, self.pb_sel, self._pb_cache = None, None, {}
+        self.vars["build_code"].set("")
+        self.vars["pb_stage"].set("")
+        if getattr(self, "bd_text", None) is not None:
+            self._bd_clear()
+        self._save_config(quiet=True)
+        self.pb_head.config(text="")
+        self.pb_note.config(text="Build forgotten.", fg=MUTED)
+        self._pb_show()
+
+    def _pb_stage(self, title):
+        self.vars["pb_stage"].set(title)
+        self.pb_sel = None
+        self._save_config(quiet=True)
+        self._pb_show()
+
+    def _pb_info(self, item):
+        """(item class, matches, leftover lines) of a build item; cached."""
+        key = id(item)
+        if key not in self._pb_cache:
+            cls = next((c for c, bases in self.pool.data.items() if item.base in bases), None)
+            ms, left = [], []
+            if cls and item.rarity in ("rare", "magic"):
+                cap = 3 if item.rarity == "rare" else 1
+                ms, left = PC.match_item(item, self.pool.data[cls][item.base], self.extra.names,
+                                         self.extra.desecrated_pool(cls, item.base), cap)
+            self._pb_cache[key] = (cls, ms, left)
+        return self._pb_cache[key]
+
+    def _pb_show(self):
+        for w in list(self.pb_tabs.winfo_children()) + list(self.pb_box.winfo_children()):
+            w.destroy()
+        self.pb_tiles = []
+        if not self.pb:
+            return
+        cur = self.pb.stage(self.vars["pb_stage"].get())
+        for s in self.pb.stages:
+            on = s is cur
+            t = tk.Label(self.pb_tabs, text=f"{s.title}  {len(s.items)}", bg=FIELD if on else CARD,
+                         fg=ACCENT if on else MUTED, font=("Segoe UI Semibold" if on else "Segoe UI", 10),
+                         padx=14, pady=5, cursor="hand2", highlightthickness=1, highlightbackground=BORDER)
+            t.pack(side="left", padx=(0, 4))
+            t.bind("<Button-1>", lambda e, title=s.title: self._pb_stage(title))
+        for i, item in enumerate(cur.items):
+            self.pb_tiles.append(self._pb_tile(i, item))
+
+    def _pb_tile(self, i, item):
+        cls, ms, left = self._pb_info(item)
+        sel = i == self.pb_sel
+        bg = self.PB_TILE_SEL if sel else self.PB_TILE
+        t = tk.Frame(self.pb_box, bg=bg, highlightthickness=1, highlightbackground=ACCENT if sel else BORDER,
+                     padx=11, pady=9, cursor="hand2")
+        t.grid(row=i // 4, column=i % 4, sticky="nsew", padx=(0 if i % 4 == 0 else 5, 0), pady=(0, 8))
+        top = tk.Frame(t, bg=bg)
+        top.pack(fill="x")
+        slot = item.label + (" · unique" if item.rarity == "unique" else "")
+        tk.Label(top, text=slot.upper(), bg=bg, fg=MUTED, font=("Segoe UI", 8)).pack(side="left")
+        if sel:
+            tk.Label(top, text="● Planning below", bg=bg, fg=ACCENT, font=("Segoe UI", 8)).pack(side="right")
+        tk.Label(t, text=item.name, bg=bg, fg=self.PB_RARITY.get(item.rarity, TEXT), font=("Segoe UI Semibold", 11),
+                 anchor="w").pack(fill="x", pady=(2, 0))
+        if item.rarity == "unique":
+            sub, note, col = item.base, "Unique: bought, not crafted.", MUTED
+        elif not cls:
+            sub, note, col = item.base, "This item type can't be planned yet.", MUTED
+        elif not ms:
+            sub, note, col = item.base, "No stats the planner knows.", MUTED
+        else:
+            lvl, _why = PC.auto_ilvl(ms, {})
+            sub = f"{item.base}  ·  ilvl {lvl}"
+            npre = sum(1 for m in ms if m.side == "prefix")
+            note = f"{len(ms)} stats  ·  {npre} prefix{'es' if npre != 1 else ''}, {len(ms) - npre} " \
+                   f"suffix{'es' if len(ms) - npre != 1 else ''}"
+            if left:
+                note += f"  ·  {len(left)} line{'s' if len(left) != 1 else ''} not plannable"
+            col = MUTED
+        tk.Label(t, text=sub, bg=bg, fg=MUTED, font=("Segoe UI", 9), anchor="w").pack(fill="x")
+        tk.Label(t, text=note, bg=bg, fg=col, font=("Segoe UI", 9), anchor="w", justify="left",
+                 wraplength=220).pack(fill="x", pady=(8, 0))
+        for w in [t, top] + list(t.winfo_children()) + list(top.winfo_children()):
+            w.bind("<Button-1>", lambda e, n=i: self._pb_pick(n))
+        return t
+
+    def _pb_pick(self, i):
+        """Fill the planner with build item i of the shown stage: its base, its stats (each at least as good as
+        the build's, the tier floor), and the lowest item level that can roll them all."""
+        if not self.pb:
+            return
+        items = self.pb.stage(self.vars["pb_stage"].get()).items
+        if not 0 <= i < len(items):
+            return
+        item = items[i]
+        cls, ms, left = self._pb_info(item)
+        if item.rarity == "unique" or not cls or not ms:
+            why = ("a unique: it's bought, not crafted" if item.rarity == "unique" else
+                   "an item type the planner doesn't know" if not cls else "no stats the planner knows")
+            self.pb_note.config(text=f"{item.name} is {why}.", fg=ORANGE)
+            return
+        rows = []
+        for mt in ms:
+            fam = self.affixes.family(cls, mt.side.capitalize(), mt.family, essence=True)
+            if fam is not None:
+                rows.append((fam, mt))
+        if not rows:
+            self.pb_note.config(text=f"{item.name}: no stats the planner knows.", fg=ORANGE)
+            return
+        lvl, why = PC.auto_ilvl(ms, {})
+        self.vars["g_ilvl"].set(lvl)
+        self.vars["g_class"].set(cls)
+        self.vars["g_base"].set(item.base)
+        targets = [{"affix": f.affix, "family": f.family, "floor": mt.tier, "group": "Must have",
+                    "depth": max(1, mt.fam.depth_at(mt.tier, lvl))} for f, mt in rows[:10]]
+        self.vars["g_rune"].set("")
+        self.vars["g_targets"].set(json.dumps(targets))
+        self.vars["g_any_need"].set(1)
+        self._save_config(quiet=True)
+        self.g_routes = None
+        self.pb_sel = i
+        self._g_show_goal()
+        self._g_show_routes()
+        self._pb_show()
+        msg = (f"Loaded {item.name} ({self.vars['pb_stage'].get()}): {len(targets)} stats, each at least as good as "
+               f"the build's. Item level {lvl}" + (f": {why.lines[0] if why.lines else why.family} needs it." if why
+                                                     else "."))
+        if left:
+            msg += f" Not planned: {', '.join(left[:3])}{'...' if len(left) > 3 else ''}."
+        self.g_status.config(text=msg + " Then Find routes.", fg=GREEN)
 
     def _g_changed(self):
         self.g_routes = None

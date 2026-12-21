@@ -1,3 +1,4 @@
 # Ideas for later
 
 One line each, with the date.
+- 2026-12-20: Build crafter upgrade paths: craft the early-stage item so it can be kept and upgraded into the later stage's (Exalts, Forgemarks, Desecration), totals count only the extra work. Owner wants it after pieces A-C.

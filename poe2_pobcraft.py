@@ -1,0 +1,380 @@
+"""
+Build crafter (no GUI): a Path of Building 2 build's item sets ("Campaign", "Early maps"...) and the items in each,
+with every rare's mods matched to the game's mod pool (which stat family, which tier), so the Craft planner can plan
+an item like it. A pobb.in link is read on the player's click only (one request).
+
+Tiers count from the best: T1 is the best tier of a stat on that base, as Item check shows them.
+"""
+import itertools
+import re
+import urllib.request
+import xml.etree.ElementTree as ET
+
+from poe2_affixes import data_slots, template, ladders
+from poe2_build import decode
+
+UA = "RollsOfExile/{ver} (+https://github.com/Tooshort14/RollsOfExile)"
+POBB_RAW = "https://pobb.in/{id}/raw"
+
+# equipment slots in the order players read them; flasks and charms aren't crafted rares
+SLOT_ORDER = ("Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2",
+              "Ring 3", "Belt")
+SLOT_LABEL = {"Weapon 1": "Weapon", "Weapon 2": "Off hand", "Body Armour": "Body armour", "Ring 1": "Ring",
+              "Ring 2": "Ring", "Ring 3": "Ring"}
+FLAG_TAGS = ("crafted", "fractured", "desecrated", "rune", "enchant", "implicit", "custom", "mutated", "corrupted")
+_TAG = re.compile(r"\{([a-z]+)(?::([^}]*))?\}", re.I)
+_TRAIL = re.compile(r"\s*\((fractured|crafted|desecrated|enchant|implicit|rune|augmented)\)\s*$", re.I)
+_RANGE = re.compile(r"\(([+-]?\d+(?:\.\d+)?)-([+-]?\d+(?:\.\d+)?)\)")
+_NUM = re.compile(r"\d+(?:\.\d+)?")
+
+
+# ------------------------------------------------------------------------------------------------- links
+def build_link(text):
+    """(raw URL, None) for a pobb.in link, (None, reason) for a link we don't read, (None, None) for anything else
+    (a PoB code)."""
+    t = (text or "").strip()
+    m = re.match(r"^(?:https?://)?(?:www\.)?([a-z0-9.-]+\.[a-z]{2,})/(\S+)$", t, re.I)
+    if not m or " " in t or "\n" in t:
+        return None, None
+    host, path = m.group(1).lower(), m.group(2).strip("/")
+    if host == "pobb.in" or host.endswith(".pobb.in"):
+        parts = [x for x in path.split("/") if x and x not in ("raw", "u")]
+        bid = re.sub(r"[^A-Za-z0-9_-]", "", parts[-1]) if parts else ""
+        return (POBB_RAW.format(id=bid), None) if bid else (None, "That link has no build id in it.")
+    if host.endswith("poe.ninja"):
+        return None, ("poe.ninja doesn't let apps read its builds: open the build there, copy its Path of Building "
+                      "code and paste that.")
+    return None, f"Links from {host} aren't read: paste a pobb.in link or the Path of Building code."
+
+
+def fetch_code(url, version, opener=None, timeout=15):
+    """The PoB code behind a pobb.in raw link: one request, made when the player clicks."""
+    req = urllib.request.Request(url, headers={"User-Agent": UA.format(ver=version)})
+    with (opener or urllib.request.urlopen)(req, timeout=timeout) as r:
+        return r.read().decode("utf-8", errors="replace").strip()
+
+
+# ------------------------------------------------------------------------------------------------- items
+def mod_line(raw):
+    """(text with numbers, set of flags) of one PoB mod line. PoB's own tags go: '{tags:life}{range:0.5}' and
+    '{crafted}'; a line made in PoB's crafting window keeps its '(min-max)' ranges and a {range:0-1} roll."""
+    flags, rng = set(), None
+    s = raw.strip()
+    while True:
+        m = _TAG.match(s)
+        if not m:
+            break
+        k, v = m.group(1).lower(), m.group(2)
+        if k == "range":
+            try:
+                rng = float(v)
+            except (TypeError, ValueError):
+                rng = None
+        elif k in FLAG_TAGS:
+            flags.add(k)
+        s = s[m.end():]
+    t = _TRAIL.search(s)
+    if t:
+        flags.add(t.group(1).lower())
+        s = s[:t.start()]
+    if _RANGE.search(s):
+        r = 0.5 if rng is None else max(0.0, min(1.0, rng))
+
+        def pick(mm):
+            a, b = float(mm.group(1)), float(mm.group(2))
+            v = a + (b - a) * r
+            return f"{v:.0f}" if "." not in mm.group(0) else f"{v:.1f}"
+        s = _RANGE.sub(pick, s)
+    return s.strip(), flags
+
+
+class PobItem:
+    def __init__(self, slot, text):
+        self.slot, self.raw = slot, text or ""
+        self.rarity = self.name = self.base = ""
+        self.ilvl, self.quality = None, 0
+        self.implicits, self.mods, self.mod_ids = [], [], []      # mods: [(text, flags)]; ids: [(side, id)]
+        self.corrupted = self.sanctified = False
+        lines = [l.strip() for l in self.raw.replace("\r", "").split("\n") if l.strip()]
+        if lines and lines[0].lower().startswith("rarity:"):
+            self.rarity = lines[0].split(":", 1)[1].strip().lower()
+            lines = lines[1:]
+        if self.rarity in ("rare", "unique", "relic") and len(lines) > 1:
+            self.name, self.base = lines[0], lines[1]
+            rest = lines[2:]
+        else:
+            self.name = self.base = lines[0] if lines else ""
+            rest = lines[1:]
+        n_impl, body = None, []
+        for l in rest:
+            low = l.lower()
+            if n_impl is None:
+                if low.startswith("implicits:"):
+                    try:
+                        n_impl = int(l.split(":", 1)[1])
+                    except ValueError:
+                        n_impl = 0
+                elif low.startswith("item level:"):
+                    self.ilvl = _int(l)
+                elif low.startswith("quality:"):
+                    self.quality = _int(l) or 0
+                elif low.startswith(("prefix:", "suffix:")):
+                    side, v = l.split(":", 1)
+                    v = _TAG.sub("", v).strip()
+                    if v and v.lower() != "none":
+                        self.mod_ids.append((side.strip().lower(), v))
+                continue
+            if low in ("corrupted", "sanctified", "mirrored", "split") or low.startswith(("requires", "--")):
+                self.corrupted |= low == "corrupted"
+                self.sanctified |= low == "sanctified"
+                continue
+            body.append(l)
+        n_impl = n_impl or 0
+        for i, l in enumerate(body):
+            text, flags = mod_line(l)
+            if not text:
+                continue
+            if i < n_impl or "implicit" in flags or "enchant" in flags:
+                self.implicits.append((text, flags))
+            else:
+                self.mods.append((text, flags))
+        if not self.base:
+            self.base = self.name
+
+    @property
+    def label(self):
+        return SLOT_LABEL.get(self.slot, self.slot)
+
+
+def _int(line):
+    m = _NUM.search(line)
+    return int(float(m.group(0))) if m else None
+
+
+class Stage:
+    def __init__(self, title, items):
+        self.title, self.items = title, items
+
+
+class PobBuild:
+    """The build's class, level and stages (one per item set), each with its equipped items in slot order."""
+
+    def __init__(self, code):
+        root = ET.fromstring(decode(code))
+        b = root.find("Build")
+        self.level = int(float((b.get("level") if b is not None else 0) or 0))
+        self.cls = (b.get("ascendClassName") or b.get("className") or "") if b is not None else ""
+        if self.cls in ("None", "nil"):
+            self.cls = b.get("className") or ""
+        items = root.find("Items")
+        texts = {}
+        self.stages, self.active = [], 0
+        if items is None:
+            return
+        for it in items.findall("Item"):
+            texts[it.get("id")] = it.text or ""
+        jewels = self._jewels(root, texts)
+        sets = items.findall("ItemSet")
+        if not sets:
+            sets = [items]
+        active = items.get("activeItemSet")
+        for n, s in enumerate(sets, 1):
+            title = (s.get("title") or "").strip() or ("Default" if len(sets) == 1 else f"Set {s.get('id') or n}")
+            slots = {sl.get("name"): sl.get("itemId") for sl in s.findall("Slot")}
+            got = []
+            for name in SLOT_ORDER:
+                iid = slots.get(name)
+                if iid and iid != "0" and iid in texts:
+                    got.append(PobItem(name, texts[iid]))
+            got += [PobItem("Jewel", t) for t in jewels.get(title, jewels.get("", []))]
+            if got:
+                if s.get("id") == active:
+                    self.active = len(self.stages)
+                self.stages.append(Stage(title, got))
+
+    @staticmethod
+    def _jewels(root, texts):
+        """{tree spec title: [jewel item texts]}: jewels sit in the passive tree, so a stage gets the jewels of the
+        tree with the same title, else those of the active tree ('')."""
+        out = {}
+        tree = root.find("Tree")
+        if tree is None:
+            return out
+        specs = tree.findall("Spec")
+        act = tree.get("activeSpec")
+        for i, sp in enumerate(specs, 1):
+            js = []
+            for so in sp.iter("Socket"):
+                iid = so.get("itemId")
+                if iid and iid != "0" and iid in texts:
+                    js.append(texts[iid])
+            if not js:
+                continue
+            out.setdefault((sp.get("title") or "").strip(), js)
+            if str(i) == str(act or 1):
+                out[""] = js
+        return out
+
+    def stage(self, title):
+        return next((s for s in self.stages if s.title == title), self.stages[self.active] if self.stages else None)
+
+
+# ------------------------------------------------------------------------------------------------- mods -> tiers
+class Fam:
+    """One stat family on one base: its tiers best first, each (mod id, item level, weight, [(template, lo, hi)])."""
+
+    def __init__(self, side, family, rows, names, desecrated=False):
+        self.side, self.family, self.desecrated = side, family, desecrated
+        self.tiers = []
+        for fam, mid, lvl, w, groups in sorted(rows, key=lambda r: -r[2]):
+            text = (names.get(mid) or ["", ""])[1]
+            parts = []
+            for p in text.split(" / "):
+                sl = data_slots(p)
+                lo, hi = (sl[0] if sl else (0, 0))
+                parts.append((template(p), lo, hi))
+            self.tiers.append((mid, lvl, w, parts))
+        self.groups = set(itertools.chain.from_iterable(r[4] for r in rows))
+        self.temps = frozenset(t for t, _lo, _hi in (self.tiers[0][3] if self.tiers else []))
+
+    def span(self, temp):
+        """(lowest, highest) value any tier gives this line."""
+        vals = [(lo, hi) for _m, _l, _w, parts in self.tiers for t, lo, hi in parts if t == temp]
+        return (min(v[0] for v in vals), max(v[1] for v in vals)) if vals else (0, 0)
+
+    def tier_of(self, temp, value):
+        """(tier number, above the best tier's highest roll) for a value of one of its lines."""
+        for i, (_m, _l, _w, parts) in enumerate(self.tiers):
+            lo = next((p[1] for p in parts if p[0] == temp), None)
+            if lo is not None and value >= lo - 1e-6:
+                top = next(p[2] for p in self.tiers[0][3] if p[0] == temp)
+                return i + 1, i == 0 and value > top + 1e-6
+        return len(self.tiers), False
+
+    def level(self, tier):
+        return self.tiers[tier - 1][1] if 0 < tier <= len(self.tiers) else 0
+
+    def depth_at(self, floor, ilvl):
+        """How many of the best `floor` tiers an item of this level can roll (the Craft planner's depth)."""
+        return sum(1 for _m, lvl, w, _p in self.tiers[:max(1, floor)] if lvl <= ilvl and w > 0)
+
+
+class Match:
+    def __init__(self, fam, tier, lines, above=False, flags=()):
+        self.fam, self.tier, self.lines, self.above = fam, tier, lines, above
+        self.flags = set(flags)
+
+    @property
+    def side(self):
+        return self.fam.side
+
+    @property
+    def family(self):
+        return self.fam.family
+
+
+def families(pool_one, names, des_one=None):
+    """[Fam] of one base's pool (and its Desecration pool)."""
+    out = []
+    for src, des in ((pool_one or {}, False), (des_one or {}, True)):
+        for side in ("prefix", "suffix"):
+            by = {}
+            for r in src.get(side, []):
+                by.setdefault(r[0], []).append(r)
+            out += [Fam(side, f, rows, names, des) for f, rows in by.items()]
+    return [f for f in out if f.tiers and f.temps]
+
+
+def match_item(item, pool_one, names, des_one=None, cap=3):
+    """(matches, leftover lines) for one item's explicit mods. Mod ids PoB saved for a crafted item win; else the
+    smallest set of stat families that explains every line with values they can roll (so '85% increased Armour
+    and Evasion' + '+152 to maximum Life' is two stats, not the hybrid one that can't reach 85%)."""
+    fams = families(pool_one, names, des_one)
+    lines = []
+    for text, flags in item.mods:
+        if "rune" in flags:
+            continue
+        vals = [float(x) for x in _NUM.findall(text)]
+        lines.append((template(text), vals[0] if vals else 0.0, text, flags))
+    if item.mod_ids:
+        by_id = {}
+        for f in fams:
+            for i, t in enumerate(f.tiers):
+                by_id[t[0]] = (f, i + 1)
+        got = [by_id[mid] for _s, mid in item.mod_ids if mid in by_id]
+        if got and len(got) == len(item.mod_ids):
+            out, used = [], set()
+            for f, tier in got:
+                ls = [l for l in lines if l[0] in f.temps]
+                used |= {l[2] for l in ls}
+                out.append(Match(f, tier, [l[2] for l in ls], False, set().union(*[l[3] for l in ls]) if ls else ()))
+            return out, [l[2] for l in lines if l[2] not in used]
+    temps = {}
+    for t, v, text, flags in lines:
+        temps.setdefault(t, []).append((v, text, flags))
+    want_des = any("desecrated" in fl for _t, _v, _x, fl in lines)
+    cands = [f for f in fams if f.temps <= set(temps) and (not f.desecrated or want_des)]
+    best = None
+    for n in range(1, min(len(cands), 2 * cap) + 1):
+        for combo in itertools.combinations(cands, n):
+            if not _fits(combo, temps, cap):
+                continue
+            covered = set().union(*[f.temps for f in combo])
+            miss = len(set(temps) - covered)
+            score = (miss, n)
+            if best is None or score < best[0]:
+                best = (score, combo)
+        if best and best[0][0] == 0:
+            break
+    out, used = [], set()
+    for f in (best[1] if best else ()):
+        shared = {t for t in f.temps if sum(1 for g in best[1] if t in g.temps) > 1}
+        own = [t for t in f.temps if t not in shared] or sorted(f.temps)
+        t0 = own[0]
+        v = temps[t0][0][0]
+        if t0 in shared:              # the line adds up two stats: take off what the others give at least
+            v -= sum(g.span(t0)[0] for g in best[1] if g is not f and t0 in g.temps)
+        tier, above = f.tier_of(t0, v)
+        ls = [x[1] for t in f.temps for x in temps.get(t, [])]
+        used |= set(ls)
+        fl = set().union(*[x[2] for t in f.temps for x in temps.get(t, [])])
+        out.append(Match(f, tier, ls, above, fl))
+    out.sort(key=lambda m: (m.side != "prefix", min(item_index(item, l) for l in m.lines) if m.lines else 99))
+    return out, [l[2] for l in lines if l[2] not in used]
+
+
+def item_index(item, text):
+    return next((i for i, (t, _f) in enumerate(item.mods) if t == text), 99)
+
+
+def _fits(combo, temps, cap):
+    """Families that can all be on one item: each once per mod group, at most `cap` prefixes and suffixes, and
+    every line's value within what they can roll together (a little over the top is allowed: sanctified)."""
+    if sum(1 for f in combo if f.side == "prefix") > cap or sum(1 for f in combo if f.side == "suffix") > cap:
+        return False
+    seen = set()
+    for f in combo:
+        key = (f.side, f.family)
+        if key in seen:
+            return False
+        seen.add(key)
+    for t, vals in temps.items():
+        on = [f for f in combo if t in f.temps]
+        if not on:
+            continue
+        lo = sum(f.span(t)[0] for f in on)
+        hi = sum(f.span(t)[1] for f in on)
+        v = vals[0][0]
+        if v < lo - 1e-6 or v > hi * 1.25 + 1e-6:
+            return False
+    return True
+
+
+def auto_ilvl(matches, floors):
+    """(item level, the match that needs it): the lowest item level that can roll every floor tier."""
+    best, why = 1, None
+    for m in matches:
+        lvl = m.fam.level(floors.get((m.side, m.family), m.tier))
+        if lvl > best:
+            best, why = lvl, m
+    return best, why

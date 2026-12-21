@@ -1,0 +1,217 @@
+# Build crafter, piece A (2026-12-20): a Path of Building 2 build's stages (item sets) and items, each rare's mods
+# matched to the game's mod pool, and a click filling the Craft planner. No network, stubbed tkinter.
+# Run: python tests/smoke_pobcraft.py
+import os, sys, json, inspect
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+import poe2_pobcraft as PC
+import poe2_affixes as AX
+from poe2_build import encode
+
+ok = 0
+
+
+def check(c, msg):
+    global ok
+    if not c:
+        print("FAIL", msg); raise SystemExit(1)
+    ok += 1
+
+
+pool = AX.ModPool()
+extra = AX.ModExtra()
+HELM = """Rarity: RARE
+Sun Helmet
+Gladiatorial Helm
+Unique ID: 1a2b
+Item Level: 84
+Quality: 20
+Sockets: S S
+Rune: Desert Rune
+LevelReq: 80
+Implicits: 0
+{tags:life}+152 to maximum Life
++95 to Armour
++88 to Evasion Rating
+85% increased Armour and Evasion
+{tags:fire}+43% to Fire Resistance
++38% to Cold Resistance
++48% to Lightning Resistance
+{rune}+12% to Fire Resistance"""
+HYBRID = """Rarity: RARE
+Plain Cap
+Gladiatorial Helm
+Item Level: 82
+Implicits: 0
+35% increased Armour and Evasion
++38 to maximum Life
++20% to Cold Resistance"""
+CRAFTED = """Rarity: RARE
+New Item
+Kamasan Tiara
+Crafted: true
+Prefix: {range:0.5}LocalIncreasedEnergyShield8
+Prefix: {range:0}LocalIncreasedEnergyShieldPercent6
+Prefix: None
+Suffix: {range:1}ColdResist7
+Suffix: None
+Suffix: None
+Item Level: 82
+LevelReq: 75
+Implicits: 0
+{range:0.5}+(61-73) to maximum Energy Shield
+{range:0}(80-91)% increased Energy Shield
+{range:1}+(36-40)% to Cold Resistance"""
+BELT = """Rarity: UNIQUE
+Headhunter
+Leather Belt
+Implicits: 1
++(20-30) to maximum Life
++(40-55) to Strength
+Corrupted"""
+AMULET = """Rarity: RARE
+Sun Amulet
+Scarlet Pendant
+Item Level: 74
+Implicits: 1
+{corrupted}+1 to Level of all Minion Skills
++80 to maximum Life
++30% to Fire Resistance"""
+JEWEL = """Rarity: RARE
+Sun Spark
+Sapphire
+Implicits: 0
+10% increased Spell Damage"""
+XML = f"""<PathOfBuilding2><Build level="94" className="Warrior" ascendClassName="Warbringer"/>
+<Tree activeSpec="1"><Spec title="Early maps"><Sockets><Socket nodeId="1" itemId="7"/></Sockets></Spec></Tree>
+<Items activeItemSet="2">
+<Item id="1">{HELM}</Item><Item id="2">{BELT}</Item><Item id="3">{CRAFTED}</Item><Item id="4">{AMULET}</Item>
+<Item id="5">{HYBRID}</Item><Item id="7">{JEWEL}</Item>
+<ItemSet id="1" title="Campaign"><Slot name="Helmet" itemId="5"/><Slot name="Belt" itemId="0"/></ItemSet>
+<ItemSet id="2" title="Early maps"><Slot name="Belt" itemId="2"/><Slot name="Helmet" itemId="1"/>
+<Slot name="Amulet" itemId="4"/><Slot name="Flask 1" itemId="3"/></ItemSet>
+<ItemSet id="3" title="Late maps"><Slot name="Helmet" itemId="3"/></ItemSet>
+</Items></PathOfBuilding2>"""
+
+# ---- links: pobb.in is read (on a click), poe.ninja refused, a code is not a link
+check(PC.build_link("https://pobb.in/sQ7kR2xV") == ("https://pobb.in/sQ7kR2xV/raw", None), "pobb.in link")
+check(PC.build_link("pobb.in/u/someone/sQ7kR2xV/raw")[0] == "https://pobb.in/sQ7kR2xV/raw", "pobb.in raw link")
+check(PC.build_link("https://poe.ninja/poe2/builds/x")[0] is None and "poe.ninja" in PC.build_link("poe.ninja/x/y")[1],
+      "poe.ninja refused")
+check(PC.build_link(encode(XML)) == (None, None), "a code isn't a link")
+seen = {}
+
+
+class R:
+    def __init__(self, url): self.url = url
+    def __enter__(self): return self
+    def __exit__(self, *a): pass
+    def read(self): return encode(XML).encode()
+
+
+got = PC.fetch_code("https://pobb.in/x/raw", "0.17.0", opener=lambda req, timeout=15: (seen.update(ua=req.get_header("User-agent"), url=req.full_url), R(req.full_url))[1])
+check(got == encode(XML) and seen["ua"].startswith("RollsOfExile/0.17.0") and seen["url"].endswith("/raw"), seen)
+
+# ---- the build: stages in PoB's order with their titles, slots in reading order, flasks left out, jewels by tree
+b = PC.PobBuild(encode(XML))
+check(b.cls == "Warbringer" and b.level == 94, (b.cls, b.level))
+check([s.title for s in b.stages] == ["Campaign", "Early maps", "Late maps"], [s.title for s in b.stages])
+check(b.stages[b.active].title == "Early maps", "the build's active set opens first")
+em = b.stage("Early maps")
+check([i.slot for i in em.items] == ["Helmet", "Amulet", "Belt", "Jewel"], [i.slot for i in em.items])
+check(b.stage("Nope").title == "Early maps", "unknown stage = the active one")
+helm = em.items[0]
+check(helm.rarity == "rare" and helm.name == "Sun Helmet" and helm.base == "Gladiatorial Helm" and helm.ilvl == 84,
+      (helm.rarity, helm.name, helm.base, helm.ilvl))
+check(len(helm.mods) == 8 and ("+12% to Fire Resistance", {"rune"}) in helm.mods, helm.mods)
+belt = em.items[2]
+check(belt.rarity == "unique" and belt.corrupted and len(belt.implicits) == 1, "unique belt read")
+amu = em.items[1]
+check(amu.implicits and "corrupted" in amu.implicits[0][1] and len(amu.mods) == 2, amu.implicits)
+crafted = b.stage("Late maps").items[0]
+check(crafted.mod_ids == [("prefix", "LocalIncreasedEnergyShield8"), ("prefix", "LocalIncreasedEnergyShieldPercent6"),
+                          ("suffix", "ColdResist7")], crafted.mod_ids)
+check(crafted.mods[0][0] == "+67 to maximum Energy Shield" and crafted.mods[1][0] == "80% increased Energy Shield"
+      and crafted.mods[2][0] == "+40% to Cold Resistance", "PoB's {range} rolls turned into numbers")
+
+# ---- mods -> stat family and tier on that base
+po = pool.data["Helmets"]["Gladiatorial Helm"]
+ms, left = PC.match_item(helm, po, extra.names)
+got = {(m.side, m.family): (m.tier, m.above) for m in ms}
+check(got == {("prefix", "IncreasedLife"): (2, False), ("prefix", "LocalBaseArmourAndEvasionRating"): (1, False),
+              ("prefix", "LocalArmourAndEvasion"): (2, False), ("suffix", "FireResistance"): (1, False),
+              ("suffix", "ColdResistance"): (2, False), ("suffix", "LightningResistance"): (1, True)}, got)
+check(not left and [m.side for m in ms] == ["prefix"] * 3 + ["suffix"] * 3, (left, [m.family for m in ms]))
+# the hybrid that CAN explain both lines is one stat, not two
+ms2, left2 = PC.match_item(b.stages[0].items[0], po, extra.names)
+check({m.family for m in ms2} == {"LocalIncreasedArmourAndEvasionAndLife", "ColdResistance"} and not left2,
+      [m.family for m in ms2])
+# a PoB-crafted item: its saved mod ids decide
+mc, lc = PC.match_item(crafted, pool.data["Helmets"]["Kamasan Tiara"], extra.names)
+check({(m.family, m.tier) for m in mc} == {("LocalEnergyShield", 1), ("LocalEnergyShieldPercent", 2),
+                                         ("ColdResistance", 2)} and not lc, [(m.family, m.tier) for m in mc])
+
+# ---- item level: the lowest that can roll every floor tier; the planner's depth at that level
+lvl, why = PC.auto_ilvl(ms, {})
+check(lvl == 82 and why.family == "FireResistance", (lvl, why and why.family))
+floors = {(m.side, m.family): m.tier for m in ms}
+floors[("suffix", "FireResistance")] = 2
+floors[("suffix", "LightningResistance")] = 2
+lvl2, why2 = PC.auto_ilvl(ms, floors)
+check(lvl2 == 71, lvl2)
+life = next(m for m in ms if m.family == "IncreasedLife")
+check(life.fam.depth_at(4, 82) == 4 and life.fam.depth_at(4, 54) == 2 and life.fam.depth_at(2, 40) == 0,
+      (life.fam.depth_at(4, 82), life.fam.depth_at(4, 54), life.fam.depth_at(2, 40)))
+print(ok, "module checks passed")
+
+# ======================================================================== the app (stubbed tkinter)
+__file__ = os.path.join(ROOT, "tests", "smoke_chaos.py")
+exec(open(__file__).read().split("a=m.App()")[0])
+a = m.App()
+a.clog.enabled = False
+a.vars["pb_stage"].set(""); a.vars["build_code"].set("")          # a previous run's saved settings
+check(hasattr(a, "pb_box") and "_build_pb_card" in inspect.getsource(m.App._build_guide_tab), "My build card on the planner")
+a._clip_get = lambda: encode(XML)
+a._pb_paste()
+check(a.pb and [s.title for s in a.pb.stages] == ["Campaign", "Early maps", "Late maps"], "pasted code loads")
+check(a.vars["build_code"].get() == encode(XML), "remembered with the Build page's code")
+check(a.vars["pb_stage"].get() == "Early maps" and len(a.pb_tiles) == 4, (a.vars["pb_stage"].get(), len(a.pb_tiles)))
+a._pb_stage("Late maps")
+check(a.vars["pb_stage"].get() == "Late maps" and len(a.pb_tiles) == 2, "stage tab switches the items (+ the tree's jewel)")
+a._pb_stage("Early maps")
+# a link: fetched in the background on the click, then loaded
+calls = []
+m.PC.fetch_code = lambda url, ver, **k: (calls.append(url), encode(XML))[1]
+a._clip_get = lambda: "https://pobb.in/sQ7kR2xV"
+a._pb_thread = lambda fn: fn()
+a.after = lambda ms, fn=None, *args: fn(*args) if fn else None
+a._pb_paste()
+check(calls == ["https://pobb.in/sQ7kR2xV/raw"] and a.pb, calls)
+a._clip_get = lambda: "https://poe.ninja/poe2/builds/x"
+a._pb_paste()
+check("poe.ninja" in a.pb_note.config.call_args_list[-1][1]["text"], "poe.ninja refused in the app")
+# clicking the helmet fills the planner: base, every stat at least as good as the build's, item level for them
+a._pb_pick(0)
+check(a.vars["g_class"].get() == "Helmets" and a.vars["g_base"].get() == "Gladiatorial Helm", a.vars["g_base"].get())
+check(int(a.vars["g_ilvl"].get()) == 82, a.vars["g_ilvl"].get())
+rows = json.loads(a.vars["g_targets"].get())
+check(len(rows) == 6 and {r["family"]: r.get("floor") for r in rows}["IncreasedLife"] == 2
+      and all(r["group"] == "Must have" for r in rows), rows)
+ch = a.guide_chosen()
+check(len(ch) == 6 and {f.family: d for f, d, g in ch}["IncreasedLife"] == 2, [(f.family, d) for f, d, g in ch])
+# the planner's depth follows the floor when the item level changes (T2 life at item level 60 = only T2 allowed)
+a.vars["g_ilvl"].set(60)
+check({f.family: d for f, d, g in a.guide_chosen()}["IncreasedLife"] == 1, "depth from the floor at item level 60")
+a.vars["g_ilvl"].set(82)
+check(a.pb_sel == 0, "picked tile remembered")
+# a unique isn't crafted: clicking it says so and leaves the planner alone
+before = a.vars["g_targets"].get()
+a._pb_pick(2)
+check(a.vars["g_targets"].get() == before, "unique doesn't change the planner")
+# remembered across a restart: the next start loads the build and the stage again
+a2 = m.App(); a2.clog.enabled = False
+a2._pb_restore()
+check(a2.pb and a2.vars["pb_stage"].get() == "Early maps", "build remembered")
+a._pb_forget()
+check(a.pb is None and a.vars["build_code"].get() == "", "forget build")
+print(ok, "checks passed")

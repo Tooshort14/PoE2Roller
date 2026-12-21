@@ -380,3 +380,25 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   them) until the next update. Exe users keep their file name (swap replaces the running exe; shortcuts keep working).
 - Repo rename: the owner does it in GitHub Settings. GitHub redirects the old API and web URLs; never recreate PoE2Roller.
 - Tests: tests/smoke_rename.py.
+
+## Build crafter (2026-12-20, local until the owner says push)
+- Design agreed with the owner (mockups: "Build crafter mockup.png", "Stats box filling in.png"): a "My build" card on
+  the Craft planner. Pieces: A = load build, stage tabs, tiles, fill planner (done); B = game-style stats box (empty
+  until something is picked; real defences from base + flat + %; essence lines light blue; views Lowest rolls / Best
+  rolls / Ranges / The build's item) and a "T# or better" drop-down per stat (no ceiling); C = craft vs buy per item
+  (one trade search on click), Save-up box per stage (Div + Ex, bad run, cheapest mix, currency counts, unpriced =
+  unknown), Done ticks, warnings (corrupted implicit can't be guaranteed; above max roll = Sanctify gamble;
+  impossible combos), "same base in a later stage" note. Upgrade paths between stages come after C.
+- `poe2_pobcraft.py`: `PobBuild` (stages = PoB item sets with titles, slots in reading order, no flasks/charms; jewels
+  from the tree with the same title, else the active tree), `PobItem` (PoB raw text: {range:} rolls become numbers,
+  {rune}/{crafted}/{fractured}/{desecrated}/{corrupted} flags, Prefix:/Suffix: mod ids of PoB-crafted items),
+  `match_item` (mod ids when PoB saved them; else the fewest stat families of the base's pool, Desecration pool
+  included when a line is desecrated, that explain every line with values they can roll; a hybrid only when it can
+  reach the values), `Fam.tier_of` (T1 = best, above-max flag up to x1.25), `auto_ilvl` (lowest level that rolls
+  every floor tier), `Fam.depth_at` (floor -> the planner's depth at an item level). pobb.in: `build_link`,
+  `fetch_code` (https://pobb.in/<id>/raw, on the click only; poe.ninja refused).
+- App: `_build_pb_card` (row 1 of the planner), `_pb_paste/_pb_load/_pb_restore/_pb_forget/_pb_stage/_pb_show/
+  _pb_tile/_pb_pick`. Planner targets from a build carry "floor"; `guide_chosen` turns it into the depth at the current
+  item level (`_g_floor_depth`). Saved: build_code (shared with the Build page, kept in step), pb_stage.
+- Not yet tried with a real PoB2 export: the raw item format is from PoB's writer as remembered; test with a real code.
+- Tests: tests/smoke_pobcraft.py.
