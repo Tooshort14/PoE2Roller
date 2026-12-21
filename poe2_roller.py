@@ -4722,9 +4722,17 @@ class App(tk.Tk):
                 tk.Label(row, text=f"T{mm['tier']}", bg=tbg, fg=tfg, font=("Segoe UI Semibold", 8),
                          width=3).pack(side="right")
         op = info.get("open") or {}
-        if op.get("cap"):
-            tk.Label(inner, text=f"Open: {op['prefix']} prefix, {op['suffix']} suffix", bg=bg, fg="#7f7f7f",
-                     font=("Segoe UI", 8)).pack(pady=(6, 0))
+        if rar == "rare" and op.get("cap"):
+            room = f"Open: {op['prefix']} prefix, {op['suffix']} suffix"
+        elif rar in ("normal", "magic"):                     # a Regal Orb makes it a rare with 3 + 3
+            npre = sum(1 for mm in info.get("mods", []) if mm.get("kind") == "Prefix")
+            nsuf = len(info.get("mods", [])) - npre
+            room = f"Room as a rare: {3 - npre} prefix{'es' if 3 - npre != 1 else ''}, {3 - nsuf} suffix" \
+                   f"{'es' if 3 - nsuf != 1 else ''}"
+        else:
+            room = ""
+        if room:
+            tk.Label(inner, text=room, bg=bg, fg="#7f7f7f", font=("Segoe UI", 8)).pack(pady=(6, 0))
 
     def _ap_start(self, text):
         """Appraise an item (copied text): the instant hint now, then the market and the planner in the background."""
@@ -4957,7 +4965,8 @@ class App(tk.Tk):
             card = tk.Frame(box, bg=CARD, highlightthickness=1, highlightbackground=BORDER, padx=16, pady=12)
             card.grid(row=0, column=0, sticky="ew")
             tk.Label(card, text="Unknown", bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 16)).pack(anchor="w")
-            tk.Label(card, text=out["error"].replace("Unknown: ", "").capitalize(), bg=CARD, fg=MUTED,
+            err = out["error"].replace("Unknown: ", "")
+            tk.Label(card, text=err[:1].upper() + err[1:], bg=CARD, fg=MUTED,
                      font=("Segoe UI", 9), wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))
             if out.get("as_is") is not None or out.get("league"):
                 tk.Label(card, text=f"Sell it as it is: {as_is}", bg=CARD, fg=TEXT, font=("Segoe UI", 9)).pack(
