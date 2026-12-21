@@ -400,5 +400,11 @@ supported endpoint, public tools must show "This product isn't affiliated with o
 - App: `_build_pb_card` (row 1 of the planner), `_pb_paste/_pb_load/_pb_restore/_pb_forget/_pb_stage/_pb_show/
   _pb_tile/_pb_pick`. Planner targets from a build carry "floor"; `guide_chosen` turns it into the depth at the current
   item level (`_g_floor_depth`). Saved: build_code (shared with the Build page, kept in step), pb_stage.
-- Not yet tried with a real PoB2 export: the raw item format is from PoB's writer as remembered; test with a real code.
+- Tried with two real PoB2 exports (owner, 2026-12-20: Acolyte of Chayula bow build, Smith of Kitava mace build; both
+  one item set "Default"). PoB keeps rolled numbers in the text and its rolls in <ModRange> children; rune lines are
+  "{enchant}{rune}" implicits; essence mods are "{crafted}"; "Twice Corrupted" exists. Fixes from them: two lines with
+  one pattern (prefix + suffix "increased Rarity") go one family each; a line two stats add up (ES% + hybrid ES/life)
+  takes off the other's tier share; socketed runes that add mods (Kolr's Hunt: Marksman) use the rune's pool;
+  {crafted} leftovers become the essence's stat; magic/normal names find their base inside ("Exceptional Ornate
+  Plate"). Every rare in both builds matched; leftovers were 2 special lines.
 - Tests: tests/smoke_pobcraft.py.

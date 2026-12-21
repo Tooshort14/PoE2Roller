@@ -162,6 +162,75 @@ check(lvl2 == 71, lvl2)
 life = next(m for m in ms if m.family == "IncreasedLife")
 check(life.fam.depth_at(4, 82) == 4 and life.fam.depth_at(4, 54) == 2 and life.fam.depth_at(2, 40) == 0,
       (life.fam.depth_at(4, 82), life.fam.depth_at(4, 54), life.fam.depth_at(2, 40)))
+
+# ---- real PoB2 exports (owner's builds, 2026-12-20): PoB keeps the numbers and puts its rolls in <ModRange>
+RING = """Rarity: RARE
+Bramble Nail
+Gold Ring
+Unique ID: 05be
+Item Level: 79
+LevelReq: 60
+Implicits: 1
+15% increased Rarity of Items found
+{fractured}19% increased Rarity of Items found
+Adds 25 to 43 Cold damage to Attacks
+Adds 4 to 85 Lightning damage to Attacks
++39% to Cold Resistance
++37% to Lightning Resistance
+{desecrated}16% increased Rarity of Items found"""
+TIARA = """Rarity: RARE
+Sorrow Shelter
+Ancestral Tiara
+Energy Shield: 510
+Item Level: 80
+Quality: 22
+Sockets: S S
+Rune: Legacy of Keeper of the Arc
+LevelReq: 80
+Implicits: 1
+{enchant}{rune}Bonded: +10% to all Elemental Resistances
+{fractured}+36% to Lightning Resistance
+139% increased Energy Shield
++49 to maximum Life
+16% increased Rarity of Items found
++39% to Fire Resistance
+{desecrated}+66 to maximum Energy Shield"""
+GLOVES = """Rarity: RARE
+Corruption Caress
+Stalking Bracers
+Item Level: 79
+Sockets: S S
+Rune: Kolr's Hunt
+Rune: Idol of Sirrius
+Implicits: 1
+{enchant}{rune}Can roll Marksman modifiers
+{fractured}+32 to Dexterity
+99% increased Evasion Rating
+Adds 4 to 63 Lightning damage to Attacks
++2 to Level of all Projectile Skills
+{desecrated}39% increased Projectile Speed
+{crafted}18% increased Rarity of Items found
+Twice Corrupted"""
+ri = PC.PobItem("Ring 1", RING)
+check(ri.implicits[0][0] == "15% increased Rarity of Items found" and len(ri.mods) == 6, "ring implicit apart")
+mr, lr = PC.match_item(ri, pool.data["Rings"]["Gold Ring"], extra.names, extra.desecrated_pool("Rings", "Gold Ring"))
+fams = {m.family: m.lines for m in mr}
+check(fams.get("ItemFoundRarityIncreasePrefix") == ["19% increased Rarity of Items found"]
+      and fams.get("ItemFoundRarityIncrease") == ["16% increased Rarity of Items found"] and not lr,
+      "two lines with one pattern: a prefix and a suffix, one line each")
+ti = PC.PobItem("Helmet", TIARA)
+check(ti.runes == ["Legacy of Keeper of the Arc"] and len(ti.implicits) == 1, ti.runes)
+mt, lt = PC.match_item(ti, pool.data["Helmets"]["Ancestral Tiara"], extra.names,
+                       extra.desecrated_pool("Helmets", "Ancestral Tiara"))
+es = next(m for m in mt if m.family == "LocalEnergyShieldPercent")
+check(es.tier == 1 and not es.above, "139% = ES% + the hybrid's ES%: the hybrid's share comes off (not above max)")
+check(any(m.family == "LocalIncreasedEnergyShieldAndLife" for m in mt) and not lt, [m.family for m in mt])
+gi = PC.PobItem("Gloves", GLOVES)
+check(gi.corrupted and gi.runes == ["Kolr's Hunt", "Idol of Sirrius"], "twice corrupted, runes read")
+one = pool.with_rune("Gloves", "Stalking Bracers", "Kolr's Hunt")
+mg, lg = PC.match_item(gi, one, {**pool.rune_names, **extra.names}, extra.desecrated_pool("Gloves", "Stalking Bracers"))
+check(not lg and any("GlobalIncreaseProjectileSkillGemLevel" in m.family for m in mg),
+      "a rune's extra mods (Marksman) count")
 print(ok, "module checks passed")
 
 # ======================================================================== the app (stubbed tkinter)

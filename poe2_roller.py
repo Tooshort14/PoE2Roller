@@ -5962,16 +5962,32 @@ class App(tk.Tk):
         self._pb_show()
 
     def _pb_info(self, item):
-        """(item class, matches, leftover lines) of a build item; cached."""
+        """(item class, matches, leftover lines) of a build item; cached. A socketed rune that adds mods to the
+        base's pool ("Can roll Marksman modifiers") counts; essence lines (PoB marks them crafted) become the
+        essence's stat."""
         key = id(item)
         if key not in self._pb_cache:
             cls = next((c for c, bases in self.pool.data.items() if item.base in bases), None)
-            ms, left = [], []
+            if cls is None and item.rarity in ("magic", "normal"):     # "Exceptional Ornate Plate", "Seething ..."
+                hits = [(len(n), c, n) for c, bases in self.pool.data.items() for n in bases if n in item.base]
+                if hits:
+                    _n, cls, item.base = max(hits)
+            ms, left, rune, ess = [], [], "", []
             if cls and item.rarity in ("rare", "magic"):
                 cap = 3 if item.rarity == "rare" else 1
-                ms, left = PC.match_item(item, self.pool.data[cls][item.base], self.extra.names,
-                                         self.extra.desecrated_pool(cls, item.base), cap)
-            self._pb_cache[key] = (cls, ms, left)
+                rune = next((r for r in item.runes if r in self.pool.rune_pools.get(cls, {})), "")
+                one = self.pool.with_rune(cls, item.base, rune) if rune else self.pool.data[cls][item.base]
+                ms, left = PC.match_item(item, one, self.extra.names, self.extra.desecrated_pool(cls, item.base), cap)
+                flags = dict(item.mods)
+                for text in list(left):
+                    if "crafted" not in flags.get(text, ()):
+                        continue
+                    fam = next((f for f in self.affixes.families_from_text(cls, text, essence=True) if f.essence),
+                               None)
+                    if fam is not None:
+                        ess.append((fam, text))
+                        left.remove(text)
+            self._pb_cache[key] = (cls, ms, left, rune, ess)
         return self._pb_cache[key]
 
     def _pb_show(self):
@@ -5992,7 +6008,7 @@ class App(tk.Tk):
             self.pb_tiles.append(self._pb_tile(i, item))
 
     def _pb_tile(self, i, item):
-        cls, ms, left = self._pb_info(item)
+        cls, ms, left, rune, ess = self._pb_info(item)
         sel = i == self.pb_sel
         bg = self.PB_TILE_SEL if sel else self.PB_TILE
         t = tk.Frame(self.pb_box, bg=bg, highlightthickness=1, highlightbackground=ACCENT if sel else BORDER,
@@ -6016,8 +6032,8 @@ class App(tk.Tk):
             lvl, _why = PC.auto_ilvl(ms, {})
             sub = f"{item.base}  ·  ilvl {lvl}"
             npre = sum(1 for m in ms if m.side == "prefix")
-            note = f"{len(ms)} stats  ·  {npre} prefix{'es' if npre != 1 else ''}, {len(ms) - npre} " \
-                   f"suffix{'es' if len(ms) - npre != 1 else ''}"
+            note = f"{len(ms) + len(ess)} stats  ·  {npre} prefix{'es' if npre != 1 else ''}, {len(ms) - npre} " \
+                   f"suffix{'es' if len(ms) - npre != 1 else ''}" + (f", {len(ess)} essence" if ess else "")
             if left:
                 note += f"  ·  {len(left)} line{'s' if len(left) != 1 else ''} not plannable"
             col = MUTED
@@ -6037,7 +6053,7 @@ class App(tk.Tk):
         if not 0 <= i < len(items):
             return
         item = items[i]
-        cls, ms, left = self._pb_info(item)
+        cls, ms, left, rune, ess = self._pb_info(item)
         if item.rarity == "unique" or not cls or not ms:
             why = ("a unique: it's bought, not crafted" if item.rarity == "unique" else
                    "an item type the planner doesn't know" if not cls else "no stats the planner knows")
@@ -6057,7 +6073,11 @@ class App(tk.Tk):
         self.vars["g_base"].set(item.base)
         targets = [{"affix": f.affix, "family": f.family, "floor": mt.tier, "group": "Must have",
                     "depth": max(1, mt.fam.depth_at(mt.tier, lvl))} for f, mt in rows[:10]]
-        self.vars["g_rune"].set("")
+        for fam, _text in ess:                       # the essence's own stat: what that essence gives
+            if len(targets) < 10 and not any(t["family"] == fam.family and t["affix"] == fam.affix for t in targets):
+                targets.append({"affix": fam.affix, "family": fam.family, "group": "Must have",
+                                "depth": len(fam.tier_names())})
+        self.vars["g_rune"].set(rune)
         self.vars["g_targets"].set(json.dumps(targets))
         self.vars["g_any_need"].set(1)
         self._save_config(quiet=True)

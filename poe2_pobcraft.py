@@ -94,6 +94,7 @@ class PobItem:
         self.rarity = self.name = self.base = ""
         self.ilvl, self.quality = None, 0
         self.implicits, self.mods, self.mod_ids = [], [], []      # mods: [(text, flags)]; ids: [(side, id)]
+        self.runes = []                                             # socketed rune names ("Kolr's Hunt")
         self.corrupted = self.sanctified = False
         lines = [l.strip() for l in self.raw.replace("\r", "").split("\n") if l.strip()]
         if lines and lines[0].lower().startswith("rarity:"):
@@ -118,14 +119,17 @@ class PobItem:
                     self.ilvl = _int(l)
                 elif low.startswith("quality:"):
                     self.quality = _int(l) or 0
+                elif low.startswith("rune:"):
+                    self.runes.append(l.split(":", 1)[1].strip())
                 elif low.startswith(("prefix:", "suffix:")):
                     side, v = l.split(":", 1)
                     v = _TAG.sub("", v).strip()
                     if v and v.lower() != "none":
                         self.mod_ids.append((side.strip().lower(), v))
                 continue
-            if low in ("corrupted", "sanctified", "mirrored", "split") or low.startswith(("requires", "--")):
-                self.corrupted |= low == "corrupted"
+            if low in ("corrupted", "twice corrupted", "sanctified", "mirrored", "split") or \
+                    low.startswith(("requires", "--")):
+                self.corrupted |= low.endswith("corrupted")
                 self.sanctified |= low == "sanctified"
                 continue
             body.append(l)
@@ -317,57 +321,86 @@ def match_item(item, pool_one, names, des_one=None, cap=3):
     best = None
     for n in range(1, min(len(cands), 2 * cap) + 1):
         for combo in itertools.combinations(cands, n):
-            if not _fits(combo, temps, cap):
+            got = _assign(combo, temps, cap)
+            if got is None:
                 continue
-            covered = set().union(*[f.temps for f in combo])
-            miss = len(set(temps) - covered)
-            score = (miss, n)
+            score = (got[0], n)
             if best is None or score < best[0]:
-                best = (score, combo)
+                best = (score, combo, got[1])
         if best and best[0][0] == 0:
             break
     out, used = [], set()
-    for f in (best[1] if best else ()):
-        shared = {t for t in f.temps if sum(1 for g in best[1] if t in g.temps) > 1}
-        own = [t for t in f.temps if t not in shared] or sorted(f.temps)
-        t0 = own[0]
-        v = temps[t0][0][0]
-        if t0 in shared:              # the line adds up two stats: take off what the others give at least
-            v -= sum(g.span(t0)[0] for g in best[1] if g is not f and t0 in g.temps)
-        tier, above = f.tier_of(t0, v)
-        ls = [x[1] for t in f.temps for x in temps.get(t, [])]
-        used |= set(ls)
-        fl = set().union(*[x[2] for t in f.temps for x in temps.get(t, [])])
-        out.append(Match(f, tier, ls, above, fl))
+    if best:
+        combo, assign = best[1], best[2]
+        for f in combo:
+            mine = assign[f]                       # template -> (value, text, flags, shared with)
+            own = [t for t in f.temps if not mine[t][3]] or sorted(f.temps)
+            t0 = own[0]
+            v, _text, _fl, others = mine[t0]
+            tier, above = f.tier_of(t0, v)
+            if others:                             # the line adds up several stats: take off what the others give
+                lo_o = hi_o = 0.0
+                for g in others:
+                    gt = [t for t in g.temps if not assign[g][t][3]]
+                    gtier = g.tier_of(gt[0], assign[g][gt[0]][0])[0] if gt else len(g.tiers)
+                    lo, hi = _tier_range(g, t0, gtier)
+                    lo_o, hi_o = lo_o + lo, hi_o + hi
+                tier, _a = f.tier_of(t0, v - (lo_o + hi_o) / 2)
+                top = _tier_range(f, t0, 1)[1]
+                above = v - hi_o > top + 1e-6
+            ls = [mine[t][1] for t in f.temps]
+            used |= set(ls)
+            fl = set().union(*[mine[t][2] for t in f.temps])
+            out.append(Match(f, tier, ls, above, fl))
     out.sort(key=lambda m: (m.side != "prefix", min(item_index(item, l) for l in m.lines) if m.lines else 99))
     return out, [l[2] for l in lines if l[2] not in used]
 
 
-def item_index(item, text):
-    return next((i for i, (t, _f) in enumerate(item.mods) if t == text), 99)
+def _tier_range(f, temp, tier):
+    parts = f.tiers[max(0, min(tier, len(f.tiers)) - 1)][3]
+    return next(((lo, hi) for t, lo, hi in parts if t == temp), (0, 0))
 
 
-def _fits(combo, temps, cap):
-    """Families that can all be on one item: each once per mod group, at most `cap` prefixes and suffixes, and
-    every line's value within what they can roll together (a little over the top is allowed: sanctified)."""
+def _assign(combo, temps, cap):
+    """None if these families can't all be on one item (each family once, at most `cap` prefixes and suffixes,
+    every value within what they can roll), else (lines left unexplained, {family: {template: (value, text, flags,
+    [other families adding to the same line])}}). Several lines with one pattern go one family each, biggest value
+    to the family that rolls highest; one line with several families is their sum. A little over the top is allowed
+    (a sanctified item: x1.22)."""
     if sum(1 for f in combo if f.side == "prefix") > cap or sum(1 for f in combo if f.side == "suffix") > cap:
-        return False
-    seen = set()
-    for f in combo:
-        key = (f.side, f.family)
-        if key in seen:
-            return False
-        seen.add(key)
+        return None
+    if len({(f.side, f.family) for f in combo}) < len(combo):
+        return None
+    miss, out = 0, {f: {} for f in combo}
     for t, vals in temps.items():
         on = [f for f in combo if t in f.temps]
         if not on:
+            miss += len(vals)
             continue
-        lo = sum(f.span(t)[0] for f in on)
-        hi = sum(f.span(t)[1] for f in on)
-        v = vals[0][0]
-        if v < lo - 1e-6 or v > hi * 1.25 + 1e-6:
-            return False
-    return True
+        if len(vals) == 1:
+            v, text, fl = vals[0]
+            lo = sum(f.span(t)[0] for f in on)
+            hi = sum(f.span(t)[1] for f in on)
+            if v < lo - 1e-6 or v > hi * 1.25 + 1e-6:
+                return None
+            for f in on:
+                out[f][t] = (v, text, fl, [g for g in on if g is not f])
+            continue
+        if len(on) > len(vals):
+            return None
+        fs = sorted(on, key=lambda f: -f.span(t)[1])
+        vs = sorted(vals, key=lambda x: -x[0])
+        for f, (v, text, fl) in zip(fs, vs):
+            lo, hi = f.span(t)
+            if v < lo - 1e-6 or v > hi * 1.25 + 1e-6:
+                return None
+            out[f][t] = (v, text, fl, [])
+        miss += len(vals) - len(on)
+    return miss, out
+
+
+def item_index(item, text):
+    return next((i for i, (t, _f) in enumerate(item.mods) if t == text), 99)
 
 
 def auto_ilvl(matches, floors):
