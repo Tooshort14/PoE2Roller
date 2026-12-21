@@ -105,6 +105,8 @@ def hint(info, side_of=None):
         return {"level": "no", "wanted": [], "text": "A unique: its stats can't be crafted."}
     if info.get("corrupted"):
         return {"level": "no", "wanted": [], "text": "Corrupted: it can't be crafted any more."}
+    if info.get("unidentified"):
+        return {"level": "no", "wanted": [], "text": "Unidentified: identify it first to see its stats."}
     got = []
     for m in info.get("mods", []):
         if "desecrated" in (m.get("flags") or "").lower() and m.get("tier") is None:
@@ -137,8 +139,8 @@ def hint(info, side_of=None):
         return {"level": "maybe", "wanted": got, "text": f"Maybe: 1 top-tier stat players want on {noun(cls)} "
                                                          f"({labels}), {more}."}
     if got:
-        return {"level": "no", "wanted": got, "text": f"Good stats ({labels}) but no room to add more: price it as it "
-                                                      "is."}
+        return {"level": "full", "wanted": got, "text": f"Good stats ({labels}) but no room to add more: price it as "
+                                                        "it is."}
     return {"level": "no", "wanted": [], "text": f"Probably not worth crafting on: no top-tier stat from the list for "
                                                  f"{noun(cls)}."}
 

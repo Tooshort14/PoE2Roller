@@ -4614,8 +4614,9 @@ class App(tk.Tk):
         if hint and hint["text"]:
             tk.Label(inner, text=hint["text"], bg=CARD, fg=self.AP_HINT_COL.get(hint["level"], MUTED),
                      font=("Segoe UI", 9), wraplength=330, justify="left").pack(anchor="w", pady=(6, 0))
-        if res.get("item_class") in self.pool.data and (res.get("rarity") or "").lower() in ("normal", "magic", "rare"):
-            ab = tk.Label(inner, text="Appraise (checks the trade site)  ▸", bg="#3a2f1b", fg=ACCENT,
+        if hint and hint["level"] in ("look", "maybe", "full", ""):
+            ab = tk.Label(inner, text=("Price it (checks the trade site)  ▸" if hint["level"] == "full" else
+                                       "Appraise (checks the trade site)  ▸"), bg="#3a2f1b", fg=ACCENT,
                           font=("Segoe UI", 9), padx=8, pady=3, cursor="hand2")
             ab.pack(anchor="w", pady=(6, 0))
             ab.bind("<Button-1>", lambda e: (pop.destroy(), self._ap_start(getattr(self, "chk_text", "") or ""),
@@ -4629,7 +4630,7 @@ class App(tk.Tk):
     # =====================================================================
     # Appraise: is an item worth crafting on? (poe2_appraise)
     # =====================================================================
-    AP_HINT_COL = {"look": GREEN, "maybe": ACCENT, "no": MUTED, "": MUTED}
+    AP_HINT_COL = {"look": GREEN, "maybe": ACCENT, "full": ACCENT, "no": MUTED, "": MUTED}
     AP_COL = {"worth": GREEN, "gamble": ORANGE, "no": RED, "unknown": MUTED}
 
     def _build_appraise_tab(self):
@@ -4680,8 +4681,9 @@ class App(tk.Tk):
         cls, base = info.get("item_class"), info.get("base")
         if cls not in self.pool.data:
             return None
-        info = dict(info, corrupted=any(l.strip().lower() in ("corrupted", "twice corrupted")
-                                        for l in (text or "").splitlines()))
+        lines = [l.strip().lower() for l in (text or "").splitlines()]
+        info = dict(info, corrupted=any(l in ("corrupted", "twice corrupted") for l in lines),
+                    unidentified="unidentified" in lines)
         one = self.pool.data[cls].get(base) or next(iter(self.pool.data[cls].values()))
         fams = PC.families(one, self.extra.names)
 
@@ -4866,6 +4868,14 @@ class App(tk.Tk):
             out["league"] = lg
             job["index"] = TR.StatIndex(TR.load_stats(os.path.join(DATA_DIR, "trade_stats.json")))
             keep_lines = [PC.tier_lines(f, t, job["ilvl"], names, "low")[0] for f, t in job["keep"]]
+            if sum(job["room"].values()) <= 0:   # no open slot: nothing to add, only a price as it is
+                q2, _sk = self._ap_query(job, keep_lines, rarity=job["rarity"] if job["rarity"] in ("magic", "rare")
+                                         else None)
+                _t2, rows2 = client.listings(q2, lg)
+                out["as_is"] = TR.seller_summary([(to_div(p), who) for p, who in rows2])
+                out["as_is_url"] = TR.search_url(q2, lg)
+                raise LookupError("no open slot, so there's nothing to add. Crafting could only swap a stat, which "
+                                  "Appraise doesn't plan")
             # 1. what the dearest rares with these stats also have
             q, skipped = self._ap_query(job, keep_lines, rarity="rare", sort="desc")
             if skipped:
@@ -4965,7 +4975,9 @@ class App(tk.Tk):
         if out["error"] and not out["finishes"]:
             card = tk.Frame(box, bg=CARD, highlightthickness=1, highlightbackground=BORDER, padx=16, pady=12)
             card.grid(row=0, column=0, sticky="ew")
-            tk.Label(card, text="Unknown", bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 16)).pack(anchor="w")
+            full = sum(job["room"].values()) <= 0
+            tk.Label(card, text="Use it or sell it as it is" if full else "Unknown", bg=CARD,
+                     fg=ACCENT if full else MUTED, font=("Segoe UI Semibold", 16)).pack(anchor="w")
             err = out["error"].replace("Unknown: ", "")
             tk.Label(card, text=err[:1].upper() + err[1:], bg=CARD, fg=MUTED,
                      font=("Segoe UI", 9), wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))

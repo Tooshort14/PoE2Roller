@@ -65,6 +65,9 @@ check(AP.hint(one)["level"] == "maybe", AP.hint(one))
 low = dict(info, mods=[dict(r, tier=5) for r in info["mods"]])
 check(AP.hint(low)["level"] == "no" and "Probably not" in AP.hint(low)["text"], AP.hint(low))
 check(AP.hint(dict(info, corrupted=True))["level"] == "no", "corrupted")
+check(AP.hint(dict(info, unidentified=True))["text"].startswith("Unidentified"), "unidentified")
+full = dict(info, rarity="Rare", open={"prefix": 0, "suffix": 0, "cap": 3})
+check(AP.hint(full)["level"] == "full" and "price it as it is" in AP.hint(full)["text"], AP.hint(full))
 check(AP.hint(dict(info, rarity="Unique"))["level"] == "no", "unique")
 check(AP.hint({"item_class": "Jewels", "mods": []})["level"] == "", "no list for jewels: says so")
 boots_full = {"item_class": "Boots", "rarity": "Rare", "open": {"prefix": 0, "suffix": 1},
@@ -133,6 +136,9 @@ check("_ap_start" in inspect.getsource(m.App._build_check_tab), "Item check has 
 h = a._ap_hint(info, helm)
 check(h["level"] == "look", h)
 check(a._ap_hint(info, helm + "Corrupted\n")["level"] == "no", "a corrupted copy: no")
+check(a._ap_hint(info, helm + "Unidentified\n")["text"].startswith("Unidentified"), "an unidentified copy")
+src_pop = inspect.getsource(m.App._check_popup)
+check('hint["level"] in ("look", "maybe", "full", "")' in src_pop, "no Appraise button when there's nothing to build on")
 
 
 class SyncThread:
@@ -217,6 +223,16 @@ STATE.update(as_is=5, sell=4.0, n=3)
 a._ap_start(helm)
 check(a.ap_last["error"].startswith("Unknown: only 3 rares") and not a.ap_last["finishes"], a.ap_last["error"])
 STATE["n"] = 20
+# a full rare: priced as it is, no market reading and no planner
+full_txt = helm.replace("Rarity: Magic", "Rarity: Rare").replace("Gladiatorial Helm\n", "Doom Crown\nGladiatorial Helm\n")
+fi = AX.analyze_item(full_txt, a.affixes, a.pool, a.extra)
+calls.clear(); queries.clear()
+orig_job = m.App._ap_job
+m.App._ap_job = lambda self, info, text: dict(orig_job(self, info, text), room={"prefix": 0, "suffix": 0})
+a._ap_start(full_txt)
+m.App._ap_job = orig_job
+check(not calls and [k for k, q in queries] == ["listings"] and a.ap_last["as_is"] and
+      "no open slot" in a.ap_last["error"], (calls, [k for k, q in queries], a.ap_last["error"]))
 # a list stat at a low tier isn't built on; no prices loaded: nothing is asked
 weak = helm.replace("(Tier: 1)", "(Tier: 6)")
 queries.clear()
