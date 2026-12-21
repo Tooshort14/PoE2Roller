@@ -488,3 +488,6 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   Chaos / Exalted / Divine (or under 30 Augmentation / Regal / Transmutation) -> "⚠ ... look price-fixed" line in F7,
   the planner market check and My shop (no price drop then). Live check 2026-12-21: the 20 cheapest rare Rattling
   Sceptres were 1 Regal / 3 Aug / 3 Transmute from 20 sellers (normal junk, no warning).
+- Tried in the game 2026-12-21: F7 on the rare sceptre -> "11 Ex – 12 Ex · From 7 sellers with 5 of its 5 stats
+  (close matches) · Cheapest 1.2 Ex · 7 listed in all", nothing cut off. Not seen live yet: the orange
+  1-2 seller line, the price-fixing warning, My shop and the planner market check (stub-tested).

@@ -91,8 +91,9 @@ Done means all seven steps are finished or the report says which one wasn't and 
 - The owner works on the main monitor. Test windows open on the left side of the second monitor, never at +40+40.
 - Chrome stays open and untouched: view-only, never click, type in or close it. Check it's in the granted apps
   before a screenshot, or it gets hidden.
-- Full-screen control hides Discord every time, even with the owner's OK: use it only when the owner is away.
-  Otherwise use background control, or ask the owner to do the in-game step. Never click Discord or the taskbar; to put the game in front, click an empty inventory cell, not the
+- Full-screen control hides every app that isn't granted, Discord included. Before taking the screen, grant
+  Discord (it's on the second monitor) so it stays open, and never click, type in or close it. Prefer background
+  control. Keys go to the app in front: check the game is in front before pressing any. Never click Discord or the taskbar; to put the game in front, click an empty inventory cell, not the
   bottom edge (that's the taskbar when the game isn't in front).
 - Never touch password prompts. Use dry run for in-game tests.
 - Start PoE2 only through Steam (`claude_test\start_poe2_steam.bat`): the standalone client isn't installed and
