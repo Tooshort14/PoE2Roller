@@ -641,7 +641,10 @@ def stats_box(base, cls, base_stats, rows, ilvl, view, names, item=None, title=N
             implicits.append((text, "rune" if "rune" in flags else "enchant" if "enchant" in flags else "implicit"))
         for text, flags in item.mods:
             kind = next((k for k in ("crafted", "fractured", "desecrated", "rune", "corrupted") if k in flags), "mod")
-            mods.append((text, "essence" if kind == "crafted" else kind))
+            if kind == "rune":                   # a socketed rune's line sits above the mods, as in the game
+                implicits.append((text, "rune"))
+            else:
+                mods.append((text, "essence" if kind == "crafted" else kind))
         title, ilvl = title or item.name, item.ilvl or ilvl
     else:
         implicits = [(t, "implicit") for t in info.get("imp", [])]

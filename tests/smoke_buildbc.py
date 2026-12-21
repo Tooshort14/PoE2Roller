@@ -49,6 +49,10 @@ a._g_set_floor(fire, 2)
 a._g_set_floor(light, 2)
 check(int(a.vars["g_ilvl"].get()) == 80, ("item level re-picked: 71 would do, but the base drops at 80",
                                          a.vars["g_ilvl"].get()))
+a._g_set_floor(fire, 1)
+check("(+41% to Fire Resistance needs it)" in a.g_status.config.call_args_list[-1][1]["text"],
+      a.g_status.config.call_args_list[-1][1]["text"])
+a._g_set_floor(fire, 2)
 check(a.g_routes is None, "a new floor clears the old routes")
 fl = json.loads(a.vars["pb_floors"].get())
 key = a._pb_key(a.pb.stage("Early maps").items[0])
@@ -59,6 +63,7 @@ check(json.loads(a.vars["g_targets"].get())[life]["floor"] == 4, "picking the it
 a.vars["g_targets"].set(json.dumps([{"affix": "Prefix", "family": "IncreasedLife", "depth": 2, "group": "Must have"}]))
 check(a._g_row_floor(json.loads(a.vars["g_targets"].get())[0]) == 2, "depth 2 at 82 = T2 or better")
 check("_g_set_floor" in inspect.getsource(m.App._g_show_goal), "the drop-down is on the stat list")
+check("self.pb_price_btn = pf.w" in inspect.getsource(m.App._build_pb_card), "the Price button is the button itself")
 a._pb_pick(0)
 print(ok, "B1 checks passed")
 
@@ -100,7 +105,7 @@ check(any(p[0] == "Armour" and "-" in p[1] and p[2] for p in box["props"]), box[
 it = PC.PobItem("Helmet", HELM_TXT) if (HELM_TXT := ns["HELM"]) else None
 box = PC.stats_box(it.base, "Helmets", bs, [], 84, "build", names, item=it)
 check(box["title"] == "Sun Helmet" and ("+152 to maximum Life", "mod") in box["mods"], box["mods"])
-check(("+12% to Fire Resistance", "rune") in box["implicits"] + box["mods"], (box["implicits"], box["mods"]))
+check(("+12% to Fire Resistance", "rune") in box["implicits"], ("the rune line sits above the mods", box["implicits"]))
 check(("Armour", "557", True) in box["props"] and box["quality_note"], box["props"])
 # the app's box
 a._pb_pick(0)

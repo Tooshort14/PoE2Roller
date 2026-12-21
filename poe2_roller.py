@@ -5749,8 +5749,10 @@ class App(tk.Tk):
         self.g_routes = None
         fam = self._g_fam(self.vars["g_class"].get(), self.vars["g_base"].get(), why.get("affix"),
                           why.get("family")) if why else None
+        need = (PC.tier_lines(fam, self._g_row_floor(why) or 1, lvl, self.extra.names, "low") or [""])[0] if fam \
+            else ""
         self.g_status.config(text=f"Item level {lvl}: " + (
-            f"the lowest that rolls every tier you picked ({self._g_fam_label(why)} needs it)." if fam else
+            f"the lowest that rolls every tier you picked ({need or self._g_fam_label(why)} needs it)." if fam else
             f"the lowest {self.vars['g_base'].get()} drops at.") + " You can still change it. Then Find routes.",
             fg=MUTED)
         self._g_show_goal()
@@ -6173,10 +6175,11 @@ class App(tk.Tk):
         self._build_pb_card(root, 1)
         c1, f1 = self._card(root, "THE ITEM AND THE STATS YOU WANT")
         c1.grid(row=2, column=0, sticky="ew", pady=(0, 12))
-        f1.columnconfigure(2, weight=1)
-        # the game-style hover box: empty until an item type is picked, then it fills in as stats are chosen
+        f1.columnconfigure(1, weight=1)
+        # the game-style hover box: empty until an item type is picked, then it fills in as stats are chosen.
+        # It sits above the item settings so the stats list keeps its width on a 1300 px window.
         boxw = tk.Frame(f1, bg=CARD)
-        boxw.grid(row=1, column=0, sticky="nw", padx=(0, 24))
+        boxw.grid(row=1, column=0, sticky="nw", padx=(0, 26), pady=(0, 14))
         self.g_box_tabs = tk.Frame(boxw, bg=CARD)
         self.g_box_tabs.pack(fill="x", pady=(0, 6))
         self.g_box = tk.Frame(boxw, bg=self.BOX_BG, highlightthickness=1, highlightbackground=self.BOX_EDGE,
@@ -6186,7 +6189,7 @@ class App(tk.Tk):
                                    anchor="w", wraplength=self.BOX_W)
         self.g_box_note.pack(fill="x", pady=(4, 0))
         left = ttk.Frame(f1, style="Card.TFrame")
-        left.grid(row=1, column=1, sticky="nw", padx=(0, 26))
+        left.grid(row=2, column=0, sticky="nw", padx=(0, 26))
         self.g_item_lbl = tk.Label(left, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11), anchor="w",
                                    justify="left")
         self.g_item_lbl.grid(row=0, column=0, columnspan=3, sticky="w")
@@ -6225,7 +6228,7 @@ class App(tk.Tk):
             row=9, column=0, columnspan=3, sticky="w", pady=(6, 0))
 
         right = ttk.Frame(f1, style="Card.TFrame")
-        right.grid(row=1, column=2, sticky="new")
+        right.grid(row=1, column=1, rowspan=2, sticky="new")
         right.columnconfigure(0, weight=1)
         rt = ttk.Frame(right, style="Card.TFrame")
         rt.grid(row=0, column=0, sticky="ew")
@@ -6343,12 +6346,12 @@ class App(tk.Tk):
         self.pb_save_title.pack(side="left")
         tk.Label(sh, text="  estimates", bg=FIELD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
         self.pb_stop_btn = ttk.Button(sh, text="Stop", command=self._pb_price_stop)
-        self.pb_price_btn = tipped(sh, ttk.Button, "For every rare here that isn't ticked Done: a craft estimate "
-                                                   "from the planner (about a minute each) and one search on the "
-                                                   "trade site for the same base with every stat at your floors. "
-                                                   "It only reads the trade site, one search at a time.",
-                                   text="Price this stage", style="Accent.TButton", command=self._pb_price_stage)
-        self.pb_price_btn.pack(side="right")
+        pf = tipped(sh, ttk.Button, "For every rare here that isn't ticked Done: a craft estimate from the planner "
+                                    "(about a minute each) and one search on the trade site for the same base with "
+                                    "every stat at your floors. It only reads the trade site, one search at a time.",
+                    text="Price this stage", style="Accent.TButton", command=self._pb_price_stage)
+        pf.pack(side="right")
+        self.pb_price_btn = pf.w
         self.pb_stop_btn.pack(side="right", padx=(0, 6))
         self.pb_stop_btn.pack_forget()
         self.pb_price_lbl = tk.Label(self.pb_save, text="", bg=FIELD, fg=MUTED, font=("Segoe UI", 9), anchor="w",

@@ -419,4 +419,18 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   folder's files with the same "link"), `PlannerBuild`, `planner_item`; app `_pb_load_file/_pb_load_path/_pb_reload`,
   saved pb_file. BUILD_FILE_HELP on an (i). Values under a stat's lowest tier count as its lowest tier.
   Mobalytics is never read by the app (their terms); the player downloads the file. Pohx zip: 72 of 73 lines matched.
-- Tests: tests/smoke_pobcraft.py.
+- Tests: tests/smoke_pobcraft.py, tests/smoke_buildbc.py (B and C).
+- B and C built 2026-12-20 (owner away; calls made alone, listed in the report): floors per stat ("T# or better"
+  drop-down with the tier's lowest roll; `_g_set_floor` re-picks the item level, never below the base, clears routes;
+  saved per build item in pb_floors). Stats box (`_g_show_box`, `PC.stats_box`): above the item settings so the stats
+  list keeps its width at 1300 px; defences = (base + flat) x (1 + %), 0% quality, rounded; requirements are the
+  base's; base data data/PoE2_base_stats.json (tools/build_base_stats.py, RePoE base_items + mods). Price this stage
+  (`_pb_price_stage`): per rare one white-base search, one finished-item search at the floor tiers' lowest rolls
+  (TradeClient.listings returns sellers; `TR.seller_summary` = each seller's cheapest copy, average of the 5 cheapest
+  sellers) and GD.best_routes (cheapest). A stat the trade site can't search makes buy unknown (never a search for any
+  item of the base). Under 3 sellers = unknown (`PC.MIN_SELLERS`). Saved in pb_prices with a signature of base, item
+  level and floors: other floors hide the old price. Find routes on a build item stores its best route there too.
+  Save-up (`PC.save_up`): cheapest mix, bad run = sum of each crafted item's 9-in-10 cost (an upper bound), craft all,
+  buy all, currencies of the crafted items; unknown items listed, never 0. Done ticks in pb_done. Warnings
+  (`PC.warnings`, `PC.corrupted_implicit`, `PC.later_stage_note`) on the tile (hover) and in the pick message.
+  Route search on the PC for the 6-stat test helmet: about 3.5 minutes; a stage of rares can take several minutes.
