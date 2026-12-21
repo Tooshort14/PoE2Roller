@@ -240,6 +240,10 @@ NO_RUNE = "No rune"
 GUIDE_DEPTHS = {1: "T1 only", 2: "T1 or T2", 3: "T1 to T3", 99: "Any tier"}
 GUIDE_DEPTH_OF = {v: k for k, v in GUIDE_DEPTHS.items()}
 GUIDE_GROUPS = ("Must have", "Any of")
+PB_HELP = ("Takes a Path of Building 2 code or a pobb.in link, nothing else. Build sites like Mobalytics, Maxroll or "
+           "poe.ninja aren't read directly: open the build there, find its Path of Building export (\"Copy PoB\", "
+           "\"Export to Path of Building\" or a pobb.in link), copy it, then click Paste. A guide with no PoB code: "
+           "copy its stat lines and use Paste item below.")
 RUNE_TIP = ("A socket-bound rune (Runes of Aldur) in one of the item's Augment sockets lets Chaos, Exalted and the "
             "other currencies also roll that rune's modifiers, e.g. Uhtred's Sidereus in boots: Chronomancy "
             "modifiers. How likely they are is hidden in the game files. Thrud's Might on claws, daggers, flails, "
@@ -5871,14 +5875,13 @@ class App(tk.Tk):
         hb = ttk.Frame(f, style="Card.TFrame")
         hb.grid(row=0, column=1, sticky="e")
         tipped(hb, ttk.Button, "In Path of Building 2: Import/Export Build > Generate, then Copy. Or copy a pobb.in "
-                               "link. Then click this: the build's items show here, one tab per item set.",
+                               "link. Then click this: the build's items show here, one tab per item set.\n\n" + PB_HELP,
                text="Paste PoB code or pobb.in link", command=self._pb_paste).pack(side="left")
         ttk.Button(hb, text="Forget build", command=self._pb_forget).pack(side="left", padx=(6, 0))
         self.pb_head = tk.Label(f, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 12), anchor="w")
         self.pb_head.grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        self.pb_note = tk.Label(f, text="Copy a Path of Building 2 code or a pobb.in link and click Paste: the "
-                                        "build's items show here. Click one to plan a craft like it.",
-                                bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=760)
+        self.pb_note = tk.Label(f, text=PB_HELP, bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left",
+                                wraplength=760)
         self.pb_note.grid(row=2, column=0, columnspan=2, sticky="w")
         self.pb_tabs = tk.Frame(f, bg=CARD)
         self.pb_tabs.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(10, 0))
@@ -5900,7 +5903,8 @@ class App(tk.Tk):
             self.pb_note.config(text=why, fg=RED)
             return
         if not url:
-            self._pb_load(text)
+            if not self._pb_load(text, quiet=True):
+                self.pb_note.config(text="That isn't a Path of Building code. " + PB_HELP, fg=RED)
             return
         self.pb_note.config(text="Reading the build from pobb.in...", fg=MUTED)
 

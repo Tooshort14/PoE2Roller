@@ -44,7 +44,8 @@ def build_link(text):
     if host.endswith("poe.ninja"):
         return None, ("poe.ninja doesn't let apps read its builds: open the build there, copy its Path of Building "
                       "code and paste that.")
-    return None, f"Links from {host} aren't read: paste a pobb.in link or the Path of Building code."
+    return None, (f"Links from {host} aren't read: open the build there, copy its Path of Building code or pobb.in "
+                  "link, and paste that.")
 
 
 def fetch_code(url, version, opener=None, timeout=15):

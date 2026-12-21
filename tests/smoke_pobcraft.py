@@ -240,6 +240,14 @@ a = m.App()
 a.clog.enabled = False
 a.vars["pb_stage"].set(""); a.vars["build_code"].set("")          # a previous run's saved settings
 check(hasattr(a, "pb_box") and "_build_pb_card" in inspect.getsource(m.App._build_guide_tab), "My build card on the planner")
+# what it takes, and where to get it, said on the card before anything is pasted
+check(m.PB_HELP.startswith("Takes a Path of Building 2 code or a pobb.in link") and "Mobalytics" in m.PB_HELP
+      and "Paste item" in m.PB_HELP, m.PB_HELP)
+src_card = inspect.getsource(m.App._build_pb_card)
+check(src_card.count("PB_HELP") >= 2, "help shown on the card and in the button's (i)")
+a._clip_get = lambda: "Just some words"
+a._pb_paste()
+check("pobb.in" in a.pb_note.config.call_args_list[-1][1]["text"], "anything else: says what it takes")
 a._clip_get = lambda: encode(XML)
 a._pb_paste()
 check(a.pb and [s.title for s in a.pb.stages] == ["Campaign", "Early maps", "Late maps"], "pasted code loads")
