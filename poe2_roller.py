@@ -80,6 +80,28 @@ IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform.startswith("win")
 COPY_KEYS = ("command", "alt", "c") if IS_MAC else ("ctrl", "alt", "c")   # PoE2's advanced item copy
 COPY_NAME = "Cmd+Option+C" if IS_MAC else "Ctrl+Alt+C"
+# How long the copy keys stay down. Pressed and let go with no gap, PoE2 misses the Alt going up and keeps the
+# hovered item's box pinned on screen until Alt is pressed again (seen in the game 2026-12-21; Exiled Exchange 2
+# issue #124 found the same and fixed it with a short hold).
+COPY_HOLD = 0.06
+
+
+def send_copy():
+    """Press the game's advanced item copy: each key down, a short hold, then each key up, last first. The keys always
+    go up, even after an error. Never in the Safe edition."""
+    if SAFE or pyautogui is None:
+        raise RuntimeError("The Safe edition never presses keys.")
+    down = []
+    try:
+        for k in COPY_KEYS:
+            pyautogui.keyDown(k)
+            down.append(k)
+            time.sleep(0.01)
+        time.sleep(COPY_HOLD)
+    finally:
+        for k in reversed(down):
+            pyautogui.keyUp(k)
+            time.sleep(0.02)
 
 
 # ---- where settings and logs live ----
@@ -4481,7 +4503,7 @@ class App(tk.Tk):
                     pyperclip.copy("")
                 except Exception:
                     pass
-                pyautogui.hotkey(*COPY_KEYS)
+                send_copy()
                 text = ""
                 for _ in range(30):
                     time.sleep(0.03)
@@ -4519,7 +4541,7 @@ class App(tk.Tk):
                     pyperclip.copy("")
                 except Exception:
                     pass
-                pyautogui.hotkey(*COPY_KEYS)
+                send_copy()
                 text = ""
                 for _ in range(30):
                     time.sleep(0.03)
@@ -10761,7 +10783,7 @@ class App(tk.Tk):
                 pyperclip.copy(marker)
             except Exception:
                 return ""                          # can't clear the clipboard: never risk reading an old item
-            pyautogui.hotkey(*COPY_KEYS)
+            send_copy()
             waited = 0
             while waited < cfg["copy_ms"] + (150 if quick else 400):
                 self._sleep(25)

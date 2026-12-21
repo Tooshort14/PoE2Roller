@@ -48,3 +48,51 @@ assert a.chk_lines[1:] == ["[100%] Unique: 25(15-25)% increased Movement Speed",
                            "[13%] Unique: 54(50-80)% increased Evasion Rating",
                            "[—] Unique: Physical Damage is Pinning — Unscalable Value"], a.chk_lines
 print("unique check OK")
+
+# F6/F7/craft odds copy (2026-12-21, found in the game): pressed with no gap, PoE2 missed the Alt going up and left
+# the hovered item's box pinned. Each key goes down, a short hold, then up last-first; always up after an error.
+import inspect as _insp
+ev = []
+
+
+class _Rec:
+    def keyDown(self, k): ev.append(("down", k))
+    def keyUp(self, k): ev.append(("up", k))
+
+
+_old_pg, _old_sleep, _old_safe = m.pyautogui, m.time.sleep, m.SAFE
+m.pyautogui, m.SAFE = _Rec(), False
+naps = []
+m.time.sleep = lambda s: (naps.append(s), ev.append(("wait", s)))
+m.send_copy()
+assert [e for e in ev if e[0] != "wait"] == [("down", "ctrl"), ("down", "alt"), ("down", "c"), ("up", "c"),
+                                             ("up", "alt"), ("up", "ctrl")], ev
+i_up = ev.index(("up", "c"))
+assert sum(e[1] for e in ev[:i_up] if e[0] == "wait") >= m.COPY_HOLD, ("a hold before the keys go up", ev)
+assert any(e[0] == "wait" for e in ev[ev.index(("up", "alt")) - 1:ev.index(("up", "alt"))]), "a gap before Alt goes up"
+ev.clear()
+
+
+class _Boom(_Rec):
+    def keyDown(self, k):
+        if k == "c":
+            raise OSError("no input")
+        ev.append(("down", k))
+
+
+m.pyautogui = _Boom()
+try:
+    m.send_copy()
+except OSError:
+    pass
+assert [e for e in ev if e[0] == "up"] == [("up", "alt"), ("up", "ctrl")], ("keys go up after an error", ev)
+m.SAFE = True
+try:
+    m.send_copy()
+    raise AssertionError("Safe edition pressed keys")
+except RuntimeError:
+    pass
+m.pyautogui, m.time.sleep, m.SAFE = _old_pg, _old_sleep, _old_safe
+src_all = _insp.getsource(m)
+assert "pyautogui.hotkey(*COPY_KEYS)" not in src_all and src_all.count("send_copy()") >= 3, "every copy uses send_copy"
+print("copy keys OK")
