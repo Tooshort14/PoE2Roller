@@ -159,6 +159,8 @@ floors[("suffix", "FireResistance")] = 2
 floors[("suffix", "LightningResistance")] = 2
 lvl2, why2 = PC.auto_ilvl(ms, floors)
 check(lvl2 == 71, lvl2)
+lvl3, why3 = PC.auto_ilvl(ms, floors, pool.level("Helmets", "Gladiatorial Helm"))
+check(lvl3 == 80 and why3 is None, "never below the base's drop level (Gladiatorial Helm: 80)")
 life = next(m for m in ms if m.family == "IncreasedLife")
 check(life.fam.depth_at(4, 82) == 4 and life.fam.depth_at(4, 54) == 2 and life.fam.depth_at(2, 40) == 0,
       (life.fam.depth_at(4, 82), life.fam.depth_at(4, 54), life.fam.depth_at(2, 40)))

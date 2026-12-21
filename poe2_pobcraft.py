@@ -404,9 +404,10 @@ def item_index(item, text):
     return next((i for i, (t, _f) in enumerate(item.mods) if t == text), 99)
 
 
-def auto_ilvl(matches, floors):
-    """(item level, the match that needs it): the lowest item level that can roll every floor tier."""
-    best, why = 1, None
+def auto_ilvl(matches, floors, base_level=1):
+    """(item level, the match that needs it): the lowest item level that can roll every floor tier, and never below
+    the level the base drops at (an Imperial Greathelm is item level 80 at least). why None = the base decides."""
+    best, why = max(1, base_level or 1), None
     for m in matches:
         lvl = m.fam.level(floors.get((m.side, m.family), m.tier))
         if lvl > best:

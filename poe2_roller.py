@@ -6036,7 +6036,7 @@ class App(tk.Tk):
         elif not ms:
             sub, note, col = item.base, "No stats the planner knows.", MUTED
         else:
-            lvl, _why = PC.auto_ilvl(ms, {})
+            lvl, _why = PC.auto_ilvl(ms, {}, self.pool.level(cls, item.base))
             sub = f"{item.base}  ·  ilvl {lvl}"
             npre = sum(1 for m in ms if m.side == "prefix")
             note = f"{len(ms) + len(ess)} stats  ·  {npre} prefix{'es' if npre != 1 else ''}, {len(ms) - npre} " \
@@ -6074,7 +6074,7 @@ class App(tk.Tk):
         if not rows:
             self.pb_note.config(text=f"{item.name}: no stats the planner knows.", fg=ORANGE)
             return
-        lvl, why = PC.auto_ilvl(ms, {})
+        lvl, why = PC.auto_ilvl(ms, {}, self.pool.level(cls, item.base))
         self.vars["g_ilvl"].set(lvl)
         self.vars["g_class"].set(cls)
         self.vars["g_base"].set(item.base)
@@ -6095,7 +6095,7 @@ class App(tk.Tk):
         self._pb_show()
         msg = (f"Loaded {item.name} ({self.vars['pb_stage'].get()}): {len(targets)} stats, each at least as good as "
                f"the build's. Item level {lvl}" + (f": {why.lines[0] if why.lines else why.family} needs it." if why
-                                                     else "."))
+                                                     else f": the lowest a {item.base} drops at."))
         if left:
             msg += f" Not planned: {', '.join(left[:3])}{'...' if len(left) > 3 else ''}."
         self.g_status.config(text=msg + " Then Find routes.", fg=GREEN)
