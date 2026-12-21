@@ -96,3 +96,20 @@ m.pyautogui, m.time.sleep, m.SAFE = _old_pg, _old_sleep, _old_safe
 src_all = _insp.getsource(m)
 assert "pyautogui.hotkey(*COPY_KEYS)" not in src_all and src_all.count("send_copy()") >= 3, "every copy uses send_copy"
 print("copy keys OK")
+
+# errors.log (2026-12-21): a click or a thread that raises is written down, not lost (pythonw has no console)
+import tempfile as _tf, threading as _th2
+m.ERROR_LOG = os.path.join(_tf.mkdtemp(), "errors.log")
+try:
+    raise ValueError("test boom")
+except ValueError:
+    a.report_callback_exception(*sys.exc_info())
+t = _th2.Thread(target=lambda: 1 / 0, name="test-thread")
+t.start(); t.join()
+log = open(m.ERROR_LOG, encoding="utf-8").read()
+assert "window" in log and "ValueError: test boom" in log and "thread test-thread" in log and "ZeroDivisionError" in log, log
+with open(m.ERROR_LOG, "a", encoding="utf-8") as f:
+    f.write("x" * 210_000)
+m.log_error("cap", ValueError, ValueError("after cap"), None)
+assert os.path.getsize(m.ERROR_LOG) < 120_000 and "after cap" in open(m.ERROR_LOG, encoding="utf-8").read(), "capped"
+print("errors.log OK")

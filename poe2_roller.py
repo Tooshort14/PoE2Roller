@@ -123,6 +123,30 @@ def _data_dir():
 DATA_DIR = _data_dir()
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(DATA_DIR, "poe2_roller_config.json")
+ERROR_LOG = os.path.join(DATA_DIR, "errors.log")       # program errors, so a bug in a click or a thread isn't lost
+
+
+def log_error(where, exc_type, exc, tb):
+    """Add one error with its traceback to errors.log (kept under about 200 KB: the oldest half goes)."""
+    import traceback
+    try:
+        text = "".join(traceback.format_exception(exc_type, exc, tb))
+        if os.path.exists(ERROR_LOG) and os.path.getsize(ERROR_LOG) > 200_000:
+            with open(ERROR_LOG, encoding="utf-8", errors="replace") as f:
+                keep = f.read()[-100_000:]
+            with open(ERROR_LOG, "w", encoding="utf-8") as f:
+                f.write(keep)
+        with open(ERROR_LOG, "a", encoding="utf-8") as f:
+            f.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} {APP_VERSION} {where}\n{text}\n")
+    except Exception:
+        pass
+
+
+def _thread_error(args):
+    log_error(f"thread {getattr(args.thread, 'name', '?')}", args.exc_type, args.exc_value, args.exc_traceback)
+
+
+threading.excepthook = _thread_error
 
 DEFAULTS = {
     "on_top": False,
@@ -1324,6 +1348,15 @@ class CraftOverlay:
 
 
 class App(tk.Tk):
+    def report_callback_exception(self, exc_type, exc, tb):
+        """A button, key or timer raised: write it to errors.log (pythonw has nowhere to print) and say so."""
+        log_error("window", exc_type, exc, tb)
+        try:
+            self._log(f"Something went wrong ({exc_type.__name__}: {exc}). It's saved in errors.log in the app's "
+                      "data folder: send that file with a bug report.", RED)
+        except Exception:
+            pass
+
     @staticmethod
     def _icon_path(name):
         """A picture of the program's icon (data/RollsOfExile*.png), or None when it isn't there (an install the old
