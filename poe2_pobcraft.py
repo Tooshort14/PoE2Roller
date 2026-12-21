@@ -184,7 +184,8 @@ class PobBuild:
             sets = [items]
         active = items.get("activeItemSet")
         for n, s in enumerate(sets, 1):
-            title = (s.get("title") or "").strip() or ("Default" if len(sets) == 1 else f"Set {s.get('id') or n}")
+            title = re.sub(r"\s*\{[^}]*\}\s*", " ", s.get("title") or "").strip()     # "Early maps {2}": loadout tag
+            title = title or ("Default" if len(sets) == 1 else f"Set {s.get('id') or n}")
             slots = {sl.get("name"): sl.get("itemId") for sl in s.findall("Slot")}
             got = []
             for name in SLOT_ORDER:
@@ -215,7 +216,7 @@ class PobBuild:
                     js.append(texts[iid])
             if not js:
                 continue
-            out.setdefault((sp.get("title") or "").strip(), js)
+            out.setdefault(re.sub(r"\s*\{[^}]*\}\s*", " ", sp.get("title") or "").strip(), js)
             if str(i) == str(act or 1):
                 out[""] = js
         return out

@@ -234,6 +234,9 @@ mg, lg = PC.match_item(gi, one, {**pool.rune_names, **extra.names}, extra.desecr
 check(not lg and any("GlobalIncreaseProjectileSkillGemLevel" in m.family for m in mg),
       "a rune's extra mods (Marksman) count")
 
+# PoB2 links an item set to a loadout by its title, with an "{id}" tag (PathOfBuilding-PoE2 #1865): not shown
+tagged = PC.PobBuild(encode(XML.replace('title="Early maps"', 'title="Early maps {2}"')))
+check([s.title for s in tagged.stages] == ["Campaign", "Early maps", "Late maps"], [s.title for s in tagged.stages])
 # ---- more stages from more codes (a guide site exports one stage per code)
 one = PC.PobBuild(encode(XML.replace('<ItemSet id="1" title="Campaign">', '<ItemSet id="1" title="Default">')))
 two = PC.PobBuild(encode(XML))
