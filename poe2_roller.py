@@ -36,6 +36,7 @@ import poe2_overlay as OV
 import poe2_luck as LK
 import poe2_vaal as VA
 import poe2_pobcraft as PC
+import poe2_appraise as AP
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -474,12 +475,12 @@ def tipped(parent, cls, tip, **kw):
 NAV_SECTIONS = (("craft", "CRAFT", ACCENT), ("items", "ITEMS", BLUE), ("market", "MARKET", GREEN),
                 ("trade", "TRADE & MAPS", SUFFIX_C))
 NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "Waystone roller": "⬢",
-             "Craft planner": "⎔", "Custom route": "✎", "Item check": "◎", "Vaal": "Ψ", "Stash scanner": "▦", "Search regex": "⌕",
+             "Craft planner": "⎔", "Custom route": "✎", "Item check": "◎", "Appraise": "⚖", "Vaal": "Ψ", "Stash scanner": "▦", "Search regex": "⌕",
              "Build": "⚔", "Prices": "◆", "Net worth": "◔", "Sales": "✉", "My shop": "¤",
              "Map tracker": "⌖", "Hotkeys": "⌨", "Settings": "⚙"}
 NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
              "Craft planner": "craft", "Custom route": "craft",
-             "Item check": "items", "Vaal": "items", "Stash scanner": "items", "Search regex": "items", "Build": "items",
+             "Item check": "items", "Appraise": "items", "Vaal": "items", "Stash scanner": "items", "Search regex": "items", "Build": "items",
              "Prices": "market", "Net worth": "market",
              "Sales": "trade", "My shop": "trade", "Map tracker": "trade", "Hotkeys": "trade",
              "Settings": "bottom"}
@@ -1642,6 +1643,8 @@ class App(tk.Tk):
         self._build_sc_tab()
         self.check_tab_index = self.tabs.index("end")
         self._build_check_tab()
+        self.appraise_tab_index = self.tabs.index("end")
+        self._build_appraise_tab()
         self._build_vaal_tab()
         self._build_build_tab()
         self._build_prices_tab()
@@ -2113,6 +2116,10 @@ class App(tk.Tk):
                                 "the Craft odds key (F11, Hotkeys page)." if SAFE else "hover an item and press the "
                                 "Craft odds key (F11, Hotkeys page)."), text="Craft odds",
                command=lambda: self.open_odds(getattr(self, "chk_text", "") or "")).pack(side="left", padx=(8, 0))
+        tipped(bar, ttk.Button, "Is it worth crafting on? Checks the built-in stat lists, then the trade site (3-4 "
+                                "searches) and the Craft planner, and says Worth crafting, A gamble, Not worth it or "
+                                "Unknown.", text="Appraise",
+               command=lambda: self._ap_start(getattr(self, "chk_text", "") or "")).pack(side="left", padx=(8, 0))
         ck = ttk.Checkbutton(bar, text="Show a popup at the mouse", variable=self.vars["check_popup"])
         ck.pack(side="left", padx=(14, 0))
         Tooltip(ck, f"When you press {hk_show(HOTKEYS['check'])} in the game, a small window with the tiers appears "
@@ -4600,11 +4607,442 @@ class App(tk.Tk):
                      font=("Segoe UI Semibold", 11)).pack(anchor="w", pady=(4, 0))
             for bad in wc["nogo"][:3]:          # (not x: x and y hold the popup's position)
                 tk.Label(inner, text="✗ " + bad["text"][:60], bg=CARD, fg=RED, font=("Segoe UI", 9)).pack(anchor="w")
+        try:
+            hint = self._ap_hint(res, getattr(self, "chk_text", "") or "")
+        except Exception:
+            hint = None
+        if hint and hint["text"]:
+            tk.Label(inner, text=hint["text"], bg=CARD, fg=self.AP_HINT_COL.get(hint["level"], MUTED),
+                     font=("Segoe UI", 9), wraplength=330, justify="left").pack(anchor="w", pady=(6, 0))
+        if res.get("item_class") in self.pool.data and (res.get("rarity") or "").lower() in ("normal", "magic", "rare"):
+            ab = tk.Label(inner, text="Appraise (checks the trade site)  ▸", bg="#3a2f1b", fg=ACCENT,
+                          font=("Segoe UI", 9), padx=8, pady=3, cursor="hand2")
+            ab.pack(anchor="w", pady=(6, 0))
+            ab.bind("<Button-1>", lambda e: (pop.destroy(), self._ap_start(getattr(self, "chk_text", "") or ""),
+                                             "break")[2])
         pop.update_idletasks()
         pop.geometry(f"+{int(x) + 24}+{int(y) + 16}")
         pop.bind("<Button-1>", lambda e: pop.destroy())
         self.chk_pop = pop
         self.after(9000, lambda: pop.winfo_exists() and pop.destroy())
+
+    # =====================================================================
+    # Appraise: is an item worth crafting on? (poe2_appraise)
+    # =====================================================================
+    AP_HINT_COL = {"look": GREEN, "maybe": ACCENT, "no": MUTED, "": MUTED}
+    AP_COL = {"worth": GREEN, "gamble": ORANGE, "no": RED, "unknown": MUTED}
+
+    def _build_appraise_tab(self):
+        self.ap_busy, self.ap_last = False, None
+        root = self._tab("Appraise")
+        root.columnconfigure(0, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        self._head(head, "Appraise", "Is this item worth crafting on? Copy it in the game " +
+                   (f"({COPY_NAME}) and click below, or press {hk_show(HOTKEYS['check'])} and click Appraise in the "
+                    "popup. Every number is an estimate."))
+        bar = tk.Frame(root, bg=BG)
+        bar.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        self.ap_btn = ttk.Button(bar, text="Appraise the copied item", style="Accent.TButton",
+                                 command=lambda: self._ap_start(self._clip_get()))
+        self.ap_btn.pack(side="left")
+        InfoIcon(bar, "1. The built-in lists say at once if the item has top-tier stats players want (no prices).\n"
+                      "2. The trade site: the dearest rares of the same base with your stats, and which other stats "
+                      "most of them have. That picks what to add.\n"
+                      "3. The Craft planner works out what finishing it from your item costs (average and unlucky), "
+                      "and the trade site what a finished one sells for, with the number of sellers.\n"
+                      "Worth crafting = it sells for more than even an unlucky craft costs (9 in 10 cost less). "
+                      "A gamble = more than the average cost only. Too few sellers = Unknown.\n"
+                      f"3 to 5 searches on the trade site per click, nothing else. Stat lists: {AP.WANTED_REV}, "
+                      "updated each league.").pack(side="left", padx=(6, 0))
+        self.ap_status = tk.Label(bar, text="", bg=BG, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left",
+                                  wraplength=760)
+        self.ap_status.pack(side="left", padx=(14, 0))
+        c1, f1 = self._card(root, "THE ITEM")
+        c1.grid(row=2, column=0, sticky="ew", pady=(0, 12))
+        f1.columnconfigure(1, weight=1)
+        self.ap_item = tk.Frame(f1, bg=self.BOX_BG, highlightthickness=1, highlightbackground=self.BOX_EDGE)
+        self.ap_item.grid(row=1, column=0, sticky="nw", padx=(0, 22))
+        right = tk.Frame(f1, bg=CARD)
+        right.grid(row=1, column=1, sticky="nsew")
+        self.ap_hint = tk.Label(right, text="Copy an item and click Appraise.", bg=CARD, fg=MUTED,
+                                font=("Segoe UI", 10), anchor="w", justify="left", wraplength=640)
+        self.ap_hint.pack(fill="x")
+        self.ap_extras = tk.Frame(right, bg=CARD)
+        self.ap_extras.pack(fill="x", pady=(10, 0))
+        self.ap_verdict = tk.Frame(root, bg=BG)
+        self.ap_verdict.grid(row=3, column=0, sticky="ew")
+        self.ap_verdict.columnconfigure(0, weight=1)
+        self._ap_draw_item(None, None)
+
+    def _ap_hint(self, info, text=""):
+        """The built-in lists' instant line for an analysed item, or None for item types the planner doesn't know."""
+        cls, base = info.get("item_class"), info.get("base")
+        if cls not in self.pool.data:
+            return None
+        info = dict(info, corrupted=any(l.strip().lower() in ("corrupted", "twice corrupted")
+                                        for l in (text or "").splitlines()))
+        one = self.pool.data[cls].get(base) or next(iter(self.pool.data[cls].values()))
+        fams = PC.families(one, self.extra.names)
+
+        def side_of(label):
+            f = next((f for f in fams if AP.wanted_label(cls, self.extra.names[f.tiers[0][0]][1]) == label), None)
+            return f.side if f else None
+        return AP.hint(info, side_of)
+
+    def _ap_draw_item(self, info, text):
+        box = self.ap_item
+        for w in box.winfo_children():
+            w.destroy()
+        bg = self.BOX_BG
+        inner = tk.Frame(box, bg=bg, padx=12, pady=10)
+        inner.pack()
+        tk.Frame(inner, bg=bg, width=self.BOX_W - 26, height=0).pack()
+        if not info:
+            tk.Label(inner, text="No item yet.", bg=bg, fg=MUTED, font=("Segoe UI", 9)).pack(pady=20)
+            return
+        rar = (info.get("rarity") or "").lower()
+        col = {"magic": "#8888ff", "rare": "#e9d58a", "unique": "#d4884a"}.get(rar, "#c8c8c8")
+        if info.get("name") and info.get("name") != info.get("base"):
+            tk.Label(inner, text=info["name"], bg=bg, fg=col, font=("Segoe UI Semibold", 10),
+                     wraplength=self.BOX_W - 30).pack()
+        tk.Label(inner, text=info.get("base") or "", bg=bg, fg=col, font=("Segoe UI Semibold", 10)).pack()
+        tk.Frame(inner, bg="#3a3226", height=1).pack(fill="x", pady=5)
+        tk.Label(inner, text=f"{(info.get('rarity') or '').capitalize()}  ·  Item Level: {info.get('ilvl') or '?'}",
+                 bg=bg, fg="#7f7f7f", font=("Segoe UI", 9)).pack()
+        tk.Frame(inner, bg="#3a3226", height=1).pack(fill="x", pady=5)
+        for mm in info.get("mods", []):
+            row = tk.Frame(inner, bg=bg)
+            row.pack(fill="x")
+            line = AX.plain_line((mm.get("lines") or [mm.get("name") or ""])[0])
+            tk.Label(row, text=line, bg=bg, fg="#8888ff", font=("Segoe UI", 9), wraplength=self.BOX_W - 80,
+                     justify="left").pack(side="left")
+            if mm.get("tier"):
+                tbg, tfg = self.tier_colors(mm["tier"])
+                tk.Label(row, text=f"T{mm['tier']}", bg=tbg, fg=tfg, font=("Segoe UI Semibold", 8),
+                         width=3).pack(side="right")
+        op = info.get("open") or {}
+        if op.get("cap"):
+            tk.Label(inner, text=f"Open: {op['prefix']} prefix, {op['suffix']} suffix", bg=bg, fg="#7f7f7f",
+                     font=("Segoe UI", 8)).pack(pady=(6, 0))
+
+    def _ap_start(self, text):
+        """Appraise an item (copied text): the instant hint now, then the market and the planner in the background."""
+        self.tabs.select(self.appraise_tab_index)
+        if self.ap_busy:
+            self.ap_status.config(text="Still appraising the last item...", fg=MUTED)
+            return
+        info = AX.analyze_item(text, self.affixes, self.pool, self.extra) if (text or "").strip() else None
+        if not info or not info.get("item_class"):
+            self.ap_status.config(text=f"No item on the clipboard: copy one in the game ({COPY_NAME}), then click "
+                                       "again.", fg=RED)
+            return
+        cls, base, rar = info["item_class"], info.get("base"), (info.get("rarity") or "").lower()
+        self._ap_draw_item(info, text)
+        for w in list(self.ap_extras.winfo_children()) + list(self.ap_verdict.winfo_children()):
+            w.destroy()
+        hint = self._ap_hint(info, text)
+        if hint is None or base not in self.pool.data.get(cls, {}):
+            self.ap_hint.config(text=f"{cls or 'This item type'} can't be appraised yet (the planner doesn't know it).",
+                                fg=MUTED)
+            return
+        self.ap_hint.config(text=hint["text"], fg=self.AP_HINT_COL.get(hint["level"], MUTED))
+        if rar not in ("normal", "magic", "rare") or (hint["level"] == "no" and not hint["wanted"]):
+            self.ap_status.config(text="Nothing to build on, so the trade site wasn't asked.", fg=MUTED)
+            return
+        job = self._ap_job(info, text)
+        if job is None:
+            self.ap_status.config(text="None of its stats is on the list for this item type, so there's nothing to "
+                                       "build on.", fg=MUTED)
+            return
+        prices = dict(self._g_prices())
+        if not prices:
+            self.ap_status.config(text="Prices aren't loaded yet: click Load prices on the Craft planner first.",
+                                  fg=RED)
+            return
+        self.ap_busy = True
+        self.ap_btn.state(["disabled"])
+        self.ap_status.config(text="Asking the trade site what sells...", fg=MUTED)
+        threading.Thread(target=self._ap_work, args=(job, prices), daemon=True).start()
+
+    def _ap_job(self, info, text):
+        """What the background work needs, read on the main thread. None when the item has no stat from the list."""
+        cls, base = info["item_class"], info["base"]
+        ilvl = int(info.get("ilvl") or 82)
+        one = self.pool.data[cls][base]
+        fams = PC.families(one, self.extra.names)
+        by = {(f.side, f.family): f for f in fams}
+        keep = []
+        for mm in info.get("mods", []):
+            f = by.get(((mm.get("kind") or "").lower(), mm.get("family")))
+            if f is None or not mm.get("tier"):
+                continue
+            label = AP.wanted_label(cls, " / ".join(mm.get("lines") or []))
+            if label and mm["tier"] <= AP.TOP:
+                keep.append((f, int(mm["tier"])))
+        if not keep:
+            return None
+        rar = (info.get("rarity") or "").lower()
+        if rar == "rare":
+            op = info.get("open") or {}
+            room = {"prefix": op.get("prefix", 0), "suffix": op.get("suffix", 0)}
+        else:
+            npre = sum(1 for mm in info.get("mods", []) if mm.get("kind") == "Prefix")
+            room = {"prefix": 3 - npre, "suffix": 3 - (len(info.get("mods", [])) - npre)}
+        pool = GD.Pool(one, ilvl, self.extra.desecrated_pool(cls, base), self.extra.names,
+                       self.extra.blood_pool(cls, base))
+        local = cls in TR.LOCAL_CLASSES or any(r["Category"] == "Weapons" for f in self.affixes.classes.get(cls, {})
+                                               .values() for r in f.tiers.get("T1", [])[:1])
+
+        def cpd_epc():
+            try:
+                return (float(str(self.vars["chaos_per_div"].get()).replace(",", "")),
+                        float(str(self.vars["ex_per_chaos"].get()).replace(",", "")))
+            except Exception:
+                return 0.0, 0.0
+        cpd, epc = cpd_epc()
+        fam_of = {}
+        for f, _t in keep:
+            fam_of[(f.side, f.family)] = self.affixes.family(cls, f.side.capitalize(), f.family, essence=True)
+        for f in fams:
+            if (f.side, f.family) not in fam_of:
+                try:
+                    fam_of[(f.side, f.family)] = self.affixes.family(cls, f.side.capitalize(), f.family, essence=True)
+                except Exception:
+                    pass
+        return {"info": info, "text": text, "cls": cls, "base": base, "ilvl": ilvl, "fams": fams, "keep": keep,
+                "room": room, "pool": pool, "local": local, "cpd": cpd, "epc": epc, "fam_of": fam_of,
+                "rarity": (info.get("rarity") or "").lower(), "start": GD.item_from_analysis(info, pool),
+                "ess": self.__dict__.get("_g_ess") or self._g_essences(),
+                "league": (self.vars["league"].get() or "").strip(), "manual": bool(self.vars["league_manual"].get()),
+                "all_omens": bool(self.vars["g_all_omens"].get())}
+
+    def _ap_query(self, job, lines, rarity=None, sort="asc"):
+        """A trade query for the job's base with these stat lines (each its lowest accepted roll)."""
+        index = job["index"]
+        q, _used, skipped = TR.finished_query(job["cls"], job["base"], job["ilvl"], [[l] for l in lines], len(lines),
+                                              index, job["local"])
+        if rarity:
+            q["query"]["filters"]["type_filters"]["filters"]["rarity"] = {"option": rarity}
+        q["sort"] = {"price": sort}
+        return q, skipped
+
+    def _ap_work(self, job, prices):
+        post = lambda fn: self.after(0, fn)
+        say = lambda t: post(lambda: self.ap_status.config(text=t, fg=MUTED))
+        cpd, epc = job["cpd"], job["epc"]
+        names = self.extra.names
+        omen = sorted(v for k, v in prices.items() if k.startswith("omen"))
+        med_omen = omen[len(omen) // 2] if omen else None
+
+        def price(nm):
+            v = self._g_price(nm, prices)
+            return med_omen if v is None and job["all_omens"] and nm.startswith("Omen") else v
+
+        def to_div(p):
+            c = TR.to_chaos(p, cpd, epc, prices) if p else None
+            return c / cpd if c is not None and cpd else None
+        out = {"job": job, "error": "", "counts": [], "n": 0, "as_is": None, "finishes": []}
+        try:
+            low_priority_thread()
+            client = self.__dict__.get("_g_trade") or TR.TradeClient(APP_VERSION)
+            self._g_trade = client
+            lg = job["league"]
+            if not job["manual"]:
+                try:
+                    lg = AX.pick_league(lg, AX.fetch_leagues())
+                except Exception:
+                    pass
+            lg = lg or "Standard"
+            out["league"] = lg
+            job["index"] = TR.StatIndex(TR.load_stats(os.path.join(DATA_DIR, "trade_stats.json")))
+            keep_lines = [PC.tier_lines(f, t, job["ilvl"], names, "low")[0] for f, t in job["keep"]]
+            # 1. what the dearest rares with these stats also have
+            q, skipped = self._ap_query(job, keep_lines, rarity="rare", sort="desc")
+            if skipped:
+                raise ValueError("the trade site can't search for " + skipped[0])
+            _tot, rows = client.items(q, lg, 20)
+            rows = [r for r in rows if r[0]]
+            out["n"] = len(rows)
+            keep_set = {(f.side, f.family) for f, _t in job["keep"]}
+            out["counts"] = AP.extra_counts([r[2] for r in rows], job["fams"], job["cls"], keep_set)
+            # 2. what it sells for as it is
+            say("Pricing it as it is...")
+            q2, _sk = self._ap_query(job, keep_lines, rarity=job["rarity"] if job["rarity"] in ("magic", "rare")
+                                     else None)
+            _t2, rows2 = client.listings(q2, lg)
+            s2 = TR.seller_summary([(to_div(p), who) for p, who in rows2])
+            out["as_is"] = s2
+            out["as_is_url"] = TR.search_url(q2, lg)
+            value = s2["low"] if s2 and s2["sellers"] >= AP.MIN_SELLERS else None
+            if out["n"] < AP.MIN_LISTINGS:
+                raise LookupError(f"only {out['n']} rares like this are listed: too few to learn what sells")
+            groups = set().union(*(f.groups for f, _t in job["keep"]))
+            targets = AP.finishes(out["counts"], out["n"], job["room"], groups)
+            if not targets:
+                raise LookupError("the dearest listings share no extra stat from the list that still fits")
+            for i, add in enumerate(targets):
+                lines = keep_lines + [PC.tier_lines(f, 2, job["ilvl"], names, "low")[0] for f in add]
+                say(f"Finish {i + 1} of {len(targets)}: checking what it sells for...")
+                q3, sk3 = self._ap_query(job, lines, rarity="rare")
+                fin = {"add": add, "lines": lines, "sell": None, "sellers": 0, "url": ""}
+                if not sk3:
+                    _t3, rows3 = client.listings(q3, lg)
+                    s3 = TR.seller_summary([(to_div(p), who) for p, who in rows3])
+                    fin["url"] = TR.search_url(q3, lg)
+                    if s3:
+                        fin["sell"], fin["sellers"] = s3["low"], s3["sellers"]
+                say(f"Finish {i + 1} of {len(targets)}: working out the craft (this can take a minute)...")
+                chosen = []
+                for f, t in job["keep"]:
+                    chosen.append((job["fam_of"][(f.side, f.family)], max(1, f.depth_at(t, job["ilvl"])), "Must have"))
+                for f in add:
+                    fam = job["fam_of"].get((f.side, f.family))
+                    if fam is not None:
+                        chosen.append((fam, max(1, f.depth_at(2, job["ilvl"])), "Must have"))
+                goal = self._g_goal_from(job["pool"], chosen, 10)
+                unknown = []
+                if value is not None:            # a dead end means buying another item like yours
+                    R = GD.best_routes(goal, job["pool"], job["cls"], price=price, base_price=value, essences=job["ess"],
+                                       start=job["start"], start_repeat=True, allowed=lambda nm: price(nm) is not None)
+                else:                            # items like yours can't be priced: their value stays unknown
+                    R = GD.best_routes(goal, job["pool"], job["cls"], price=price, base_price=0.0, essences=job["ess"],
+                                       start=job["start"], allowed=lambda nm: price(nm) is not None)
+                    unknown.append("your item")
+                r = R.get("cheapest")
+                if r is not None:
+                    bad = r.pct_cost(0.9)
+                    fin.update(cost=r.mean_cost(), bad=bad if bad != float("inf") else None, p=r.p(),
+                               uses=GD.shopping_list(r))
+                    unknown += sorted(x for x in r.cost_unknown if x != GD.BASE)
+                else:
+                    fin.update(cost=None, bad=None, p=0.0, uses=[])
+                fin["unknown"] = unknown
+                fin["verdict"] = AP.verdict(fin["cost"], fin["bad"], fin["sell"], fin["sellers"], unknown)
+                out["finishes"].append(fin)
+        except TR.RateLimited as e:
+            out["error"] = f"The trade site is busy ({e})."
+        except LookupError as e:
+            out["error"] = f"Unknown: {e}."
+        except Exception as e:
+            out["error"] = f"Appraise failed ({type(e).__name__}: {e})."
+        post(lambda: self._ap_show(out))
+
+    def _ap_show(self, out):
+        self.ap_busy = False
+        self.ap_btn.state(["!disabled"])
+        self.ap_last = out
+        for w in list(self.ap_extras.winfo_children()) + list(self.ap_verdict.winfo_children()):
+            w.destroy()
+        job = out["job"]
+        if out["counts"]:
+            tk.Label(self.ap_extras, text="WHAT IT CAN BECOME", bg=CARD, fg=ACCENT,
+                     font=("Segoe UI Semibold", 9)).pack(anchor="w")
+            tk.Label(self.ap_extras, text=f"The {out['n']} dearest {job['base']} rares with your stats on the trade "
+                                          f"site. Most also had:", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(
+                anchor="w", pady=(2, 4))
+            for f, n in out["counts"][:5]:
+                row = tk.Frame(self.ap_extras, bg=CARD)
+                row.pack(fill="x")
+                affix_tag(row, f.side).pack(side="left")
+                tk.Label(row, text=AP.plain(self.extra.names[f.tiers[0][0]][1]), bg=CARD, fg=TEXT,
+                         font=("Segoe UI", 9)).pack(side="left", padx=(4, 10))
+                tk.Label(row, text=f"{n} of {out['n']}", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="right")
+        s2 = out.get("as_is")
+        as_is = (f"{self._g_money(s2['low'])} · {s2['sellers']} seller{'s' if s2['sellers'] != 1 else ''}"
+                 + ("" if s2["sellers"] >= AP.MIN_SELLERS else " (too few for a market price)")) if s2 else \
+            "unknown (nobody sells one like it)"
+        box = self.ap_verdict
+        if out["error"] and not out["finishes"]:
+            card = tk.Frame(box, bg=CARD, highlightthickness=1, highlightbackground=BORDER, padx=16, pady=12)
+            card.grid(row=0, column=0, sticky="ew")
+            tk.Label(card, text="Unknown", bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 16)).pack(anchor="w")
+            tk.Label(card, text=out["error"].replace("Unknown: ", "").capitalize(), bg=CARD, fg=MUTED,
+                     font=("Segoe UI", 9), wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))
+            if out.get("as_is") is not None or out.get("league"):
+                tk.Label(card, text=f"Sell it as it is: {as_is}", bg=CARD, fg=TEXT, font=("Segoe UI", 9)).pack(
+                    anchor="w")
+            self.ap_status.config(text="Done. Every number is an estimate.", fg=MUTED)
+            return
+        best = out["finishes"][0]
+        key, why = best["verdict"]
+        col = self.AP_COL[key]
+        card = tk.Frame(box, bg=CARD, highlightthickness=1, highlightbackground=col if key != "unknown" else BORDER,
+                        padx=16, pady=12)
+        card.grid(row=0, column=0, sticky="ew")
+        top = tk.Frame(card, bg=CARD)
+        top.pack(fill="x")
+        tk.Label(top, text=AP.VERDICT_TEXT[key], bg=CARD, fg=col, font=("Segoe UI Semibold", 18)).pack(side="left")
+        tk.Label(top, text="  " + why, bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", pady=(6, 0))
+        add = ", ".join(AP.plain(self.extra.names[f.tiers[0][0]][1]) for f in best["add"])
+        tk.Label(card, text=f"Finish: keep your stats and add {add} (T2 or better).", bg=CARD, fg=TEXT,
+                 font=("Segoe UI", 9), anchor="w").pack(fill="x", pady=(6, 4))
+        grid = tk.Frame(card, bg=CARD)
+        grid.pack(fill="x")
+        cost = best.get("cost")
+        cost_t = ("unknown" if cost is None or cost == float("inf") else
+                  self._g_money(cost) + (f" + {', '.join(best['unknown'])} (no price)" if best["unknown"] else "")
+                  + (f"  ·  bad run {self._g_money(best['bad'])} (9 in 10 cost less)" if best.get("bad") is not None
+                     else "  ·  bad run: very swingy"))
+        if best["unknown"] == ["your item"] and best.get("p"):
+            cost_t += f"  ·  {best['p'] * 100:.0f}% chance per try from your item"
+        sell_t = (f"{self._g_money(best['sell'])}  ·  average of the cheapest sellers, {best['sellers']} seller"
+                  f"{'s' if best['sellers'] != 1 else ''}" if best["sell"] is not None else "unknown (nobody sells one)")
+        for j, (a_, b_) in enumerate((("Finishing it from your item", cost_t),
+                                      ("What a finished one sells for", sell_t), ("Sell it as it is", as_is))):
+            tk.Label(grid, text=a_, bg=CARD, fg=MUTED, font=("Segoe UI", 9)).grid(row=j, column=0, sticky="w",
+                                                                                  pady=1)
+            tk.Label(grid, text=b_, bg=CARD, fg=TEXT, font=("Segoe UI", 9), wraplength=700, justify="left").grid(
+                row=j, column=1, sticky="w", padx=(16, 0), pady=1)
+        bf = tk.Frame(card, bg=CARD)
+        bf.pack(anchor="w", pady=(10, 0))
+        ttk.Button(bf, text="Open in Craft planner (the steps)", style="Hero.TButton",
+                   command=lambda: self._ap_to_planner(out, 0)).pack(side="left")
+        if best.get("url"):
+            ttk.Button(bf, text="Open the trade search", command=lambda u=best["url"]: self._open_url(u)).pack(
+                side="left", padx=(8, 0))
+        if len(out["finishes"]) > 1:
+            oc = tk.Frame(box, bg=CARD, highlightthickness=1, highlightbackground=BORDER, padx=16, pady=10)
+            oc.grid(row=1, column=0, sticky="ew", pady=(10, 0))
+            tk.Label(oc, text="OTHER FINISH IT TRIED", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 9)).pack(
+                anchor="w")
+            for i, fin in enumerate(out["finishes"][1:], start=1):
+                k2, w2 = fin["verdict"]
+                row = tk.Frame(oc, bg=CARD)
+                row.pack(fill="x", pady=(4, 0))
+                add2 = ", ".join(AP.plain(self.extra.names[f.tiers[0][0]][1]) for f in fin["add"])
+                tk.Label(row, text=f"+ {add2}: ", bg=CARD, fg=TEXT, font=("Segoe UI", 9)).pack(side="left")
+                tk.Label(row, text=AP.VERDICT_TEXT[k2], bg=CARD, fg=self.AP_COL[k2],
+                         font=("Segoe UI Semibold", 9)).pack(side="left")
+                tk.Label(row, text=f"  ·  {w2}", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
+                ttk.Button(row, text="Open in Craft planner", command=lambda n=i: self._ap_to_planner(out, n)).pack(
+                    side="right")
+        self.ap_status.config(text="Done. Every number is an estimate: costs from the Craft planner, prices from the "
+                                   "trade site's cheapest sellers.", fg=MUTED)
+
+    def _ap_to_planner(self, out, n):
+        """Load finish n into the Craft planner, starting from the appraised item, and show it."""
+        job, fin = out["job"], out["finishes"][n]
+        rows = [{"affix": f.side.capitalize(), "family": f.family, "floor": t, "group": "Must have",
+                 "depth": max(1, f.depth_at(t, job["ilvl"]))} for f, t in job["keep"]]
+        rows += [{"affix": f.side.capitalize(), "family": f.family, "floor": 2, "group": "Must have",
+                  "depth": max(1, f.depth_at(2, job["ilvl"]))} for f in fin["add"]]
+        self.vars["g_class"].set(job["cls"])
+        self.vars["g_base"].set(job["base"])
+        self.vars["g_ilvl"].set(job["ilvl"])
+        self.vars["g_rune"].set("")
+        self.vars["g_targets"].set(json.dumps(rows))
+        self.vars["g_item_text"].set(job["text"])
+        self.vars["g_start"].set("item")
+        self._save_config(quiet=True)
+        self.pb_sel = None
+        for i in range(self.tabs.index("end")):
+            if self.tabs.tab(i, "text").strip() == "Craft planner":
+                self.tabs.select(i)
+                break
+        self._g_changed()
+        self.g_status.config(text="Loaded from Appraise: your item, its stats and the finish. Click Find routes for "
+                                  "the steps.", fg=GREEN)
 
     # =====================================================================
     # Search regex tab

@@ -366,6 +366,21 @@ class TradeClient:
                 out.append((lst.get("price"), ((lst.get("account") or {}).get("name") or "?")))
         return res.get("total", len(ids)), out
 
+    def items(self, query, league, n=20):
+        """(total listings, [(price dict or None, seller, [stat lines])] of the first n): Appraise reads which stats
+        the listed items carry (explicit, fractured and essence lines)."""
+        lg = urllib.parse.quote(league)
+        res = self._req(f"{TRADE_API}/search/poe2/{lg}", query)
+        ids = (res.get("result") or [])[:n]
+        out = []
+        for i in range(0, len(ids), 10):
+            got = self._req(f"{TRADE_API}/fetch/{','.join(ids[i:i + 10])}?query={res.get('id', '')}&realm=poe2")
+            for it in got.get("result") or []:
+                lst, item = (it or {}).get("listing") or {}, (it or {}).get("item") or {}
+                lines = [l for k in ("explicitMods", "fracturedMods", "craftedMods") for l in item.get(k) or []]
+                out.append((lst.get("price"), (lst.get("account") or {}).get("name") or "?", lines))
+        return res.get("total", len(ids)), out
+
     def prices(self, query, league, n=10):
         """(total listings, [price dicts of the cheapest n])."""
         lg = urllib.parse.quote(league)

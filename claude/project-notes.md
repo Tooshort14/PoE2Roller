@@ -82,6 +82,9 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   Rebuild: `python tools/build_tiers.py && python tools/build_mod_pool.py && python tools/build_mod_extra.py`,
   then `COE_BETA_EXTRA=/home/claude/coe/beta_missing.json python tools/build_coe_weights.py
   /home/claude/coe/poec_data.json /home/claude/data/poe2_1.0/data/mods.json` (POE2_DATA overrides the folder).
+  Every league also: `python tools/build_base_stats.py` (Build crafter stats box), and update Appraise's built-in
+  stat lists (`WANTED` and `WANTED_REV` in poe2_appraise.py; the owner asked for this each league, 2026-12-20).
+  tests/smoke_appraise.py checks every listed stat can still roll on its item type.
   `build_tiers.py` (moved into the repo from work/tiers.py) adds the Category column and now keeps Traps; the
   Coin class (league material, unnamed mods) is skipped. New item classes: Tower Shields, Crest Shields, Targes,
   Traps. Weights now come from Craft of Exile's 1.0.0 file (main site, updated 2026-12-13), fetched 2026-12-14 through the browser pane on the owner's PC (the workspace can't reach craftofexile.com): only the parts the builder reads (bases, prefix/suffix modifiers, tiers) were packed, checksummed and saved as /home/claude/coe/coe10_compact.json and rebuilt into /home/claude/coe/poec_data_1.0.json (the 0.5.5.5 file stays as /home/claude/coe/poec_data.json). Rebuild with poec_data_1.0.json in the command above. Result: weights for shared mods are unchanged, 147 mods new in 1.0 now have estimates (was 9), rollable-mod coverage 95.3% (was 92.1%), fewer loose matches (ambiguous 1,775 vs 2,390). Still median: the new bleed/poison duration body armour suffixes, three-attribute (Armour/Evasion/ES) bases, cannon grenade mods. Tower/Crest/Targe use CoE's Str, Str/Int, Str/Dex shields; Traps, Charms, Flasks, Relics, Waystones, Tablets have no estimates. The game files still list the Stout
@@ -434,3 +437,18 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   buy all, currencies of the crafted items; unknown items listed, never 0. Done ticks in pb_done. Warnings
   (`PC.warnings`, `PC.corrupted_implicit`, `PC.later_stage_note`) on the tile (hover) and in the pick message.
   Route search on the PC for the 6-stat test helmet: about 3.5 minutes; a stage of rares can take several minutes.
+
+## Appraise (2026-12-20, local until the owner says push)
+- Asked for by silverion on Discord: "is this item worth crafting on?" for players who don't know which stats sell.
+  Agreed with the owner (mockup "Appraise mockup.png"): its own page (Items) + an Appraise button in the F6 popup and on
+  Item check. Built-in lists (`poe2_appraise.WANTED`: the owner's rule "defences + life or resistances; weapons high
+  damage" plus exceptions: defences that match the base, top 2 tiers, boots need movement speed, caster weapons want
+  spell levels, jewellery life/res/levels) give an instant hint; the click asks the trade site (`TradeClient.items`:
+  the 20 dearest rares of the base with the item's list stats, sorted by price high to low; which other list stats at
+  least a quarter of them have = the targets, max 2 finishes) and the planner (start = your item; a dead end buys
+  another item like yours at its market price; if that can't be priced its value stays unknown, never 0).
+- Verdict (owner's pick): Worth crafting = sells above the 9-in-10 cost; A gamble = above the average only; Not worth
+  it; Unknown = under 3 sellers, under 5 listings to learn from, or an unpriced part. 3 to 5 trade searches per click.
+- Code: poe2_appraise.py (lists, hint, extra_counts, finishes, verdict), app `_build_appraise_tab/_ap_*`, tests
+  tests/smoke_appraise.py. Later: appraise a whole stash tab (claude/ideas.md).
+
