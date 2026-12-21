@@ -64,6 +64,9 @@ a.vars["g_targets"].set(json.dumps([{"affix": "Prefix", "family": "IncreasedLife
 check(a._g_row_floor(json.loads(a.vars["g_targets"].get())[0]) == 2, "depth 2 at 82 = T2 or better")
 check("_g_set_floor" in inspect.getsource(m.App._g_show_goal), "the drop-down is on the stat list")
 check("self.pb_price_btn = pf.w" in inspect.getsource(m.App._build_pb_card), "the Price button is the button itself")
+src_g = inspect.getsource(m.App._build_guide_tab)
+check('left.grid(row=2, column=0' in src_g and 'go.grid(row=3, column=0' in src_g and
+      'right.grid(row=1, column=1, rowspan=2' in src_g, "box, settings and Find routes don't share a grid row")
 a._pb_pick(0)
 print(ok, "B1 checks passed")
 
@@ -153,7 +156,11 @@ check(tot == 14 and rows_[0] == ({"amount": 2, "currency": "divine"}, "x") and r
 P = lambda **k: dict({"craft": None, "bad": None, "unknown": [], "uses": {}, "buy": None, "sellers": 0}, **k)
 check(PC.item_choice(P(craft=2.0, buy=1.0, sellers=5)) == ("buy", 1.0), "buying is cheaper")
 check(PC.item_choice(P(craft=2.0, buy=1.0, sellers=2)) == ("craft", 2.0), "2 sellers isn't a market price")
-check(PC.item_choice(P(craft=2.0, unknown=["Omen of Light"], buy=3.0, sellers=4)) == ("buy", 3.0), "unknown craft")
+check(PC.item_choice(P(craft=2.0, unknown=["Omen of Light"], buy=3.0, sellers=4)) == (None, None),
+      "craft at least 2 + unknown vs buy 3: can't tell which is cheaper")
+check(PC.item_choice(P(craft=2.0, unknown=["white Sapphire"], buy=0.5, sellers=20)) == ("buy", 0.5),
+      "buy 0.5 beats a craft of at least 2")
+check(PC.item_choice(P(buy=3.0, sellers=4)) == ("buy", 3.0), "no craft estimate: buy")
 check(PC.item_choice(P()) == (None, None) and PC.item_choice(None) == (None, None), "nothing known")
 rows = [("Helmet", P(craft=2.0, bad=5.0, uses={"Exalted Orb": 30, "Chaos Orb": 4}, buy=1.0, sellers=5), False),
         ("Gloves", P(craft=1.0, bad=2.0, uses={"Exalted Orb": 10}, buy=4.0, sellers=6), False),
@@ -166,6 +173,8 @@ check(abs(t["buy_in_mix"] - 1.0) < 1e-9 and t["currencies"] == {"Exalted Orb": 1
 check(t["craft_all"] == (3.0, ["Ring", "Belt"]) and t["buy_all"] == (5.0, ["Ring", "Belt"]), t)
 check(t["unknown"] == ["Ring", "Belt"] and t["done"] == ["Boots"], ("unknown never counts as free; done is out", t))
 check(PC.save_up([])["mix"] == 0 and PC.save_up([])["unknown"] == [], "empty stage")
+t = PC.save_up([("Helmet", P(craft=5.0, bad=None, uses={}), False), ("Ring", P(craft=1.0, bad=2.0), False)])
+check(t["swingy"] == ["Helmet"] and t["mix_bad"] == 2.0 and t["mix"] == 6.0, ("a swingy craft is never its average", t))
 # warnings and the later-stage note
 it = PC.PobItem("Helmet", ns["HELM"] + "\nCorrupted")
 fake = [PC.Match(life, 1, ["+200 to maximum Life"], above=True)]
@@ -297,6 +306,8 @@ big, facts, summ, cheaper = a._g_buy_info(rares[0])
 check(big.startswith("≈ 2.0 div") and ("Sellers", "6") in facts and cheaper and "cheapest sellers" in summ,
       (big, facts, summ, cheaper))
 check("_g_buy_card" in inspect.getsource(m.App._g_show_routes), "the 4th card is drawn with the routes")
+for strip in (False, True):
+    a._g_buy_card(rares[0], 3, strip=strip)                  # draws without errors as a card and as a strip
 a.g_routes = None
 # warnings on the tile and in the pick message
 corr = m.PC.PobItem("Helmet", ns["HELM"].replace("Implicits: 0", "Implicits: 1\n+1% to all maximum Resistances")

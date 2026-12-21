@@ -687,9 +687,11 @@ def buy_known(p):
 
 
 def item_choice(p):
-    """("craft" or "buy", cost in Divine Orbs) for the cheaper known way to get one item, or (None, None)."""
+    """("craft" or "buy", cost in Divine Orbs) for the cheaper known way to get one item, or (None, None). A craft
+    with an unpriced part costs at least its priced part, so a market price below that still wins."""
     ways = [(p["craft"], "craft")] if craft_known(p) else []
-    ways += [(p["buy"], "buy")] if buy_known(p) else []
+    if buy_known(p) and (ways or p.get("craft") is None or p["buy"] <= p["craft"]):
+        ways.append((p["buy"], "buy"))
     if not ways:
         return None, None
     cost, how = min(ways)
@@ -701,7 +703,7 @@ def save_up(rows):
     crafts cost less) in Divine Orbs, unknown (unpriced currencies or base), uses {currency: count}, buy and
     sellers. Done items are left out. An item with no known price is listed in unknown and never counted as 0.
     Returns {mix, mix_bad, buy_in_mix, currencies, craft_all: (div, unknown labels), buy_all, unknown, done}."""
-    out = {"mix": 0.0, "mix_bad": 0.0, "buy_in_mix": 0.0, "currencies": {}, "unknown": [], "done": []}
+    out = {"mix": 0.0, "mix_bad": 0.0, "buy_in_mix": 0.0, "currencies": {}, "unknown": [], "done": [], "swingy": []}
     ca, cu, ba, bu = 0.0, [], 0.0, []
     for label, p, done in rows:
         if done:
@@ -724,7 +726,10 @@ def save_up(rows):
             out["buy_in_mix"] += cost
         else:
             out["mix"] += cost
-            out["mix_bad"] += p.get("bad") if p.get("bad") is not None else cost
+            if p.get("bad") is None:             # no 9-in-10 cost: too swingy to bound, said so, never the average
+                out["swingy"].append(label)
+            else:
+                out["mix_bad"] += p["bad"]
             for n, c in (p.get("uses") or {}).items():
                 out["currencies"][n] = out["currencies"].get(n, 0) + c
     out["craft_all"], out["buy_all"] = (ca, cu), (ba, bu)

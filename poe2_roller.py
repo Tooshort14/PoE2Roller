@@ -6246,7 +6246,7 @@ class App(tk.Tk):
         self.g_goal_box.columnconfigure(1, weight=1)
 
         go = ttk.Frame(f1, style="Card.TFrame")
-        go.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(16, 0))
+        go.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(16, 0))      # under the box and the settings
         go.columnconfigure(1, weight=1)
         self.g_find_btn = ttk.Button(go, text="Find routes", style="Hero.TButton", command=self._g_find)
         self.g_find_btn.grid(row=0, column=0, sticky="w")
@@ -6712,7 +6712,7 @@ class App(tk.Tk):
             return [("Craft or buy: not priced yet.", MUTED)]
         out = []
         if PC.craft_known(p):
-            bad = f" · bad run {self._g_money(p['bad'])}" if p.get("bad") is not None else ""
+            bad = f" · bad run {self._g_money(p['bad'])}" if p.get("bad") is not None else " · bad run: very swingy"
             out.append((f"Craft {self._g_money(p['craft'])}{bad}", TEXT))
         elif p.get("craft") is not None:
             out.append((f"Craft {self._g_money(p['craft'])} + unknown ({', '.join(p['unknown'][:2])} has no price)",
@@ -6727,7 +6727,7 @@ class App(tk.Tk):
         else:
             out.append((f"Buy: unknown ({p.get('why_buy') or 'not checked'})", ORANGE))
         how, _c = PC.item_choice(p)
-        if how and PC.craft_known(p) and PC.buy_known(p):
+        if how and PC.buy_known(p) and p.get("craft") is not None:
             out.append(("Cheaper to buy" if how == "buy" else "Cheaper to craft", GREEN))
         return out
 
@@ -6738,6 +6738,8 @@ class App(tk.Tk):
             epc = float(str(self.vars["ex_per_chaos"].get()).replace(",", ""))
         except Exception:
             cpd = epc = 0
+        if div < 1 and cpd and epc:
+            return f"≈ {div * cpd * epc:,.0f} ex"
         d = f"≈ {div:,.1f} div" if div < 100 else f"≈ {div:,.0f} div"
         return d + (f" (≈ {div * cpd * epc:,.0f} ex)" if cpd and epc else "")
 
@@ -6778,14 +6780,20 @@ class App(tk.Tk):
             unk = len(t["unknown"])
             row("Cheapest mix", self._pb_money2(t["mix"]) + (f" + {unk} item{'s' if unk != 1 else ''} unknown"
                                                              if unk else ""), ACCENT)
-            row("Bad run", self._pb_money2(t["mix_bad"]) + "  (if every craft goes badly: each one alone costs "
-                                                          "less 9 times in 10)")
+            if t["swingy"]:
+                row("Bad run", "very swingy: " + ", ".join(t["swingy"]) + " can't be bounded (some runs cost far "
+                                                                          "more than the average)", ORANGE)
+            else:
+                row("Bad run", self._pb_money2(t["mix_bad"]) + "  (if every craft goes badly: each one alone costs "
+                                                              "less 9 times in 10)")
             ca, cu = t["craft_all"]
             ba, bu = t["buy_all"]
             row("Craft all", self._pb_money2(ca) + (f" + {len(cu)} unknown" if cu else ""))
             row("Buy all", self._pb_money2(ba) + (f" + {len(bu)} unknown" if bu else ""))
-            cur = sorted(t["currencies"].items(), key=lambda x: (x[0].endswith("(white)"), -x[1]))
-            parts = [f"≈ {c:,.0f} {n}" if c >= 10 else f"≈ {c:,.1f} {n}" for n, c in cur]
+            cur = sorted(t["currencies"].items(), key=lambda x: -x[1])
+            parts = [f"≈ {c:,.0f} {n}" if c >= 10 else f"≈ {c:,.1f} {n}" for n, c in cur[:6]]
+            if len(cur) > 6:
+                parts.append(f"and {len(cur) - 6} more kinds")
             if t["buy_in_mix"]:
                 parts.append(f"{self._pb_money2(t['buy_in_mix'])} for the items cheaper to buy")
             row("Collect", " · ".join(parts) if parts else "nothing to craft")
@@ -7483,7 +7491,8 @@ class App(tk.Tk):
             picked = "cheapest"
             self.vars["g_route"].set(picked)
         buy_item = self._pb_current_item()
-        ncol = max(3, len(cards) + (1 if buy_item is not None else 0))
+        buy_card = buy_item is not None and len(cards) < 5      # with 5+ routes it's a strip below, so titles fit
+        ncol = max(3, len(cards) + (1 if buy_card else 0))
         for i in range(6):
             self.g_cards.columnconfigure(i, weight=1 if i < ncol else 0, uniform="gcard" if i < ncol else "")
         for i, (key, title) in enumerate(cards):
@@ -7544,7 +7553,7 @@ class App(tk.Tk):
                        style="Hero.TButton" if on else "TButton",
                        command=lambda k=key: (self.vars["g_route"].set(k), self._g_show_routes())).pack(fill="x")
         if buy_item is not None:
-            self._g_buy_card(buy_item, len(cards), compact=ncol >= 5)
+            self._g_buy_card(buy_item, len(cards), strip=not buy_card)
         self._g_show_steps(self._g_picked() or R["cheapest"])
 
     @staticmethod
@@ -7579,9 +7588,31 @@ class App(tk.Tk):
             summ = f"Unknown: {p.get('why_buy') or 'not checked'}."
         return big, facts, summ, bool(known and craft is not None and p["buy"] < craft)
 
-    def _g_buy_card(self, item, col, compact=False):
+    def _g_buy_card(self, item, col, strip=False):
         big, facts, summ, cheaper = self._g_buy_info(item)
         card = tk.Frame(self.g_cards, bg=CARD, highlightthickness=1, highlightbackground=GREEN if cheaper else BORDER)
+        p = self._pb_price_of(item) or {}
+        if strip:
+            card.grid(row=1, column=0, columnspan=6, sticky="ew", pady=(8, 0))
+            inner = tk.Frame(card, bg=CARD, padx=14, pady=10)
+            inner.pack(fill="x")
+            inner.columnconfigure(2, weight=1)
+            tk.Label(inner, text="Buy it instead" + (" · cheaper" if cheaper else ""), bg=CARD,
+                     fg=GREEN if cheaper else TEXT, font=("Segoe UI Semibold", 11)).grid(row=0, column=0, sticky="w")
+            tk.Label(inner, text=big, bg=CARD, fg=TEXT if big != "unknown" else ORANGE,
+                     font=("Segoe UI Semibold", 14)).grid(row=0, column=1, sticky="w", padx=(14, 14))
+            facts_t = "  ·  ".join(f"{a_} {b_}" for a_, b_ in facts)
+            tk.Label(inner, text=summ + (f"  ({facts_t})" if facts_t else ""), bg=CARD, fg=MUTED,
+                     font=("Segoe UI", 9), justify="left", anchor="w", wraplength=560).grid(row=0, column=2,
+                                                                                             sticky="w")
+            bf = tk.Frame(inner, bg=CARD)
+            bf.grid(row=0, column=3, sticky="e", padx=(10, 0))
+            if p.get("url"):
+                ttk.Button(bf, text="Open the trade search", command=lambda u=p["url"]: self._open_url(u)).pack(
+                    side="left")
+            ttk.Button(bf, text="Check the trade site" if not p else "Check again",
+                       command=lambda it=item: self._pb_price_stage(only=it)).pack(side="left", padx=(6, 0))
+            return
         card.grid(row=0, column=col, sticky="nsew", padx=(6, 0))
         inner = tk.Frame(card, bg=CARD, padx=14, pady=12)
         inner.pack(fill="both", expand=True)
@@ -7601,7 +7632,6 @@ class App(tk.Tk):
                        wraplength=220)
         lbl.pack(fill="x", pady=(8, 8))
         self._fit_wrap(lbl)
-        p = self._pb_price_of(item) or {}
         if p.get("url"):
             ttk.Button(inner, text="Open the trade search", command=lambda u=p["url"]: self._open_url(u)).pack(
                 fill="x")
