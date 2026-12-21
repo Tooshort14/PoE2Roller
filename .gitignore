@@ -28,3 +28,10 @@ problem_report.txt
 trade_stats.json
 prices_cache.json
 networth.csv
+
+# Claude Code: this computer only
+.claude/.last_check
+.claude/settings.local.json
+
+# game files fetched by tools/rebuild_data.py
+game_data/
