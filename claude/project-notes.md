@@ -451,4 +451,9 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   it; Unknown = under 3 sellers, under 5 listings to learn from, or an unpriced part. 3 to 5 trade searches per click.
 - Code: poe2_appraise.py (lists, hint, extra_counts, finishes, verdict), app `_build_appraise_tab/_ap_*`, tests
   tests/smoke_appraise.py. Later: appraise a whole stash tab (claude/ideas.md).
+- Tried in the game 2026-12-21 (Steam PoE2, hideout, F6 popup): rare Kamasan Tiara with 0 open slots -> "Good stats
+  ... no room" + "Price it" -> one search, "Use it or sell it as it is" about 41 ex, 20 sellers. Unidentified sceptre
+  and wand -> "Unidentified: identify it first", no button. Seen: F6 over the wand left the game's pinned Inspect
+  window open (PoE2 1.0 pins an item on Alt; F6 sends Ctrl+Alt+C). Not looked into yet. Launch PoE2 only through
+  Steam (claude_test/start_poe2_steam.bat): the standalone client isn't installed and starts a 140 GB download.
 
