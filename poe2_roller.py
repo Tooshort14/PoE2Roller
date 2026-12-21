@@ -122,6 +122,7 @@ DEFAULTS = {
     "build_code": "",                # Path of Building 2 export code (Build page and the planner's My build)
     "pb_stage": "",                  # My build: the stage (PoB item set) last shown
     "pb_extra": "[]",                # My build: stages added from more codes, [{"title", "code"}] (JSON)
+    "pb_file": "",                   # My build: the build file (Mobalytics .zip / game .build) it came from
     "game_lang": "English",          # the game client's language: copied items are translated to English
     "lang_learned": "{}",            # item types / bases the user named once (localized -> English, JSON)
     "queue_jobs": "[]",              # Craft queue (removed 2026-12-20): kept so saved settings stay as they are
@@ -247,7 +248,13 @@ PB_HELP = ("Takes a Path of Building 2 code or a pobb.in link, nothing else. Whe
            "•  Mobalytics, Maxroll, poe.ninja and other build sites aren't read directly: open the build there and look "
            "for \"Copy PoB\", \"Export to Path of Building\" or a pobb.in link. If it sends the build into Path of "
            "Building 2, click Generate there and copy that code.\n"
+           "•  Mobalytics guides with several stages: use Load build file instead (every stage at once).\n"
            "•  No PoB code in the guide? Copy its stat lines and use Paste item below.")
+BUILD_FILE_HELP = ("Mobalytics: open the guide, find Build Planner Export and click Download Build File. It saves a "
+                   ".zip with every stage of the guide (one file per variant: Act 1, Early maps, Endgame...). Click "
+                   "Load build file and pick that .zip, usually in your Downloads folder.\n\n"
+                   "The game's own Build Planner files work too: Documents\\My Games\\Path of Exile 2\\BuildPlanner, "
+                   "pick one .build and every file from the same guide loads. Nothing is read from a website.")
 RUNE_TIP = ("A socket-bound rune (Runes of Aldur) in one of the item's Augment sockets lets Chaos, Exalted and the "
             "other currencies also roll that rune's modifiers, e.g. Uhtred's Sidereus in boots: Chronomancy "
             "modifiers. How likely they are is hidden in the game files. Thrud's Might on claws, daggers, flails, "
@@ -5885,6 +5892,8 @@ class App(tk.Tk):
                                "equipment stage): paste the next stage's code or pobb.in link and name it. It "
                                "becomes another tab of this build.",
                text="Add as another stage", command=self._pb_add).pack(side="left", padx=(6, 0))
+        ttk.Button(hb, text="Load build file", command=self._pb_load_file).pack(side="left", padx=(6, 0))
+        InfoIcon(hb, BUILD_FILE_HELP).pack(side="left", padx=(4, 0))
         ttk.Button(hb, text="Forget build", command=self._pb_forget).pack(side="left", padx=(6, 0))
         self.pb_head = tk.Label(f, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 12), anchor="w")
         self.pb_head.grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
@@ -5927,6 +5936,7 @@ class App(tk.Tk):
     def _pb_load(self, code, quiet=False, keep_extra=False):
         if not keep_extra:
             self.vars["pb_extra"].set("[]")
+            self.vars["pb_file"].set("")
         try:
             b = PC.PobBuild(code)
         except Exception as e:
@@ -5960,9 +5970,69 @@ class App(tk.Tk):
         return True
 
     def _pb_restore(self):
+        if self.pb is not None:
+            return
+        path = self.vars["pb_file"].get()
+        if path:
+            self._pb_load_path(path, quiet=True, keep_extra=True)
+            return
         code = self.vars["build_code"].get()
-        if code and self.pb is None:
+        if code:
             self._pb_load(code, quiet=True, keep_extra=True)
+
+    def _pb_ask_file(self):
+        from tkinter import filedialog
+        start = os.path.join(os.path.expanduser("~"), "Downloads")
+        return filedialog.askopenfilename(
+            parent=self, title="Pick a build file (Mobalytics .zip or the game's .build)",
+            initialdir=start if os.path.isdir(start) else os.path.expanduser("~"),
+            filetypes=[("Build files", "*.zip *.build"), ("All files", "*.*")])
+
+    def _pb_load_file(self):
+        """Load build file: Mobalytics' Download Build File (.zip) or a .build from the game's Build Planner."""
+        path = self._pb_ask_file()
+        if path:
+            self._pb_load_path(path)
+
+    def _pb_load_path(self, path, quiet=False, keep_extra=False):
+        try:
+            b = PC.load_build_file(path)
+        except Exception as e:
+            if not quiet:
+                self.pb_note.config(text=f"Couldn't read {os.path.basename(path)} ({type(e).__name__}). Pick the .zip "
+                                         "from Mobalytics' Download Build File, or a .build file.", fg=RED)
+            return False
+        if not b.stages:
+            if not quiet:
+                self.pb_note.config(text="That build file has no gear in it.", fg=RED)
+            return False
+        if not keep_extra:
+            self.vars["pb_extra"].set("[]")
+        self._pb_from = {}
+        for j, e in enumerate(self._pb_extra()):
+            try:
+                for t in b.add(PC.PobBuild(e["code"]), e.get("title", "")):
+                    self._pb_from[t] = j
+            except Exception:
+                pass
+        self.pb, self.pb_sel, self._pb_cache, self._pb_code = b, None, {}, None
+        self.vars["pb_file"].set(path)
+        if self.vars["pb_stage"].get() not in [s.title for s in b.stages]:
+            self.vars["pb_stage"].set(b.stages[0].title)
+        self._save_config(quiet=True)
+        n = sum(len(s.items) for s in b.stages)
+        self.pb_head.config(text=b.cls)
+        self.pb_note.config(text=f"From {os.path.basename(path)}: {len(b.stages)} stage{'s' if len(b.stages) != 1 else ''}"
+                                 f", {n} items. Click an item to plan a craft like it.", fg=MUTED)
+        self._pb_show()
+        return True
+
+    def _pb_reload(self):
+        """Load the build again from where it came from (its file or its code), keeping the added stages."""
+        if self.vars["pb_file"].get():
+            self._pb_load_path(self.vars["pb_file"].get(), quiet=True, keep_extra=True)
+        elif self._pb_code:
+            self._pb_load(self._pb_code, quiet=True, keep_extra=True)
 
     def _pb_read_clip(self, then):
         """The clipboard's PoB code (a pobb.in link is read first, in the background), handed to then(code)."""
@@ -6055,13 +6125,14 @@ class App(tk.Tk):
         del extra[j]
         self.vars["pb_extra"].set(json.dumps(extra))
         self.vars["pb_stage"].set("")
-        self._pb_load(self._pb_code, quiet=True, keep_extra=True)
+        self._pb_reload()
         self.pb_note.config(text="Stage removed.", fg=MUTED)
 
     def _pb_forget(self):
         self.pb, self.pb_sel, self._pb_cache, self._pb_code = None, None, {}, None
         self.vars["build_code"].set("")
         self.vars["pb_extra"].set("[]")
+        self.vars["pb_file"].set("")
         self.vars["pb_stage"].set("")
         if getattr(self, "bd_text", None) is not None:
             self._bd_clear()
@@ -6158,6 +6229,8 @@ class App(tk.Tk):
             if left:
                 note += f"  ·  {len(left)} line{'s' if len(left) != 1 else ''} not plannable"
             col = MUTED
+        if getattr(item, "levels", None):
+            sub += f"  ·  worn from level {item.levels[0]}"
         tk.Label(t, text=sub, bg=bg, fg=MUTED, font=("Segoe UI", 9), anchor="w").pack(fill="x")
         tk.Label(t, text=note, bg=bg, fg=col, font=("Segoe UI", 9), anchor="w", justify="left",
                  wraplength=220).pack(fill="x", pady=(8, 0))

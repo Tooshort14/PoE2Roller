@@ -412,4 +412,11 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   else "Level <n>"), adds its stages as tabs (`PobBuild.add`); saved in pb_extra [{title, code}]; added stages have
   "Remove this stage"; Paste = a new build (pb_extra cleared). A PoB with several item sets still loads them all.
 - Item level is never below the base's drop level (`auto_ilvl(..., base_level)`).
+- Load build file (2026-12-20): Mobalytics' "Download Build File" is a .zip with one game Build Planner file (.build,
+  JSON) per stage ("ACT 1"... "ENDGAME (LOW LIFE)"); the game keeps .build files in Documents/My Games/Path of Exile
+  2/BuildPlanner. Rares: base + numbered stat lines (typed by the guide author, so older-patch wording can be "not
+  plannable"); uniques by name; level_interval = worn from level. `PC.load_build_file` (zip, or a .build plus its
+  folder's files with the same "link"), `PlannerBuild`, `planner_item`; app `_pb_load_file/_pb_load_path/_pb_reload`,
+  saved pb_file. BUILD_FILE_HELP on an (i). Values under a stat's lowest tier count as its lowest tier.
+  Mobalytics is never read by the app (their terms); the player downloads the file. Pohx zip: 72 of 73 lines matched.
 - Tests: tests/smoke_pobcraft.py.

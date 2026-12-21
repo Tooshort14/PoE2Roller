@@ -6,8 +6,11 @@ an item like it. A pobb.in link is read on the player's click only (one request)
 Tiers count from the best: T1 is the best tier of a stat on that base, as Item check shows them.
 """
 import itertools
+import json
+import os
 import re
 import urllib.request
+import zipfile
 import xml.etree.ElementTree as ET
 
 from poe2_affixes import data_slots, template, ladders
@@ -96,6 +99,7 @@ class PobItem:
         self.ilvl, self.quality = None, 0
         self.implicits, self.mods, self.mod_ids = [], [], []      # mods: [(text, flags)]; ids: [(side, id)]
         self.runes = []                                             # socketed rune names ("Kolr's Hunt")
+        self.levels = None                                          # (from, to) character levels: Build Planner
         self.corrupted = self.sanctified = False
         lines = [l.strip() for l in self.raw.replace("\r", "").split("\n") if l.strip()]
         if lines and lines[0].lower().startswith("rarity:"):
@@ -241,6 +245,102 @@ class PobBuild:
         return next((s for s in self.stages if s.title == title), self.stages[self.active] if self.stages else None)
 
 
+# ------------------------------------------------------------------------------------------------- build files
+# The game's Build Planner files (.build, JSON: Documents/My Games/Path of Exile 2/BuildPlanner) and Mobalytics'
+# "Download Build File" (a .zip with one .build per stage of the guide). A rare is its base on the first line and
+# numbered stat lines ("1. +180 to maximum Life"); a unique is its name; level_interval says when it is worn.
+PLANNER_SLOTS = {"Weapon1": "Weapon 1", "Weapon2": "Weapon 2", "Offhand1": "Weapon 2", "Helm1": "Helmet",
+                 "BodyArmour1": "Body Armour", "Gloves1": "Gloves", "Boots1": "Boots", "Amulet1": "Amulet",
+                 "Belt1": "Belt", "Ring1": "Ring 1", "Ring2": "Ring 2", "Ring3": "Ring 3"}
+
+
+def planner_item(slot):
+    """A PobItem from one Build Planner inventory slot, or None (flasks, charms, unknown slots, empty)."""
+    name = PLANNER_SLOTS.get(slot.get("inventory_id", ""))
+    if not name:
+        return None
+    if slot.get("unique_name"):
+        u = slot["unique_name"].strip()
+        item = PobItem(name, f"Rarity: UNIQUE\n{u}\n{u}\nImplicits: 0")
+    else:
+        lines = [l.strip() for l in (slot.get("additional_text") or "").replace("\r", "").split("\n") if l.strip()]
+        if not lines:
+            return None
+        mods = [re.sub(r"^\d+\.\s*", "", l) for l in lines[1:]]
+        item = PobItem(name, "Rarity: RARE\n{0}\n{0}\nImplicits: 0\n{1}".format(lines[0], "\n".join(mods)))
+    lv = slot.get("level_interval")
+    item.levels = tuple(int(x) for x in lv[:2]) if isinstance(lv, (list, tuple)) and len(lv) >= 2 else None
+    return item
+
+
+def _stage_title(name, guide):
+    """'ACT 4 - Endgame - [1.0] ED Contagion Lic' -> 'ACT 4 - Endgame' (the game cuts names at 40 letters)."""
+    n = (name or "").strip()
+    if " - [" in n:
+        n = n[:n.rindex(" - [")]
+    elif guide and " - " in n and guide[:12] in n:
+        n = n[:n.rindex(" - ")]
+    return n.strip() or "Stage"
+
+
+class PlannerBuild(PobBuild):
+    """Stages from Build Planner files: [(file name, bytes)] in order. guide = the guide's name for the header."""
+
+    def __init__(self, files, guide=""):                       # pylint: disable=super-init-not-called
+        self.level, self.cls, self.stages, self.active = 0, guide or "", [], 0
+        self.link = ""
+        names = set()
+        for fname, raw in files:
+            data = json.loads(raw.decode("utf-8-sig") if isinstance(raw, bytes) else raw)
+            self.link = self.link or data.get("link", "")
+            items = [it for it in (planner_item(s) for s in data.get("inventory_slots", []) or []) if it]
+            if not items:
+                continue
+            t = base = _stage_title(data.get("name") or os.path.splitext(fname)[0], guide)
+            k = 2
+            while t in names:
+                t, k = f"{base} ({k})", k + 1
+            names.add(t)
+            self.stages.append(Stage(t, items))
+        if not self.cls:
+            self.cls = (self.link.rstrip("/").rsplit("/", 1)[-1].replace("-", " ") if self.link else "Build file")
+
+
+def load_build_file(path):
+    """A PlannerBuild from Mobalytics' .zip (every stage in it) or from one .build file (with the other .build files
+    in its folder that come from the same guide, oldest file name order). Raises OSError / ValueError."""
+    if not os.path.isfile(path):
+        raise OSError(f"No such file: {path}")
+    stem = os.path.splitext(os.path.basename(path))[0]
+    if path.lower().endswith(".zip"):
+        with zipfile.ZipFile(path) as z:
+            files = [(n, z.read(n)) for n in z.namelist() if n.lower().endswith(".build")]
+        if not files:
+            raise ValueError("That zip has no .build files in it.")
+        return PlannerBuild(files, stem)
+    raw = open(path, "rb").read()
+    first = json.loads(raw.decode("utf-8-sig"))
+    link = first.get("link", "")
+    files = []
+    folder = os.path.dirname(path)
+    for n in sorted(os.listdir(folder)):
+        p = os.path.join(folder, n)
+        if not n.lower().endswith(".build") or not os.path.isfile(p):
+            continue
+        if os.path.abspath(p) == os.path.abspath(path):
+            files.append((n, raw))
+            continue
+        try:
+            other = open(p, "rb").read()
+            if link and json.loads(other.decode("utf-8-sig")).get("link") == link:
+                files.append((n, other))
+        except (OSError, ValueError):
+            continue
+    title = first.get("name", stem)
+    guide = title[title.index(" - [") + 3:] if " - [" in title else ""
+    return PlannerBuild(files, guide)
+
+
 # ------------------------------------------------------------------------------------------------- mods -> tiers
 class Fam:
     """One stat family on one base: its tiers best first, each (mod id, item level, weight, [(template, lo, hi)])."""
@@ -342,7 +442,7 @@ def match_item(item, pool_one, names, des_one=None, cap=3):
             got = _assign(combo, temps, cap)
             if got is None:
                 continue
-            score = (got[0], n)
+            score = (got[0], n, got[2])
             if best is None or score < best[0]:
                 best = (score, combo, got[1])
         if best and best[0][0] == 0:
@@ -382,14 +482,15 @@ def _tier_range(f, temp, tier):
 def _assign(combo, temps, cap):
     """None if these families can't all be on one item (each family once, at most `cap` prefixes and suffixes,
     every value within what they can roll), else (lines left unexplained, {family: {template: (value, text, flags,
-    [other families adding to the same line])}}). Several lines with one pattern go one family each, biggest value
-    to the family that rolls highest; one line with several families is their sum. A little over the top is allowed
-    (a sanctified item: x1.22)."""
+    [other families adding to the same line])}}, values under the lowest roll). Several lines with one pattern go one
+    family each, biggest value to the family that rolls highest; one line with several families is their sum. A
+    little over the top is allowed (a sanctified item: x1.22); a value under the lowest tier (a guide written for an
+    older patch, or typed by hand) counts as that stat's lowest tier."""
     if sum(1 for f in combo if f.side == "prefix") > cap or sum(1 for f in combo if f.side == "suffix") > cap:
         return None
     if len({(f.side, f.family) for f in combo}) < len(combo):
         return None
-    miss, out = 0, {f: {} for f in combo}
+    miss, below, out = 0, 0, {f: {} for f in combo}
     for t, vals in temps.items():
         on = [f for f in combo if t in f.temps]
         if not on:
@@ -399,8 +500,9 @@ def _assign(combo, temps, cap):
             v, text, fl = vals[0]
             lo = sum(f.span(t)[0] for f in on)
             hi = sum(f.span(t)[1] for f in on)
-            if v < lo - 1e-6 or v > hi * 1.25 + 1e-6:
+            if v > hi * 1.25 + 1e-6:
                 return None
+            below += v < lo - 1e-6
             for f in on:
                 out[f][t] = (v, text, fl, [g for g in on if g is not f])
             continue
@@ -410,11 +512,12 @@ def _assign(combo, temps, cap):
         vs = sorted(vals, key=lambda x: -x[0])
         for f, (v, text, fl) in zip(fs, vs):
             lo, hi = f.span(t)
-            if v < lo - 1e-6 or v > hi * 1.25 + 1e-6:
+            if v > hi * 1.25 + 1e-6:
                 return None
+            below += v < lo - 1e-6
             out[f][t] = (v, text, fl, [])
         miss += len(vals) - len(on)
-    return miss, out
+    return miss, out, below
 
 
 def item_index(item, text):

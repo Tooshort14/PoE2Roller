@@ -1,7 +1,7 @@
 # Build crafter, piece A (2026-12-20): a Path of Building 2 build's stages (item sets) and items, each rare's mods
 # matched to the game's mod pool, and a click filling the Craft planner. No network, stubbed tkinter.
 # Run: python tests/smoke_pobcraft.py
-import os, sys, json, inspect
+import os, sys, json, inspect, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import poe2_pobcraft as PC
@@ -247,6 +247,61 @@ solo = PC.PobBuild(encode(XML.replace('<ItemSet id="2" title="Early maps">', '<I
                           .replace('<ItemSet id="3" title="Late maps"><Slot name="Helmet" itemId="3"/></ItemSet>', '')))
 check(len(solo.stages) == 1, [s.title for s in solo.stages])
 check(two.add(solo, "Early maps") == ["Early maps (2)"], "a name already used gets a number")
+
+# ---- the game's Build Planner files (.build: JSON) and Mobalytics' "Download Build File" (.zip, one .build per
+# stage). Made-up content in the same shape as the real files.
+import zipfile, io as _io
+def planner(name, slots):
+    return json.dumps({"author": "Tester", "link": "https://example.com/builds/sun-warbringer", "ascendancy": "Warrior1",
+                       "name": name, "passives": [], "skills": [], "inventory_slots": slots})
+S1 = planner("Campaign - [1.0] Sun Warbringer Guide", [
+    {"inventory_id": "Weapon1", "slot_x": 0, "slot_y": 0, "unique_name": "Sunder Maul"},
+    {"additional_text": "Gladiatorial Helm\n1. +152 to maximum Life\n2. +43% to Fire Resistance\n3. +38% to Cold Resistance",
+     "inventory_id": "Helm1", "level_interval": [80, 100], "slot_x": 0, "slot_y": 0},
+    {"additional_text": "Transcendent Life Flask\n1. 46% increased Amount Recovered", "inventory_id": "Flask1",
+     "level_interval": [50, 100], "slot_x": 0, "slot_y": 0}])
+S2 = planner("Early Maps - [1.0] Sun Warbringer Guide", [
+    {"additional_text": "Runeforged Kamasan Tiara\n1. +160 to maximum Life\n2. +42 to maximum Energy Shield",
+     "inventory_id": "Helm1", "level_interval": [75, 100], "slot_x": 0, "slot_y": 0},
+    {"additional_text": "Gold Ring\n1. +39% to Cold Resistance", "inventory_id": "Ring2", "slot_x": 0, "slot_y": 0}])
+pb = PC.PlannerBuild([("Campaign - [1.0] Sun Warbringer Guide.build", S1.encode()),
+                      ("Early Maps - [1.0] Sun Warbringer Guide.build", S2.encode())], "[1.0] Sun Warbringer Guide")
+check([st.title for st in pb.stages] == ["Campaign", "Early Maps"], [st.title for st in pb.stages])
+check(pb.cls == "[1.0] Sun Warbringer Guide" and pb.level == 0, (pb.cls, pb.level))
+c1 = pb.stages[0].items
+check([i.slot for i in c1] == ["Weapon 1", "Helmet"], "flasks and charms left out, slots named like PoB's")
+check(c1[0].rarity == "unique" and c1[0].name == "Sunder Maul", "uniques by name")
+check(c1[1].rarity == "rare" and c1[1].base == "Gladiatorial Helm" and c1[1].levels == (80, 100)
+      and [m for m, _f in c1[1].mods] == ["+152 to maximum Life", "+43% to Fire Resistance", "+38% to Cold Resistance"],
+      "rares: base, numbered stat lines, the level range it's used in")
+mp, lp = PC.match_item(c1[1], po, extra.names)
+check({m.family for m in mp} == {"IncreasedLife", "FireResistance", "ColdResistance"} and not lp, [m.family for m in mp])
+check(pb.stages[1].items[1].slot == "Ring 2" and pb.stages[1].items[0].base == "Runeforged Kamasan Tiara", "ring 2")
+# a guide value under the lowest tier (older patch, typed by hand): that stat's lowest tier, not "not plannable"
+low = PC.PobItem("Helmet", "Rarity: RARE\nX\nBeaded Circlet\nImplicits: 0\n+8 to maximum Energy Shield\n+12% to Fire Resistance")
+ml, ll = PC.match_item(low, pool.data["Helmets"]["Beaded Circlet"], extra.names)
+check(not ll and {m.family: m.tier for m in ml}.get("LocalEnergyShield") == len(next(m for m in ml if m.family == "LocalEnergyShield").fam.tiers),
+      [(m.family, m.tier) for m in ml])
+buf = _io.BytesIO()
+with zipfile.ZipFile(buf, "w") as z:
+    z.writestr("Campaign - [1.0] Sun Warbringer Guide.build", S1)
+    z.writestr("Early Maps - [1.0] Sun Warbringer Guide.build", S2)
+d2 = tempfile.mkdtemp()
+zp = os.path.join(d2, "[1.0] Sun Warbringer Guide.zip")
+open(zp, "wb").write(buf.getvalue())
+zb = PC.load_build_file(zp)
+check([st.title for st in zb.stages] == ["Campaign", "Early Maps"] and zb.cls == "[1.0] Sun Warbringer Guide",
+      "Mobalytics' zip: every stage, titled, guide name from the file name")
+bp = tempfile.mkdtemp()
+for n, data in (("Campaign - [1.0] Sun Warbringer Guide.build", S1), ("Early Maps - [1.0] Sun Warbringer Guide.build", S2),
+                ("Other - someone else.build", planner("Other - x", []).replace("sun-warbringer", "other"))):
+    open(os.path.join(bp, n), "w", encoding="utf-8").write(data)
+fb = PC.load_build_file(os.path.join(bp, "Early Maps - [1.0] Sun Warbringer Guide.build"))
+check([st.title for st in fb.stages] == ["Campaign", "Early Maps"], "a .build in the game's folder: its guide's stages")
+try:
+    PC.load_build_file(os.path.join(bp, "nope.zip")); check(False, "missing file")
+except (OSError, ValueError):
+    ok += 1
 print(ok, "module checks passed")
 
 # ======================================================================== the app (stubbed tkinter)
@@ -254,7 +309,7 @@ __file__ = os.path.join(ROOT, "tests", "smoke_chaos.py")
 exec(open(__file__).read().split("a=m.App()")[0])
 a = m.App()
 a.clog.enabled = False
-a.vars["pb_stage"].set(""); a.vars["build_code"].set(""); a.vars["pb_extra"].set("[]")   # a previous run's
+a.vars["pb_stage"].set(""); a.vars["build_code"].set(""); a.vars["pb_extra"].set("[]"); a.vars["pb_file"].set("")
 check(hasattr(a, "pb_box") and "_build_pb_card" in inspect.getsource(m.App._build_guide_tab), "My build card on the planner")
 # what it takes, and where to get it, said on the card before anything is pasted
 check(m.PB_HELP.startswith("Takes a Path of Building 2 code or a pobb.in link") and "Mobalytics" in m.PB_HELP
@@ -333,6 +388,31 @@ a._pb_add(); a.pb_name.set("Extra"); a._pb_add_confirm()
 a._clip_get = lambda: encode(XML)
 a._pb_paste()
 check(json.loads(a.vars["pb_extra"].get()) == [] and len(a.pb.stages) == n0, "Paste = a new build")
+
+# ---- "Load build file": Mobalytics' zip (or a .build); remembered; the (i) says where to get it
+check(m.BUILD_FILE_HELP.startswith("Mobalytics") and "Download Build File" in m.BUILD_FILE_HELP
+      and "BuildPlanner" in m.BUILD_FILE_HELP, m.BUILD_FILE_HELP)
+check("BUILD_FILE_HELP" in inspect.getsource(m.App._build_pb_card) and "_pb_load_file" in inspect.getsource(m.App._build_pb_card),
+      "the button and its (i) on the card")
+a._pb_ask_file = lambda: zp
+a._pb_load_file()
+check(a.pb and [st.title for st in a.pb.stages] == ["Campaign", "Early Maps"] and a.vars["pb_file"].get() == zp,
+      "loaded from the zip and remembered")
+check(a.vars["pb_stage"].get() == "Campaign" and len(a.pb_tiles) == 2, (a.vars["pb_stage"].get(), len(a.pb_tiles)))
+a._pb_pick(1)
+check(a.vars["g_base"].get() == "Gladiatorial Helm" and len(json.loads(a.vars["g_targets"].get())) == 3, "plans a file's item")
+a4 = m.App(); a4.clog.enabled = False; a4.pb = None
+a4._pb_restore()
+check(a4.pb and [st.title for st in a4.pb.stages] == ["Campaign", "Early Maps"], "the file comes back after a restart")
+a._pb_ask_file = lambda: ""
+a._pb_load_file()
+check(a.pb and a.vars["pb_file"].get() == zp, "cancelling the file picker changes nothing")
+a._pb_ask_file = lambda: os.path.join(d2, "gone.zip")
+a._pb_load_file()
+check("Couldn't read" in a.pb_note.config.call_args_list[-1][1]["text"], "a bad file says so")
+a._clip_get = lambda: encode(XML)
+a._pb_paste()
+check(a.vars["pb_file"].get() == "" and a.pb.cls == "Warbringer", "Paste replaces the file build")
 a._pb_forget()
 check(a.pb is None and a.vars["build_code"].get() == "", "forget build")
 print(ok, "checks passed")
