@@ -5024,7 +5024,13 @@ class App(tk.Tk):
                 tk.Label(row, text=f"+ {add2}: ", bg=CARD, fg=TEXT, font=("Segoe UI", 9)).pack(side="left")
                 tk.Label(row, text=AP.VERDICT_TEXT[k2], bg=CARD, fg=self.AP_COL[k2],
                          font=("Segoe UI Semibold", 9)).pack(side="left")
-                tk.Label(row, text=f"  ·  {w2}", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
+                nums = []
+                if fin.get("cost") not in (None, float("inf")):
+                    nums.append(f"costs {self._g_money(fin['cost'])}")
+                if fin.get("sell") is not None:
+                    nums.append(f"sells {self._g_money(fin['sell'])} ({fin['sellers']} sellers)")
+                tk.Label(row, text=f"  ·  {w2}" + (f"  ({', '.join(nums)})" if nums else ""), bg=CARD, fg=MUTED,
+                         font=("Segoe UI", 9)).pack(side="left")
                 ttk.Button(row, text="Open in Craft planner", command=lambda n=i: self._ap_to_planner(out, n)).pack(
                     side="right")
         self.ap_status.config(text="Done. Every number is an estimate: costs from the Craft planner, prices from the "
