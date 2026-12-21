@@ -4810,14 +4810,15 @@ class App(tk.Tk):
                 return 0.0, 0.0
         cpd, epc = cpd_epc()
         fam_of = {}
-        for f, _t in keep:
-            fam_of[(f.side, f.family)] = self.affixes.family(cls, f.side.capitalize(), f.family, essence=True)
         for f in fams:
             if (f.side, f.family) not in fam_of:
                 try:
                     fam_of[(f.side, f.family)] = self.affixes.family(cls, f.side.capitalize(), f.family, essence=True)
                 except Exception:
                     pass
+        keep = [(f, t) for f, t in keep if fam_of.get((f.side, f.family)) is not None]   # the planner knows them
+        if not keep:
+            return None
         return {"info": info, "text": text, "cls": cls, "base": base, "ilvl": ilvl, "fams": fams, "keep": keep,
                 "room": room, "pool": pool, "local": local, "cpd": cpd, "epc": epc, "fam_of": fam_of,
                 "rarity": (info.get("rarity") or "").lower(), "start": GD.item_from_analysis(info, pool),
