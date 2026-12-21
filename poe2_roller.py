@@ -121,6 +121,7 @@ DEFAULTS = {
     "calib_ui": 100,                 # the game's UI scale in %, for auto-calibration
     "build_code": "",                # Path of Building 2 export code (Build page and the planner's My build)
     "pb_stage": "",                  # My build: the stage (PoB item set) last shown
+    "pb_extra": "[]",                # My build: stages added from more codes, [{"title", "code"}] (JSON)
     "game_lang": "English",          # the game client's language: copied items are translated to English
     "lang_learned": "{}",            # item types / bases the user named once (localized -> English, JSON)
     "queue_jobs": "[]",              # Craft queue (removed 2026-12-20): kept so saved settings stay as they are
@@ -5880,14 +5881,29 @@ class App(tk.Tk):
         tipped(hb, ttk.Button, "In Path of Building 2: Import/Export Build > Generate, then Copy. Or copy a pobb.in "
                                "link. Then click this: the build's items show here, one tab per item set.\n\n" + PB_HELP,
                text="Paste PoB code or pobb.in link", command=self._pb_paste).pack(side="left")
+        tipped(hb, ttk.Button, "A guide site that exports one stage at a time (Mobalytics: each variant or "
+                               "equipment stage): paste the next stage's code or pobb.in link and name it. It "
+                               "becomes another tab of this build.",
+               text="Add as another stage", command=self._pb_add).pack(side="left", padx=(6, 0))
         ttk.Button(hb, text="Forget build", command=self._pb_forget).pack(side="left", padx=(6, 0))
         self.pb_head = tk.Label(f, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 12), anchor="w")
         self.pb_head.grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
         self.pb_note = tk.Label(f, text=PB_HELP, bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left",
                                 wraplength=760)
         self.pb_note.grid(row=2, column=0, columnspan=2, sticky="w")
+        self.pb_pending = None
+        self.pb_name = tk.StringVar(value="")
+        self.pb_name_row = ttk.Frame(f, style="Card.TFrame")         # shown while a pasted stage waits for a name
+        ttk.Label(self.pb_name_row, text="Name this stage").pack(side="left")
+        ttk.Entry(self.pb_name_row, textvariable=self.pb_name, width=28).pack(side="left", padx=(10, 0))
+        ttk.Button(self.pb_name_row, text="Add stage", style="Accent.TButton",
+                   command=self._pb_add_confirm).pack(side="left", padx=(8, 0))
+        ttk.Button(self.pb_name_row, text="Cancel", command=self._pb_add_cancel).pack(side="left", padx=(6, 0))
         self.pb_tabs = tk.Frame(f, bg=CARD)
         self.pb_tabs.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        self.pb_tabs_row = tk.Frame(f, bg=CARD)
+        self.pb_tabs_row.grid(row=5, column=0, columnspan=2, sticky="w")
+        self.pb_remove_btn = ttk.Button(self.pb_tabs_row, text="Remove this stage", command=self._pb_remove_stage)
         self.pb_box = tk.Frame(f, bg=CARD)
         self.pb_box.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         for i in range(4):
@@ -5897,30 +5913,20 @@ class App(tk.Tk):
         threading.Thread(target=fn, daemon=True).start()
 
     def _pb_paste(self):
-        text = (self._clip_get() or "").strip()
-        if not text:
-            self.pb_note.config(text="The clipboard is empty: copy the build's code or pobb.in link first.", fg=RED)
-            return
-        url, why = PC.build_link(text)
-        if why:
-            self.pb_note.config(text=why, fg=RED)
-            return
-        if not url:
-            if not self._pb_load(text, quiet=True):
+        def load(code):
+            if not self._pb_load(code, quiet=True):
                 self.pb_note.config(text="That isn't a Path of Building code. " + PB_HELP, fg=RED)
-            return
-        self.pb_note.config(text="Reading the build from pobb.in...", fg=MUTED)
+        self._pb_read_clip(load)
 
-        def work():
-            try:
-                code = PC.fetch_code(url, APP_VERSION)
-                self.after(0, lambda: self._pb_load(code))
-            except Exception as e:
-                msg = f"Couldn't read that link ({type(e).__name__}). Paste the build's code instead."
-                self.after(0, lambda: self.pb_note.config(text=msg, fg=RED))
-        self._pb_thread(work)
+    def _pb_extra(self):
+        try:
+            return [e for e in json.loads(self.vars["pb_extra"].get() or "[]") if e.get("code")]
+        except Exception:
+            return []
 
-    def _pb_load(self, code, quiet=False):
+    def _pb_load(self, code, quiet=False, keep_extra=False):
+        if not keep_extra:
+            self.vars["pb_extra"].set("[]")
         try:
             b = PC.PobBuild(code)
         except Exception as e:
@@ -5931,6 +5937,13 @@ class App(tk.Tk):
             if not quiet:
                 self.pb_note.config(text="That build has no items.", fg=RED)
             return False
+        self._pb_from = {}                               # stage title -> index in pb_extra (added stages)
+        for j, e in enumerate(self._pb_extra()):         # stages added from more codes
+            try:
+                for t in b.add(PC.PobBuild(e["code"]), e.get("title", "")):
+                    self._pb_from[t] = j
+            except Exception:
+                pass
         self.pb, self.pb_sel, self._pb_cache, self._pb_code = b, None, {}, code
         if self.vars["build_code"].get() != code:
             self.vars["build_code"].set(code)
@@ -5949,11 +5962,106 @@ class App(tk.Tk):
     def _pb_restore(self):
         code = self.vars["build_code"].get()
         if code and self.pb is None:
-            self._pb_load(code, quiet=True)
+            self._pb_load(code, quiet=True, keep_extra=True)
+
+    def _pb_read_clip(self, then):
+        """The clipboard's PoB code (a pobb.in link is read first, in the background), handed to then(code)."""
+        text = (self._clip_get() or "").strip()
+        if not text:
+            self.pb_note.config(text="The clipboard is empty: copy the build's code or pobb.in link first.", fg=RED)
+            return
+        url, why = PC.build_link(text)
+        if why:
+            self.pb_note.config(text=why, fg=RED)
+            return
+        if not url:
+            then(text)
+            return
+        self.pb_note.config(text="Reading the build from pobb.in...", fg=MUTED)
+
+        def work():
+            try:
+                code = PC.fetch_code(url, APP_VERSION)
+                self.after(0, lambda: then(code))
+            except Exception as e:
+                msg = f"Couldn't read that link ({type(e).__name__}). Paste the build's code instead."
+                self.after(0, lambda: self.pb_note.config(text=msg, fg=RED))
+        self._pb_thread(work)
+
+    def _pb_add(self):
+        """Another stage from another code: read it, then ask its name (the row under the buttons)."""
+        if not self.pb:
+            self._pb_paste()
+            return
+        self._pb_read_clip(self._pb_add_code)
+
+    def _pb_add_code(self, code):
+        try:
+            other = PC.PobBuild(code)
+        except Exception:
+            other = None
+        if not other or not other.stages:
+            self.pb_note.config(text="That isn't a Path of Building code with items. " + PB_HELP, fg=RED)
+            return
+        used = {s.title for s in self.pb.stages}
+        own = other.stages[0].title if len(other.stages) == 1 else ""
+        if own and own != "Default" and own not in used:
+            suggest = own
+        elif other.level and f"Level {other.level}" not in used:
+            suggest = f"Level {other.level}"
+        else:
+            suggest = f"Stage {len(self.pb.stages) + 1}"
+        self.pb_pending = code
+        self.pb_name.set(suggest)
+        self.pb_name_row.grid(row=6, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        self.pb_note.config(text=f"Read: {other.cls or 'a build'}, level {other.level}, {len(other.stages)} "
+                                 f"stage{'s' if len(other.stages) != 1 else ''}. Name it, then Add stage.", fg=MUTED)
+
+    def _pb_add_confirm(self):
+        code, self.pb_pending = self.pb_pending, None
+        self.pb_name_row.grid_remove()
+        if not code or not self.pb:
+            return
+        title = (self.pb_name.get() or "").strip()
+        added = self.pb.add(PC.PobBuild(code), title)
+        extra = self._pb_extra()
+        extra.append({"title": title, "code": code})
+        self.vars["pb_extra"].set(json.dumps(extra))
+        self._pb_from = dict(getattr(self, "_pb_from", {}), **{t: len(extra) - 1 for t in added})
+        if added:
+            self.vars["pb_stage"].set(added[0])
+        self.pb_sel, self._pb_cache = None, {}
+        self._save_config(quiet=True)
+        self.pb_note.config(text=f"Added {', '.join(added)}.", fg=GREEN)
+        self._pb_show()
+
+    def _pb_add_cancel(self):
+        self.pb_pending = None
+        self.pb_name_row.grid_remove()
+        self.pb_note.config(text="", fg=MUTED)
+
+    def _pb_added_titles(self):
+        """{stage title: index in pb_extra} for the stages added from more codes."""
+        return getattr(self, "_pb_from", {}) if self.pb else {}
+
+    def _pb_remove_stage(self):
+        """Remove an added stage (with the other stages that came from the same code)."""
+        j = self._pb_added_titles().get(self.vars["pb_stage"].get())
+        if j is None:
+            self.pb_note.config(text="Only stages you added can be removed: the build's own come with its code.",
+                                fg=ORANGE)
+            return
+        extra = self._pb_extra()
+        del extra[j]
+        self.vars["pb_extra"].set(json.dumps(extra))
+        self.vars["pb_stage"].set("")
+        self._pb_load(self._pb_code, quiet=True, keep_extra=True)
+        self.pb_note.config(text="Stage removed.", fg=MUTED)
 
     def _pb_forget(self):
-        self.pb, self.pb_sel, self._pb_cache = None, None, {}
+        self.pb, self.pb_sel, self._pb_cache, self._pb_code = None, None, {}, None
         self.vars["build_code"].set("")
+        self.vars["pb_extra"].set("[]")
         self.vars["pb_stage"].set("")
         if getattr(self, "bd_text", None) is not None:
             self._bd_clear()
@@ -6013,6 +6121,10 @@ class App(tk.Tk):
             t.bind("<Button-1>", lambda e, title=s.title: self._pb_stage(title))
         for i, item in enumerate(cur.items):
             self.pb_tiles.append(self._pb_tile(i, item))
+        if cur.title in self._pb_added_titles():
+            self.pb_remove_btn.pack(side="left", pady=(2, 0))
+        else:
+            self.pb_remove_btn.pack_forget()
 
     def _pb_tile(self, i, item):
         cls, ms, left, rune, ess = self._pb_info(item)

@@ -233,6 +233,17 @@ one = pool.with_rune("Gloves", "Stalking Bracers", "Kolr's Hunt")
 mg, lg = PC.match_item(gi, one, {**pool.rune_names, **extra.names}, extra.desecrated_pool("Gloves", "Stalking Bracers"))
 check(not lg and any("GlobalIncreaseProjectileSkillGemLevel" in m.family for m in mg),
       "a rune's extra mods (Marksman) count")
+
+# ---- more stages from more codes (a guide site exports one stage per code)
+one = PC.PobBuild(encode(XML.replace('<ItemSet id="1" title="Campaign">', '<ItemSet id="1" title="Default">')))
+two = PC.PobBuild(encode(XML))
+got = one.add(PC.PobBuild(encode(XML)), "Campaign 1-21")
+check(got == ["Campaign 1-21 · Campaign", "Campaign 1-21 · Early maps", "Campaign 1-21 · Late maps"], got)
+solo = PC.PobBuild(encode(XML.replace('<ItemSet id="2" title="Early maps">', '<ItemSet id="9" title="x">')
+                          .replace('<ItemSet id="1" title="Campaign"><Slot name="Helmet" itemId="5"/><Slot name="Belt" itemId="0"/></ItemSet>', '')
+                          .replace('<ItemSet id="3" title="Late maps"><Slot name="Helmet" itemId="3"/></ItemSet>', '')))
+check(len(solo.stages) == 1, [s.title for s in solo.stages])
+check(two.add(solo, "Early maps") == ["Early maps (2)"], "a name already used gets a number")
 print(ok, "module checks passed")
 
 # ======================================================================== the app (stubbed tkinter)
@@ -240,7 +251,7 @@ __file__ = os.path.join(ROOT, "tests", "smoke_chaos.py")
 exec(open(__file__).read().split("a=m.App()")[0])
 a = m.App()
 a.clog.enabled = False
-a.vars["pb_stage"].set(""); a.vars["build_code"].set("")          # a previous run's saved settings
+a.vars["pb_stage"].set(""); a.vars["build_code"].set(""); a.vars["pb_extra"].set("[]")   # a previous run's
 check(hasattr(a, "pb_box") and "_build_pb_card" in inspect.getsource(m.App._build_guide_tab), "My build card on the planner")
 # what it takes, and where to get it, said on the card before anything is pasted
 check(m.PB_HELP.startswith("Takes a Path of Building 2 code or a pobb.in link") and "Mobalytics" in m.PB_HELP
@@ -292,6 +303,33 @@ check(a.vars["g_targets"].get() == before, "unique doesn't change the planner")
 a2 = m.App(); a2.clog.enabled = False
 a2._pb_restore()
 check(a2.pb and a2.vars["pb_stage"].get() == "Early maps", "build remembered")
+
+# ---- "Add as another stage": paste a second code, name it, it becomes its own tab; remembered; removable
+a.vars["pb_extra"].set("[]")
+a._pb_load(encode(XML))
+n0 = len(a.pb.stages)
+a._clip_get = lambda: encode(XML.replace('<ItemSet id="1" title="Campaign">', '<ItemSet id="1" title="Default">'))
+a._pb_add()
+check(a.pb_pending and a.pb_name.get() == "Level 94", ("asks a name, suggests the build's level", a.pb_name.get()))
+a.pb_name.set("Bossing")
+a._pb_add_confirm()
+check(len(a.pb.stages) == n0 + 3 and a.vars["pb_stage"].get().startswith("Bossing"), [s.title for s in a.pb.stages])
+check(json.loads(a.vars["pb_extra"].get())[0]["title"] == "Bossing", "remembered")
+a3 = m.App(); a3.clog.enabled = False; a3.pb = None
+a3._pb_restore()
+check(a3.pb and len(a3.pb.stages) == n0 + 3, "added stages come back after a restart")
+a._pb_stage(a.pb.stages[-1].title)
+a._pb_remove_stage()
+check(len(a.pb.stages) == n0 and json.loads(a.vars["pb_extra"].get()) == [], "added stages can be removed")
+a._pb_stage("Early maps")
+a._pb_remove_stage()
+check(len(a.pb.stages) == n0, "the build's own stages aren't removed")
+# a new build (Paste) starts over without the added stages
+a._clip_get = lambda: encode(XML.replace('<ItemSet id="1" title="Campaign">', '<ItemSet id="1" title="Default">'))
+a._pb_add(); a.pb_name.set("Extra"); a._pb_add_confirm()
+a._clip_get = lambda: encode(XML)
+a._pb_paste()
+check(json.loads(a.vars["pb_extra"].get()) == [] and len(a.pb.stages) == n0, "Paste = a new build")
 a._pb_forget()
 check(a.pb is None and a.vars["build_code"].get() == "", "forget build")
 print(ok, "checks passed")
