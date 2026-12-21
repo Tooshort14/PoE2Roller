@@ -91,6 +91,9 @@ Done means all seven steps are finished or the report says which one wasn't and 
 - The owner works on the main monitor. Test windows open on the left side of the second monitor, never at +40+40.
 - Chrome stays open and untouched: view-only, never click, type in or close it. Check it's in the granted apps
   before a screenshot, or it gets hidden.
+- Never take over the full screen while the owner is at the PC: it hides Discord. Ask first, and use background
+  control. Never click Discord or the taskbar; to put the game in front, click an empty inventory cell, not the
+  bottom edge (that's the taskbar when the game isn't in front).
 - Never touch password prompts. Use dry run for in-game tests.
 - Start PoE2 only through Steam (`claude_test\start_poe2_steam.bat`): the standalone client isn't installed and
   starts a 140 GB download.
