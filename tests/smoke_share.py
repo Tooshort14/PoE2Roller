@@ -26,6 +26,8 @@ pg.FailSafeException=FailSafeException
 pg.moveTo=lambda x,y,**k: actions.append(("move",x,y))
 pg.click=lambda button="left": (actions.append(("click",button)), GAME.click(button))
 pg.hotkey=lambda *k: (actions.append(("hotkey",)+k), GAME.copy())
+pg.keyDown = lambda k: pg.hotkey("ctrl", "alt", "c") if k == "c" else None   # send_copy: keys down, a hold, keys up
+pg.keyUp = lambda k: None
 pg.position=lambda: (111,222)
 clip={"t":""}
 pc=types.ModuleType("pyperclip"); pc.copy=lambda t: clip.__setitem__("t",t); pc.paste=lambda: clip["t"]

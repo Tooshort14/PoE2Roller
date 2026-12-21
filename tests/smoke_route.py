@@ -27,6 +27,8 @@ mouse={"at":(0,0)}
 pg.moveTo=lambda x,y,**k: (actions.append(("move",x,y)), mouse.__setitem__("at",(x,y)))
 pg.click=lambda button="left": (actions.append(("click",button,mouse["at"])), GAME.click(button, mouse["at"]))
 pg.hotkey=lambda *k: GAME.copy(mouse["at"])
+pg.keyDown = lambda k: pg.hotkey("ctrl", "alt", "c") if k == "c" else None   # send_copy: keys down, a hold, keys up
+pg.keyUp = lambda k: None
 pg.position=lambda: (111,222)
 clip={"t":""}
 pc=types.ModuleType("pyperclip"); pc.copy=lambda t: clip.__setitem__("t",t); pc.paste=lambda: clip["t"]

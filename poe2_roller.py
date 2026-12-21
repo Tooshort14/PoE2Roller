@@ -83,7 +83,7 @@ COPY_NAME = "Cmd+Option+C" if IS_MAC else "Ctrl+Alt+C"
 # How long the copy keys stay down. Pressed and let go with no gap, PoE2 misses the Alt going up and keeps the
 # hovered item's box pinned on screen until Alt is pressed again (seen in the game 2026-12-21; Exiled Exchange 2
 # issue #124 found the same and fixed it with a short hold).
-COPY_HOLD = 0.06
+COPY_HOLD = 0.05
 
 
 def send_copy():
@@ -96,12 +96,11 @@ def send_copy():
         for k in COPY_KEYS:
             pyautogui.keyDown(k)
             down.append(k)
-            time.sleep(0.01)
         time.sleep(COPY_HOLD)
     finally:
         for k in reversed(down):
             pyautogui.keyUp(k)
-            time.sleep(0.02)
+            time.sleep(0.01)                  # about 0.08 s in all: a stash scan stays quick
 
 
 # ---- where settings and logs live ----

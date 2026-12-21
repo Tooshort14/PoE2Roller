@@ -41,6 +41,8 @@ G = None
 pg.moveTo = lambda x, y, **k: (actions.append(("move", x, y)), G and G.move(x, y))
 pg.click = lambda button="left": (actions.append(("click", button)), G and G.click(button))
 pg.hotkey = lambda *k: (actions.append(("hotkey",) + k), G and G.copy())
+pg.keyDown = lambda k: pg.hotkey("ctrl", "alt", "c") if k == "c" else None   # send_copy: keys down, a hold, keys up
+pg.keyUp = lambda k: None
 
 a = m.App()
 a.clog.enabled = False   # tests never write a craft log
