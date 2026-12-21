@@ -277,6 +277,12 @@ check(c1[1].rarity == "rare" and c1[1].base == "Gladiatorial Helm" and c1[1].lev
 mp, lp = PC.match_item(c1[1], po, extra.names)
 check({m.family for m in mp} == {"IncreasedLife", "FireResistance", "ColdResistance"} and not lp, [m.family for m in mp])
 check(pb.stages[1].items[1].slot == "Ring 2" and pb.stages[1].items[0].base == "Runeforged Kamasan Tiara", "ring 2")
+ws = PC.PlannerBuild([("x.build", planner("Swap - [1.0] Sun", [
+    {"additional_text": "Chiming Staff\n1. +3 to Level of all Spell Skills", "inventory_id": "Weapon2", "slot_x": 0, "slot_y": 0},
+    {"additional_text": "Antler Focus\n1. +20 to maximum Energy Shield", "inventory_id": "Offhand1", "slot_x": 0, "slot_y": 0},
+    {"additional_text": "Withered Wand\n1. 30% more Spell Damage", "inventory_id": "Weapon1", "slot_x": 0, "slot_y": 0}]).encode())])
+check([(i.slot, i.label) for i in ws.stages[0].items] == [("Weapon 1", "Weapon"), ("Weapon 2", "Off hand"),
+                                                          ("Weapon 1 Swap", "Weapon swap")], "weapon sets: main, off hand, swap")
 # a guide value under the lowest tier (older patch, typed by hand): that stat's lowest tier, not "not plannable"
 low = PC.PobItem("Helmet", "Rarity: RARE\nX\nBeaded Circlet\nImplicits: 0\n+8 to maximum Energy Shield\n+12% to Fire Resistance")
 ml, ll = PC.match_item(low, pool.data["Helmets"]["Beaded Circlet"], extra.names)

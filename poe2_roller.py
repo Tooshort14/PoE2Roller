@@ -6229,9 +6229,10 @@ class App(tk.Tk):
             if left:
                 note += f"  ·  {len(left)} line{'s' if len(left) != 1 else ''} not plannable"
             col = MUTED
-        if getattr(item, "levels", None):
-            sub += f"  ·  worn from level {item.levels[0]}"
         tk.Label(t, text=sub, bg=bg, fg=MUTED, font=("Segoe UI", 9), anchor="w").pack(fill="x")
+        if getattr(item, "levels", None):                  # from a build file: when the guide has you wear it
+            tk.Label(t, text=f"Worn from character level {item.levels[0]}", bg=bg, fg=MUTED, font=("Segoe UI", 9),
+                     anchor="w").pack(fill="x")
         tk.Label(t, text=note, bg=bg, fg=col, font=("Segoe UI", 9), anchor="w", justify="left",
                  wraplength=220).pack(fill="x", pady=(8, 0))
         for w in [t, top] + list(t.winfo_children()) + list(top.winfo_children()):

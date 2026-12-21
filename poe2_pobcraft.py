@@ -22,8 +22,8 @@ POBB_RAW = "https://pobb.in/{id}/raw"
 # equipment slots in the order players read them; flasks and charms aren't crafted rares
 SLOT_ORDER = ("Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2",
               "Ring 3", "Belt")
-SLOT_LABEL = {"Weapon 1": "Weapon", "Weapon 2": "Off hand", "Body Armour": "Body armour", "Ring 1": "Ring",
-              "Ring 2": "Ring", "Ring 3": "Ring"}
+SLOT_LABEL = {"Weapon 1": "Weapon", "Weapon 2": "Off hand", "Weapon 1 Swap": "Weapon swap", "Body Armour": "Body armour",
+              "Ring 1": "Ring", "Ring 2": "Ring", "Ring 3": "Ring"}
 FLAG_TAGS = ("crafted", "fractured", "desecrated", "rune", "enchant", "implicit", "custom", "mutated", "corrupted")
 _TAG = re.compile(r"\{([a-z]+)(?::([^}]*))?\}", re.I)
 _TRAIL = re.compile(r"\s*\((fractured|crafted|desecrated|enchant|implicit|rune|augmented)\)\s*$", re.I)
@@ -249,7 +249,8 @@ class PobBuild:
 # The game's Build Planner files (.build, JSON: Documents/My Games/Path of Exile 2/BuildPlanner) and Mobalytics'
 # "Download Build File" (a .zip with one .build per stage of the guide). A rare is its base on the first line and
 # numbered stat lines ("1. +180 to maximum Life"); a unique is its name; level_interval says when it is worn.
-PLANNER_SLOTS = {"Weapon1": "Weapon 1", "Weapon2": "Weapon 2", "Offhand1": "Weapon 2", "Helm1": "Helmet",
+# Weapon1 + Offhand1 are the main weapon set; Weapon2 is the second set (weapon swap)
+PLANNER_SLOTS = {"Weapon1": "Weapon 1", "Offhand1": "Weapon 2", "Weapon2": "Weapon 1 Swap", "Helm1": "Helmet",
                  "BodyArmour1": "Body Armour", "Gloves1": "Gloves", "Boots1": "Boots", "Amulet1": "Amulet",
                  "Belt1": "Belt", "Ring1": "Ring 1", "Ring2": "Ring 2", "Ring3": "Ring 3"}
 
@@ -294,6 +295,8 @@ class PlannerBuild(PobBuild):
             data = json.loads(raw.decode("utf-8-sig") if isinstance(raw, bytes) else raw)
             self.link = self.link or data.get("link", "")
             items = [it for it in (planner_item(s) for s in data.get("inventory_slots", []) or []) if it]
+            order = list(SLOT_ORDER[:2]) + ["Weapon 1 Swap"] + list(SLOT_ORDER[2:])
+            items.sort(key=lambda it: order.index(it.slot) if it.slot in order else len(order))
             if not items:
                 continue
             t = base = _stage_title(data.get("name") or os.path.splitext(fname)[0], guide)
