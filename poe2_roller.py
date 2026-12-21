@@ -113,6 +113,9 @@ def send_copy():
             time.sleep(0.01)                  # about 0.08 s in all: a stash scan stays quick
 
 
+PRICE_FIXED = "⚠ The cheapest listings look price-fixed (odd currencies): check the trade site."
+
+
 def orb_stack(text):
     """(stack size, name) of a currency's copied text. (0, name) when the text isn't a currency, (0, '') when nothing
     was copied. 'Stack Size: 1,234/5,000' counts 1234; a currency without a readable size line counts 1."""
@@ -2835,6 +2838,10 @@ class App(tk.Tk):
             self.q.put(("price_result", res, popup))
         threading.Thread(target=work, daemon=True).start()
 
+    @staticmethod
+    def _sellers(n):
+        return f"{n} seller{'' if n == 1 else 's'}"
+
     def _mk_lines(self, res):
         """(title, headline, colour, detail lines) for a price result."""
         k = res.get("kind")
@@ -2858,14 +2865,19 @@ class App(tk.Tk):
                 return title, "Not listed", "#e0a050", ["Nobody is selling one right now."]
             lines = []
             if fl:
-                lines.append(f"Any copy: from {fc(fl['min'])}  ({res['floor_total']} listed)")
+                lines.append(f"Any copy: from {fc(fl['min'])}  ({self._sellers(fl['n'])}, {res['floor_total']} listed)")
+            few = main["n"] < TR.MIN_SELLERS
+            if few:
+                lines.append(f"Only {self._sellers(main['n'])}: not a market price yet")
+            if res.get("fixed"):
+                lines.append(PRICE_FIXED)
             if lk:
-                lines.append(f"Rolled like yours: {fc(lk['low'])}  ({res['like_total']} listed)")
+                lines.append(f"Rolled like yours: {fc(lk['low'])}  ({self._sellers(lk['n'])}, {res['like_total']} listed)")
             elif res.get("used"):
                 lines.append("None listed with rolls as good as yours.")
             if res.get("roll") is not None:
                 lines.append(f"Your rolls: {round(100 * res['roll'])}% of their ranges")
-            return title, f"≈ {fc(main['low'])}", GREEN, lines
+            return title, f"≈ {fc(main['low'])}", ORANGE if few else GREEN, lines
         if k == "rare":
             if res.get("error"):
                 return title, "No estimate", "#e0a050", [res["error"]]
@@ -2873,13 +2885,18 @@ class App(tk.Tk):
             if not sm:
                 return title, "No similar items listed", "#e0a050", [
                     f"Searched with {res['need']} of its {res['of']} stats."]
+            stats = f"{res['need']} of its {res['of']} stats"
+            if res["confidence"] == "few" or sm["n"] < TR.MIN_SELLERS:      # one seller isn't a market price
+                lines = [f"Only {self._sellers(sm['n'])} with {stats}: not a market price yet",
+                         f"Cheapest {fc(sm['min'])}  ·  {res['total']} listed in all"]
+                return title, f"≈ {fc(sm['low'])}", ORANGE, lines + ([PRICE_FIXED] if res.get("fixed") else [])
             conf = {"good": (GREEN, "close matches"), "fair": (ACCENT, "one stat may differ"),
                     "rough": (ORANGE, "rough: several stats differ")}[res["confidence"]]
             head = fc(sm["low"]) if abs(sm["median"] - sm["low"]) < 0.05 * max(sm["low"], 1) else \
                 f"{fc(sm['low'])} – {fc(sm['median'])}"
             return title, head, conf[0], [
-                f"From {sm['n']} listings with {res['need']} of its {res['of']} stats ({conf[1]})",
-                f"Cheapest {fc(sm['min'])}  ·  {res['total']} listed in all"]
+                f"From {self._sellers(sm['n'])} with {stats} ({conf[1]})",
+                f"Cheapest {fc(sm['min'])}  ·  {res['total']} listed in all"] + ([PRICE_FIXED] if res.get("fixed") else [])
         return title, "No market price", MUTED, ["Only currency, uniques, rares and magic items are priced."]
 
     def _mk_show(self, res, popup=False):
@@ -2912,7 +2929,7 @@ class App(tk.Tk):
             bh = max(3, (h - 18) * min(v, cap) / cap)
             x = 4 + i * (bw + 6)
             c.create_rectangle(x, h - 14 - bh, x + bw, h - 14, fill=GREEN if i < 5 else BORDER, width=0)
-        c.create_text(4, h - 2, anchor="sw", text="cheapest listings, left to right", fill=MUTED,
+        c.create_text(4, h - 2, anchor="sw", text="cheapest sellers, left to right", fill=MUTED,
                       font=("Segoe UI", 8))
 
     def _price_popup(self, title, head, color, lines):
@@ -2939,7 +2956,8 @@ class App(tk.Tk):
         tk.Label(inner, text=title, bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
         tk.Label(inner, text=head, bg=CARD, fg=color, font=("Segoe UI Semibold", 16)).pack(anchor="w")
         for l in lines[:4]:
-            tk.Label(inner, text=l, bg=CARD, fg=TEXT, font=("Segoe UI", 9)).pack(anchor="w")
+            tk.Label(inner, text=l, bg=CARD, fg=ORANGE if l.startswith("⚠") else TEXT,
+                     font=("Segoe UI", 9)).pack(anchor="w")
         pop.update_idletasks()
         sw = pop.winfo_screenwidth()
         px = int(x) + 24 if int(x) + 24 + pop.winfo_reqwidth() < sw else int(x) - 24 - pop.winfo_reqwidth()
@@ -7888,6 +7906,7 @@ class App(tk.Tk):
                 _n, ps = client.prices(TR.base_query(base, ilvl), league)
                 s_ = TR.price_summary(to_ex(ps))
                 bx = s_["low"] if s_ else None
+                few = s_["n"] if s_ and s_["n"] < TR.MIN_SELLERS else None
                 if low:
                     _n, ps = client.prices(TR.base_query(base, low), league)
                     s2 = TR.price_summary(to_ex(ps))
@@ -7896,8 +7915,12 @@ class App(tk.Tk):
                                 f"{s2['low']:.1f} ex" + (f" (item level {ilvl}+: {bx:.1f} ex)." if bx is not None
                                                           else f" (none listed at item level {ilvl}+)."))
                         bx = s2["low"]
+                        few = s2["n"] if s2["n"] < TR.MIN_SELLERS else None
                 if bx is None:
                     note = f"No white {base} (item level {low or ilvl}+) listed: counted as free."
+                elif few:
+                    note = (note + " " if note else "") + (f"White {base}: only {self._sellers(few)}, so its "
+                                                            "price is rough (not a market price yet).")
                 # lower still: every stat keeps a tier, but the top tiers can't roll (the odds change)
                 lo2 = GD.lowest_ilvl(goal, pool) if goal is not None else None
                 if bx is not None and lo2 and lo2 < (low or ilvl):
@@ -9272,8 +9295,10 @@ class App(tk.Tk):
                 base_total, base_p = client.prices(TR.base_query(base, ilvl), lg)
                 fin_total, fin_p = client.prices(fq, lg)
                 conv = lambda ps: [TR.to_chaos(p, cpd, epc, orb_prices) for p in ps]
+                fixed = TR.looks_price_fixed(fin_p)
                 self.after(0, lambda: self._pl_market_show(lg, base, base_total, TR.price_summary(conv(base_p)),
-                                                           fin_total, TR.price_summary(conv(fin_p)), skipped))
+                                                           fin_total, TR.price_summary(conv(fin_p)), skipped,
+                                                           fixed=fixed))
             except TR.RateLimited as e:
                 self.after(0, lambda e=e: self.pl_market_lbl.config(text=f"Trade site busy: {e}.", fg="#e0a050"))
             except Exception as e:
@@ -9283,10 +9308,18 @@ class App(tk.Tk):
                          "use Price check on a real item instead.", fg=RED))
         threading.Thread(target=work, daemon=True).start()
 
-    def _pl_market_show(self, league, base, base_total, base_s, fin_total, fin_s, skipped):
-        fmt = lambda s: (f"{s['low']:,.1f} Chaos (cheapest {s['min']:,.1f}, {s['n']} priced)" if s else "no prices")
+    def _pl_market_show(self, league, base, base_total, base_s, fin_total, fin_s, skipped, fixed=False):
+        def fmt(s):
+            if not s:
+                return "no prices"
+            out = f"{s['low']:,.1f} Chaos (cheapest {s['min']:,.1f}, {self._sellers(s['n'])}"
+            if s["n"] < TR.MIN_SELLERS:
+                out += f"; only {self._sellers(s['n'])}: rough, not a market price yet"
+            return out + ")"
         parts = [f"Market ({league}): plain {base}: {fmt(base_s)}, {base_total} listed.",
                  f"Finished item: {fmt(fin_s)}, {fin_total} listed."]
+        if fixed:
+            parts.append("⚠ The cheapest finished items look price-fixed (odd currencies): check the trade site.")
         if skipped:
             parts.append("Not searchable: " + "; ".join(skipped[:3]))
         if base_s:

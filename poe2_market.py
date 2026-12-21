@@ -15,7 +15,7 @@ import copy
 import poe2_affixes as AX
 import poe2_trade as TR
 
-ENOUGH = 4            # listings needed before an estimate is trusted
+ENOUGH = 4            # sellers needed before an estimate is trusted (TradeClient.prices gives one price per seller)
 
 
 def _chaos_values(prices, conv):
@@ -44,7 +44,8 @@ def relaxed(query, need):
 
 def estimate_rare(text, index, client, league, conv, pct=85):
     """Fair value of a rare/magic item. Returns {"need", "of", "total", "summary", "used", "skipped",
-    "query", "confidence"} or {"error": ...}."""
+    "query", "confidence", "fixed"} or {"error": ...}. summary["n"] counts sellers. confidence: good / fair / rough,
+    or few (under TR.MIN_SELLERS sellers: not a market price yet). fixed: the cheapest look price-fixed."""
     q, used, skipped = TR.build_query(text, index, pct)
     n = len(used)
     if not n:
@@ -56,12 +57,14 @@ def estimate_rare(text, index, client, league, conv, pct=85):
         vals = _chaos_values(prices, conv)
         summ = TR.price_summary(vals)
         best = {"need": k, "of": n, "total": total, "summary": summ, "used": used, "skipped": skipped,
-                "query": qq, "values": sorted(v for v in vals if v is not None)}
+                "query": qq, "values": sorted(v for v in vals if v is not None), "fixed": TR.looks_price_fixed(prices)}
         if summ and summ["n"] >= ENOUGH:
             break
     miss = best["of"] - best["need"]
     many = best["summary"] and best["summary"]["n"] >= ENOUGH
     best["confidence"] = ("good" if not miss and many else "fair" if miss <= 1 and many else "rough")
+    if best["summary"] and best["summary"]["n"] < TR.MIN_SELLERS:
+        best["confidence"] = "few"
     return best
 
 
@@ -75,7 +78,8 @@ def unique_value(text, index, client, league, conv, pct=90):
     v1 = _chaos_values(p1, conv)
     floor = TR.price_summary(v1)
     out = {"name": info.get("name", ""), "floor": floor, "floor_total": t1, "like": None, "like_total": 0,
-           "used": used, "query": q, "plain": plain, "values": sorted(v for v in v1 if v is not None)}
+           "used": used, "query": q, "plain": plain, "values": sorted(v for v in v1 if v is not None),
+           "fixed": TR.looks_price_fixed(p1)}
     if used:
         t2, p2 = client.prices(q, league)
         v2 = _chaos_values(p2, conv)

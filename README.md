@@ -56,7 +56,8 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
 - **Vaal**: what a Vaal Orb can do to an item, with every corruption enchantment it can add and the chance of each.
 - **Build**: paste your Path of Building 2 code, and Item check compares items with the gear your build wears.
 - **Prices**: what anything is worth: currency, omens, essences and runes from poe.ninja, uniques and rares from
-  the trade site (with how many listings the price comes from), shown at the mouse.
+  the trade site (with how many different sellers the price comes from, rough under 3, and a warning when the
+  cheapest look price-fixed), shown at the mouse.
 - **Net worth** (full edition): add your Stash scanner scans and track your wealth over the league.
 - **Sales**: everyone who whispers to buy from you, with replies (Safe edition: copied for you to paste).
 - **My shop**: watches what you sell with Ange: undercut, not selling, sold. It only reads the trade site.

@@ -475,3 +475,16 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   nothing clicked; on an empty cell -> NO CHAOS ORB, nothing clicked; on the last 2 Chaos Orbs, max 5 -> both used,
   then OUT OF ORBS, the sceptre stayed put. Transmute & Augment, the waystone roller and the planner: stub-tested only.
 
+
+## Trade prices count sellers (2026-12-21, owner's pick)
+
+- `TradeClient.prices` asks the site for one listing per seller (`TR.one_per_seller`: trade_filters collapse, the
+  switch Exiled Exchange 2 uses; the PoE2 site accepts it) and drops repeats of an account itself, so every
+  `price_summary` n counts sellers. Used by F7 / Prices (rares, uniques), Craft planner base prices, the planner
+  market check; My shop's `SH.market` does the same. Appraise and the Build crafter already used `seller_summary`.
+- Under `TR.MIN_SELLERS` (3): still shown, in orange, "Only N sellers ...: not a market price yet" (rares get
+  confidence "few"); My shop suggests no price drop from it; planner base prices say "rough".
+- Price fixing (`TR.looks_price_fixed`, Exiled Exchange 2's check): 8+ cheapest sellers and under a third priced in
+  Chaos / Exalted / Divine (or under 30 Augmentation / Regal / Transmutation) -> "⚠ ... look price-fixed" line in F7,
+  the planner market check and My shop (no price drop then). Live check 2026-12-21: the 20 cheapest rare Rattling
+  Sceptres were 1 Regal / 3 Aug / 3 Transmute from 20 sellers (normal junk, no warning).

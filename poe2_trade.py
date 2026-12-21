@@ -233,6 +233,38 @@ def finished_query(cls, base, ilvl, target_lines, need, index, local):
 # market checks count instant-buyout listings: almost everything for sale sits in an offline merchant tab, so
 # "online" finds next to nothing (live check 2026-12-18: 0 white Biostatic Rings online)
 MARKET_STATUS = "securable"
+MIN_SELLERS = 3           # fewer different sellers than this: a price is shown as rough, never as a market price
+
+
+def one_per_seller(query):
+    """A copy of a trade query with the site's "collapse listings by account" switch on, so each seller shows once
+    (their cheapest copy, as searches sort by price). Exiled Exchange 2 uses the same switch. The app still keeps
+    one price per seller itself (TradeClient.prices), so a seller with ten copies is one price either way."""
+    q = json.loads(json.dumps(query))
+    tf = q.setdefault("query", {}).setdefault("filters", {}).setdefault("trade_filters", {})
+    tf.setdefault("filters", {})["collapse"] = {"option": "true"}
+    return q
+
+
+_COMMON = re.compile(r"chaos|exalted|divine")
+
+
+def looks_price_fixed(prices, full=8):
+    """Exiled Exchange 2's check: the cheapest listings fill the page, but few are priced in Chaos, Exalted or
+    Divine (or under 30 Augmentation, Regal or Transmutation Orbs). Sellers who list in odd currencies they won't
+    really trade at can make an item look cheap (price fixing). False for a short page."""
+    if len(prices) < full:
+        return False
+    common = 0
+    for p in prices:
+        cur = str((p or {}).get("currency") or "").lower()
+        try:
+            amt = float((p or {}).get("amount") or 0)
+        except (TypeError, ValueError):
+            amt = 0
+        if _COMMON.search(cur) or (cur in ("aug", "regal", "transmute") and amt < 30):
+            common += 1
+    return common * 3 < len(prices)
 
 
 def base_query(base, ilvl):
@@ -397,16 +429,25 @@ class TradeClient:
         return res.get("total", len(ids)), out
 
     def prices(self, query, league, n=10):
-        """(total listings, [price dicts of the cheapest n])."""
+        """(total listings, [price dicts]): the cheapest copy of each of the first n sellers, so a summary of them
+        counts sellers, not listings (one seller with ten copies isn't a market price). The search asks the site for
+        one listing per seller, and repeats of a seller are dropped here too. A listing with no account name counts
+        as its own seller."""
         lg = urllib.parse.quote(league)
-        res = self._req(f"{TRADE_API}/search/poe2/{lg}", query)
+        res = self._req(f"{TRADE_API}/search/poe2/{lg}", one_per_seller(query))
         ids = (res.get("result") or [])[:n]
         if not ids:
             return res.get("total", 0), []
         got = self._req(f"{TRADE_API}/fetch/{','.join(ids)}?query={res.get('id', '')}&realm=poe2")
-        out = []
+        out, seen = [], set()
         for it in got.get("result") or []:
-            p = ((it or {}).get("listing") or {}).get("price")
+            lst = (it or {}).get("listing") or {}
+            who = (lst.get("account") or {}).get("name")
+            if who:
+                if who in seen:
+                    continue
+                seen.add(who)
+            p = lst.get("price")
             if p:
                 out.append(p)
         return res.get("total", len(ids)), out

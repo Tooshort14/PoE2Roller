@@ -63,7 +63,7 @@ class Fake:
         ids = url.split("/fetch/")[1].split("?")[0].split(",")
         return {"result": [x for x in self.last if x["id"] in ids]}
 
-others = [listing(f"o{i}", "Other#2", p, "chaos", RARE) for i, p in enumerate((40, 45, 50, 60))]
+others = [listing(f"o{i}", f"Other#{i}", p, "chaos", RARE) for i, p in enumerate((40, 45, 50, 60))]
 mine = listing("m1", "Me#1234", 80, "chaos", RARE)
 def pages(body):
     flt = body["query"].get("filters", {}).get("trade_filters", {}).get("filters", {})
@@ -91,6 +91,16 @@ st, why, new, cur = SH.suggest(SH.row_of(listing("c", "Me#1", 2, "chaos", RARE))
 check((new, cur) == (18, "exalted"), (new, cur))
 check(SH.suggest(SH.row_of(mine), 80, {"n": 3, "min": 79, "low": 79}, 1)[0] == "ok", "within tolerance")
 check(SH.suggest(SH.row_of(mine), 1.0, {"n": 9, "min": 0, "low": 0}, 99)[0] == "ok", "1 chaos not watched")
+# one seller listing four cheap copies is one seller: no undercut on that (owner 2026-12-21)
+others[:] = [listing(f"o{i}", "Other#2", p, "chaos", RARE) for i, p in enumerate((40, 45, 50, 60))]
+mk1 = SH.market(fk, SH.row_of(mine), "League", conv, "me#1234")
+check(mk1 and mk1["n"] == 1 and mk1["min"] == 40, mk1)
+check(fk.calls[-2][1]["query"]["filters"]["trade_filters"]["filters"]["collapse"] == {"option": "true"},
+      "the shop's market search asks for one listing per seller")
+st, why, new, cur = SH.suggest(SH.row_of(mine), 80, mk1, 2)
+check(st == "ok" and new is None and "only 1 seller" in why, (st, why, new))
+st, why, new, cur = SH.suggest(SH.row_of(mine), 80, {"n": 9, "min": 40, "low": 45, "fixed": True}, 2)
+check(st == "ok" and new is None and "price-fixed" in why, (st, why, new))
 
 # memory: gone = sold, new account starts fresh, one empty answer not trusted
 d = tempfile.mkdtemp()

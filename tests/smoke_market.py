@@ -63,4 +63,57 @@ check(MK.price_any(CUR, IDX, Fake([]), "L", conv, book)["kind"] == "exchange", "
 rows = MK.profit_rows([{"label": "a"}, {"label": "b"}, {"label": "c"}],
                       lambda c: {"cost": 10}, lambda c: 2, lambda c: {"a": 15, "b": 40, "c": None}[c["label"]])
 check([r["label"] for r in rows] == ["b", "a"] and rows[0]["profit"] == 28, "profit ranking")
+
+# --- prices come from sellers, not listings (owner 2026-12-21): one listing per seller ---
+import json, copy
+q0 = TR.base_query("Vile Robe", 1)
+q0["query"]["filters"]["trade_filters"] = {"filters": {"price": {"option": "divine"}}}
+keep = copy.deepcopy(q0)
+q1 = TR.one_per_seller(q0)
+tf = q1["query"]["filters"]["trade_filters"]["filters"]
+check(tf["collapse"] == {"option": "true"} and tf["price"] == {"option": "divine"} and q0 == keep,
+      "the site's one-listing-per-seller switch is added, other trade filters kept, the query isn't changed")
+check(TR.one_per_seller({"query": {"type": "X"}})["query"]["filters"]["trade_filters"]["filters"]["collapse"],
+      "a query with no filters gets the switch too")
+class Resp:
+    def __init__(self, d): self.d, self.headers = d, {}
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def read(self): return json.dumps(self.d).encode()
+sent = []
+ROWS = [("A", 1), ("A", 1), ("A", 2), ("B", 3), ("A", 3), ("C", 4), ("D", 5), ("D", 5), ("E", 6), (None, 7)]
+def opener(req, timeout=20):
+    body = json.loads(req.data) if req.data else None
+    sent.append(body)
+    if body is not None:
+        return Resp({"id": "q", "total": 57, "result": [f"i{k}" for k in range(10)]})
+    return Resp({"result": [{"listing": {"price": {"amount": p, "currency": "chaos"},
+                                         "account": ({"name": a} if a else {})}} for a, p in ROWS]})
+cl = TR.TradeClient("t", opener=opener, sleep=lambda s: None, clock=lambda: 0)
+total, ps = cl.prices(q0, "L")
+check(total == 57 and [p["amount"] for p in ps] == [1, 3, 4, 5, 6, 7], ("each seller's cheapest copy only", ps))
+check(sent[0]["query"]["filters"]["trade_filters"]["filters"]["collapse"] == {"option": "true"},
+      "the search asks the site for one listing per seller")
+check(TR.price_summary([float(p["amount"]) for p in ps])["n"] == 6, "n counts sellers")
+# price fixing (Exiled Exchange 2's check): a full page of cheapest listings mostly in odd currencies
+odd = [{"amount": 1, "currency": "alch"}] * 8 + [{"amount": 1, "currency": "exalted"}] * 2
+check(TR.looks_price_fixed(odd), "mostly odd currencies on a full page: looks price-fixed")
+check(not TR.looks_price_fixed([{"amount": 1, "currency": "regal"}] * 10), "a page of 1 Regal junk is normal")
+check(not TR.looks_price_fixed(odd[:5]), "a short page isn't judged")
+check(not TR.looks_price_fixed([{"amount": 40, "currency": "regal"}] * 3 + [{"amount": 2, "currency": "divine"}] * 7),
+      "mostly Divine: fine")
+check(TR.looks_price_fixed([{"amount": 50, "currency": "aug"}] * 10), "big piles of cheap orbs count as odd")
+# 1-2 sellers: still shown, never trusted
+f = Fake([2, 2])
+e = MK.estimate_rare(RARE2, IDX, f, "L", conv)
+check(e["summary"]["n"] == 2 and e["confidence"] == "few" and e["fixed"] is False, e)
+class OddFake(Fake):
+    def prices(self, q, league, n=10):
+        self.queries.append(q); return self.answers.pop(0), list(odd)
+e = MK.estimate_rare(RARE2, IDX, OddFake([40]), "L", conv)
+check(e["fixed"] is True and e["confidence"] == "good", e)
+u = MK.price_any(UNI, IDX, OddFake([72, 6]), "L", conv, book)
+check(u["fixed"] is True, "unique: price-fixed flag")
+u = MK.price_any(UNI, IDX, Fake([72, 6]), "L", conv, book)
+check(u["fixed"] is False, "unique: normal currencies")
 print(f"{ok} checks passed")

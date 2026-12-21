@@ -8,7 +8,7 @@ import urllib.parse
 
 import poe2_trade as TR
 
-ENOUGH = 3                    # similar listings needed before a market price counts
+ENOUGH = 3                    # different sellers needed before a market price counts (TR.MIN_SELLERS)
 COMPARE = "securable"         # compare with instant-buyout listings (what buyers can actually buy right away)
 
 
@@ -118,23 +118,29 @@ def compare_queries(row, pct=85):
 
 
 def market(client, row, league, conv, account="", pct=85):
-    """Cheapest similar listings from other sellers: {"label", "total", "min", "low", "n"} in Chaos, or None.
-    Tries the closest match first and widens until there are ENOUGH listings."""
+    """Cheapest similar items from other sellers: {"label", "total", "min", "low", "n", "fixed"} in Chaos, or None.
+    n counts sellers: one price each (their cheapest copy), so one seller with ten copies is one price. fixed: the
+    cheapest look price-fixed (TR.looks_price_fixed). Tries the closest match first and widens until there are
+    ENOUGH sellers."""
     me = (account or "").strip().lower()
     best = None
     for label, q in compare_queries(row, pct):
-        total, got = listings(client, q, league, n=10)
-        vals = []
+        total, got = listings(client, TR.one_per_seller(q), league, n=10)
+        vals, raw, seen = [], [], set()
         for r in got:
             ls = r.get("listing") or {}
-            if me and ((ls.get("account") or {}).get("name") or "").lower() == me:
+            who = ((ls.get("account") or {}).get("name") or "").lower()
+            if (me and who == me) or (who and who in seen):
                 continue
+            seen.add(who)
+            raw.append(ls.get("price") or {})
             v = conv(ls.get("price") or {})
             if v is not None:
                 vals.append(v)
         summ = TR.price_summary(vals)
         if summ:
-            best = {"label": label, "total": total, "min": summ["min"], "low": summ["low"], "n": summ["n"]}
+            best = {"label": label, "total": total, "min": summ["min"], "low": summ["low"], "n": summ["n"],
+                    "fixed": TR.looks_price_fixed(raw)}
             if summ["n"] >= ENOUGH:
                 break
     return best
@@ -162,17 +168,23 @@ def suggest(row, my_chaos, mk, hours, stale_hours=12, drop_pct=10, under_pct=5, 
     amt = float(amt)
     if my_chaos <= 1:
         return "ok", "1 Chaos or less: not watched", None, cur
-    target = None
+    target, note = None, ""
     if mk and mk.get("n"):
         ref = mk["min"] if (row["rarity"] or "").lower() == "unique" else mk["low"]
         if ref < my_chaos * (1 - tolerance / 100):
-            target = ref * (1 - under_pct / 100)
-            status, reason = "undercut", f"similar ones from {fmt_c(ref)}"
+            n = mk["n"]
+            if n < ENOUGH:              # one seller isn't a market price: no price drop on that
+                note = f"similar ones from {fmt_c(ref)}, but only {n} seller{'' if n == 1 else 's'}: not a market price"
+            elif mk.get("fixed"):
+                note = f"similar ones from {fmt_c(ref)}, but the cheapest look price-fixed: check the trade site"
+            else:
+                target = ref * (1 - under_pct / 100)
+                status, reason = "undercut", f"similar ones from {fmt_c(ref)}"
     if target is None and hours is not None and hours >= stale_hours:
         target = my_chaos * (1 - drop_pct / 100)
         status, reason = "slow", f"listed {int(hours)} h, not sold"
     if target is None:
-        return "ok", "", None, cur
+        return "ok", note, None, cur
     target = max(target, my_chaos * 0.5)
     # whole numbers, rounded down; another currency only when the listing's own can't get within 10%
     each_own = my_chaos / amt

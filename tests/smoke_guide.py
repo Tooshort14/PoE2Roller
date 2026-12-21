@@ -716,6 +716,15 @@ class FakeTrade3(FakeTrade):
 a._g_trade = FakeTrade3()
 a._g_trade_bases(c8, b8, il8, gp8, None, need=need8, goal=g8)
 check(a._g_alt_base and a._g_alt_base[0] == lo8 and a._g_alt_base[1] == 1, a._g_alt_base)
+class FakeTrade4(FakeTrade):
+    def prices(self, query, league, n=10):
+        self.q.append(query)
+        return 2, [{"amount": 2, "currency": "exalted"}] * 2
+_ft = a._g_trade
+a._g_trade = FakeTrade4()
+bx10, px10, note10 = a._g_trade_bases(c8, b8, il8, gp8, None)
+check(bx10 == 2 and "only 2 sellers" in note10, ("a base price from 2 sellers is marked rough", note10))
+a._g_trade = _ft
 a.vars["g_base_price"].set(""); a.vars["g_part"].set(False)
 MOD.threading.Thread = SyncThread
 MOD.GD.best_routes = lambda *x, **k: orig(*x, **dict(k, screen_runs=10, final_runs=30))

@@ -103,7 +103,8 @@ Build
 
 Prices
   What anything is worth: currency, omens, essences and runes from poe.ninja; uniques and rares from
-  the trade site, with how many listings the price comes from.
+  the trade site, with how many different sellers the price comes from (one price per seller; under 3
+  sellers it's marked rough, and a warning shows when the cheapest look price-fixed).
 
 Net worth (full edition)
   Add your Stash scanner scans and track your wealth over the league.

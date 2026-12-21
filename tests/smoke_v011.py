@@ -33,6 +33,26 @@ check(h == "≈ 3.0 Div" and "72 listed" in l[0] and "71%" in l[2], (h, l))
 t, h, c, l = a._mk_lines({"kind": "rare", "need": 2, "of": 3, "total": 40, "confidence": "fair",
                            "summary": {"min": 25, "low": 30, "median": 60, "n": 9}})
 check(h == "1.2 Div – 2.4 Div" and "2 of its 3" in l[0] and c == m.ACCENT, (h, l))
+check("From 9 sellers" in l[0], ("a price says how many sellers it comes from", l))
+check("9 sellers" in a._mk_lines({"kind": "unique", "name": "B", "floor": {"min": 10, "low": 12, "median": 15, "n": 9},
+                                   "floor_total": 72, "like": None, "like_total": 0, "used": []})[3][0], "unique: sellers")
+t, h, c, l = a._mk_lines({"kind": "rare", "need": 3, "of": 3, "total": 2, "confidence": "few",
+                           "summary": {"min": 25, "low": 30, "median": 30, "n": 2}})
+check(c == m.ORANGE and h.startswith("≈") and "Only 2 sellers" in l[0] and "not a market price yet" in l[0], (h, c, l))
+t, h, c, l = a._mk_lines({"kind": "rare", "need": 3, "of": 3, "total": 1, "confidence": "few",
+                           "summary": {"min": 25, "low": 25, "median": 25, "n": 1}})
+check("Only 1 seller " in l[0], l)
+t, h, c, l = a._mk_lines({"kind": "rare", "need": 2, "of": 3, "total": 40, "confidence": "good", "fixed": True,
+                           "summary": {"min": 25, "low": 30, "median": 60, "n": 10}})
+check(any(x.startswith("⚠") and "price-fixed" in x for x in l[:4]), ("price-fixing warning in the first 4 lines", l))
+t, h, c, l = a._mk_lines({"kind": "unique", "name": "B", "floor": {"min": 10, "low": 12, "median": 15, "n": 2},
+                           "floor_total": 2, "like": None, "like_total": 0, "used": [], "fixed": True})
+check(c == m.ORANGE and any("Only 2 sellers" in x for x in l) and any(x.startswith("⚠") for x in l[:4]), (c, l))
+# the planner's market check names sellers too
+a._pl_market_show("L", "Vile Robe", 30, {"low": 5.0, "min": 4.0, "n": 2}, 12, {"low": 50.0, "min": 40.0, "n": 9}, [],
+                  fixed=True)
+txt = a.pl_market_lbl.config.call_args_list[-1][1]["text"]
+check("2 sellers" in txt and "only 2 sellers" in txt and "9 sellers" in txt and "price-fixed" in txt, txt)
 check(a._mk_lines({"kind": "none"})[1] == "No market price", "none")
 # sales + chat lines
 a.vars["sale_alert"].set(False)
