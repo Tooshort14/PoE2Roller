@@ -4912,7 +4912,7 @@ class App(tk.Tk):
                 r = R.get("cheapest")
                 if r is not None:
                     bad = r.pct_cost(0.9)
-                    fin.update(cost=r.mean_cost(), bad=bad if bad != float("inf") else None, p=r.p(),
+                    fin.update(cost=r.mean_cost(), bad=bad if bad != float("inf") else None, p=r.p,
                                uses=GD.shopping_list(r))
                     unknown += sorted(x for x in r.cost_unknown if x != GD.BASE)
                 else:

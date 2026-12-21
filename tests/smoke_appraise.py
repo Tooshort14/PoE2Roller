@@ -126,6 +126,7 @@ print(ok, "module checks passed")
 # ======================================================================== the app: page, popup button, the work
 import threading as _th
 check("Appraise" in m.NAV_PAGES and m.NAV_PAGES["Appraise"] == "items" and "Appraise" in m.NAV_ICONS, "sidebar page")
+check(isinstance(m.GD.Result.p, property) and "r.p," in inspect.getsource(m.App._ap_work), "GD.Result.p is a property")
 check("_ap_start" in inspect.getsource(m.App._check_popup) and "_ap_hint" in inspect.getsource(m.App._check_popup),
       "the F6 popup has the hint and the Appraise button")
 check("_ap_start" in inspect.getsource(m.App._build_check_tab), "Item check has an Appraise button")
@@ -146,7 +147,8 @@ class FakeRes:
         self.steps = {}
     def mean_cost(self): return self.c
     def pct_cost(self, q=0.9): return self.b
-    def p(self): return self.pp
+    @property
+    def p(self): return self.pp                       # a property on GD.Result too
     def per_item(self, n): return self.uses.get(n, 0) / 3
     def kinds(self): return set(self.uses)
 
