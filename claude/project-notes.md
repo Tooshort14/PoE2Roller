@@ -407,4 +407,9 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   takes off the other's tier share; socketed runes that add mods (Kolr's Hunt: Marksman) use the rune's pool;
   {crafted} leftovers become the essence's stat; magic/normal names find their base inside ("Exceptional Ornate
   Plate"). Every rare in both builds matched; leftovers were 2 special lines.
+- Guide sites export one stage per code (Mobalytics: each Build Variant / Equipment stage; its "Set 1 / Set 2" are
+  weapon sets): "Add as another stage" reads another code or pobb.in link, asks a name (suggests the set's own title,
+  else "Level <n>"), adds its stages as tabs (`PobBuild.add`); saved in pb_extra [{title, code}]; added stages have
+  "Remove this stage"; Paste = a new build (pb_extra cleared). A PoB with several item sets still loads them all.
+- Item level is never below the base's drop level (`auto_ilvl(..., base_level)`).
 - Tests: tests/smoke_pobcraft.py.
