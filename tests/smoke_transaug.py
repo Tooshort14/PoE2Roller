@@ -63,7 +63,7 @@ class Inv:
         s.x1,s.y1,s.px,s.py=x1,y1,(x2-x1)/(cols-1),(y2-y1)/(rows-1); s.cols,s.rows=cols,rows
         s.items={}
         for i in range(n_items): s.items[(i//cols, i%cols)]={"cls":cls,"rar":"Normal","mods":[]}
-        s.held=None; s.mouse=(0,0); s.trans=0; s.aug=0
+        s.held=None; s.mouse=(0,0); s.trans=0; s.aug=0; s.lifted=0
         s.stacks={(10,20):999,(30,40):999}
     def cell(s):
         x,y=s.mouse; c=round((x-s.x1)/s.px); r=round((y-s.y1)/s.py)
@@ -75,6 +75,8 @@ class Inv:
             if s.stacks.get((x,y),0)>0: s.held=("trans" if y==20 else "aug", (x,y))
             return
         it=s.items.get(s.cell())
+        if it and not s.held:   # nothing held: the game picks the base up (seen in the game 2026-12-21)
+            del s.items[s.cell()]; s.lifted+=1; return
         if not it or not s.held: s.held=None; return
         kind,pos=s.held
         if kind=="trans" and it["rar"]=="Normal":
@@ -83,6 +85,11 @@ class Inv:
             k="suffix" if it["mods"][0][0]=="prefix" else "prefix"; mm=rng.choice(AXm.eligible(pool[k],82,0)); it["mods"].append((k,mm[1])); s.aug+=1; s.stacks[pos]-=1
         s.held=None
     def copy(s):
+        if s.mouse in s.stacks:   # an orb stack; an empty cell copies nothing
+            if s.stacks[s.mouse]>0:
+                clip["t"]="Item Class: Stackable Currency\nRarity: Currency\n%s\n--------\nStack Size: %d/40\n" % (
+                    "Orb of Transmutation" if s.mouse[1]==20 else "Orb of Augmentation", s.stacks[s.mouse])
+            return
         it=s.items.get(s.cell())
         if not it: clip["t"]=""; return
         clip["t"]="Item Class: %s\nRarity: %s\nBase\n--------\nItem Level: 82\n--------\n" % (it["cls"],it["rar"]) + "".join(mod_text(mid,k) for k,mid in it["mods"])
@@ -114,3 +121,12 @@ r=run([sd],1,stop_on_hit=False,stacks={(10,20):7,(11,20):7,(12,20):7,(13,20):7,(
 print("4 small stacks, keep going:", r[0], r[1], "orbs left:", {k:v for k,v in GAME.stacks.items()}); print("   ", r[4])
 r=run([sd],1,stop_on_hit=False,stacks={(10,20):3,(11,20):2,(30,40):50})
 print("2 tiny Transmute stacks:", r[0], r[1]); print("   ", r[4])
+r=run([sd],1,stop_on_hit=False,stacks={(10,20):3,(11,20):2,(30,40):50})
+assert GAME.lifted==0, ("an empty stack never lets a click lift a base", r)
+assert r[1]["trans"]==5 and r[0][0]=="STOPPED" and "Out of Orbs of Transmutation" in r[0][2], r
+assert r[4]==['Transmutation stack 1 is empty, using stack 2.'], r[4]
+r=run([sd],1,stop_on_hit=False,stacks={(10,20):0,(11,20):4,(30,40):50})
+assert GAME.lifted==0 and r[1]["trans"]==4 and r[4][0]=='Transmutation stack 1 is empty, using stack 2.', r
+r=run([sd],1,stop_on_hit=False,stacks={(10,20):0,(30,40):50})
+assert GAME.lifted==0 and r[1]["trans"]==0 and r[0][0]=="STOPPED", r
+print("empty stacks found before clicking OK:", r[0][2])

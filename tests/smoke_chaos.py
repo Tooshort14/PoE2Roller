@@ -44,6 +44,9 @@ class Game:
         if b=="right": s.held="chaos"
         elif s.held: s.i=min(s.i+1,len(ROLLS)-1); s.held=None; s.n+=1
     def copy(s):
+        mv=[x for x in actions if x[0]=="move"]
+        if mv and mv[-1][1:]==(10,20):   # the orb position: a full stack
+            clip["t"]="Item Class: Stackable Currency\nRarity: Currency\nChaos Orb\n--------\nStack Size: 20/20\n"; return
         clip["t"]=BASE+'{ Suffix Modifier "of Renown" (Tier: 2) — Speed }\n15(14-16)% increased Attack Speed (fractured)\n'+ROLLS[s.i]
 GAME=Game()
 import poe2_roller as m
@@ -108,6 +111,7 @@ actions.clear()
 cfg = {"orb_x": 10, "orb_y": 20, "item_x": 30, "item_y": 40, "dry_run": False, "action_ms": 0}
 _old_sleep = a._sleep
 a._sleep = lambda ms: None
+a._orb_left = {(10, 20): 9, (1, 2): 9}   # stacks already read: this check is about the keys only
 a._use_chaos(cfg)
 kinds = [x[0] for x in actions]
 assert "keyup" in kinds and kinds.index("keyup") < kinds.index("click"), ("modifiers up before the orb click", actions)
@@ -121,3 +125,79 @@ a._use_chaos(dict(cfg, dry_run=True))
 assert not ups and not any(x[0] == "click" for x in actions), ("a dry run presses nothing", actions)
 a._sleep, pg.keyUp = _old_sleep, _old_up
 print("modifiers released before orb clicks OK")
+
+# 2026-12-21, in the game: with no Chaos Orb under the orb position (the stack ran out, or the position is off) the
+# right-click does nothing and the left-click on the item picks it up. This fake game works like that: where the mouse
+# is matters, and a left-click on the item with no orb held lifts the item.
+ORB, ITEM = (10, 20), (300, 400)
+RARE = BASE.replace("Rarity: Magic", "Rarity: Rare")
+R2 = [ROLLS[0], '{ Prefix Modifier "Tyrannical" (Tier: 2) — Damage }\n160(155-169)% increased Physical Damage\n']
+class StackGame:
+    def __init__(s, stack=2, name="Chaos Orb"):
+        s.stack, s.name, s.held, s.i, s.n, s.lifted, s.at = stack, name, False, 0, 0, False, (0, 0)
+    def click(s, b):
+        if s.at == ORB and b == "right":
+            s.held = s.stack > 0                      # an empty cell gives nothing to hold
+        elif s.at == ITEM and b == "left":
+            if s.held and s.name == "Chaos Orb":
+                s.stack -= 1; s.n += 1; s.i = (s.i + 1) % len(R2)
+            elif not s.held:
+                s.lifted = True                       # nothing held: the click picks the item up
+            s.held = False
+    def copy(s):
+        if s.at == ORB and s.stack > 0:
+            clip["t"] = f"Item Class: Stackable Currency\nRarity: Currency\n{s.name}\n--------\nStack Size: {s.stack}/20\n"
+        elif s.at == ITEM and not s.lifted:
+            clip["t"] = RARE + R2[s.i]
+        # an empty cell: the game copies nothing, the clipboard keeps the app's marker
+pg.moveTo = lambda x, y, **k: (actions.append(("move", x, y)), setattr(GAME, "at", (x, y)))
+def run2(stack, name="Chaos Orb", **over):
+    global GAME; GAME = StackGame(stack, name); actions.clear()
+    cfg = dict(orb_x=ORB[0], orb_y=ORB[1], item_x=ITEM[0], item_y=ITEM[1], max_chaos=10, stall_limit=3, action_ms=1,
+               copy_ms=1, need=1, dry_run=False, orb_name="Perfect Chaos Orb"); cfg.update(over)
+    a.stop_event.clear(); a.pause_event.clear()
+    a._run(cfg, [phys])
+    msgs = []
+    while True:
+        try: msgs.append(a.q.get_nowait())
+        except queue.Empty: break
+    return [x for x in msgs if x[0] == "done"][0], cfg, [x for x in actions if x[0] == "click"]
+done, cfg, clicks = run2(2)
+assert not GAME.lifted, ("ran out of Chaos Orbs: the item must stay in place", done)
+assert GAME.n == 2 and done[1] == 2 and done[2] == "OUT OF ORBS", done
+assert "after 2" in done[4], done
+assert cfg["orb_name"] == "Chaos Orb", ("the craft log gets the orb's real name", cfg["orb_name"])
+done, cfg, clicks = run2(0)
+assert not GAME.lifted and not clicks, ("no orb at the start: nothing is clicked", clicks)
+assert done[1] == 0 and done[2] == "NO CHAOS ORB" and "Nothing was clicked" in done[4], done
+done, cfg, clicks = run2(5, "Orb of Transmutation")
+assert not GAME.lifted and not clicks, ("the wrong orb: nothing is clicked", clicks)
+assert done[2] == "NO CHAOS ORB" and "Orb of Transmutation" in done[4], done
+done, cfg, clicks = run2(2, dry_run=True)
+assert not clicks and done[1] == 0 and done[2] == "DRY RUN DONE", ("a dry run uses no orbs", done)
+done, cfg, clicks = run2(0, dry_run=True)
+assert not clicks and done[2] == "NO CHAOS ORB", ("a dry run checks the orb position too", done)
+done, cfg, clicks = run2(30, max_chaos=4)
+assert GAME.n == 4 and done[2] == "STOPPED" and not GAME.lifted, done
+print("orb stack read before clicking OK:", done[4])
+print("stack text:", m.orb_stack("Item Class: Stackable Currency\nRarity: Currency\nChaos Orb\n--------\n"
+                                 "Stack Size: 1,234/5,000\n"), m.orb_stack(RARE), m.orb_stack(""))
+assert m.orb_stack("Item Class: Stackable Currency\nRarity: Currency\nChaos Orb\n--------\nStack Size: 1,234/5,000\n") \
+    == (1234, "Chaos Orb")
+assert m.orb_stack(RARE)[0] == 0 and m.orb_stack("") == (0, "")
+assert m.orb_stack("Rarity: Currency\nOrbe du chaos\n--------\n") == (1, "Orbe du chaos")   # no size line: count 1
+# the run's orb name: "Chaos Orb", never "Chao" (it used to strip the s off "Chaos")
+cap = {}
+class _T:
+    def __init__(s, target=None, args=(), daemon=None): cap["args"] = args
+    def start(s): pass
+    def is_alive(s): return False
+_old_thread = m.threading.Thread
+m.threading.Thread = _T
+try:
+    for tier, want in (("Normal", "Chaos Orb"), ("Perfect", "Perfect Chaos Orb")):
+        a.vars["est_chaos_tier"].set(tier); a.vars["dry_run"].set(True); a._launch()
+        assert cap["args"][0]["orb_name"] == want, cap["args"][0]["orb_name"]
+finally:
+    m.threading.Thread = _old_thread
+print("orb name OK")

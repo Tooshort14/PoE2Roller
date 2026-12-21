@@ -14,7 +14,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   - **Chaos spam**: right-clicks the Chaos Orb stack, left-clicks the item, copies it with Ctrl+Alt+C and repeats
     until 1-3 chosen stats (T1, or T1 or T2) are on the item, or a limit is hit. F9 start, F10 pause, F8 stop,
     mouse to a screen corner aborts. Stops on: match, max orbs, the item not changing (stall limit), wrong item
-    type, non-rare item, no item text. Dry run moves the mouse without clicking. Fixed waits, no randomisation.
+    type, non-rare item, no item text, no Chaos Orb under the orb spot (read before any click). Dry run moves the mouse without clicking. Fixed waits, no randomisation.
     "Regex: choose stats..." opens `StatPicker`: item types in a collapsible side menu (open by default), the
     T1/T2 list with odds per Chaos Orb, up to 3 chosen stats, and a ROLL COST panel (simulated average, median,
     90% Chaos Orbs; Divine and Exalted cost from poe.ninja prices or typed ones). The main tab shows the estimate.
@@ -453,7 +453,22 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   tests/smoke_appraise.py. Later: appraise a whole stash tab (claude/ideas.md).
 - Tried in the game 2026-12-21 (Steam PoE2, hideout, F6 popup): rare Kamasan Tiara with 0 open slots -> "Good stats
   ... no room" + "Price it" -> one search, "Use it or sell it as it is" about 41 ex, 20 sellers. Unidentified sceptre
-  and wand -> "Unidentified: identify it first", no button. Seen: F6 over the wand left the game's pinned Inspect
-  window open (PoE2 1.0 pins an item on Alt; F6 sends Ctrl+Alt+C). Not looked into yet. Launch PoE2 only through
-  Steam (claude_test/start_poe2_steam.bat): the standalone client isn't installed and starts a 140 GB download.
+  and wand -> "Unidentified: identify it first", no button. Launch PoE2 only through Steam
+  (claude_test/start_poe2_steam.bat): the standalone client isn't installed and starts a 140 GB download.
+
+## Orb clicks: copy keys and empty stacks (2026-12-21, found in the game)
+
+- Stuck Alt (a player's video, Tromboli): Ctrl+Alt+C sent with no gap left PoE2 thinking Alt was still down: a pinned
+  Inspect box, then the orb click became an Alt-click, the orb wasn't used and the next click picked the item up.
+  Fix: `send_copy` (keys down, a 0.05 s hold, keys up last first) and `release_modifiers` before every orb click.
+  In the game: F6 x6 and F7 leave no pinned box; a real chaos spam used 3 Chaos Orbs, the item stayed put.
+- Empty orb stack (reproduced in the game): a right-click on an empty cell does nothing and the left-click after it
+  picks the item up. A wrong currency on the orb spot (an Orb of Transmutation) is refused and nothing is lifted.
+  Fix: `_orb_ready` copies the orb stack (no click) before the first use and when its counted-down size hits 0, and
+  raises `_NoOrb` before any click. Chaos spam: "NO CHAOS ORB" (empty or another currency, English text only for the
+  name) or "OUT OF ORBS after N"; Transmute & Augment and the waystone roller go to the next stack; the craft
+  planner stops before the omen goes on. After a pause the stacks are read again. Copied currency looks like
+  "Item Class: Stackable Currency / Rarity: Currency / Chaos Orb / -------- / Stack Size: 2/20".
+- Also fixed: the craft log wrote the orb as "Perfect Chao" (rstrip of "s"); it now gets the stack's own name. A dry
+  run counted 5 Chaos Orbs used; it now shows 0.
 

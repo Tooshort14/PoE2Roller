@@ -24,7 +24,8 @@ actions=[]
 pg=types.ModuleType("pyautogui"); pg.FAILSAFE=True; pg.PAUSE=0
 class FailSafeException(Exception): pass
 pg.FailSafeException=FailSafeException
-pg.moveTo=lambda x,y,**k: actions.append(("move",x,y))
+MOUSE={"at":(0,0)}
+pg.moveTo=lambda x,y,**k: (actions.append(("move",x,y)), MOUSE.__setitem__("at",(x,y)))
 pg.click=lambda button="left": (actions.append(("click",button)), GAME.click(button))
 pg.hotkey=lambda *k: (actions.append(("hotkey",)+k), GAME.copy())
 pg.keyDown = lambda k: pg.hotkey("ctrl", "alt", "c") if k == "c" else None   # send_copy: keys down, a hold, keys up
@@ -49,6 +50,8 @@ class Game:
         if b=="right": s.held=1
         elif s.held: s.held=None; s.n+=1; s.state=s.seq.pop(0) if s.seq else MISS
     def copy(s):
+        if MOUSE["at"]==(10,20):   # the orb position: a full Chaos Orb stack
+            clip["t"]="Item Class: Stackable Currency\nRarity: Currency\nChaos Orb\n--------\nStack Size: 20/20\n"; return
         s.hist.append(s.state); clip["t"]=item(s.hist[-1-s.lag])
 def stuck_copy(t):
     if GAME.stuck: raise OSError("clipboard busy")

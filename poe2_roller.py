@@ -113,6 +113,24 @@ def send_copy():
             time.sleep(0.01)                  # about 0.08 s in all: a stash scan stays quick
 
 
+def orb_stack(text):
+    """(stack size, name) of a currency's copied text. (0, name) when the text isn't a currency, (0, '') when nothing
+    was copied. 'Stack Size: 1,234/5,000' counts 1234; a currency without a readable size line counts 1."""
+    lines = [ln.strip() for ln in (text or "").splitlines()]
+    rarity = next((i for i, ln in enumerate(lines) if ln.startswith("Rarity:")), None)
+    if rarity is None:
+        return 0, ""
+    name = lines[rarity + 1] if rarity + 1 < len(lines) else ""
+    if "Currency" not in lines[rarity] and not any(ln.startswith("Stack Size:") for ln in lines):
+        return 0, name
+    for ln in lines:
+        m = re.match(r"Stack Size:\s*([\d,.\s]+)/", ln)
+        if m:
+            digits = re.sub(r"\D", "", m.group(1))
+            return (int(digits) if digits else 0), name
+    return 1, name
+
+
 # ---- where settings and logs live ----
 def _data_dir():
     """Packaged as an .exe the program runs from a temporary folder, so files go in %APPDATA%.
@@ -5895,6 +5913,7 @@ class App(tk.Tk):
 
     def _wr_run(self, cfg):
         q = self.q
+        self._orb_left = {}
         st = {"items": 0, "good": 0, "chaos": 0, "alch": 0, "exalt": 0}
         result = ("IDLE", MUTED, "Stopped.")
         W = self.mapmods[cfg["table"]]
@@ -5921,7 +5940,15 @@ class App(tk.Tk):
             while idx[kind] < len(stacks[kind]):
                 ox, oy = stacks[kind][idx[kind]]
                 self._use_ctx = ("Waystone roller", names[kind])
-                self._apply_orb(ox, oy, x, y, cfg)
+                try:
+                    self._apply_orb(ox, oy, x, y, cfg)
+                except _NoOrb:
+                    self._use_ctx = None
+                    idx[kind] += 1                    # empty stack, found before any click: try the next one
+                    if idx[kind] < len(stacks[kind]):
+                        q.put(("log", f"{names[kind]} stack {idx[kind]} is empty, using stack {idx[kind] + 1}.",
+                               ACCENT))
+                    continue
                 text, info, rd = read(x, y, before=before)
                 if not text:
                     raise _Gone()
@@ -10345,6 +10372,7 @@ class App(tk.Tk):
 
     def _ta_run(self, cfg, targets):
         q = self.q
+        self._orb_left = {}
         st = {"bases": 0, "hits": 0, "trans": 0, "augs": 0}
         result = ("IDLE", MUTED, "Stopped.")
         want_cls = targets[0].family.cls
@@ -10362,7 +10390,15 @@ class App(tk.Tk):
             while idx[kind] < len(stacks[kind]):
                 ox, oy = stacks[kind][idx[kind]]
                 self._use_ctx = ("Transmute & Augment", names[kind])
-                self._apply_orb(ox, oy, x, y, cfg)
+                try:
+                    self._apply_orb(ox, oy, x, y, cfg)
+                except _NoOrb:
+                    self._use_ctx = None
+                    idx[kind] += 1                    # empty stack, found before any click: try the next one
+                    if idx[kind] < len(stacks[kind]):
+                        q.put(("log", f"{names[kind]} stack {idx[kind]} is empty, using stack {idx[kind] + 1}.",
+                               ACCENT))
+                    continue
                 text, info, hits = read(x, y, before=before)
                 if not text:
                     raise _Gone()
@@ -10670,7 +10706,7 @@ class App(tk.Tk):
         self._view("chaos")["progress"].config(value=0)
         self._run_buttons(True)
         targets = list(self.targets)
-        cfg["orb_name"] = self.chaos_name().rstrip("s") if hasattr(self, "chaos_name") else "Chaos Orb"
+        cfg["orb_name"] = self.chaos_name() + " Orb"     # replaced by the stack's own name once it is read
         if not cfg["dry_run"]:
             self._clog_start("Chaos spam", getattr(self, "_est_mean", None) or "")
         self._log(f"Run started: up to {cfg['max_chaos']} Chaos Orbs, stop when {cfg['need']} of "
@@ -10752,6 +10788,8 @@ class App(tk.Tk):
             time.sleep(0.05)
         if self.stop_event.is_set():
             raise _Stopped()
+        if paused:
+            self._orb_left = {}               # orbs may have been used or moved by hand: read the stacks again
         return paused
 
     def _read_result(self, x, y, before, cfg):
@@ -10797,10 +10835,31 @@ class App(tk.Tk):
     def _copy_item(self, cfg):
         return self._copy_at(cfg["item_x"], cfg["item_y"], cfg)
 
-    def _apply_orb(self, ox, oy, ix, iy, cfg):
-        """Right-click an orb, then left-click the item (no clicks in a dry run)."""
+    def _orb_ready(self, ox, oy, cfg, want=""):
+        """Before an orb is right-clicked: is a stack there? With none, the right-click does nothing and the left-click
+        after it picks the item up (seen in the game 2026-12-21). The stack is copied (no click) once and counted
+        down, so a full stack costs one extra copy; at zero it is read again. Raises _NoOrb when nothing is there, or
+        (English text, when `want` is given) a different currency. Returns the orb's name when it read the stack."""
+        left = self.__dict__.setdefault("_orb_left", {})
+        if left.get((ox, oy), 0) > 0:
+            left[(ox, oy)] -= 1
+            return None
+        text = self._copy_at(ox, oy, cfg)
+        n, name = orb_stack(text)
+        if not n:
+            raise _NoOrb(want, name)
+        if want and "Stack Size:" in text and want.lower() not in name.lower():
+            raise _NoOrb(want, name)
+        left[(ox, oy)] = n - 1
+        return name
+
+    def _apply_orb(self, ox, oy, ix, iy, cfg, checked=False):
+        """Right-click an orb, then left-click the item (no clicks in a dry run). Raises _NoOrb, before any click,
+        when no orb is under (ox, oy). checked: the caller already ran _orb_ready for this use."""
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
+        if not checked:
+            self._orb_ready(ox, oy, cfg)
         pyautogui.moveTo(ox, oy)
         self._sleep(30)
         if not cfg["dry_run"]:
@@ -10844,6 +10903,11 @@ class App(tk.Tk):
     def _use_chaos(self, cfg):
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
+        name = self._orb_ready(cfg["orb_x"], cfg["orb_y"], cfg, want="Chaos Orb")
+        if name:
+            cfg["orb_name"] = name                    # the craft log gets the orb really used
+            if self._use_ctx:
+                self._use_ctx = (self._use_ctx[0], name)
         pyautogui.moveTo(cfg["orb_x"], cfg["orb_y"])
         self._sleep(30)
         if not cfg["dry_run"]:
@@ -10860,6 +10924,7 @@ class App(tk.Tk):
         q = self.q
         used = 0
         result = ("IDLE", MUTED, "Stopped.")
+        self._orb_left = {}
         try:
             text = self._copy_item(cfg)
             if not text:
@@ -10900,7 +10965,8 @@ class App(tk.Tk):
                 self._use_ctx = ("Chaos spam", cfg.get("orb_name", "Chaos Orb"))
                 self._use_chaos(cfg)
                 used += 1
-                q.put(("used", used))
+                if not cfg["dry_run"]:
+                    q.put(("used", used))
                 text, changed = self._read_result(cfg["item_x"], cfg["item_y"], prev, cfg)
                 if not text:
                     result = ("ERROR", RED, "No item under the Item position any more. It may have been "
@@ -10930,6 +10996,12 @@ class App(tk.Tk):
                 result = ("DRY RUN DONE", ACCENT, "5 rounds without clicking. Positions and reading work.")
             else:
                 result = ("STOPPED", ACCENT, f"Used the maximum of {used} Chaos Orbs without a hit.")
+        except _NoOrb as e:
+            if used and not e.found and not cfg["dry_run"]:
+                result = ("OUT OF ORBS", ACCENT, f"Out of Chaos Orbs after {used}. The item was not clicked again "
+                                                 "and is still in place.")
+            else:
+                result = ("NO CHAOS ORB", RED, e.text() + " Nothing was clicked.")
         except _Stopped:
             result = ("STOPPED", ACCENT, f"Stopped by you after {used} Chaos Orb(s).")
         except Exception as e:
@@ -10938,7 +11010,7 @@ class App(tk.Tk):
             else:
                 result = ("ERROR", RED, f"{type(e).__name__}: {e}")
         finally:
-            q.put(("done", used) + result)
+            q.put(("done", 0 if cfg.get("dry_run") else used) + result)
 
     # ---------- Craft planner: run the route in the game ----------
     def _pl_ready_check(self):
@@ -11096,6 +11168,11 @@ class App(tk.Tk):
                 if not ok:
                     q.put(("log", f"{label}: {'skipped' if n == 0 else 'done'}, {why}.", MUTED))
                     break
+                try:
+                    self._orb_ready(*pos[slot], cfg)         # before the omen goes on: an empty cell lifts the item
+                except _NoOrb:
+                    return ("fatal", "STOPPED", ACCENT, f"{label}: no {slot} at its position (out of them, or the "
+                            "position is wrong). The item was not clicked.")
                 if omen:
                     # an empty omen stack would let the orb go through without it: read the stack first
                     held = self._copy_at(*pos[omen], cfg, quick=True)
@@ -11105,7 +11182,7 @@ class App(tk.Tk):
                     self._click_at(*pos[omen], "right", cfg)      # switches the omen on for the next use
                     used[omen] = used.get(omen, 0) + 1
                 self._use_ctx = ("Run route", slot + (f" + {omen}" if omen else ""))
-                self._apply_orb(*pos[slot], ix, iy, cfg)
+                self._apply_orb(*pos[slot], ix, iy, cfg, checked=True)
                 used[slot] = used.get(slot, 0) + 1
                 cnt["total"] += 1
                 n += 1
@@ -11138,6 +11215,7 @@ class App(tk.Tk):
         """Run the route on one item (cells None) or on every chosen cell [(row, col, x, y)] of the inventory or a
         stash tab: each base gets the whole route; empty cells and other item types are skipped."""
         q = self.q
+        self._orb_left = {}
         used = {}
         cnt = {"total": 0, "item": 0, "items": len(cells or []), "hits": 0}
         result = ("STOPPED", ACCENT, "Stopped.")
@@ -11794,6 +11872,20 @@ class _Stopped(Exception):
 
 class _Gone(Exception):
     """The item under the cursor disappeared mid-craft."""
+
+
+class _NoOrb(Exception):
+    """No orb (or the wrong one) under an orb position, found before any click. A right-click on an empty cell does
+    nothing and the left-click after it picks the item up, so the run must stop here (seen in the game 2026-12-21)."""
+
+    def __init__(self, want="", found=""):
+        super().__init__(want, found)
+        self.want, self.found = want or "orb", found
+
+    def text(self):
+        if self.found:
+            return f"The {self.want} position has {self.found} on it, not a {self.want}."
+        return f"There's no {self.want} under the {self.want} position: you're out of them, or the position is off."
 
 
 class BaseMenu(tk.Toplevel):

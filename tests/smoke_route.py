@@ -89,11 +89,14 @@ class Game:
             s.mods.remove(free[-1]); s.mods.append(s.roll())
         elif cur=="Orb of Annulment": s.mods.remove(free[-1])
     omens=99
+    orbs=99   # 0: the orb stacks are empty (an empty cell copies nothing)
     def copy(s, at):
         n=NAME.get(at)
         if n=="Item": clip["t"]=s.text()
         elif n and n.startswith("Omen") and s.omens>0:
             clip["t"]="Item Class: Omen\nRarity: Currency\n"+n+"\n--------\nStack Size: 3/10\n"
+        elif n and not n.startswith("Omen") and s.orbs>0:
+            clip["t"]="Item Class: Stackable Currency\nRarity: Currency\n"+n+"\n--------\nStack Size: 20/20\n"
 GAME=Game()
 import poe2_roller as m
 TL=m.TL
@@ -161,6 +164,15 @@ check(d[1]=="STOPPED" and "no Omen of Sinistral Exaltation" in d[3] and not g.us
 d,_=run(Game("Rare",[P1,S1],adds=[P2],broke=True),[S("Chaos",repeat="Until done",max=10)])
 check(d[1]=="STOPPED" and "did not change" in d[3] and sum(1 for x in actions if x[0]=="click" and x[1]=="left")==1,
       "out of currency: stops after one unchanged use")
+# 4b. the orb stack is empty: stop before any click, so the item is never picked up (in the game a left-click with no
+# orb held lifts the item, 2026-12-21)
+g=Game("Rare",[P1,S1],adds=[P2]); g.orbs=0; g.omens=0
+d,_=run(g,[S("Chaos",repeat="Until done",max=10)])
+check(d[1]=="STOPPED" and "no Chaos Orb at its position" in d[3] and not any(x[0]=="click" for x in actions),
+      "empty orb stack: nothing clicked")
+g=Game("Rare",[P1,S1,S2],adds=[S3,HIT]); g.orbs=0
+d,_=run(g,[S("Exalted",omen="Sinistral Exaltation (prefix)")])
+check(d[1]=="STOPPED" and not any(x[0]=="click" for x in actions), "empty orb stack: the omen isn't switched on either")
 # 5. a by-hand step pauses until Resume
 d,msgs=run(Game("Rare",[P1,S1],adds=[HIT]),[S("Reforge"),S("Chaos")],resume=True)
 check(any(x[0]=="pl_hand" for x in msgs) and d[1]=="MATCH FOUND", "Reforge pauses the run, Resume goes on")
@@ -187,6 +199,8 @@ class Multi:
     def copy(s,at):
         g=s.items.get(at)
         if g is not None: clip["t"]=g.text()
+        elif NAME.get(at,"Item")!="Item":
+            clip["t"]="Item Class: Stackable Currency\nRarity: Currency\n"+NAME[at]+"\n--------\nStack Size: 20/20\n"
         else: clip["t"]=""
 CELL=lambda r,c: (900+c*10, 900+r*10)
 def run_cells(game, steps, cells, stop_hit=True):

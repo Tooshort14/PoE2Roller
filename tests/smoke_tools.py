@@ -29,6 +29,9 @@ class WGame:
             it["mods"] = list(ROLLS[it.get("k", 0) % len(ROLLS)]); it["k"] = it.get("k", 0) + 1
         s.held = None; s.n += 1
     def copy(s):
+        if s.pos in ORBS:   # an orb stack
+            name = {"alch": "Orb of Alchemy", "chaos": "Chaos Orb", "exalt": "Exalted Orb"}[ORBS[s.pos]]
+            clip["t"] = f"Item Class: Stackable Currency\nRarity: Currency\n{name}\n--------\nStack Size: 40/40\n"; return
         it = s.items.get(s.pos)
         if not it:
             clip["t"] = ""; return
@@ -88,6 +91,22 @@ print("cells:", [mm[1:] for mm in msgs if mm[0] == "wcell" and mm[3] != "work"])
 print("log:", [mm[1] for mm in msgs if mm[0] == "log"])
 print("done:", [mm for mm in msgs if mm[0] == "wr_done"], "| orbs used in game:", G.n)
 print("cell 1 now:", items[(cells[0][2], cells[0][3])])
+# an empty first Alchemy stack (2026-12-21: in the game a click with no orb held picks the item up): it is found
+# before any click and the second stack is used
+items2 = {(c[2], c[3]): {"rarity": "Normal"} for c in cells[:1]}
+G = WGame(items2); ORBS[(11, 20)] = "alch"
+_copy = WGame.copy
+WGame.copy = lambda s: None if s.pos == (10, 20) else _copy(s)     # the first stack's cell is empty
+actions.clear(); a.stop_event.clear()
+a._wr_run(dict(cfg, cells=cells[:1], stacks={"alch": [(10, 20), (11, 20)], "chaos": [(30, 40)]}))
+msgs = []
+while not a.q.empty(): msgs.append(a.q.get())
+WGame.copy = _copy; del ORBS[(11, 20)]
+right_at = [actions[i - 1][1:] for i, x in enumerate(actions) if x[:2] == ("click", "right")]
+assert (10, 20) not in right_at and (11, 20) in right_at, right_at
+assert "Alchemy stack 1 is empty, using stack 2." in [mm[1] for mm in msgs if mm[0] == "log"]
+assert items2[(cells[0][2], cells[0][3])]["rarity"] == "Rare", items2
+print("waystone: empty stack skipped before any click OK")
 # ---- craft planner ----
 a.set_targets("Body Armours", [m.AX.Target(fams["+# to maximum Life"], ("T1", "T2")),
                                m.AX.Target(fams["+#% to Fire Resistance"], ("T1", "T2"))], a.pool.variants("Body Armours")[0])
