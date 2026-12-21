@@ -7603,7 +7603,7 @@ class App(tk.Tk):
                      font=("Segoe UI Semibold", 14)).grid(row=0, column=1, sticky="w", padx=(14, 14))
             facts_t = "  ·  ".join(f"{a_} {b_}" for a_, b_ in facts)
             tk.Label(inner, text=summ + (f"  ({facts_t})" if facts_t else ""), bg=CARD, fg=MUTED,
-                     font=("Segoe UI", 9), justify="left", anchor="w", wraplength=560).grid(row=0, column=2,
+                     font=("Segoe UI", 9), justify="left", anchor="w", wraplength=470).grid(row=0, column=2,
                                                                                              sticky="w")
             bf = tk.Frame(inner, bg=CARD)
             bf.grid(row=0, column=3, sticky="e", padx=(10, 0))
