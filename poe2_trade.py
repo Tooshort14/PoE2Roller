@@ -271,6 +271,23 @@ def price_summary(values):
             "median": round(v[len(v) // 2], 1)}
 
 
+def seller_summary(rows):
+    """{n, sellers, min, low} from [(price in one currency or None, seller)]: each seller's cheapest copy only, so
+    one seller with ten copies is one price; low = the average of the 5 cheapest sellers. None when nothing has a
+    price."""
+    best = {}
+    for v, who in rows:
+        if v is None or v < 0:
+            continue
+        if who not in best or v < best[who]:
+            best[who] = v
+    if not best:
+        return None
+    v = sorted(best.values())
+    return {"n": sum(1 for x, _w in rows if x is not None and x >= 0), "sellers": len(v), "min": v[0],
+            "low": sum(v[:5]) / len(v[:5])}
+
+
 class TradeClient:
     """The trade site's API, gently: one request at a time, at least `gap` seconds apart, and it follows the
     site's rate-limit headers (X-Rate-Limit-*, Retry-After). 429 or a long wait -> RateLimited."""
@@ -334,6 +351,20 @@ class TradeClient:
                 raise RateLimited("too many requests: try again in "
                                   + (f"{left // 60 + (left % 60 > 0)} minutes" if left > 90 else "a minute"))
             raise
+
+    def listings(self, query, league, n=20):
+        """(total listings, [(price dict or None, seller account)] of the cheapest n): a market price needs to know
+        how many sellers it comes from."""
+        lg = urllib.parse.quote(league)
+        res = self._req(f"{TRADE_API}/search/poe2/{lg}", query)
+        ids = (res.get("result") or [])[:n]
+        out = []
+        for i in range(0, len(ids), 10):                 # the fetch call takes 10 items at a time
+            got = self._req(f"{TRADE_API}/fetch/{','.join(ids[i:i + 10])}?query={res.get('id', '')}&realm=poe2")
+            for it in got.get("result") or []:
+                lst = (it or {}).get("listing") or {}
+                out.append((lst.get("price"), ((lst.get("account") or {}).get("name") or "?")))
+        return res.get("total", len(ids)), out
 
     def prices(self, query, league, n=10):
         """(total listings, [price dicts of the cheapest n])."""

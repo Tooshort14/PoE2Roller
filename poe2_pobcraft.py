@@ -536,3 +536,240 @@ def auto_ilvl(matches, floors, base_level=1):
         if lvl > best:
             best, why = lvl, m
     return best, why
+
+
+# ------------------------------------------------------------------------- stats box (the game's hover box)
+VIEWS = ("low", "best", "range", "build")
+VIEW_LABEL = {"low": "Lowest rolls", "best": "Best rolls", "range": "Ranges", "build": "The build's item"}
+QUALITY_NOTE = "Defences at 0% quality. Every number here is an estimate from the game's data."
+_FLAT_DEF = {"ar": re.compile(r"^\+?(\d+(?:\.\d+)?) to Armour$"),
+             "ev": re.compile(r"^\+?(\d+(?:\.\d+)?) to Evasion Rating$"),
+             "es": re.compile(r"^\+?(\d+(?:\.\d+)?) to maximum Energy Shield$")}
+_INC_DEF = re.compile(r"^(\d+(?:\.\d+)?)% increased (.+)$")
+_DEF_WORD = {"Armour": "ar", "Evasion": "ev", "Evasion Rating": "ev", "Energy Shield": "es"}
+DEF_LABEL = (("ar", "Armour"), ("ev", "Evasion Rating"), ("es", "Energy Shield"))
+
+
+def base_stats_path():
+    """data/PoE2_base_stats.json next to the program (inside the .exe: its unpacked folder)."""
+    import sys
+    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base, "data", "PoE2_base_stats.json")
+
+
+def load_base_stats(path=None):
+    """{base name: {"lvl", "def": {"ar"/"ev"/"es": base value}, "req": [level, str, dex, int], "imp": [text]}}:
+    data/PoE2_base_stats.json (built by tools/build_base_stats.py). {} when it's missing."""
+    try:
+        with open(path or base_stats_path(), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _g(v):
+    return f"{v:g}"
+
+
+def _fill(text, pick):
+    """Mod text with each '(lo-hi)' replaced by pick(index, lo, hi)."""
+    n = itertools.count()
+    return _RANGE.sub(lambda m: pick(next(n), float(m.group(1)), float(m.group(2))), text)
+
+
+def tier_lines(fam, floor, ilvl, names, view):
+    """One planner stat's lines as the game writes them: 'low' = the worst accepted tier's lowest roll, 'best' = the
+    best tier this item level can roll at its highest, 'range' = from one to the other."""
+    k = max(1, min(int(floor or 1), len(fam.tiers)))
+    allowed = [t for t in fam.tiers[:k] if t[1] <= ilvl and t[2] > 0]
+    worst, best = (allowed[-1], allowed[0]) if allowed else (fam.tiers[k - 1], fam.tiers[k - 1])
+    wt, bt = (names.get(worst[0]) or ["", ""])[1], (names.get(best[0]) or ["", ""])[1]
+    return text_lines(wt, bt, view)
+
+
+def text_lines(wt, bt, view):
+    """Game lines from a worst and a best mod text with '(lo-hi)' ranges, for a view (see tier_lines)."""
+    if view == "best":
+        text = _fill(bt, lambda i, lo, hi: _g(hi))
+    elif view == "range":
+        his = [float(m.group(2)) for m in _RANGE.finditer(bt)]
+        text = _fill(wt, lambda i, lo, hi: f"({_g(lo)}-{_g(his[i] if i < len(his) else hi)})"
+                     if (his[i] if i < len(his) else hi) != lo else _g(lo))
+    else:
+        text = _fill(wt, lambda i, lo, hi: _g(lo))
+    return [p.strip() for p in text.split(" / ") if p.strip()]
+
+
+def defences(base_def, lines):
+    """{"ar"/"ev"/"es": (value, changed by a mod)} for a base's own defences with these mod lines:
+    (base + flat) x (1 + increased%), at 0% quality, rounded. Only defences the base has count (they're local)."""
+    flat, inc = {k: 0.0 for k in base_def}, {k: 0.0 for k in base_def}
+    for line in lines:
+        line = line.strip()
+        for k, rx in _FLAT_DEF.items():
+            m = rx.match(line)
+            if m and k in flat:
+                flat[k] += float(m.group(1))
+        m = _INC_DEF.match(line)
+        if m:
+            words = re.split(r", | and ", m.group(2))
+            keys = [_DEF_WORD.get(w) for w in words]
+            if words and all(keys):
+                for k in keys:
+                    if k in inc:
+                        inc[k] += float(m.group(1))
+    return {k: (int((v + flat[k]) * (1 + inc[k] / 100) + 0.5), bool(flat[k] or inc[k])) for k, v in base_def.items()}
+
+
+def req_text(req):
+    """'Requires: Level 80, 63 Str, 63 Dex' from [level, str, dex, int]."""
+    if not req or not any(req):
+        return ""
+    parts = ([f"Level {req[0]}"] if req[0] else []) + [f"{v} {n}" for v, n in zip(req[1:], ("Str", "Dex", "Int")) if v]
+    return "Requires: " + ", ".join(parts)
+
+
+def stats_box(base, cls, base_stats, rows, ilvl, view, names, item=None, title=None):
+    """What the game's hover box would show for this item. rows: [("tier", Fam, floor)] for stats with tiers,
+    [("text", game text with ranges, kind)] for others (kind "essence", "desecrated"...). view: VIEWS; "build"
+    shows the build's own item. Returns {title, base, cls, view, props [(label, value, changed)], req, ilvl,
+    implicits [(text, kind)], mods [(text, kind)], quality_note}; mod kind is "mod" for a normal stat."""
+    info = base_stats.get(base) or {}
+    implicits, mods = [], []
+    if view == "build" and item is not None:
+        for text, flags in item.implicits:
+            implicits.append((text, "rune" if "rune" in flags else "enchant" if "enchant" in flags else "implicit"))
+        for text, flags in item.mods:
+            kind = next((k for k in ("crafted", "fractured", "desecrated", "rune", "corrupted") if k in flags), "mod")
+            mods.append((text, "essence" if kind == "crafted" else kind))
+        title, ilvl = title or item.name, item.ilvl or ilvl
+    else:
+        implicits = [(t, "implicit") for t in info.get("imp", [])]
+        for row in rows:
+            if row[0] == "tier":
+                mods += [(t, "mod") for t in tier_lines(row[1], row[2], ilvl, names, view)]
+            else:                                   # ("text", worst text, kind[, best text])
+                mods += [(t, row[2]) for t in text_lines(row[1], row[3] if len(row) > 3 else row[1], view)]
+    props = []
+    if info.get("def"):
+        lines = [t for t, _k in implicits + mods]
+        if view == "range" and not (view == "build" and item is not None):
+            lo = defences(info["def"], [_fill(t, lambda i, a, b: _g(a)) for t in lines])
+            hi = defences(info["def"], [_fill(t, lambda i, a, b: _g(b)) for t in lines])
+            for k, label in DEF_LABEL:
+                if k in lo:
+                    v = str(lo[k][0]) if lo[k][0] == hi[k][0] else f"{lo[k][0]}-{hi[k][0]}"
+                    props.append((label, v, lo[k][1] or hi[k][1]))
+        else:
+            got = defences(info["def"], lines)
+            props = [(label, str(got[k][0]), got[k][1]) for k, label in DEF_LABEL if k in got]
+    return {"title": title or "", "base": base, "cls": cls, "view": view, "props": props,
+            "req": req_text(info.get("req")), "ilvl": ilvl, "implicits": implicits, "mods": mods,
+            "quality_note": QUALITY_NOTE if props else ""}
+
+
+# ------------------------------------------------------------------------- craft or buy, and the save-up total
+MIN_SELLERS = 3        # fewer sellers than this isn't a market price (CLAUDE.md: one seller isn't a market)
+SANCTIFY = ("needs Sanctify (Omen of Sanctification + Divine Orb: every mod x0.78-1.22, then the item is locked), "
+            "a gamble: the plan aims for T1")
+
+
+def craft_known(p):
+    """A craft estimate with every currency and the base priced."""
+    return bool(p) and p.get("craft") is not None and not p.get("unknown")
+
+
+def buy_known(p):
+    return bool(p) and p.get("buy") is not None and p.get("sellers", 0) >= MIN_SELLERS
+
+
+def item_choice(p):
+    """("craft" or "buy", cost in Divine Orbs) for the cheaper known way to get one item, or (None, None)."""
+    ways = [(p["craft"], "craft")] if craft_known(p) else []
+    ways += [(p["buy"], "buy")] if buy_known(p) else []
+    if not ways:
+        return None, None
+    cost, how = min(ways)
+    return how, cost
+
+
+def save_up(rows):
+    """What a stage costs. rows: [(label, price dict or None, done)]; a price dict has craft and bad (9 in 10
+    crafts cost less) in Divine Orbs, unknown (unpriced currencies or base), uses {currency: count}, buy and
+    sellers. Done items are left out. An item with no known price is listed in unknown and never counted as 0.
+    Returns {mix, mix_bad, buy_in_mix, currencies, craft_all: (div, unknown labels), buy_all, unknown, done}."""
+    out = {"mix": 0.0, "mix_bad": 0.0, "buy_in_mix": 0.0, "currencies": {}, "unknown": [], "done": []}
+    ca, cu, ba, bu = 0.0, [], 0.0, []
+    for label, p, done in rows:
+        if done:
+            out["done"].append(label)
+            continue
+        if craft_known(p):
+            ca += p["craft"]
+        else:
+            cu.append(label)
+        if buy_known(p):
+            ba += p["buy"]
+        else:
+            bu.append(label)
+        how, cost = item_choice(p)
+        if how is None:
+            out["unknown"].append(label)
+        elif how == "buy":
+            out["mix"] += cost
+            out["mix_bad"] += cost
+            out["buy_in_mix"] += cost
+        else:
+            out["mix"] += cost
+            out["mix_bad"] += p.get("bad") if p.get("bad") is not None else cost
+            for n, c in (p.get("uses") or {}).items():
+                out["currencies"][n] = out["currencies"].get(n, 0) + c
+    out["craft_all"], out["buy_all"] = (ca, cu), (ba, bu)
+    return out
+
+
+def corrupted_implicit(item, base_implicits):
+    """True when a corrupted item's implicit isn't the base's own (a corruption added or changed it)."""
+    if not item.corrupted:
+        return False
+    own = {template(t) for t in base_implicits or []}
+    return any("corrupted" in f or template(t) not in own for t, f in item.implicits
+               if "rune" not in f and "enchant" not in f)
+
+
+def warnings(item, matches, leftovers, implicit_corrupted=False):
+    """Plain warnings for one build item: what crafting can't promise, and stat sets no rare can hold."""
+    out = []
+    if implicit_corrupted:
+        out.append("Its implicit comes from a corruption: it can't be guaranteed.")
+    high = [m for m in matches if m.above]
+    if high:
+        out.append(f"{len(high)} stat{'s' if len(high) != 1 else ''} rolled above the best tier: that "
+                   + SANCTIFY + ".")
+    if item.sanctified:
+        out.append("The build's item is sanctified: its numbers can be higher than crafting gives.")
+    for side in ("prefix", "suffix"):
+        n = sum(1 for m in matches if m.side == side)
+        if n > 3:
+            out.append(f"{n} {side}es: a rare holds 3. These can't all be on one item: untick one.")
+    groups = {}
+    for m in matches:
+        for g in m.fam.groups:
+            groups.setdefault(g, []).append(m)
+    if any(len({id(x.fam) for x in ms}) > 1 for ms in groups.values()):
+        out.append("Two of these stats share a mod group, so only one can roll: untick one.")
+    return out
+
+
+def later_stage_note(build, stage_title, item):
+    """'Late maps has the same base and stats' when a later stage wants this item again (one craft covers both)."""
+    titles = [s.title for s in build.stages]
+    if stage_title not in titles:
+        return ""
+    fams = {template(t) for t, _f in item.mods}
+    for st in build.stages[titles.index(stage_title) + 1:]:
+        for other in st.items:
+            if other.base == item.base and other.rarity == item.rarity == "rare" and \
+                    {template(t) for t, _f in other.mods} == fams and fams:
+                return f"{st.title} wants the same base and stats: one craft can cover both."
+    return ""

@@ -123,6 +123,10 @@ DEFAULTS = {
     "pb_stage": "",                  # My build: the stage (PoB item set) last shown
     "pb_extra": "[]",                # My build: stages added from more codes, [{"title", "code"}] (JSON)
     "pb_file": "",                   # My build: the build file (Mobalytics .zip / game .build) it came from
+    "pb_done": "[]",                 # My build: items ticked Done (keys), left out of the stage totals
+    "pb_floors": "{}",               # My build: {item key: {"side|family": tier floor}} the player chose
+    "pb_prices": "{}",               # My build: {item key: craft and buy estimates, with the time they were made}
+    "g_box_view": "low",             # Craft planner stats box: low / best / range / build
     "game_lang": "English",          # the game client's language: copied items are translated to English
     "lang_learned": "{}",            # item types / bases the user named once (localized -> English, JSON)
     "queue_jobs": "[]",              # Craft queue (removed 2026-12-20): kept so saved settings stay as they are
@@ -5657,14 +5661,408 @@ class App(tk.Tk):
         return out
 
     def _g_floor_depth(self, cls, affix, family, floor, fallback):
-        """The planner's depth (best tiers this item level can roll) for 'T<floor> or better' from My build."""
-        base = self.vars["g_base"].get()
-        one = self.pool.data.get(cls, {}).get(base)
-        if not one:
-            return fallback
-        f = next((x for x in PC.families(one, self.extra.names) if x.side == affix.lower() and x.family == family),
-                 None)
+        """The planner's depth (best tiers this item level can roll) for 'T<floor> or better'."""
+        f = self._g_fam(cls, self.vars["g_base"].get(), affix, family)
         return max(1, f.depth_at(floor, self._num("g_ilvl", 1, 100))) if f else fallback
+
+    def _g_fam(self, cls, base, affix, family):
+        """The stat's tiers on this base (poe2_pobcraft.Fam, best first), or None. Cached per base."""
+        cache = self.__dict__.setdefault("_g_fam_cache", {})
+        if (cls, base) not in cache:
+            one = self.pool.data.get(cls, {}).get(base)
+            cache[(cls, base)] = {(f.side, f.family): f for f in PC.families(one, self.extra.names)} if one else {}
+        return cache[(cls, base)].get(((affix or "").lower(), family))
+
+    def _g_rows(self):
+        try:
+            return json.loads(self.vars["g_targets"].get() or "[]")
+        except Exception:
+            return []
+
+    def _g_row_floor(self, r):
+        """A planner stat's tier floor (1 = best): its saved floor, else the tier its depth reaches at this item
+        level; None for stats without tiers on this base (essence-only, Well of Souls, Bloodmarks)."""
+        f = self._g_fam(self.vars["g_class"].get(), self.vars["g_base"].get(), r.get("affix"), r.get("family"))
+        if f is None:
+            return None
+        if r.get("floor"):
+            return max(1, min(int(r["floor"]), len(f.tiers)))
+        depth = int(r.get("depth", 2))
+        ilvl = self._num("g_ilvl", 1, 100)
+        allowed = [i + 1 for i, (_m, lvl, w, _p) in enumerate(f.tiers) if lvl <= ilvl and w > 0]
+        if not allowed:
+            return len(f.tiers)
+        return len(f.tiers) if depth >= 99 else allowed[min(depth, len(allowed)) - 1]
+
+    def _g_floor_options(self, cls, base, affix, family):
+        """[(floor, label)] for a stat's drop-down: T1 only, T2 or better ... Any tier, each with its lowest roll.
+        A floor, never a ceiling: a better tier always counts as a hit."""
+        f = self._g_fam(cls, base, affix, family)
+        if f is None:
+            return []
+        out = []
+        for i, (_m, lvl, _w, parts) in enumerate(f.tiers):
+            lo = parts[0][1] if parts else 0
+            roll = f"{lo:g}+" if lo else ""
+            k = i + 1
+            if k == len(f.tiers):
+                label = "Any tier" + (f"  ({roll})" if roll else "")
+            else:
+                label = ("T1 only" if k == 1 else f"T{k} or better") + (f"  ({roll})" if roll else "")
+            out.append((k, label))
+        return out
+
+    def _g_auto_ilvl(self):
+        """(item level, stat that needs it): the lowest item level that rolls every floor, never below the base."""
+        cls, base = self.vars["g_class"].get(), self.vars["g_base"].get()
+        best, why = max(1, self.pool.level(cls, base) or 1), None
+        for r in self._g_rows():
+            k = self._g_row_floor(r)
+            f = self._g_fam(cls, base, r.get("affix"), r.get("family"))
+            if k and f and f.level(k) > best:
+                best, why = f.level(k), r
+        return best, why
+
+    def _g_set_floor(self, index, floor):
+        """The player picked 'T<floor> or better' for planner stat `index`: save it, re-pick the item level (the
+        lowest that rolls every floor), clear the old routes, remember it for the build item shown."""
+        rows = self._g_rows()
+        if not 0 <= index < len(rows):
+            return
+        rows[index]["floor"] = int(floor)
+        self.vars["g_targets"].set(json.dumps(rows))
+        lvl, why = self._g_auto_ilvl()
+        self.vars["g_ilvl"].set(lvl)
+        for r in rows:                                   # keep the saved depths in step for older code paths
+            k = self._g_row_floor(r)
+            f = self._g_fam(self.vars["g_class"].get(), self.vars["g_base"].get(), r.get("affix"), r.get("family"))
+            if k and f:
+                r["depth"] = max(1, f.depth_at(k, lvl))
+        self.vars["g_targets"].set(json.dumps(rows))
+        item = self._pb_current_item()
+        if item is not None:
+            fl = self._pb_floors_all()
+            fl[self._pb_key(item)] = {f"{(r.get('affix') or '').lower()}|{r['family']}": int(r["floor"])
+                                      for r in rows if r.get("floor")}
+            self.vars["pb_floors"].set(json.dumps(fl))
+        self._save_config(quiet=True)
+        self.g_routes = None
+        fam = self._g_fam(self.vars["g_class"].get(), self.vars["g_base"].get(), why.get("affix"),
+                          why.get("family")) if why else None
+        self.g_status.config(text=f"Item level {lvl}: " + (
+            f"the lowest that rolls every tier you picked ({self._g_fam_label(why)} needs it)." if fam else
+            f"the lowest {self.vars['g_base'].get()} drops at.") + " You can still change it. Then Find routes.",
+            fg=MUTED)
+        self._g_show_goal()
+        self._g_show_routes()
+
+    def _g_fam_label(self, r):
+        try:
+            return self.affixes.family(self.vars["g_class"].get(), r["affix"], r["family"], essence=True).label()
+        except Exception:
+            return r.get("family", "a stat")
+
+    # ---- My build: which build item is in the planner, and what the player chose for it
+    def _pb_current_item(self):
+        """The build item now in the Craft planner, or None (none picked, or the planner was changed to another
+        base since)."""
+        if not getattr(self, "pb", None) or getattr(self, "pb_sel", None) is None:
+            return None
+        items = self.pb.stage(self.vars["pb_stage"].get()).items
+        if not 0 <= self.pb_sel < len(items):
+            return None
+        item = items[self.pb_sel]
+        return item if item.base == self.vars["g_base"].get() else None
+
+    def _pb_key(self, item):
+        """A build item's key for saved floors, prices and Done ticks: stage | slot | name | base."""
+        stage = next((st.title for st in (self.pb.stages if getattr(self, "pb", None) else [])
+                      if any(it is item for it in st.items)), self.vars["pb_stage"].get())
+        return f"{stage}|{item.slot}|{item.name}|{item.base}"
+
+    def _pb_json(self, key, empty):
+        try:
+            v = json.loads(self.vars[key].get() or "")
+            return v if isinstance(v, type(empty)) else empty
+        except Exception:
+            return empty
+
+    def _pb_floors_all(self):
+        return self._pb_json("pb_floors", {})
+
+    def _pb_targets(self, item):
+        """What the planner would plan for a build item, without changing the planner: {cls, base, rune, ilvl, why,
+        targets (g_targets rows), matches}. The player's saved floors win over the build's tiers. None when the
+        item has no stat the planner knows."""
+        cls, ms, left, rune, ess = self._pb_info(item)
+        if item.rarity == "unique" or not cls or not ms:
+            return None
+        rows = []
+        for mt in ms:
+            fam = self.affixes.family(cls, mt.side.capitalize(), mt.family, essence=True)
+            if fam is not None:
+                rows.append((fam, mt))
+        if not rows:
+            return None
+        saved = self._pb_floors_all().get(self._pb_key(item), {})
+        floors = {(mt.side, mt.family): saved[f"{mt.side}|{mt.family}"] for _f, mt in rows
+                  if f"{mt.side}|{mt.family}" in saved}
+        lvl, why = PC.auto_ilvl(ms, floors, self.pool.level(cls, item.base))
+        targets = []
+        for f, mt in rows[:10]:
+            fl = floors.get((mt.side, mt.family), mt.tier)
+            targets.append({"affix": f.affix, "family": f.family, "floor": fl, "group": "Must have",
+                            "depth": max(1, mt.fam.depth_at(fl, lvl))})
+        for fam, _text in ess:                       # the essence's own stat: what that essence gives
+            if len(targets) < 10 and not any(t["family"] == fam.family and t["affix"] == fam.affix for t in targets):
+                targets.append({"affix": fam.affix, "family": fam.family, "group": "Must have",
+                                "depth": len(fam.tier_names())})
+        return {"cls": cls, "base": item.base, "rune": rune, "ilvl": lvl, "why": why, "targets": targets,
+                "matches": ms, "left": left}
+
+    def _pb_warnings(self, item):
+        """Warnings for a build item (corrupted implicit, rolls above the best tier, stats no rare can hold) and the
+        note when a later stage wants the same item."""
+        cls, ms, left, _rune, _ess = self._pb_info(item)
+        if item.rarity != "rare" or not cls:
+            return []
+        if "base_stats" not in self.__dict__:
+            self.base_stats = PC.load_base_stats()
+        imp = (self.base_stats.get(item.base) or {}).get("imp", [])
+        out = PC.warnings(item, ms, left, PC.corrupted_implicit(item, imp))
+        stage = next((st.title for st in self.pb.stages if any(it is item for it in st.items)), "") if self.pb else ""
+        note = PC.later_stage_note(self.pb, stage, item) if stage else ""
+        return out + ([note] if note else [])
+
+    # ---- craft or buy: one planner estimate and one trade search per build item, only on the player's click
+    def _pb_job(self, item):
+        """Everything one item's pricing needs, read on the main thread (the work runs in the background)."""
+        plan = self._pb_targets(item)
+        if plan is None:
+            return None
+        cls, base, ilvl, rune = plan["cls"], plan["base"], plan["ilvl"], plan["rune"]
+        if cls not in self.pool.data or base not in self.pool.data[cls]:
+            return None
+        one = self.pool.with_rune(cls, base, rune) if rune else self.pool.data[cls][base]
+        pool = GD.Pool(one, ilvl, self.extra.desecrated_pool(cls, base), self.extra.names,
+                       self.extra.blood_pool(cls, base))
+        chosen, lines = [], []
+        for t in plan["targets"]:
+            try:
+                fam = self.affixes.family(cls, t["affix"], t["family"], essence=True)
+            except Exception:
+                fam = None
+            if fam is None:
+                continue
+            chosen.append((fam, int(t.get("depth", 2)), t.get("group", "Must have")))
+            f = self._g_fam(cls, base, t["affix"], t["family"])
+            if f is not None and not (fam.essence or fam.desecrated or fam.bloodforged):
+                lines.append(PC.tier_lines(f, t.get("floor") or len(f.tiers), ilvl, self.extra.names, "low"))
+            else:
+                names = [n for n in fam.tier_names() if fam.text(n)]
+                if names:
+                    d = max(1, min(int(t.get("depth", len(names))), len(names)))
+                    lines.append(TR.tier_line(fam.text(names[d - 1])))
+        if not chosen:
+            return None
+        local = cls in TR.LOCAL_CLASSES or any(r["Category"] == "Weapons" for f in self.affixes.classes.get(cls, {})
+                                               .values() for r in f.tiers.get("T1", [])[:1])
+        return {"key": self._pb_key(item), "label": f"{item.label}: {item.name}", "cls": cls, "base": base,
+                "ilvl": ilvl, "pool": pool, "goal": self._g_goal_from(pool, chosen, 10), "lines": lines,
+                "local": local, "sig": self._pb_sig(plan)}
+
+    @staticmethod
+    def _pb_sig(plan):
+        """What a price was worked out for: the base, item level and floors. A price for other floors is stale."""
+        return json.dumps([plan["base"], plan["ilvl"], sorted((t["affix"], t["family"], t.get("floor") or 0,
+                                                               t.get("depth") or 0) for t in plan["targets"])])
+
+    def _pb_price_of(self, item):
+        """The saved craft and buy estimates for a build item, or None (never priced, or priced for other floors)."""
+        p = self._pb_json("pb_prices", {}).get(self._pb_key(item))
+        plan = self._pb_targets(item)
+        if not p or plan is None or p.get("sig") != self._pb_sig(plan):
+            return None
+        return p
+
+    def _pb_done_keys(self):
+        return set(self._pb_json("pb_done", []))
+
+    def _pb_toggle_done(self, item):
+        done = self._pb_done_keys()
+        done ^= {self._pb_key(item)}
+        self.vars["pb_done"].set(json.dumps(sorted(done)))
+        self._save_config(quiet=True)
+        self._pb_show()
+
+    def _pb_price_stage(self, only=None):
+        """Price every rare of the shown stage that isn't ticked Done (or just `only`): a craft estimate from the
+        planner and one trade search at the chosen floors, one item at a time, in the background."""
+        if not self.pb or self._pb_pricing:
+            return
+        prices = dict(self._g_prices())
+        if not prices:
+            self.pb_price_lbl.config(text="Prices aren't loaded yet: click Load prices at the top first.", fg=RED)
+            return
+        st = self.pb.stage(self.vars["pb_stage"].get())
+        done = self._pb_done_keys()
+        items = [only] if only is not None else [it for it in st.items if self._pb_key(it) not in done]
+        jobs = [j for j in (self._pb_job(it) for it in items if it.rarity == "rare") if j]
+        if not jobs:
+            self.pb_price_lbl.config(text="Nothing here to price: no rare the planner knows (uniques are bought).",
+                                     fg=ORANGE)
+            return
+
+        def num(k):
+            try:
+                return float(str(self.vars[k].get()).replace(",", ""))
+            except Exception:
+                return 0.0
+        cpd, epc = num("chaos_per_div"), num("ex_per_chaos")
+        all_omens = bool(self.vars["g_all_omens"].get())
+        omen = sorted(v for k, v in prices.items() if k.startswith("omen"))
+        med_omen = omen[len(omen) // 2] if omen else None
+
+        def price(name):
+            v = self._g_price(name, prices)
+            return med_omen if v is None and all_omens and name.startswith("Omen") else v
+
+        ess = self.__dict__.get("_g_ess") or self._g_essences()
+        league = (self.vars["league"].get() or "").strip()
+        manual = bool(self.vars["league_manual"].get())
+        cache = os.path.join(DATA_DIR, "trade_stats.json")
+        self._pb_pricing, self._pb_stop = True, False
+        self.pb_price_btn.state(["disabled"])
+        self.pb_stop_btn.pack(side="left", padx=(6, 0))
+        post = lambda fn: self.after(0, fn)
+
+        def to_div(p):
+            c = TR.to_chaos(p, cpd, epc, prices) if p else None
+            return c / cpd if c is not None and cpd else None
+
+        def work():
+            low_priority_thread()          # the route search uses a whole CPU core: the game goes first
+            client = self.__dict__.get("_g_trade") or TR.TradeClient(APP_VERSION)
+            self._g_trade = client
+            lg = league
+            if not manual:
+                try:
+                    lg = AX.pick_league(league, AX.fetch_leagues())
+                except Exception:
+                    pass
+            lg = lg or "Standard"
+            try:
+                index = TR.StatIndex(TR.load_stats(cache))
+            except Exception:
+                index = None
+            busy = ""
+            for n, job in enumerate(jobs):
+                if self._pb_stop:
+                    break
+                head = f"Pricing {n + 1} of {len(jobs)}, {job['label']}: "
+                post(lambda h=head: self.pb_price_lbl.config(text=h + "checking the trade site...", fg=MUTED))
+                res = {"t": int(time.time()), "sig": job["sig"], "craft": None, "bad": None, "unknown": [],
+                       "uses": {}, "buy": None, "sellers": 0, "listed": None, "why_buy": "", "why_craft": "",
+                       "url": "", "league": lg}
+                base_div = None
+                if busy:
+                    res["why_buy"] = busy
+                else:
+                    try:
+                        _t, rows = client.listings(TR.base_query(job["base"], job["ilvl"]), lg)
+                        sb = TR.seller_summary([(to_div(p), who) for p, who in rows])
+                        base_div = sb["low"] if sb else None
+                        if index is None:
+                            res["why_buy"] = "the trade site's stat list couldn't be loaded"
+                        else:
+                            q, _used, skipped = TR.finished_query(job["cls"], job["base"], job["ilvl"], job["lines"],
+                                                                  len(job["lines"]), index, job["local"])
+                            if skipped:
+                                res["why_buy"] = "can't search for " + skipped[0]
+                            else:
+                                total, rows = client.listings(q, lg)
+                                sm = TR.seller_summary([(to_div(p), who) for p, who in rows])
+                                res["listed"] = total
+                                res["url"] = TR.search_url(q, lg)
+                                if sm:
+                                    res["buy"], res["sellers"] = sm["low"], sm["sellers"]
+                                else:
+                                    res["why_buy"] = "nobody sells it" if not total else "no prices we can read"
+                    except TR.RateLimited as e:
+                        busy = res["why_buy"] = f"trade site busy ({e})"
+                    except Exception as e:
+                        res["why_buy"] = f"trade site error ({type(e).__name__})"
+                if base_div is None:
+                    res["unknown"].append(f"white {job['base']}")
+                if self._pb_stop:
+                    break
+                post(lambda h=head: self.pb_price_lbl.config(
+                    text=h + "finding a craft route (this can take a minute)...", fg=MUTED))
+                try:
+                    R = GD.best_routes(job["goal"], job["pool"], job["cls"], price=price, base_price=base_div or 0.0,
+                                       essences=ess, allowed=lambda nm: price(nm) is not None)
+                    r = R.get("cheapest")
+                    if r is not None:
+                        res["craft"] = r.mean_cost()
+                        bad = r.pct_cost(0.9)
+                        res["bad"] = bad if bad != float("inf") else None
+                        res["unknown"] += sorted(x for x in r.cost_unknown if x != GD.BASE)
+                        res["uses"] = {(f"{job['base']} (white)" if nm == GD.BASE else nm): r.per_item(nm)
+                                       for nm in r.uses if r.uses[nm]}
+                    else:
+                        res["why_craft"] = "no route found at these tiers"
+                except Exception as e:
+                    res["why_craft"] = f"the planner failed ({type(e).__name__})"
+                post(lambda k=job["key"], r_=res: self._pb_store_price(k, r_))
+            post(self._pb_price_done)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _pb_store_price(self, key, res):
+        allp = self._pb_json("pb_prices", {})
+        allp[key] = res
+        self.vars["pb_prices"].set(json.dumps(allp))
+        self._save_config(quiet=True)
+        self._pb_show()
+        if self.g_routes and self._pb_current_item() is not None:
+            self._g_show_routes()
+
+    def _pb_price_done(self):
+        stopped = self._pb_stop
+        self._pb_pricing = False
+        self.pb_price_btn.state(["!disabled"])
+        self.pb_stop_btn.pack_forget()
+        self.pb_price_lbl.config(text=("Stopped. " if stopped else "Done. ") + "Every price is an estimate: crafting "
+                                      "costs come from the planner, buying from the trade site's cheapest sellers.",
+                                 fg=MUTED)
+        self._pb_show()
+
+    def _pb_price_stop(self):
+        self._pb_stop = True
+        self.pb_price_lbl.config(text="Stopping after this item...", fg=MUTED)
+
+    def _pb_store_planner(self, R):
+        """Find routes ran for a build item: its best route becomes the item's craft estimate."""
+        item = self._pb_current_item()
+        plan = self._pb_targets(item) if item is not None else None
+        if plan is None or not R.get("cheapest"):
+            return
+        r = R[self._g_best_key(R)]
+        allp = self._pb_json("pb_prices", {})
+        key = self._pb_key(item)
+        old = allp.get(key) if (allp.get(key) or {}).get("sig") == self._pb_sig(plan) else None
+        res = dict(old or {"buy": None, "sellers": 0, "listed": None, "why_buy": "", "url": ""})
+        bad = r.pct_cost(0.9)
+        unknown = sorted(x for x in r.cost_unknown if x != GD.BASE)
+        if any("counted as free" in n for n in R.get("notes") or []):
+            unknown.append(f"white {plan['base']}")
+        res.update({"t": int(time.time()), "sig": self._pb_sig(plan), "craft": r.mean_cost(),
+                    "bad": bad if bad != float("inf") else None, "unknown": unknown, "why_craft": "",
+                    "uses": {(f"{plan['base']} (white)" if nm == GD.BASE else nm): r.per_item(nm)
+                             for nm in r.uses if r.uses[nm]}})
+        allp[key] = res
+        self.vars["pb_prices"].set(json.dumps(allp))
+        self._save_config(quiet=True)
+        self._pb_show()
 
     def guide_set(self, cls, rows, base, rune, need):
         self.vars["g_class"].set(cls)
@@ -5692,8 +6090,13 @@ class App(tk.Tk):
                                   self.extra.blood_pool(cls, base)), ilvl
 
     def _g_goal(self, pool):
+        return self._g_goal_from(pool, self.guide_chosen(), self._num("g_any_need", 1, 10))
+
+    @staticmethod
+    def _g_goal_from(pool, chosen, need):
+        """GD.Goal for [(family, depth, group)]: every Must have, and `need` of the Any of."""
         must, anyof = [], []
-        for fam, depth, group in self.guide_chosen():
+        for fam, depth, group in chosen:
             if fam.desecrated:
                 w = GD.make_des_want(pool, fam.affix.lower(), fam.family, fam.label())
             elif fam.bloodforged:
@@ -5710,7 +6113,7 @@ class App(tk.Tk):
         if must:
             groups.append((len(must), must))
         if anyof:
-            groups.append((min(len(anyof), self._num("g_any_need", 1, 10)), anyof))
+            groups.append((min(len(anyof), need), anyof))
         return GD.Goal(groups)
 
     def _g_prices(self):
@@ -5719,9 +6122,9 @@ class App(tk.Tk):
         except Exception:
             return {}
 
-    def _g_price(self, name):
-        """One use of a currency in Divine Orbs, or None."""
-        prices = self._g_prices()
+    def _g_price(self, name, prices=None):
+        """One use of a currency in Divine Orbs, or None. prices: a copy of the saved prices (for threads)."""
+        prices = self._g_prices() if prices is None else prices
         n = name.lower()
         for k in (n, n.replace("'", "").replace(" ", "-"), n.replace("'", "")):
             if k in prices:
@@ -5770,9 +6173,20 @@ class App(tk.Tk):
         self._build_pb_card(root, 1)
         c1, f1 = self._card(root, "THE ITEM AND THE STATS YOU WANT")
         c1.grid(row=2, column=0, sticky="ew", pady=(0, 12))
-        f1.columnconfigure(1, weight=1)
+        f1.columnconfigure(2, weight=1)
+        # the game-style hover box: empty until an item type is picked, then it fills in as stats are chosen
+        boxw = tk.Frame(f1, bg=CARD)
+        boxw.grid(row=1, column=0, sticky="nw", padx=(0, 24))
+        self.g_box_tabs = tk.Frame(boxw, bg=CARD)
+        self.g_box_tabs.pack(fill="x", pady=(0, 6))
+        self.g_box = tk.Frame(boxw, bg=self.BOX_BG, highlightthickness=1, highlightbackground=self.BOX_EDGE,
+                              width=self.BOX_W, height=120)
+        self.g_box.pack(anchor="w")
+        self.g_box_note = tk.Label(boxw, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 8), justify="left",
+                                   anchor="w", wraplength=self.BOX_W)
+        self.g_box_note.pack(fill="x", pady=(4, 0))
         left = ttk.Frame(f1, style="Card.TFrame")
-        left.grid(row=1, column=0, sticky="nw", padx=(0, 26))
+        left.grid(row=1, column=1, sticky="nw", padx=(0, 26))
         self.g_item_lbl = tk.Label(left, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11), anchor="w",
                                    justify="left")
         self.g_item_lbl.grid(row=0, column=0, columnspan=3, sticky="w")
@@ -5811,7 +6225,7 @@ class App(tk.Tk):
             row=9, column=0, columnspan=3, sticky="w", pady=(6, 0))
 
         right = ttk.Frame(f1, style="Card.TFrame")
-        right.grid(row=1, column=1, sticky="new")
+        right.grid(row=1, column=2, sticky="new")
         right.columnconfigure(0, weight=1)
         rt = ttk.Frame(right, style="Card.TFrame")
         rt.grid(row=0, column=0, sticky="ew")
@@ -5880,6 +6294,7 @@ class App(tk.Tk):
 
     def _build_pb_card(self, root, row):
         self.pb, self.pb_sel, self.pb_tiles, self._pb_cache = None, None, [], {}
+        self._pb_pricing = self._pb_stop = False
         c, f = self._card(root, "MY BUILD")
         c.grid(row=row, column=0, sticky="ew", pady=(0, 12))
         f.columnconfigure(0, weight=1)
@@ -5917,6 +6332,31 @@ class App(tk.Tk):
         self.pb_box.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         for i in range(4):
             self.pb_box.columnconfigure(i, weight=1, uniform="pbt")
+        # save up: what the shown stage costs (cheapest mix of crafting and buying) and what to collect
+        self.pb_save = tk.Frame(f, bg=FIELD, highlightthickness=1, highlightbackground=BORDER, padx=14, pady=10)
+        self.pb_save.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        self.pb_save.columnconfigure(0, weight=1)
+        sh = tk.Frame(self.pb_save, bg=FIELD)
+        sh.grid(row=0, column=0, sticky="ew")
+        self.pb_save_title = tk.Label(sh, text="SAVE UP FOR THIS STAGE", bg=FIELD, fg=ACCENT,
+                                      font=("Segoe UI Semibold", 10))
+        self.pb_save_title.pack(side="left")
+        tk.Label(sh, text="  estimates", bg=FIELD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
+        self.pb_stop_btn = ttk.Button(sh, text="Stop", command=self._pb_price_stop)
+        self.pb_price_btn = tipped(sh, ttk.Button, "For every rare here that isn't ticked Done: a craft estimate "
+                                                   "from the planner (about a minute each) and one search on the "
+                                                   "trade site for the same base with every stat at your floors. "
+                                                   "It only reads the trade site, one search at a time.",
+                                   text="Price this stage", style="Accent.TButton", command=self._pb_price_stage)
+        self.pb_price_btn.pack(side="right")
+        self.pb_stop_btn.pack(side="right", padx=(0, 6))
+        self.pb_stop_btn.pack_forget()
+        self.pb_price_lbl = tk.Label(self.pb_save, text="", bg=FIELD, fg=MUTED, font=("Segoe UI", 9), anchor="w",
+                                     justify="left", wraplength=760)
+        self.pb_price_lbl.grid(row=1, column=0, sticky="w", pady=(2, 0))
+        self.pb_save_body = tk.Frame(self.pb_save, bg=FIELD)
+        self.pb_save_body.grid(row=2, column=0, sticky="ew", pady=(6, 0))
+        self.pb_save.grid_remove()
 
     def _pb_thread(self, fn):
         threading.Thread(target=fn, daemon=True).start()
@@ -6181,6 +6621,7 @@ class App(tk.Tk):
             w.destroy()
         self.pb_tiles = []
         if not self.pb:
+            self.pb_save.grid_remove()
             return
         cur = self.pb.stage(self.vars["pb_stage"].get())
         for s in self.pb.stages:
@@ -6192,6 +6633,7 @@ class App(tk.Tk):
             t.bind("<Button-1>", lambda e, title=s.title: self._pb_stage(title))
         for i, item in enumerate(cur.items):
             self.pb_tiles.append(self._pb_tile(i, item))
+        self._pb_show_saveup(cur)
         if cur.title in self._pb_added_titles():
             self.pb_remove_btn.pack(side="left", pady=(2, 0))
         else:
@@ -6235,9 +6677,125 @@ class App(tk.Tk):
                      anchor="w").pack(fill="x")
         tk.Label(t, text=note, bg=bg, fg=col, font=("Segoe UI", 9), anchor="w", justify="left",
                  wraplength=220).pack(fill="x", pady=(8, 0))
+        done = self._pb_key(item) in self._pb_done_keys()
+        if item.rarity == "rare" and cls and ms:
+            if done:
+                tk.Label(t, text="Done: left out of the stage total.", bg=bg, fg=GREEN, font=("Segoe UI", 9),
+                         anchor="w").pack(fill="x", pady=(6, 0))
+            else:
+                for text_, fg_ in self._pb_price_lines(item):
+                    tk.Label(t, text=text_, bg=bg, fg=fg_, font=("Segoe UI", 9), anchor="w", justify="left",
+                             wraplength=220).pack(fill="x", pady=(6, 0) if text_ else 0)
+            warn = self._pb_warnings(item)
+            if warn:
+                wl = tk.Label(t, text=f"⚠ {len(warn)} note{'s' if len(warn) != 1 else ''} (hover)", bg=bg, fg=ORANGE,
+                              font=("Segoe UI", 9), anchor="w")
+                wl.pack(fill="x", pady=(4, 0))
+                Tooltip(wl, "\n\n".join(warn))
         for w in [t, top] + list(t.winfo_children()) + list(top.winfo_children()):
             w.bind("<Button-1>", lambda e, n=i: self._pb_pick(n))
+        if item.rarity == "rare" and cls and ms:
+            dl = tk.Label(top, text=("☑ Done" if done else "☐ Done"), bg=bg, fg=GREEN if done else MUTED,
+                          font=("Segoe UI", 8), cursor="hand2")
+            dl.pack(side="right", padx=(0, 8))
+            dl.bind("<Button-1>", lambda e, it=item: (self._pb_toggle_done(it), "break")[1])
+            Tooltip(dl, "Tick it when you have this item: it's left out of the stage's save-up total.")
         return t
+
+    def _pb_price_lines(self, item):
+        """[(text, colour)] for a tile: craft and buy estimates and which is cheaper, or 'not priced yet'."""
+        p = self._pb_price_of(item)
+        if not p:
+            return [("Craft or buy: not priced yet.", MUTED)]
+        out = []
+        if PC.craft_known(p):
+            bad = f" · bad run {self._g_money(p['bad'])}" if p.get("bad") is not None else ""
+            out.append((f"Craft {self._g_money(p['craft'])}{bad}", TEXT))
+        elif p.get("craft") is not None:
+            out.append((f"Craft {self._g_money(p['craft'])} + unknown ({', '.join(p['unknown'][:2])} has no price)",
+                        ORANGE))
+        else:
+            out.append((f"Craft: unknown ({p.get('why_craft') or 'not worked out'})", ORANGE))
+        if PC.buy_known(p):
+            out.append((f"Buy {self._g_money(p['buy'])} · {p['sellers']} sellers", TEXT))
+        elif p.get("buy") is not None:
+            out.append((f"Buy: unknown, only {p['sellers']} seller{'s' if p['sellers'] != 1 else ''} "
+                        f"({self._g_money(p['buy'])} isn't a market price)", ORANGE))
+        else:
+            out.append((f"Buy: unknown ({p.get('why_buy') or 'not checked'})", ORANGE))
+        how, _c = PC.item_choice(p)
+        if how and PC.craft_known(p) and PC.buy_known(p):
+            out.append(("Cheaper to buy" if how == "buy" else "Cheaper to craft", GREEN))
+        return out
+
+    def _pb_money2(self, div):
+        """'≈ 12.4 div (≈ 4,100 ex)': a total in Divine and Exalted Orbs at today's rate."""
+        try:
+            cpd = float(str(self.vars["chaos_per_div"].get()).replace(",", ""))
+            epc = float(str(self.vars["ex_per_chaos"].get()).replace(",", ""))
+        except Exception:
+            cpd = epc = 0
+        d = f"≈ {div:,.1f} div" if div < 100 else f"≈ {div:,.0f} div"
+        return d + (f" (≈ {div * cpd * epc:,.0f} ex)" if cpd and epc else "")
+
+    def _pb_saveup_data(self, stage=None):
+        st = stage or self.pb.stage(self.vars["pb_stage"].get())
+        done = self._pb_done_keys()
+        rows = []
+        for it in st.items:
+            if it.rarity != "rare" or self._pb_targets(it) is None:
+                continue
+            rows.append((it.label + (f" ({it.name})" if it.name else ""), self._pb_price_of(it),
+                         self._pb_key(it) in done))
+        return PC.save_up(rows), rows
+
+    def _pb_show_saveup(self, st):
+        for w in self.pb_save_body.winfo_children():
+            w.destroy()
+        t, rows = self._pb_saveup_data(st)
+        if not rows:
+            self.pb_save.grid_remove()
+            return
+        self.pb_save.grid()
+        self.pb_save_title.config(text=f"SAVE UP FOR {st.title.upper()}")
+        body, r = self.pb_save_body, 0
+        body.columnconfigure(1, weight=1)
+
+        def row(label, text, fg=TEXT):
+            nonlocal r
+            tk.Label(body, text=label, bg=FIELD, fg=MUTED, font=("Segoe UI", 9), anchor="nw").grid(
+                row=r, column=0, sticky="nw", padx=(0, 14), pady=1)
+            tk.Label(body, text=text, bg=FIELD, fg=fg, font=("Segoe UI", 9), anchor="w", justify="left",
+                     wraplength=640).grid(row=r, column=1, sticky="w", pady=1)
+            r += 1
+        priced = [x for x in rows if x[1] and not x[2]]
+        if not priced:
+            row("Total", "unknown: click Price this stage. Nothing is counted as free.", MUTED)
+        else:
+            unk = len(t["unknown"])
+            row("Cheapest mix", self._pb_money2(t["mix"]) + (f" + {unk} item{'s' if unk != 1 else ''} unknown"
+                                                             if unk else ""), ACCENT)
+            row("Bad run", self._pb_money2(t["mix_bad"]) + "  (if every craft goes badly: each one alone costs "
+                                                          "less 9 times in 10)")
+            ca, cu = t["craft_all"]
+            ba, bu = t["buy_all"]
+            row("Craft all", self._pb_money2(ca) + (f" + {len(cu)} unknown" if cu else ""))
+            row("Buy all", self._pb_money2(ba) + (f" + {len(bu)} unknown" if bu else ""))
+            cur = sorted(t["currencies"].items(), key=lambda x: (x[0].endswith("(white)"), -x[1]))
+            parts = [f"≈ {c:,.0f} {n}" if c >= 10 else f"≈ {c:,.1f} {n}" for n, c in cur]
+            if t["buy_in_mix"]:
+                parts.append(f"{self._pb_money2(t['buy_in_mix'])} for the items cheaper to buy")
+            row("Collect", " · ".join(parts) if parts else "nothing to craft")
+        if t["unknown"]:
+            why = []
+            for label, p, d in rows:
+                if label in t["unknown"]:
+                    why.append(f"{label}: " + ("not priced yet" if not p else
+                                               "too few sellers and no craft price" if p.get("buy") is not None
+                                               else "no price either way"))
+            row("Unknown", "; ".join(why) + ". Not counted, and never counted as free.", ORANGE)
+        if t["done"]:
+            row("Done", ", ".join(t["done"]) + ": left out.", GREEN)
 
     def _pb_pick(self, i):
         """Fill the planner with build item i of the shown stage: its base, its stats (each at least as good as
@@ -6254,24 +6812,14 @@ class App(tk.Tk):
                    "an item type the planner doesn't know" if not cls else "no stats the planner knows")
             self.pb_note.config(text=f"{item.name} is {why}.", fg=ORANGE)
             return
-        rows = []
-        for mt in ms:
-            fam = self.affixes.family(cls, mt.side.capitalize(), mt.family, essence=True)
-            if fam is not None:
-                rows.append((fam, mt))
-        if not rows:
+        plan = self._pb_targets(item)
+        if plan is None:
             self.pb_note.config(text=f"{item.name}: no stats the planner knows.", fg=ORANGE)
             return
-        lvl, why = PC.auto_ilvl(ms, {}, self.pool.level(cls, item.base))
+        lvl, why, targets = plan["ilvl"], plan["why"], plan["targets"]
         self.vars["g_ilvl"].set(lvl)
         self.vars["g_class"].set(cls)
         self.vars["g_base"].set(item.base)
-        targets = [{"affix": f.affix, "family": f.family, "floor": mt.tier, "group": "Must have",
-                    "depth": max(1, mt.fam.depth_at(mt.tier, lvl))} for f, mt in rows[:10]]
-        for fam, _text in ess:                       # the essence's own stat: what that essence gives
-            if len(targets) < 10 and not any(t["family"] == fam.family and t["affix"] == fam.affix for t in targets):
-                targets.append({"affix": fam.affix, "family": fam.family, "group": "Must have",
-                                "depth": len(fam.tier_names())})
         self.vars["g_rune"].set(rune)
         self.vars["g_targets"].set(json.dumps(targets))
         self.vars["g_any_need"].set(1)
@@ -6286,7 +6834,10 @@ class App(tk.Tk):
                                                      else f": the lowest {item.base} drops at."))
         if left:
             msg += f" Not planned: {', '.join(left[:3])}{'...' if len(left) > 3 else ''}."
-        self.g_status.config(text=msg + " Then Find routes.", fg=GREEN)
+        warn = self._pb_warnings(item)
+        if warn:
+            msg += " " + " ".join(warn)
+        self.g_status.config(text=msg + " Then Find routes.", fg=ORANGE if warn else GREEN)
 
     def _g_changed(self):
         self.g_routes = None
@@ -6305,6 +6856,7 @@ class App(tk.Tk):
         self.g_item_sub.config(text=(f"{grp}  ·  " if grp and grp != "Standard" else "") +
                                (f"{rune} in it  ·  " if rune else "") + f"item level {ilvl}+")
         chosen = self.guide_chosen()
+        self._g_show_box()
         if not chosen:
             tk.Label(self.g_goal_box, text="No stats yet: click \"Choose stats...\" and pick up to 10.\n"
                                            "Must have = every one of them. Any of = the item needs some of them.",
@@ -6312,6 +6864,7 @@ class App(tk.Tk):
                                                                                  sticky="w")
             return
         r = 0
+        raw = self._g_rows()
         need = self._num("g_any_need", 1, 10)
         for gname in GUIDE_GROUPS:
             rows = [(f, d) for f, d, g in chosen if g == gname]
@@ -6327,10 +6880,159 @@ class App(tk.Tk):
                     row=r, column=1, sticky="w", padx=(4, 10))
                 tag = ("Well of Souls" if fam.desecrated else "Bloodmark" if fam.bloodforged else "Essence"
                        if fam.essence and len(fam.tier_names()) == 1 else GUIDE_DEPTHS.get(depth, "T1 or T2"))
-                tk.Label(self.g_goal_box, text=tag, bg=FIELD,
-                         fg=BLUE if tag in ("Well of Souls", "Essence", "Bloodmark") else TEXT,
-                         font=("Segoe UI", 9), padx=8, pady=1).grid(row=r, column=2, sticky="e", pady=1)
+                idx = next((i for i, x in enumerate(raw) if x.get("family") == fam.family and
+                            (x.get("affix") or "").lower() == fam.affix.lower()), None)
+                opts = ([] if tag in ("Well of Souls", "Essence", "Bloodmark") or idx is None else
+                        self._g_floor_options(cls, base, fam.affix, fam.family))
+                if opts:
+                    # "T# or better": a floor only, each with that tier's lowest roll; picking one re-picks the
+                    # item level and clears the routes
+                    k = self._g_row_floor(raw[idx]) or len(opts)
+                    var = tk.StringVar(value=opts[min(k, len(opts)) - 1][1])
+                    cb = ttk.Combobox(self.g_goal_box, textvariable=var, values=[o[1] for o in opts],
+                                      state="readonly", width=max(len(o[1]) for o in opts))
+                    cb.grid(row=r, column=2, sticky="e", pady=1)
+                    cb.bind("<<ComboboxSelected>>", lambda _e, i=idx, v=var, o=opts:
+                            self._g_set_floor(i, next(f for f, lb in o if lb == v.get())))
+                    Tooltip(cb, "The worst tier you'd accept. Better tiers always count. The number is that "
+                                "tier's lowest roll (an estimate from the game's data).")
+                else:
+                    tk.Label(self.g_goal_box, text=tag, bg=FIELD,
+                             fg=BLUE if tag in ("Well of Souls", "Essence", "Bloodmark") else TEXT,
+                             font=("Segoe UI", 9), padx=8, pady=1).grid(row=r, column=2, sticky="e", pady=1)
                 r += 1
+
+    # ---- the stats box: the game's hover box for the planned item
+    BOX_BG, BOX_EDGE, BOX_W = "#0b0b0d", "#5a4a2e", 300
+    BOX_COL = {"mod": "#8888ff", "implicit": "#8888ff", "essence": "#5ec8ff", "rune": "#5ec8ff",
+               "enchant": "#b4b4ff", "fractured": "#a29162", "desecrated": "#b89ee0", "bloodmark": "#d0605e",
+               "corrupted": "#d20000"}
+    BOX_TAG = {"essence": "ESSENCE", "rune": "RUNE", "fractured": "FRACTURED", "desecrated": "DESECRATED",
+               "bloodmark": "BLOODMARK"}
+
+    def _g_box_data(self):
+        """poe2_pobcraft.stats_box for the planner's item, or None before an item type and base are picked."""
+        cls, base = self.vars["g_class"].get(), self.vars["g_base"].get()
+        if not cls or not base:
+            return None
+        if "base_stats" not in self.__dict__:
+            self.base_stats = PC.load_base_stats()
+        item = self._pb_current_item()
+        view = self.vars["g_box_view"].get()
+        if view not in PC.VIEWS or (view == "build" and item is None):
+            view = "low"
+        ilvl = self._num("g_ilvl", 1, 100)
+        rows = []
+        for r in self._g_rows():
+            try:
+                fam = self.affixes.family(cls, r["affix"], r["family"], essence=True)
+            except Exception:
+                fam = None
+            if fam is None:
+                continue
+            special = fam.essence or fam.desecrated or fam.bloodforged
+            f = None if special else self._g_fam(cls, base, r.get("affix"), r.get("family"))
+            if f is not None:
+                rows.append(("tier", f, self._g_row_floor(r) or len(f.tiers)))
+                continue
+            names = [t for t in fam.tier_names() if fam.text(t)]
+            if not names:
+                continue
+            d = max(1, min(int(r.get("depth", len(names)) or 1), len(names)))
+            kind = "essence" if fam.essence else "desecrated" if fam.desecrated else "bloodmark"
+            rows.append(("text", fam.text(names[d - 1]), kind, fam.text(names[0])))
+        title = item.name if item is not None else "Your rare"
+        return PC.stats_box(base, cls, self.base_stats, rows, ilvl, view, self.extra.names, item=item,
+                            title=title)
+
+    def _g_box_view(self, view):
+        self.vars["g_box_view"].set(view)
+        self._save_config(quiet=True)
+        self._g_show_box()
+
+    def _g_show_box(self):
+        if not hasattr(self, "g_box"):
+            return
+        for w in list(self.g_box.winfo_children()) + list(self.g_box_tabs.winfo_children()):
+            w.destroy()
+        data = self._g_box_data()
+        bg = self.BOX_BG
+        if not data:
+            self.g_box.config(height=120)
+            self.g_box.pack_propagate(False)
+            tk.Label(self.g_box, text="Pick an item type and stats:\nthe item fills in here.", bg=bg, fg=MUTED,
+                     font=("Segoe UI", 9), justify="center").place(relx=0.5, rely=0.5, anchor="center")
+            self.g_box_note.config(text="")
+            return
+        self.g_box.pack_propagate(True)
+        views = [v for v in PC.VIEWS if v != "build" or self._pb_current_item() is not None]
+        for v in views:
+            on = v == data["view"]
+            t = tk.Label(self.g_box_tabs, text=PC.VIEW_LABEL[v], bg=FIELD if on else CARD,
+                         fg=ACCENT if on else MUTED, font=("Segoe UI Semibold" if on else "Segoe UI", 8),
+                         padx=6, pady=2, cursor="hand2", highlightthickness=1, highlightbackground=BORDER)
+            t.pack(side="left", padx=(0, 3))
+            t.bind("<Button-1>", lambda e, v=v: self._g_box_view(v))
+        inner = tk.Frame(self.g_box, bg=bg, padx=12, pady=10, width=self.BOX_W)
+        inner.pack(fill="both")
+        gold, wrap = "#e9d58a", self.BOX_W - 30
+        tk.Frame(inner, bg=bg, width=self.BOX_W - 26, height=0).pack()      # keeps the box one width
+
+        def line(text, fg="#c8c8c8", font=("Segoe UI", 9), tag=None, center=True):
+            row = tk.Frame(inner, bg=bg)
+            row.pack(fill="x")
+            lb = tk.Label(row, text=text, bg=bg, fg=fg, font=font, wraplength=wrap - (70 if tag else 0),
+                          justify="center" if center and not tag else "left")
+            lb.pack(side="top" if center and not tag else "left", anchor="center" if center and not tag else "w")
+            if tag:
+                tk.Label(row, text=tag, bg=bg, fg=fg, font=("Segoe UI Semibold", 7)).pack(side="right")
+
+        def sep():
+            tk.Frame(inner, bg="#3a3226", height=1).pack(fill="x", pady=5)
+
+        line(data["title"], gold, ("Segoe UI Semibold", 11))
+        line(data["base"], gold, ("Segoe UI Semibold", 10))
+        sep()
+        line(self.BOX_CLASS.get(data["cls"], data["cls"].rstrip("s")), "#7f7f7f")
+        for label, value, changed in data["props"]:
+            row = tk.Frame(inner, bg=bg)
+            row.pack()
+            tk.Label(row, text=f"{label}: ", bg=bg, fg="#7f7f7f", font=("Segoe UI", 9)).pack(side="left")
+            tk.Label(row, text=value, bg=bg, fg="#8888ff" if changed else "#e6e6e6",
+                     font=("Segoe UI", 9)).pack(side="left")
+        sep()
+        if data["req"]:
+            line(data["req"], "#7f7f7f")
+        line(f"Item Level: {data['ilvl']}", "#7f7f7f")
+        if data["implicits"]:
+            sep()
+            for text, kind in data["implicits"]:
+                line(text, self.BOX_COL.get(kind, "#8888ff"))
+        if data["mods"]:
+            sep()
+            for text, kind in data["mods"]:
+                line(text, self.BOX_COL.get(kind, "#8888ff"), tag=self.BOX_TAG.get(kind))
+        elif data["view"] != "build":
+            sep()
+            line("No stats chosen yet.", MUTED)
+        notes = []
+        if data["view"] == "range":
+            notes.append("Ranges: your worst accepted tier's lowest roll to the best roll this item level allows.")
+        elif data["view"] == "low":
+            notes.append("Lowest rolls: what you get at worst with the tiers you picked.")
+        elif data["view"] == "best":
+            notes.append("Best rolls: the top roll this item level allows.")
+        else:
+            notes.append("The build's item as the guide shows it.")
+        if data["quality_note"]:
+            notes.append(data["quality_note"])
+        elif data["view"] != "build":
+            notes.append("Every number here is an estimate from the game's data.")
+        self.g_box_note.config(text=" ".join(notes))
+
+    BOX_CLASS = {"Body Armours": "Body Armour", "Gloves": "Gloves", "Boots": "Boots", "Foci": "Focus",
+                 "Staves": "Staff", "Quivers": "Quiver", "Crossbows": "Crossbow", "Warstaves": "Quarterstaff",
+                 "Quarterstaves": "Quarterstaff"}
 
     def _g_paste_item(self):
         """An item (or stat lines) from the clipboard becomes the goal."""
@@ -6684,6 +7386,10 @@ class App(tk.Tk):
             return
         self.g_find_btn.state(["!disabled"])
         self.g_routes = R
+        try:
+            self._pb_store_planner(R)
+        except Exception:
+            pass                                   # the build tile's estimate is extra: never block the routes
         if not R.get("cheapest"):
             hard = R.get("hard") or []
             if hard:
@@ -6773,7 +7479,8 @@ class App(tk.Tk):
         if picked not in [k for k, _t in cards]:
             picked = "cheapest"
             self.vars["g_route"].set(picked)
-        ncol = max(3, len(cards))
+        buy_item = self._pb_current_item()
+        ncol = max(3, len(cards) + (1 if buy_item is not None else 0))
         for i in range(6):
             self.g_cards.columnconfigure(i, weight=1 if i < ncol else 0, uniform="gcard" if i < ncol else "")
         for i, (key, title) in enumerate(cards):
@@ -6833,7 +7540,70 @@ class App(tk.Tk):
             ttk.Button(inner, text="Showing steps" if on else "Show steps",
                        style="Hero.TButton" if on else "TButton",
                        command=lambda k=key: (self.vars["g_route"].set(k), self._g_show_routes())).pack(fill="x")
+        if buy_item is not None:
+            self._g_buy_card(buy_item, len(cards), compact=ncol >= 5)
         self._g_show_steps(self._g_picked() or R["cheapest"])
+
+    @staticmethod
+    def _open_url(url):
+        import webbrowser
+        webbrowser.open(url)
+
+    def _g_buy_info(self, item):
+        """(big number, [(fact, value)], summary, cheaper than crafting?) for the Buy it instead card."""
+        p = self._pb_price_of(item)
+        R = self.g_routes or {}
+        best = R.get(self._g_best_key(R)) if R.get("cheapest") else None
+        craft = best.mean_cost() if best is not None else None
+        if not p or (p.get("buy") is None and not p.get("why_buy")):
+            return ("not checked", [], "One search on the trade site for this base with every stat at your floors. "
+                                       "It only reads the site.", False)
+        known = PC.buy_known(p)
+        big = self._g_money(p["buy"]) if known else "unknown"
+        facts = [("Sellers", str(p.get("sellers", 0))), ("Listed", str(p.get("listed") if p.get("listed")
+                                                                          is not None else "?"))]
+        try:
+            facts.append(("Checked", time.strftime("%d %b %H:%M", time.localtime(int(p.get("t", 0))))))
+        except Exception:
+            pass
+        if known:
+            summ = (f"The average of the {min(5, p['sellers'])} cheapest sellers (one price each) for a "
+                    f"{item.base} with every stat at your floors. Prices move: check before you buy.")
+        elif p.get("buy") is not None:
+            summ = (f"Only {p['sellers']} seller{'s' if p['sellers'] != 1 else ''} at {self._g_money(p['buy'])}: "
+                    f"one seller isn't a market price, so it's unknown.")
+        else:
+            summ = f"Unknown: {p.get('why_buy') or 'not checked'}."
+        return big, facts, summ, bool(known and craft is not None and p["buy"] < craft)
+
+    def _g_buy_card(self, item, col, compact=False):
+        big, facts, summ, cheaper = self._g_buy_info(item)
+        card = tk.Frame(self.g_cards, bg=CARD, highlightthickness=1, highlightbackground=GREEN if cheaper else BORDER)
+        card.grid(row=0, column=col, sticky="nsew", padx=(6, 0))
+        inner = tk.Frame(card, bg=CARD, padx=14, pady=12)
+        inner.pack(fill="both", expand=True)
+        tl = tk.Label(inner, text="Buy it instead" + (" · cheaper" if cheaper else ""), bg=CARD,
+                      fg=GREEN if cheaper else TEXT, font=("Segoe UI Semibold", 11), anchor="w", justify="left")
+        tl.pack(fill="x")
+        tk.Label(inner, text=big, bg=CARD, fg=TEXT if big != "unknown" else ORANGE,
+                 font=("Segoe UI Semibold", 18)).pack(anchor="w", pady=(4, 6))
+        grid = tk.Frame(inner, bg=CARD)
+        grid.pack(fill="x")
+        for j, (a_, b_) in enumerate(facts):
+            tk.Label(grid, text=a_, bg=CARD, fg=MUTED, font=("Segoe UI", 9)).grid(row=j, column=0, sticky="w")
+            tk.Label(grid, text=b_, bg=CARD, fg=TEXT, font=("Segoe UI", 9)).grid(row=j, column=1, sticky="e",
+                                                                                 padx=(8, 0))
+        grid.columnconfigure(1, weight=1)
+        lbl = tk.Label(inner, text=summ, bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w",
+                       wraplength=220)
+        lbl.pack(fill="x", pady=(8, 8))
+        self._fit_wrap(lbl)
+        p = self._pb_price_of(item) or {}
+        if p.get("url"):
+            ttk.Button(inner, text="Open the trade search", command=lambda u=p["url"]: self._open_url(u)).pack(
+                fill="x")
+        ttk.Button(inner, text="Check the trade site" if not p else "Check again",
+                   command=lambda it=item: self._pb_price_stage(only=it)).pack(fill="x", pady=(4, 0))
 
     def _g_show_steps(self, res):
         R = self.g_routes
