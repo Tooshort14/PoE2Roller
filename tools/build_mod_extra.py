@@ -1,9 +1,10 @@
 """Builds data/PoE2_mod_extra.json: names/texts of all pool mods, desecrated pools per base, waystone/tablet mod table."""
 import json, re
 import os
+ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","data","")
 D=os.environ.get("POE2_DATA","/home/claude/data/poe2_1.0/data/")
 mods=json.load(open(D+"mods.json")); mbb=json.load(open(D+"mods_by_base.json")); bases=json.load(open(D+"base_items.json"))
-pool=json.load(open("/home/claude/PoE2Roller/data/PoE2_mod_pool.json"))
+pool=json.load(open(ROOT+"PoE2_mod_pool.json"))
 def _ranges(t):
     # game files write some negative ranges backwards: "-(4-3)%" and "(24-20)% reduced"; show them low to high
     t = re.sub(r"-\((\d+)-(\d+)\)", lambda m: "(-%s--%s)" % (max(int(m[1]), int(m[2])), min(int(m[1]), int(m[2]))), t)
@@ -68,7 +69,6 @@ for cls in ("Waystones","Tablet"):
         main=" / ".join(l for l in text.split(" / ") if not re.search(r"(?:more|increased) (Waystones|Rare Monsters$|Rarity|Pack size|Magic and Rare|Effectiveness)|Rare Monsters have \d+% more chance|Monsters have \d+% more Effectiveness", l)) or text
         out.append({"id":mid,"kind":info[0],"family":info[1],"level":info[2],"desecrated":len(info)>3,"name":m.get("name") or "","text":main,"full":text,"bonus":b})
     maps[cls]=sorted(out,key=lambda r:(r["kind"],r["family"],r["level"]))
-json.dump({"names":names,"desecrated":{c:{n:k for n,k in v.items()} for c,v in des.items()},"maps":maps},open("/tmp/x.json","w"))
 # compress desecrated: pools by key
 dkeys={}; dout={}; dbase={}
 for cls,per in des.items():
@@ -77,8 +77,8 @@ for cls,per in des.items():
         s=json.dumps(dp,sort_keys=True)
         if s not in dkeys: dkeys[s]=str(len(dkeys))
         dout[cls][dkeys[s]]=dp; dbase[cls][n]=dkeys[s]
-json.dump({"names":names,"desecrated_pools":dout,"desecrated_bases":dbase,"maps":maps},open("/home/claude/PoE2Roller/data/PoE2_mod_extra.json","w"),separators=(",",":"))
-import os; print("size", os.path.getsize("/home/claude/PoE2Roller/data/PoE2_mod_extra.json"), "names", len(names))
+json.dump({"names":names,"desecrated_pools":dout,"desecrated_bases":dbase,"maps":maps},open(ROOT+"PoE2_mod_extra.json","w"),separators=(",",":"))
+import os; print("size", os.path.getsize(ROOT+"PoE2_mod_extra.json"), "names", len(names))
 for r in maps["Waystones"][:5]+[x for x in maps["Waystones"] if x["desecrated"]][:2]: print(r["kind"], r["level"], r["text"][:60], r["bonus"], "DES" if r["desecrated"] else "")
 print("waystone mods:", len(maps["Waystones"]), "tablet mods:", len(maps["Tablet"]))
 print("tablet sample:", [(r["text"][:50], r["bonus"]) for r in maps["Tablet"][:3]])

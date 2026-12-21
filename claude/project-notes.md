@@ -79,12 +79,12 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   script zip built by the workflow include it. Without it the app falls back to equal tiers automatically.
 - **1.0 data (game 1.0.0.2.8, RePoE export of 2026-12-12 20:05 UTC; 1.0.0.2.4 kept in /home/claude/data/poe2_1.0.0.2.4)**: CSV, pools and extra data are rebuilt
   from the 1.0 game files (`/home/claude/data/poe2_1.0/data`; the 0.5.5.10 files stay in `/home/claude/data/poe2`).
-  Rebuild: `python tools/build_tiers.py && python tools/build_mod_pool.py && python tools/build_mod_extra.py`,
-  then `COE_BETA_EXTRA=/home/claude/coe/beta_missing.json python tools/build_coe_weights.py
-  /home/claude/coe/poec_data.json /home/claude/data/poe2_1.0/data/mods.json` (POE2_DATA overrides the folder).
-  Every league also: `python tools/build_base_stats.py` (Build crafter stats box), and update Appraise's built-in
-  stat lists (`WANTED` and `WANTED_REV` in poe2_appraise.py; the owner asked for this each league, 2026-12-20).
-  tests/smoke_appraise.py checks every listed stat can still roll on its item type.
+  Rebuild: `python tools/rebuild_data.py` (2026-12-21; fetches the game files itself, all builders in order). The
+  /home/claude/... folders named in these notes were in an old Claude workspace and may be gone. Weights:
+  `--weights poec_data.json`, with COE_BETA_EXTRA=path for the packed beta file.
+  Every league also: `python tools/build_base_stats.py` (Build crafter stats box; not in rebuild_data.py yet), and
+  update Appraise's built-in stat lists (`WANTED` and `WANTED_REV` in poe2_appraise.py; the owner asked for this
+  each league, 2026-12-20). tests/smoke_appraise.py checks every listed stat can still roll on its item type.
   `build_tiers.py` (moved into the repo from work/tiers.py) adds the Category column and now keeps Traps; the
   Coin class (league material, unnamed mods) is skipped. New item classes: Tower Shields, Crest Shields, Targes,
   Traps. Weights now come from Craft of Exile's 1.0.0 file (main site, updated 2026-12-13), fetched 2026-12-14 through the browser pane on the owner's PC (the workspace can't reach craftofexile.com): only the parts the builder reads (bases, prefix/suffix modifiers, tiers) were packed, checksummed and saved as /home/claude/coe/coe10_compact.json and rebuilt into /home/claude/coe/poec_data_1.0.json (the 0.5.5.5 file stays as /home/claude/coe/poec_data.json). Rebuild with poec_data_1.0.json in the command above. Result: weights for shared mods are unchanged, 147 mods new in 1.0 now have estimates (was 9), rollable-mod coverage 95.3% (was 92.1%), fewer loose matches (ambiguous 1,775 vs 2,390). Still median: the new bleed/poison duration body armour suffixes, three-attribute (Armour/Evasion/ES) bases, cannon grenade mods. Tower/Crest/Targe use CoE's Str, Str/Int, Str/Dex shields; Traps, Charms, Flasks, Relics, Waystones, Tablets have no estimates. The game files still list the Stout

@@ -41,9 +41,9 @@ also help the owner think of new ideas, so they matter as much as the answers.
 3. **Test first.** Add a check to the matching `tests/smoke_*.py` that fails now and will pass after.
 4. **Build.** Change what the task needs. Any bug you find while testing gets reproduced, fixed and tested too, and
    the report says so (owner, 2026-12-21). Bigger changes to how something works still get asked first.
-5. **Prove it.** Run every smoke test (stubbed tkinter, no PC needed):
-   `for t in tests/smoke_*.py; do python3 "$t" >/tmp/o 2>&1 && echo "ok $t" || { echo "FAIL $t"; tail -5 /tmp/o; }; done`
-   For a screen change, also look at it with `--shots DIR` and check for cut-off text.
+5. **Prove it.** Run every test (stubbed tkinter, no PC needed): `python tests/run_all.py`. The quick ones also run
+   by themselves when you finish (`.claude/hooks/check.py`). If a cost, chance, price or profit changed, have the
+   `numbers-checker` agent review the diff. For a screen change, look at it with `--shots DIR` and check for cut-off text.
 6. **Install.** Close the running app, copy the changed files to the owner's PC (`Desktop\poestuff\PoE2Roller`),
    and start it with `Start_RollsOfExile.bat`. Do this without being asked. If the PC can't be reached, say so.
 7. **Report.** What changed, what was tested and the result, what was NOT tested (say "not tried in the game"
@@ -93,8 +93,8 @@ Done means all seven steps are finished or the report says which one wasn't and 
   before a screenshot, or it gets hidden.
 - Full-screen control hides every app that isn't granted, Discord included. Before taking the screen, grant
   Discord (it's on the second monitor) so it stays open, and never click, type in or close it. Prefer background
-  control. Keys go to the app in front: check the game is in front before pressing any. Never click Discord or the taskbar; to put the game in front, click an empty inventory cell, not the
-  bottom edge (that's the taskbar when the game isn't in front).
+  control. Keys go to the app in front: check the game is in front before pressing any. To put the game in front,
+  click an empty inventory cell, never the bottom edge (that's the taskbar when the game isn't in front).
 - Never touch password prompts. Use dry run for in-game tests.
 - Start PoE2 only through Steam (`claude_test\start_poe2_steam.bat`): the standalone client isn't installed and
   starts a 140 GB download.
@@ -113,7 +113,8 @@ Read these when the task needs them:
 | Any screen, button or wording | `claude/ui-style.md` (colours, helpers, tone) |
 | Crafting logic, odds, the planner | `docs/crafting_playbook.md`, `docs/crafting_mechanics.md`, the top of `poe2_guide.py` |
 | How a feature works, why it was built that way, what was never tested in the game | `claude/project-notes.md`: search it for the feature's name |
-| Game patch, rebuilding data, roll weights | `claude/project-notes.md`: search "Rebuild" and "Roll weights" |
+| Game patch, rebuilding data | `.claude/skills/patch-day/SKILL.md` (the owner types `/patch-day`) |
+| Roll weights | `claude/project-notes.md`: search "Roll weights" |
 | Releases, updater, the PC test setup | `claude/project-notes.md`: search "Releases", "Updater", "claude_test" |
 | Finding orbs on screen, lessons from the PoE1 app | `claude/roller-handoff.md` |
 
