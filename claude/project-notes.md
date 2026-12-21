@@ -471,4 +471,7 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   "Item Class: Stackable Currency / Rarity: Currency / Chaos Orb / -------- / Stack Size: 2/20".
 - Also fixed: the craft log wrote the orb as "Perfect Chao" (rstrip of "s"); it now gets the stack's own name. A dry
   run counted 5 Chaos Orbs used; it now shows 0.
+- Tried in the game after the fix (sceptre, owner's Chaos Orbs): orb spot on an Orb of Transmutation -> NO CHAOS ORB,
+  nothing clicked; on an empty cell -> NO CHAOS ORB, nothing clicked; on the last 2 Chaos Orbs, max 5 -> both used,
+  then OUT OF ORBS, the sceptre stayed put. Transmute & Augment, the waystone roller and the planner: stub-tested only.
 
