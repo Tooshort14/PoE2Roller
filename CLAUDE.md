@@ -39,7 +39,8 @@ also help the owner think of new ideas, so they matter as much as the answers.
 2. **Agree.** Ask your questions (above). For a new feature or page, or a change to how something works, also
    show the design and wait for the owner's OK.
 3. **Test first.** Add a check to the matching `tests/smoke_*.py` that fails now and will pass after.
-4. **Build.** Change only what the task needs. List other problems you find instead of fixing them.
+4. **Build.** Change what the task needs. Any bug you find while testing gets reproduced, fixed and tested too, and
+   the report says so (owner, 2026-12-21). Bigger changes to how something works still get asked first.
 5. **Prove it.** Run every smoke test (stubbed tkinter, no PC needed):
    `for t in tests/smoke_*.py; do python3 "$t" >/tmp/o 2>&1 && echo "ok $t" || { echo "FAIL $t"; tail -5 /tmp/o; }; done`
    For a screen change, also look at it with `--shots DIR` and check for cut-off text.
@@ -91,6 +92,8 @@ Done means all seven steps are finished or the report says which one wasn't and 
 - Chrome stays open and untouched: view-only, never click, type in or close it. Check it's in the granted apps
   before a screenshot, or it gets hidden.
 - Never touch password prompts. Use dry run for in-game tests.
+- Start PoE2 only through Steam (`claude_test\start_poe2_steam.bat`): the standalone client isn't installed and
+  starts a 140 GB download.
 - Reddit can't be reached: ask the owner for screenshots.
 
 ## Where things are
