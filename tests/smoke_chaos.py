@@ -97,3 +97,27 @@ b.set_targets("Body Armours", p._targets(), "Armour (Str)", res); print("main ta
 p2=m.StatPicker(b); p2._select_class("Bows"); fam2=b.affixes.family("Bows","Prefix","LocalPhysicalDamagePercent")
 p2._toggle(fam2); print("after 1 click:", [f.label() for f,_ in p2.chosen]); p2._toggle(fam2); print("after 2 clicks:", [f.label() for f,_ in p2.chosen])
 print("range_text:", m.range_text("Adds (26-39) to (44-66) Physical Damage"), "|", m.range_text("+(120-149) to maximum Life"))
+
+# 2026-12-21, a player's video: the game missed Alt going up after the item copy, so the orb click became an
+# Alt-click, the orb wasn't used and the next click picked the item up. Every orb click now lets go of Ctrl, Alt and
+# Shift first, and the copy holds its keys before letting go (send_copy).
+ups = []
+_old_up = pg.keyUp
+pg.keyUp = lambda k: (ups.append(k), actions.append(("keyup", k)))
+actions.clear()
+cfg = {"orb_x": 10, "orb_y": 20, "item_x": 30, "item_y": 40, "dry_run": False, "action_ms": 0}
+_old_sleep = a._sleep
+a._sleep = lambda ms: None
+a._use_chaos(cfg)
+kinds = [x[0] for x in actions]
+assert "keyup" in kinds and kinds.index("keyup") < kinds.index("click"), ("modifiers up before the orb click", actions)
+assert set(ups) >= {"ctrl", "alt", "shift"}, ups
+actions.clear(); ups.clear()
+a._apply_orb(1, 2, 3, 4, cfg)
+kinds = [x[0] for x in actions]
+assert kinds.index("keyup") < kinds.index("click") and set(ups) >= {"alt"}, actions
+actions.clear(); ups.clear()
+a._use_chaos(dict(cfg, dry_run=True))
+assert not ups and not any(x[0] == "click" for x in actions), ("a dry run presses nothing", actions)
+a._sleep, pg.keyUp = _old_sleep, _old_up
+print("modifiers released before orb clicks OK")

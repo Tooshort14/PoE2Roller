@@ -86,6 +86,16 @@ COPY_NAME = "Cmd+Option+C" if IS_MAC else "Ctrl+Alt+C"
 COPY_HOLD = 0.05
 
 
+def release_modifiers():
+    """Let go of Ctrl, Alt and Shift before a click on an item. If the game still thinks Alt is down (it missed a
+    key going up), a click is an Alt-click: the orb isn't used, and the next click picks the item up (a player's video,
+    2026-12-21). Letting go of a key that isn't down does nothing in the game."""
+    if SAFE or pyautogui is None:
+        raise RuntimeError("The Safe edition never presses keys.")
+    for k in (("command",) if IS_MAC else ()) + ("ctrl", "alt", "shift"):
+        pyautogui.keyUp(k)
+
+
 def send_copy():
     """Press the game's advanced item copy: each key down, a short hold, then each key up, last first. The keys always
     go up, even after an error. Never in the Safe edition."""
@@ -10794,6 +10804,7 @@ class App(tk.Tk):
         pyautogui.moveTo(ox, oy)
         self._sleep(30)
         if not cfg["dry_run"]:
+            release_modifiers()
             pyautogui.click(button="right")
         self._sleep(cfg["action_ms"])
         pyautogui.moveTo(ix, iy)
@@ -10836,6 +10847,7 @@ class App(tk.Tk):
         pyautogui.moveTo(cfg["orb_x"], cfg["orb_y"])
         self._sleep(30)
         if not cfg["dry_run"]:
+            release_modifiers()
             pyautogui.click(button="right")
         self._sleep(cfg["action_ms"])
         pyautogui.moveTo(cfg["item_x"], cfg["item_y"])
@@ -11004,6 +11016,7 @@ class App(tk.Tk):
         pyautogui.moveTo(x, y)
         self._sleep(30)
         if not cfg["dry_run"]:
+            release_modifiers()
             pyautogui.click(button=button)
         self._sleep(cfg["action_ms"])
 
