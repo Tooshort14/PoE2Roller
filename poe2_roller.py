@@ -240,10 +240,13 @@ NO_RUNE = "No rune"
 GUIDE_DEPTHS = {1: "T1 only", 2: "T1 or T2", 3: "T1 to T3", 99: "Any tier"}
 GUIDE_DEPTH_OF = {v: k for k, v in GUIDE_DEPTHS.items()}
 GUIDE_GROUPS = ("Must have", "Any of")
-PB_HELP = ("Takes a Path of Building 2 code or a pobb.in link, nothing else. Build sites like Mobalytics, Maxroll or "
-           "poe.ninja aren't read directly: open the build there, find its Path of Building export (\"Copy PoB\", "
-           "\"Export to Path of Building\" or a pobb.in link), copy it, then click Paste. A guide with no PoB code: "
-           "copy its stat lines and use Paste item below.")
+PB_HELP = ("Takes a Path of Building 2 code or a pobb.in link, nothing else. Where to find one:\n"
+           "•  In Path of Building 2: open the build, go to Import/Export Build, click Generate, then Copy, and "
+           "click Paste here.\n"
+           "•  Mobalytics, Maxroll, poe.ninja and other build sites aren't read directly: open the build there and look "
+           "for \"Copy PoB\", \"Export to Path of Building\" or a pobb.in link. If it sends the build into Path of "
+           "Building 2, click Generate there and copy that code.\n"
+           "•  No PoB code in the guide? Copy its stat lines and use Paste item below.")
 RUNE_TIP = ("A socket-bound rune (Runes of Aldur) in one of the item's Augment sockets lets Chaos, Exalted and the "
             "other currencies also roll that rune's modifiers, e.g. Uhtred's Sidereus in boots: Chronomancy "
             "modifiers. How likely they are is hidden in the game files. Thrud's Might on claws, daggers, flails, "

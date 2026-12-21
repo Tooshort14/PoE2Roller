@@ -242,7 +242,8 @@ a.vars["pb_stage"].set(""); a.vars["build_code"].set("")          # a previous r
 check(hasattr(a, "pb_box") and "_build_pb_card" in inspect.getsource(m.App._build_guide_tab), "My build card on the planner")
 # what it takes, and where to get it, said on the card before anything is pasted
 check(m.PB_HELP.startswith("Takes a Path of Building 2 code or a pobb.in link") and "Mobalytics" in m.PB_HELP
-      and "Paste item" in m.PB_HELP, m.PB_HELP)
+      and "Paste item" in m.PB_HELP and "Import/Export Build, click Generate, then Copy" in m.PB_HELP
+      and "click Generate there and copy that code" in m.PB_HELP, m.PB_HELP)
 src_card = inspect.getsource(m.App._build_pb_card)
 check(src_card.count("PB_HELP") >= 2, "help shown on the card and in the button's (i)")
 a._clip_get = lambda: "Just some words"
