@@ -40,9 +40,9 @@ also help the owner think of new ideas, so they matter as much as the answers.
    show the design and wait for the owner's OK.
 3. **Test first.** Add a check to the matching `tests/smoke_*.py` that fails now and will pass after.
 4. **Build.** Change only what the task needs. List other problems you find instead of fixing them.
-5. **Prove it.** Run every smoke test (stubbed tkinter, no PC needed):
-   `for t in tests/smoke_*.py; do python3 "$t" >/tmp/o 2>&1 && echo "ok $t" || { echo "FAIL $t"; tail -5 /tmp/o; }; done`
-   For a screen change, also look at it with `--shots DIR` and check for cut-off text.
+5. **Prove it.** Run every test (stubbed tkinter, no PC needed): `python tests/run_all.py`. The quick ones also run
+   by themselves when you finish (`.claude/hooks/check.py`). If a cost, chance, price or profit changed, have the
+   `numbers-checker` agent review the diff. For a screen change, look at it with `--shots DIR` and check for cut-off text.
 6. **Install.** Close the running app, copy the changed files to the owner's PC (`Desktop\poestuff\PoE2Roller`),
    and start it with `Start_RollsOfExile.bat`. Do this without being asked. If the PC can't be reached, say so.
 7. **Report.** What changed, what was tested and the result, what was NOT tested (say "not tried in the game"
@@ -106,7 +106,8 @@ Read these when the task needs them:
 | Any screen, button or wording | `claude/ui-style.md` (colours, helpers, tone) |
 | Crafting logic, odds, the planner | `docs/crafting_playbook.md`, `docs/crafting_mechanics.md`, the top of `poe2_guide.py` |
 | How a feature works, why it was built that way, what was never tested in the game | `claude/project-notes.md`: search it for the feature's name |
-| Game patch, rebuilding data, roll weights | `claude/project-notes.md`: search "Rebuild" and "Roll weights" |
+| Game patch, rebuilding data | `.claude/skills/patch-day/SKILL.md` (the owner types `/patch-day`) |
+| Roll weights | `claude/project-notes.md`: search "Roll weights" |
 | Releases, updater, the PC test setup | `claude/project-notes.md`: search "Releases", "Updater", "claude_test" |
 | Finding orbs on screen, lessons from the PoE1 app | `claude/roller-handoff.md` |
 

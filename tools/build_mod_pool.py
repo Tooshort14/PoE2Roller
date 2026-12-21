@@ -1,9 +1,10 @@
 import json, csv, re
 from collections import defaultdict, OrderedDict
 import os
+ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","data","")
 D=os.environ.get("POE2_DATA","/home/claude/data/poe2_1.0/data/")
 mods=json.load(open(D+"mods.json")); mbb=json.load(open(D+"mods_by_base.json")); bases=json.load(open(D+"base_items.json"))
-classes={r["Item class"] for r in csv.DictReader(open("/home/claude/PoE2Roller/data/PoE2_T1_T2_affixes.csv"))}
+classes={r["Item class"] for r in csv.DictReader(open(ROOT+"PoE2_T1_T2_affixes.csv",encoding="utf-8"))}
 ATTR={"str_armour":"Armour (Str)","dex_armour":"Evasion (Dex)","int_armour":"Energy Shield (Int)","str_dex_armour":"Armour/Evasion (Str/Dex)","str_int_armour":"Armour/ES (Str/Int)","dex_int_armour":"Evasion/ES (Dex/Int)","str_dex_int_armour":"Armour/Evasion/ES"}
 ELEM=("fire","cold","lightning","chaos")
 def weight(m,tags):
@@ -54,8 +55,8 @@ for cls in sorted(classes):
     pools_out[cls]={k:json.loads(p) for p,k in pools.items()}
     order=sorted(blist.items(), key=lambda kv:(kv[1][0]!="Standard", kv[1][0], -kv[1][1], kv[0]))
     bases_out[cls]=[[n,gp,lv,k] for n,(gp,lv,k) in order]
-json.dump({"pools":pools_out,"bases":bases_out},open("/home/claude/PoE2Roller/data/PoE2_mod_pool.json","w"),separators=(",",":"))
-import os; print("size", os.path.getsize("/home/claude/PoE2Roller/data/PoE2_mod_pool.json"))
+json.dump({"pools":pools_out,"bases":bases_out},open(ROOT+"PoE2_mod_pool.json","w"),separators=(",",":"))
+import os; print("size", os.path.getsize(ROOT+"PoE2_mod_pool.json"))
 for cls in ("Wands","Staves","Crossbows","Body Armours","Rings","Jewels","Waystones","Tablet"):
     gs=OrderedDict()
     for n,gp,lv,k in bases_out[cls]: gs.setdefault(gp,[]).append(f"{n}({lv})")
