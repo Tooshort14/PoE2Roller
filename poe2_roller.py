@@ -6039,8 +6039,10 @@ class App(tk.Tk):
             lvl, _why = PC.auto_ilvl(ms, {}, self.pool.level(cls, item.base))
             sub = f"{item.base}  ·  ilvl {lvl}"
             npre = sum(1 for m in ms if m.side == "prefix")
-            note = f"{len(ms) + len(ess)} stats  ·  {npre} prefix{'es' if npre != 1 else ''}, {len(ms) - npre} " \
-                   f"suffix{'es' if len(ms) - npre != 1 else ''}" + (f", {len(ess)} essence" if ess else "")
+            n, nsuf = len(ms) + len(ess), len(ms) - npre
+            sides = [f"{npre} prefix{'es' if npre != 1 else ''}" if npre else "",
+                     f"{nsuf} suffix{'es' if nsuf != 1 else ''}" if nsuf else "", f"{len(ess)} essence" if ess else ""]
+            note = f"{n} stat{'s' if n != 1 else ''}  ·  " + ", ".join(x for x in sides if x)
             if left:
                 note += f"  ·  {len(left)} line{'s' if len(left) != 1 else ''} not plannable"
             col = MUTED
@@ -6095,7 +6097,7 @@ class App(tk.Tk):
         self._pb_show()
         msg = (f"Loaded {item.name} ({self.vars['pb_stage'].get()}): {len(targets)} stats, each at least as good as "
                f"the build's. Item level {lvl}" + (f": {why.lines[0] if why.lines else why.family} needs it." if why
-                                                     else f": the lowest a {item.base} drops at."))
+                                                     else f": the lowest {item.base} drops at."))
         if left:
             msg += f" Not planned: {', '.join(left[:3])}{'...' if len(left) > 3 else ''}."
         self.g_status.config(text=msg + " Then Find routes.", fg=GREEN)
