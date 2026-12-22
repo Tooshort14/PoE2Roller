@@ -241,6 +241,8 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   0.15.0 (crafting companion: What can still roll, Waystone check, luck card, GGG notice, removals) released 2026-12-20 on the owner's go.
   0.17.0 (Build crafter: tier floors, stats box, craft vs buy, save-up; Appraise; chaos spam copy-key and empty-stack
   fixes; trade prices count sellers; error log) pushed 2026-12-21 on the owner's go.
+  0.17.1 (up to 10 stats in Chaos spam and Transmute & Augment, Add all shown, Stop at respects mod groups) pushed
+  2026-12-22 on the owner's go.
   0.14.0 (step-by-step Craft planner: desecration, Forgemarks, Bloodmarks, Arcane Flux, upgrades, live base prices,
   faster Find routes) released 2026-12-19 on the owner's go.
 - 2026-12-17 evening, after v0.11.0 (not pushed): **My shop** page (Trade & Maps, `poe2_shop.py`, test
