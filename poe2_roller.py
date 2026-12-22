@@ -114,6 +114,16 @@ def send_copy():
 
 
 PRICE_FIXED = "⚠ The cheapest listings look price-fixed (odd currencies): check the trade site."
+MAX_TARGETS = 10              # stats a player can pick for Chaos spam, Transmute & Augment and the planner
+
+
+def max_need(targets, per_side):
+    """The most of these stats one item can hold at once: per_side prefixes plus per_side suffixes (3 on a rare,
+    1 on a magic item). Five +3 skill suffixes on a rare: 3. "Stop at" never goes higher."""
+    sides = [(t.family if isinstance(t, AX.Target) else t).affix for t in targets]   # Targets or stat families
+    pre = sum(1 for a in sides if a == "Prefix")
+    suf = len(sides) - pre
+    return max(1, min(pre, per_side) + min(suf, per_side))
 
 
 def orb_stack(text):
@@ -1604,7 +1614,7 @@ class App(tk.Tk):
                     self.targets.append(AX.Target(fam, tiers))
             except Exception:
                 pass
-        self.targets = self.targets[:3]
+        self.targets = self.targets[:MAX_TARGETS]
         self.ta_targets = self._load_targets(saved_ta)
 
     def _load_targets(self, saved):
@@ -1617,7 +1627,7 @@ class App(tk.Tk):
                     out.append(AX.Target(fam, tiers))
             except Exception:
                 pass
-        return out[:3]
+        return out[:MAX_TARGETS]
 
     def _num(self, key, lo=None, hi=None):
         try:
@@ -8940,7 +8950,7 @@ class App(tk.Tk):
             self.pl_note.config(text="Add some steps first.", fg=RED)
             return
         payload = {"cls": self.vars["item_class"].get(), "targets": [t.to_json() for t in self.targets],
-                   "need": self._num("need", 1, 3), "base": self.vars["est_variant"].get(),
+                   "need": self._num("need", 1, 6), "base": self.vars["est_variant"].get(),
                    "ilvl": self._num("est_ilvl", 1, 100), "steps": [dict(s) for s in self.pl_steps]}
         if self.vars["pl_frac"].get():
             payload["frac"] = {k: self.vars[k].get() for k in ("pl_frac_mod", "pl_frac_tier", "pl_start")}
@@ -8970,7 +8980,7 @@ class App(tk.Tk):
         if targets:
             self.set_targets(cls, targets, variant=pl.get("base"))
         try:
-            self.vars["need"].set(max(1, min(int(pl.get("need", 1)), 3)))
+            self.vars["need"].set(max(1, min(int(pl.get("need", 1)), max_need(self.targets, 3) if self.targets else 1)))
             self.vars["est_ilvl"].set(int(pl.get("ilvl", 82)))
         except Exception:
             pass
@@ -9894,11 +9904,11 @@ class App(tk.Tk):
             rng = range_text(fam.text("T1")) if t1 else f"{range_text(fam.text('T2'))}  to  {range_text(fam.text('T1'))}"
             tk.Label(row, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w").pack(side="left")
             tk.Label(row, text=rng, bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w").pack(side="left", padx=(10, 0))
-        n = max(1, len(self.targets))
+        n = max_need(self.targets, 3) if self.targets else 1
         self.need_box.config(values=[str(i) for i in range(1, n + 1)])
         need = self._num("need", 1, n)
         self.vars["need"].set(need)
-        self.need_lbl.config(text=f"of {n}")
+        self.need_lbl.config(text=f"of {max(1, len(self.targets))}")
 
     def _class_base_text(self, cls, variant):
         """'Body Armours  ·  Evasion (Dex)', or just the item type when it has one base."""
@@ -9917,7 +9927,7 @@ class App(tk.Tk):
 
     def set_targets(self, cls, targets, variant=None, estimate=None):
         self.vars["item_class"].set(cls)
-        self.targets = list(targets)[:3]
+        self.targets = list(targets)[:MAX_TARGETS]
         if variant is not None:
             self.vars["est_variant"].set(variant)
         self._refresh_targets()
@@ -10293,7 +10303,7 @@ class App(tk.Tk):
             rng = range_text(fam.text("T1")) if t1 else f"{range_text(fam.text('T2'))}  to  {range_text(fam.text('T1'))}"
             tk.Label(row, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w").pack(side="left")
             tk.Label(row, text=rng, bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w").pack(side="left", padx=(10, 0))
-        n = max(1, min(2, len(self.ta_targets)))
+        n = max_need(self.ta_targets, 1) if self.ta_targets else 1
         self.ta_need_box.config(values=[str(i) for i in range(1, n + 1)])
         self.vars["ta_need"].set(self._num("ta_need", 1, n))
         self.ta_need_lbl.config(text=f"of {len(self.ta_targets) or 1}")
@@ -10358,7 +10368,7 @@ class App(tk.Tk):
 
     def set_ta_targets(self, cls, targets, variant=None):
         self.vars["ta_item_class"].set(cls)
-        self.ta_targets = list(targets)[:3]
+        self.ta_targets = list(targets)[:MAX_TARGETS]
         if variant is not None:
             self.vars["ta_variant"].set(variant)
         self._ta_refresh_targets()
@@ -10407,7 +10417,7 @@ class App(tk.Tk):
         cfg["aug_stacks"] = self._ta_stacks("aug")
         cfg["use_aug"] = bool(self.vars["ta_use_aug"].get())
         cfg["stop_on_hit"] = self.vars["ta_on_hit"].get() != "Keep going"
-        cfg["need"] = self._num("ta_need", 1, min(2, len(self.ta_targets)))
+        cfg["need"] = self._num("ta_need", 1, max_need(self.ta_targets, 1) if self.ta_targets else 1)
         cfg["dry_run"] = bool(self.vars["dry_run"].get())
         self.stop_event.clear()
         self.pause_event.clear()
@@ -12502,10 +12512,10 @@ class GuideHelper(tk.Toplevel):
 
 
 class StatPicker(tk.Toplevel):
-    """Item types in a side menu, every T1/T2 stat of the chosen type with its odds, up to 3 chosen stats,
+    """Item types in a side menu, every T1/T2 stat of the chosen type with its odds, up to MAX_TARGETS chosen stats,
     and a cost estimate panel on the right."""
 
-    MAX = 3
+    MAX = MAX_TARGETS
 
     def __init__(self, app, mode="chaos"):
         super().__init__(app)
@@ -12514,7 +12524,6 @@ class StatPicker(tk.Toplevel):
         self.ta = mode == "ta"
         self.guide = mode == "guide"
         if self.guide:
-            self.MAX = 10
             self.group_of = {}                # family -> StringVar "Must have" / "Any of"
         self._cls_key = "g_class" if self.guide else "ta_item_class" if self.ta else "item_class"
         self._var_key = "g_base" if self.guide else "ta_variant" if self.ta else "est_variant"
@@ -12600,6 +12609,10 @@ class StatPicker(tk.Toplevel):
         self.search_var.trace_add("write", lambda *a: self._fill())
         pb = ttk.Button(sw, text="Paste stats", command=self._paste_stats)
         pb.pack(side="left", padx=(6, 0))
+        self.add_all_btn = ttk.Button(sw, text="Add all shown", command=self._add_shown)
+        Tooltip(self.add_all_btn, f"Adds every stat the search shows (up to {self.MAX} in all). Search \"level of "
+                                  f"all\" on amulets and this adds all the +3 skill stats; then Stop at 1 rolls "
+                                  "until any one of them is on the item.")
         Tooltip(pb, "Copy stat lines (or a whole item, Ctrl+Alt+C in the game) and click this: every stat they "
                     "name is added. The numbers don't matter: \"+38% to Fire Resistance\" finds Fire Resistance.")
         ttk.Label(top, text="Click to add, click again to remove", style="Muted.TLabel").grid(
@@ -12859,6 +12872,7 @@ class StatPicker(tk.Toplevel):
     def _fill(self):
         self.tree.delete(*self.tree.get_children())
         self.rows = {}
+        self.shown = []                       # stats in the list, in order (Add all shown)
         raw = self.search_var.get() or ""
         words = raw.lower().split()
         pool, ilvl = self._pool(), self._ilvl()
@@ -12908,6 +12922,7 @@ class StatPicker(tk.Toplevel):
                     iid = self.tree.insert("", "end", values=vals, tags=("chosen",) if id(fam) in chosen else
                                            ("essence",))
                     self.rows[iid] = fam
+                    self.shown.append(fam)
                     continue
                 o1 = self._row_odds(pool, fam, ("T1",), ilvl)
                 o2 = self._row_odds(pool, fam, ("T1", "T2"), ilvl)
@@ -12918,6 +12933,13 @@ class StatPicker(tk.Toplevel):
                 iid = self.tree.insert("", "end", values=vals, tags=("chosen",) if id(fam) in chosen else
                                        ("rune",) if fam.rune else ())
                 self.rows[iid] = fam
+                self.shown.append(fam)
+        btn = self.__dict__.get("add_all_btn")
+        if btn is not None:                   # only while searching: "all" of an unsearched list means nothing
+            if raw.strip() and self.shown:
+                btn.pack(side="left", padx=(6, 0))
+            else:
+                btn.pack_forget()
         self._show_detail()
 
     def _row_odds(self, pool, fam, tiers, ilvl):
@@ -13032,6 +13054,30 @@ class StatPicker(tk.Toplevel):
                 msg += f" Up to {self.MAX} stats."
         self.detail.config(text=msg)
 
+    def _add_shown(self):
+        """Add every stat the search shows, up to MAX. In the Craft planner they go in as "Any of"."""
+        if not (self.search_var.get() or "").strip():
+            self.detail.config(text="Search first (for example \"level of all\"), then Add all shown.")
+            return
+        added = 0
+        for fam in self.__dict__.get("shown", []):
+            if any(f is fam for f, _ in self.chosen):
+                continue
+            if len(self.chosen) >= self.MAX:
+                break
+            self.chosen.append((fam, tk.StringVar(value="T1 only" if not self.guide else "T1 or T2")))
+            if self.guide:
+                self.group_of[fam] = tk.StringVar(value="Any of")
+            added += 1
+        self._show_chosen()
+        self._fill_keep()
+        msg = f"Added {added} stat{'s' if added != 1 else ''}."
+        if len(self.chosen) >= self.MAX and added < len(self.__dict__.get("shown", [])):
+            msg += f" Up to {self.MAX} stats."
+        if added and not self.guide:
+            msg += " Stop at 1 rolls until any one of them is on the item."
+        self.detail.config(text=msg)
+
     def _add(self):
         self._toggle(self._selected_fam()) if self._selected_fam() and not any(
             f is self._selected_fam() for f, _ in self.chosen) else None
@@ -13083,9 +13129,7 @@ class StatPicker(tk.Toplevel):
             affix_tag(row, fam.affix).pack(side="left", padx=(10, 0))
             tk.Label(row, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w").pack(side="left")
             ttk.Button(row, text="Remove", width=8, command=lambda f=fam: self._remove(f)).pack(side="right")
-        n = max(1, len(self.chosen))
-        if self.ta:
-            n = min(n, 2)
+        n = max_need([f for f, _ in self.chosen], 1 if self.ta else 3) if self.chosen else 1
         if self.guide:
             n_any = sum(1 for f, _v in self.chosen if self.group_of.get(f) and self.group_of[f].get() == "Any of")
             if not n_any:

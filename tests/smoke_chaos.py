@@ -212,3 +212,56 @@ try:
 finally:
     m.threading.Thread = _old_thread
 print("orb name OK")
+
+# 2026-12-22, a player (Tromboli): a fractured Spirit amulet, roll until ANY of the five "+3 to Level of all ... Skills"
+# suffixes. Chaos spam and Transmute & Augment took only 3 stats: now up to 10, "Stop at" up to what the item holds.
+am = [f for f in b.affixes.families("Amulets") if "Level of all" in f.label()]
+assert len(am) == 5, [f.label() for f in am]
+pa = m.StatPicker(b, "chaos"); pa._select_class("Amulets")
+pa.search_var.set("level of all"); pa._fill()
+assert {f.label() for f in pa.shown} >= {f.label() for f in am}, [f.label() for f in pa.shown]
+pa.chosen = []
+pa._add_shown()
+assert len(pa.chosen) == len(pa.shown) and len(pa.chosen) >= 5, len(pa.chosen)
+vals = pa.need_box.config.call_args_list[-1][1]["values"]
+assert vals == ["1", "2", "3"], ("five suffixes: a rare holds 3 suffixes, so Stop at goes to 3", vals)
+pa.search_var.set(""); pa._fill(); pa.chosen = []
+pa.search_var.set("level of all"); pa._fill(); pa._add_shown()
+pa.need_var.set("1"); pa._ok()
+assert len(b.targets) == len(pa.shown) >= 5, ("Use these stats keeps them all", len(b.targets))
+b._save_config(quiet=True)
+b2 = m.App(); b2.clog.enabled = False
+assert len(b2.targets) == len(b.targets), ("saved and loaded", len(b2.targets))
+# up to 10, then no more
+pa2 = m.StatPicker(b, "chaos"); pa2._select_class("Amulets"); pa2.chosen = []
+pa2.search_var.set(""); pa2._fill()
+pa2._add_shown()
+assert pa2.chosen == [] and "search" in pa2.detail.config.call_args_list[-1][1]["text"].lower(), \
+    "with no search, Add all shown adds nothing"
+for f in pa2.shown[:12]:
+    pa2._toggle(f)
+assert len(pa2.chosen) == m.MAX_TARGETS == 10, len(pa2.chosen)
+# the run stops on any one of them
+five = [m.AX.Target(f, ("T1",)) for f in am]
+assert m.max_need(five, 3) == 3 and m.max_need(five, 1) == 1
+b.set_targets("Amulets", five)
+b._refresh_targets()
+assert b.need_box.config.call_args_list[-1][1]["values"] == ["1", "2", "3"], b.need_box.config.call_args_list[-1]
+# Transmute & Augment: 5 kept, Stop at 1 (a magic item has one suffix)
+b.set_ta_targets("Amulets", five)
+assert len(b.ta_targets) == 5 and b.ta_need_box.config.call_args_list[-1][1]["values"] == ["1"], len(b.ta_targets)
+print("up to 10 stats OK")
+# a run with 5 stats, Stop at 1: the roll that brings any one of them ends it
+physf = b.affixes.family("Bows", "Prefix", "LocalPhysicalDamagePercent")
+others = [f for f in b.affixes.families("Bows") if f is not physf and not f.essence][:4]
+five_b = [m.AX.Target(f, ("T1",)) for f in others] + [m.AX.Target(physf, ("T1", "T2"))]
+GAME = StackGame(9); actions.clear(); a.stop_event.clear(); a.pause_event.clear()
+a._run(dict(orb_x=ORB[0], orb_y=ORB[1], item_x=ITEM[0], item_y=ITEM[1], max_chaos=5, stall_limit=3, action_ms=1,
+            copy_ms=1, need=1, dry_run=False), five_b)
+msgs = []
+while True:
+    try: msgs.append(a.q.get_nowait())
+    except queue.Empty: break
+done = [x for x in msgs if x[0] == "done"][0]
+assert done[2] == "MATCH FOUND" and GAME.n == 1 and not GAME.lifted, done
+print("5 stats, stop at any one OK:", done[4])
