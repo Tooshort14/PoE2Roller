@@ -11,6 +11,9 @@ Real players use it and spend real currency on what it says, so a wrong number c
 - Deliver what was asked for. A question gets an answer. A request for a prompt, post or plan gets that text.
   Change the app only when asked to change the app; a pasted handoff or chat log is background, not a go-ahead.
 - If the owner is away, take the safer choice, carry on, and say what you decided.
+- Inside an agreed job, pick the small things yourself (a color, a layout detail, some wording) and say which in the
+  report.
+- On long jobs, message the owner only when it's done or you're stuck.
 - Challenge ideas that look wrong, including the owner's and your own. Say so before building.
 - If notes, code and the owner's words disagree, show the conflict. The owner's latest decision wins.
 
@@ -43,7 +46,9 @@ also help the owner think of new ideas, so they matter as much as the answers.
    the report says so (owner, 2026-12-21). Bigger changes to how something works still get asked first.
 5. **Prove it.** Run every test (stubbed tkinter, no PC needed): `python tests/run_all.py`. The quick ones also run
    by themselves when you finish (`.claude/hooks/check.py`). If a cost, chance, price or profit changed, have the
-   `numbers-checker` agent review the diff. For a screen change, look at it with `--shots DIR` and check for cut-off text.
+   `numbers-checker` agent review the diff. For a screen change, use the
+   changed button or feature the way a player would, look at it with `--shots DIR`, check for cut-off text, and send
+   the owner the screenshots before saying it's done. Take as long as this needs.
 6. **Install.** Close the running app, copy the changed files to the owner's PC (`Desktop\poestuff\PoE2Roller`),
    and start it with `Start_RollsOfExile.bat`. Do this without being asked. If the PC can't be reached, say so.
 7. **Report.** What changed, what was tested and the result, what was NOT tested (say "not tried in the game"
