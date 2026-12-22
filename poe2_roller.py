@@ -117,13 +117,24 @@ PRICE_FIXED = "⚠ The cheapest listings look price-fixed (odd currencies): chec
 MAX_TARGETS = 10              # stats a player can pick for Chaos spam, Transmute & Augment and the planner
 
 
-def max_need(targets, per_side):
-    """The most of these stats one item can hold at once: per_side prefixes plus per_side suffixes (3 on a rare,
-    1 on a magic item). Five +3 skill suffixes on a rare: 3. "Stop at" never goes higher."""
-    sides = [(t.family if isinstance(t, AX.Target) else t).affix for t in targets]   # Targets or stat families
-    pre = sum(1 for a in sides if a == "Prefix")
-    suf = len(sides) - pre
-    return max(1, min(pre, per_side) + min(suf, per_side))
+def max_need(targets, per_side, modpool):
+    """The most of these stats one item can hold at once: at most per_side prefixes and per_side suffixes (3 on a
+    rare, 1 on a magic item), and never two from one mod group. All five "+3 to Level of all ... Skills" share a
+    group, so an amulet holds one of them. "Stop at" never goes higher: such a run would use orbs forever."""
+    items = []
+    for t in targets:
+        fam = t.family if isinstance(t, AX.Target) else t          # Targets or stat families
+        items.append((fam.affix == "Prefix", modpool.family_groups(fam)))
+
+    def best(i, pre, suf, used):
+        if i == len(items) or pre + suf == 0:
+            return 0
+        n = best(i + 1, pre, suf, used)
+        is_pre, groups = items[i]
+        if (pre if is_pre else suf) and not groups & used:
+            n = max(n, 1 + best(i + 1, pre - is_pre, suf - (not is_pre), used | groups))
+        return n
+    return max(1, best(0, per_side, per_side, frozenset()))
 
 
 def orb_stack(text):
@@ -1617,6 +1628,11 @@ class App(tk.Tk):
         self.targets = self.targets[:MAX_TARGETS]
         self.ta_targets = self._load_targets(saved_ta)
 
+    def need_max(self, kind="chaos"):
+        """The highest "Stop at" the chosen stats allow (max_need)."""
+        t = self.ta_targets if kind == "ta" else self.targets
+        return max_need(t, 1 if kind == "ta" else 3, self.pool)
+
     def _load_targets(self, saved):
         out = []
         for t in saved if isinstance(saved, list) else []:
@@ -1832,7 +1848,7 @@ class App(tk.Tk):
         brow.grid(row=5, column=0, columnspan=3, sticky="ew")
         b = ttk.Button(brow, text="Choose stats...", style="Accent.TButton", command=self.open_picker)
         b.pack(side="left")
-        Tooltip(b, "The T1/T2 list for your item type, with odds and roll cost. Pick 1 to 3 stats.")
+        Tooltip(b, "The T1/T2 list for your item type, with odds and roll cost. Pick 1 to 10 stats.")
         nrow = ttk.Frame(brow, style="Card.TFrame")
         nrow.pack(side="right")
         ttk.Label(nrow, text="Stop at", style="Muted.TLabel").pack(side="left", padx=(0, 6))
@@ -8705,7 +8721,7 @@ class App(tk.Tk):
         if not self.targets:
             self.pl_target_lbl.config(text="No stats chosen yet: click \"Choose stats...\".")
             return
-        need = self._num("need", 1, len(self.targets))
+        need = self._num("need", 1, self.need_max())
         lines = [f"{self._class_base_text(cls, self.vars['est_variant'].get())}   ·   item level "
                  f"{self._num('est_ilvl', 1, 100)}   ·   goal: {need} of {len(self.targets)} stat(s)"]
         lines += [f"  {i + 1}.  {t.describe()}" for i, t in enumerate(self.targets)]
@@ -8980,7 +8996,7 @@ class App(tk.Tk):
         if targets:
             self.set_targets(cls, targets, variant=pl.get("base"))
         try:
-            self.vars["need"].set(max(1, min(int(pl.get("need", 1)), max_need(self.targets, 3) if self.targets else 1)))
+            self.vars["need"].set(max(1, min(int(pl.get("need", 1)), self.need_max())))
             self.vars["est_ilvl"].set(int(pl.get("ilvl", 82)))
         except Exception:
             pass
@@ -9220,7 +9236,7 @@ class App(tk.Tk):
         if not pool:
             self.pl_best_lbl.config(text="Choose a base first.", foreground=RED)
             return
-        targets, need = list(self.targets), self._num("need", 1, len(self.targets))
+        targets, need = list(self.targets), self._num("need", 1, self.need_max())
         ilvl, des, start = self._num("est_ilvl", 1, 100), self.extra.desecrated_pool(cls, base), self._pl_start()
         variants = TL.route_variants(self.PL_PRESETS)
         self.pl_best_lbl.config(text=f"Simulating {len(variants)} routes...", foreground=MUTED)
@@ -9280,7 +9296,7 @@ class App(tk.Tk):
             self.pl_market_lbl.config(text="Choose a base first.", fg=RED)
             return
         ilvl = self._num("est_ilvl", 1, 100)
-        need = self._num("need", 1, len(self.targets))
+        need = self._num("need", 1, self.need_max())
         groups = []
         for t in self.targets:
             rows = t.family.tiers.get(t.tiers[-1]) or t.family.tiers.get("T1") or []
@@ -9904,7 +9920,7 @@ class App(tk.Tk):
             rng = range_text(fam.text("T1")) if t1 else f"{range_text(fam.text('T2'))}  to  {range_text(fam.text('T1'))}"
             tk.Label(row, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w").pack(side="left")
             tk.Label(row, text=rng, bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w").pack(side="left", padx=(10, 0))
-        n = max_need(self.targets, 3) if self.targets else 1
+        n = self.need_max()
         self.need_box.config(values=[str(i) for i in range(1, n + 1)])
         need = self._num("need", 1, n)
         self.vars["need"].set(need)
@@ -9994,7 +10010,7 @@ class App(tk.Tk):
             variant = self.pool.best_variant(cls, self.targets, rune)
         pool = self.pool.with_rune(cls, variant, rune) or {}
         self._est_weighted = self.pool.is_weighted(cls, variant)
-        targets, need = list(self.targets), self._num("need", 1, len(self.targets))
+        targets, need = list(self.targets), self._num("need", 1, self.need_max())
         ilvl, fr = self._num("est_ilvl", 1, 100), self.fractured_spec()
         self.est_lbl.config(text="Working out the cost...")
 
@@ -10121,7 +10137,7 @@ class App(tk.Tk):
         brow.grid(row=4, column=0, columnspan=3, sticky="ew")
         b = ttk.Button(brow, text="Choose stats...", style="Accent.TButton", command=lambda: self.open_picker("ta"))
         b.pack(side="left")
-        Tooltip(b, "The T1/T2 list for your item type, with odds per base. Pick 1 to 3 stats.")
+        Tooltip(b, "The T1/T2 list for your item type, with odds per base. Pick 1 to 10 stats.")
         nrow = ttk.Frame(brow, style="Card.TFrame")
         nrow.pack(side="right")
         ttk.Label(nrow, text="Stop at", style="Muted.TLabel").pack(side="left", padx=(0, 6))
@@ -10303,7 +10319,7 @@ class App(tk.Tk):
             rng = range_text(fam.text("T1")) if t1 else f"{range_text(fam.text('T2'))}  to  {range_text(fam.text('T1'))}"
             tk.Label(row, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w").pack(side="left")
             tk.Label(row, text=rng, bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w").pack(side="left", padx=(10, 0))
-        n = max_need(self.ta_targets, 1) if self.ta_targets else 1
+        n = self.need_max("ta")
         self.ta_need_box.config(values=[str(i) for i in range(1, n + 1)])
         self.vars["ta_need"].set(self._num("ta_need", 1, n))
         self.ta_need_lbl.config(text=f"of {len(self.ta_targets) or 1}")
@@ -10317,7 +10333,7 @@ class App(tk.Tk):
         if variant not in self.pool.variants(cls):
             variant = self.pool.best_variant(cls, targets)
         pool = self.pool.data.get(cls, {}).get(variant) or {}
-        need = need or self._num("ta_need", 1, min(2, len(targets)))
+        need = need or self._num("ta_need", 1, max_need(targets, 1, self.pool))
         res = AX.transaug_odds(pool, targets, need, ilvl or self._num("est_ilvl", 1, 100),
                                AX.ORB_TIERS.get(self.vars["ta_trans_tier"].get(), 0),
                                AX.ORB_TIERS.get(self.vars["ta_aug_tier"].get(), 0),
@@ -10395,7 +10411,7 @@ class App(tk.Tk):
             self._log(INPUT_ERROR, RED, kind="ta")
             return False
         if not self.ta_targets:
-            self._set_status("NO STATS", RED, "Choose 1 to 3 stats first: \"Choose stats...\".", kind="ta")
+            self._set_status("NO STATS", RED, "Choose 1 to 10 stats first: \"Choose stats...\".", kind="ta")
             return False
         mode = self.vars["ta_mode"].get()
         keys = ["ta_item_x", "ta_item_y"] if mode == "single" else [f"{mode}_{k}" for k in ("x1", "y1", "x2", "y2")]
@@ -10417,7 +10433,7 @@ class App(tk.Tk):
         cfg["aug_stacks"] = self._ta_stacks("aug")
         cfg["use_aug"] = bool(self.vars["ta_use_aug"].get())
         cfg["stop_on_hit"] = self.vars["ta_on_hit"].get() != "Keep going"
-        cfg["need"] = self._num("ta_need", 1, max_need(self.ta_targets, 1) if self.ta_targets else 1)
+        cfg["need"] = self._num("ta_need", 1, self.need_max("ta"))
         cfg["dry_run"] = bool(self.vars["dry_run"].get())
         self.stop_event.clear()
         self.pause_event.clear()
@@ -10659,7 +10675,7 @@ class App(tk.Tk):
             self._log(INPUT_ERROR, RED)
             return False
         if not self.targets:
-            self._set_status("NO STATS", RED, "Choose 1 to 3 stats first: \"Regex: choose stats...\".")
+            self._set_status("NO STATS", RED, "Choose 1 to 10 stats first: \"Regex: choose stats...\".")
             return False
         for k in ("orb_x", "orb_y", "item_x", "item_y"):
             if self._num(k) <= 0:
@@ -10776,7 +10792,7 @@ class App(tk.Tk):
     def _launch(self):
         cfg = {k: self._num(k) for k in ("orb_x", "orb_y", "item_x", "item_y", "max_chaos", "stall_limit",
                                           "action_ms", "copy_ms", "verify_ms")}
-        cfg["need"] = self._num("need", 1, len(self.targets))
+        cfg["need"] = self._num("need", 1, self.need_max())
         cfg["dry_run"] = bool(self.vars["dry_run"].get())
         self.stop_event.clear()
         self.pause_event.clear()
@@ -11121,7 +11137,7 @@ class App(tk.Tk):
     def _pl_launch(self):
         cfg = {k: self._num(k) for k in ("action_ms", "copy_ms", "verify_ms")}
         cfg["max_total"] = self._num("pl_max_total", 1, 5000)
-        cfg["need"] = self._num("need", 1, len(self.targets))
+        cfg["need"] = self._num("need", 1, self.need_max())
         cfg["dry_run"] = bool(self.vars["dry_run"].get())
         cfg["pos"] = self._pl_positions()
         cfg["stop_hit"] = bool(self.vars["pl_stop_hit"].get())
@@ -11523,7 +11539,7 @@ class App(tk.Tk):
         self.clog.enabled = bool(self.vars["craft_log"].get())
         cls = self.targets[0].family.cls if self.targets else ""
         self.clog.start_run(tool, cls, self.vars["est_variant"].get() if "est_variant" in self.vars else "",
-                            self._goal_text(), self._num("need", 1, max(1, len(self.targets))) if self.targets else "",
+                            self._goal_text(), self._num("need", 1, self.need_max()) if self.targets else "",
                             estimate)
 
     def _alert(self, tool, label, detail, hits=0, test=False):
@@ -12604,7 +12620,7 @@ class StatPicker(tk.Toplevel):
         ttk.Label(top, text="Search").grid(row=0, column=3, padx=(0, 8))
         sw = ttk.Frame(top, style="Card.TFrame")
         sw.grid(row=0, column=4, sticky="w")
-        e = ttk.Entry(sw, textvariable=self.search_var, width=30)
+        e = ttk.Entry(sw, textvariable=self.search_var, width=20)
         e.pack(side="left")
         self.search_var.trace_add("write", lambda *a: self._fill())
         pb = ttk.Button(sw, text="Paste stats", command=self._paste_stats)
@@ -12615,8 +12631,6 @@ class StatPicker(tk.Toplevel):
                                   "until any one of them is on the item.")
         Tooltip(pb, "Copy stat lines (or a whole item, Ctrl+Alt+C in the game) and click this: every stat they "
                     "name is added. The numbers don't matter: \"+38% to Fire Resistance\" finds Fire Resistance.")
-        ttk.Label(top, text="Click to add, click again to remove", style="Muted.TLabel").grid(
-            row=0, column=5, sticky="e")
         self.rune_var = tk.StringVar(value=(app.vars["g_rune" if self.guide else "item_rune"].get() or NO_RUNE)
                                      if not self.ta else NO_RUNE)
         self.rune_row = ttk.Frame(top, style="Card.TFrame")
@@ -13107,7 +13121,7 @@ class StatPicker(tk.Toplevel):
         for w in self.chosen_box.winfo_children():
             w.destroy()
         if not self.chosen:
-            tk.Label(self.chosen_box, text="None yet. Click a stat in the list above.", bg=CARD, fg=MUTED,
+            tk.Label(self.chosen_box, text="None yet. Click a stat in the list above to add it, click it again to remove it.", bg=CARD, fg=MUTED,
                      font=("Segoe UI", 10)).pack(anchor="w")
         for fam, var in self.chosen:
             row = tk.Frame(self.chosen_box, bg=CARD)
@@ -13129,7 +13143,7 @@ class StatPicker(tk.Toplevel):
             affix_tag(row, fam.affix).pack(side="left", padx=(10, 0))
             tk.Label(row, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w").pack(side="left")
             ttk.Button(row, text="Remove", width=8, command=lambda f=fam: self._remove(f)).pack(side="right")
-        n = max_need([f for f, _ in self.chosen], 1 if self.ta else 3) if self.chosen else 1
+        n = max_need([f for f, _ in self.chosen], 1 if self.ta else 3, self.pool) if self.chosen else 1
         if self.guide:
             n_any = sum(1 for f, _v in self.chosen if self.group_of.get(f) and self.group_of[f].get() == "Any of")
             if not n_any:

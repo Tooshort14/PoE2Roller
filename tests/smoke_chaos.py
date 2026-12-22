@@ -224,7 +224,7 @@ pa.chosen = []
 pa._add_shown()
 assert len(pa.chosen) == len(pa.shown) and len(pa.chosen) >= 5, len(pa.chosen)
 vals = pa.need_box.config.call_args_list[-1][1]["values"]
-assert vals == ["1", "2", "3"], ("five suffixes: a rare holds 3 suffixes, so Stop at goes to 3", vals)
+assert vals == ["1"], ("the five +3 skills share one mod group: an item can only have one of them", vals)
 pa.search_var.set(""); pa._fill(); pa.chosen = []
 pa.search_var.set("level of all"); pa._fill(); pa._add_shown()
 pa.need_var.set("1"); pa._ok()
@@ -243,10 +243,14 @@ for f in pa2.shown[:12]:
 assert len(pa2.chosen) == m.MAX_TARGETS == 10, len(pa2.chosen)
 # the run stops on any one of them
 five = [m.AX.Target(f, ("T1",)) for f in am]
-assert m.max_need(five, 3) == 3 and m.max_need(five, 1) == 1
+assert m.max_need(five, 3, b.pool) == 1 and m.max_need(five, 1, b.pool) == 1
+_r = lambda cls, *names: [m.AX.Target(b.affixes.family(cls, k, n), ("T1",)) for k, n in names]
+res3 = _r("Body Armours", ("Suffix", "FireResistance"), ("Suffix", "ColdResistance"), ("Suffix", "LightningResistance"),
+          ("Suffix", "ChaosResistance"), ("Prefix", "IncreasedLife"))
+assert m.max_need(res3, 3, b.pool) == 4 and m.max_need(res3, 1, b.pool) == 2, "4 different suffixes: 3 fit, plus 1 prefix"
 b.set_targets("Amulets", five)
 b._refresh_targets()
-assert b.need_box.config.call_args_list[-1][1]["values"] == ["1", "2", "3"], b.need_box.config.call_args_list[-1]
+assert b.need_box.config.call_args_list[-1][1]["values"] == ["1"], b.need_box.config.call_args_list[-1]
 # Transmute & Augment: 5 kept, Stop at 1 (a magic item has one suffix)
 b.set_ta_targets("Amulets", five)
 assert len(b.ta_targets) == 5 and b.ta_need_box.config.call_args_list[-1][1]["values"] == ["1"], len(b.ta_targets)

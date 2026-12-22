@@ -16,7 +16,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
     mouse to a screen corner aborts. Stops on: match, max orbs, the item not changing (stall limit), wrong item
     type, non-rare item, no item text, no Chaos Orb under the orb spot (read before any click). Dry run moves the mouse without clicking. Fixed waits, no randomisation.
     "Regex: choose stats..." opens `StatPicker`: item types in a collapsible side menu (open by default), the
-    T1/T2 list with odds per Chaos Orb, up to 3 chosen stats, and a ROLL COST panel (simulated average, median,
+    T1/T2 list with odds per Chaos Orb, up to 10 chosen stats (MAX_TARGETS), and a ROLL COST panel (simulated average, median,
     90% Chaos Orbs; Divine and Exalted cost from poe.ninja prices or typed ones). The main tab shows the estimate.
     The Chaos picker has a Chaos Orb tier (Orb/Greater/Perfect = added mod level 0/35/50) for odds and price.
     The Chaos picker's Fractured box takes "unknown prefix/suffix" or the exact mod: it fills one slot of its
@@ -499,3 +499,11 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   cleared, a base price is kept and named); lower item level whites need 3+ sellers; the magic base from 1-2
   sellers is noted rough; no Exalted rate -> base prices unknown, not 0; "rough: few sellers" wording; unpriced
   currencies say so; a stopped dry run says nothing was used; My shop's Similar column shows sellers.
+
+## Up to 10 stats in Chaos spam and Transmute & Augment (2026-12-22, a player's report)
+
+- A player (Tromboli) with a fractured Spirit amulet wanted "roll until any of the five +3 skill stats"; both pages
+  took 3 stats. Now MAX_TARGETS (10), as in the planner. "Add all shown" in the stats window adds what a search shows.
+- "Stop at" goes up to what one item can hold (`max_need`): 3 prefixes + 3 suffixes on a rare, 1 + 1 on a magic item,
+  never two of one mod group. The five +3 skills share IncreaseSocketedGemLevel, so Stop at stays 1 (2 would use orbs
+  forever).

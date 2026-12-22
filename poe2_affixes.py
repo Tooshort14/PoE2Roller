@@ -680,6 +680,17 @@ class ModPool:
     def is_weighted(self, cls, base):
         return (cls, base) in self.weighted
 
+    def family_groups(self, fam):
+        """Mod groups of a stat family (an item never holds two mods of one group). A stat that isn't in the pool
+        (essence only and so on) counts as its own group."""
+        cache = self.__dict__.setdefault("_groups", {})
+        if fam.cls not in cache:
+            cache[fam.cls] = {m[1]: frozenset(m[4]) for pool in self.data.get(fam.cls, {}).values()
+                              for k in ("prefix", "suffix") for m in pool.get(k, [])}
+        ids = target_ids(Target(fam, TIERS))
+        out = frozenset().union(*(cache[fam.cls].get(i, frozenset()) for i in ids))
+        return out or frozenset([(fam.affix, fam.family)])
+
     def variants(self, cls):
         """Base names of an item type, grouped (armour type etc.), best bases first in each group."""
         return list(self.data.get(cls, {}))
