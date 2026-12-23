@@ -39,6 +39,12 @@ CURRENCY.update({
     "omen of the sovereign": (527, 950)})
 
 
+# The Forgemaster's Bench: distances from the middle of what the inventory panel (INVENTORY_W wide) leaves free. Measured at
+# the reference size on 22 Dec 2026; on other screens it's worked out from that, not measured.
+INVENTORY_W = 884
+BENCH = {"slot1": (-175, 928), "slot3": (175, 928), "btn": (0, 1152), "out": (0, 546)}
+
+
 def orb_name(kind, tier="Orb"):
     """('Chaos', 'Perfect') -> 'perfect chaos orb'; ('Transmutation', 'Orb') -> 'orb of transmutation'."""
     base = {"Chaos": "chaos orb", "Regal": "regal orb", "Exalted": "exalted orb", "Divine": "divine orb",
@@ -65,6 +71,13 @@ def grid(area, screen_w, screen_h, ui_scale=1.0):
     ref = {"inventory": INVENTORY, "stash": STASH, "quad": QUAD}[area]
     fn = right_point if area == "inventory" else left_point
     return fn(*ref[0], screen_w, screen_h, ui_scale), fn(*ref[1], screen_w, screen_h, ui_scale)
+
+
+def bench(screen_w, screen_h, ui_scale=1.0):
+    """{"slot1", "slot3", "btn", "out": (x, y)}: the bench's left and right slot, Reforge button and the new item's slot."""
+    s = _scale(screen_w, screen_h, ui_scale)
+    mid = (screen_w - INVENTORY_W * s) / 2
+    return {k: (round(mid + dx * s), round(y * s)) for k, (dx, y) in BENCH.items()}
 
 
 def currency_slot(name, screen_w, screen_h, ui_scale=1.0):

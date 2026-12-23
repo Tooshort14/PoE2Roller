@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import tkinter as tk
+from collections import Counter
 from tkinter import ttk
 
 import poe2_affixes as AX
@@ -38,6 +39,7 @@ import poe2_vaal as VA
 import poe2_pobcraft as PC
 import poe2_appraise as AP
 import poe2_regex as RX
+import poe2_bench as BN
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -45,7 +47,7 @@ from poe2_edition import EDITION
 SAFE = EDITION == "safe"
 # Pages that click or type in the game. The Safe edition builds them (other pages share their settings) but
 # never shows them, and every function that sends input refuses to run (see App._no_input).
-AUTO_PAGES = ("Chaos spam", "Transmute & Augment", "Waystone roller", "Stash scanner")
+AUTO_PAGES = ("Chaos spam", "Transmute & Augment", "Waystone roller", "Forgemaster's Bench", "Stash scanner")
 # Pages the Safe edition also hides: Net worth only gets items from the Stash scanner, and the Custom route is the
 # older second planner (its Run in game card is Full-only anyway). Built, never listed.
 SAFE_HIDDEN = AUTO_PAGES + ("Custom route", "Net worth")
@@ -97,6 +99,16 @@ def release_modifiers():
         pyautogui.keyUp(k)
 
 
+def let_go(key):
+    """Let go of a key that is down. With the mouse in a screen corner (the emergency stop) pyautogui raises before anything
+    it does, also before this, and Ctrl or Alt would stay down in Windows: so the corner doesn't count for this one call."""
+    corner, pyautogui.FAILSAFE = getattr(pyautogui, "FAILSAFE", True), False
+    try:
+        pyautogui.keyUp(key)
+    finally:
+        pyautogui.FAILSAFE = corner
+
+
 def send_copy():
     """Press the game's advanced item copy: each key down, a short hold, then each key up, last first. The keys always
     go up, even after an error. Never in the Safe edition."""
@@ -110,8 +122,21 @@ def send_copy():
         time.sleep(COPY_HOLD)
     finally:
         for k in reversed(down):
-            pyautogui.keyUp(k)
+            let_go(k)
             time.sleep(0.01)                  # about 0.08 s in all: a stash scan stays quick
+
+
+def ctrl_click():
+    """Ctrl + left click where the mouse is."""
+    if SAFE or pyautogui is None:
+        raise RuntimeError("The Safe edition never presses keys.")
+    pyautogui.keyDown("ctrl")
+    try:
+        time.sleep(COPY_HOLD)
+        pyautogui.click(button="left")
+        time.sleep(0.03)
+    finally:
+        let_go("ctrl")
 
 
 PRICE_FIXED = "⚠ The cheapest listings look price-fixed (odd currencies): check the trade site."
@@ -324,6 +349,10 @@ DEFAULTS = {
     "chaos_goal": "stats", "chaos_rx": "", "chaos_rx_cls": "", "chaos_rx_base": "",
     "ta_goal": "stats", "ta_rx": "", "ta_rx_cls": "", "ta_rx_base": "",
     "wr_goal": "stats", "wr_rx": "",
+    # Forgemaster's Bench: its left and right slot, the Reforge button, the new item's slot; what never goes in; the switch
+    "bn_slot1_x": 0, "bn_slot1_y": 0, "bn_slot3_x": 0, "bn_slot3_y": 0, "bn_btn_x": 0, "bn_btn_y": 0,
+    "bn_out_x": 0, "bn_out_y": 0, "bn_scroll_x": 0, "bn_scroll_y": 0,
+    "bn_rx": "", "bn_again": False,
     # Craft planner
     "pl_steps": "[]",
     "pl_trials": 3000,
@@ -633,12 +662,12 @@ def tipped(parent, cls, tip, **kw):
 # The sidebar: sections in their colour, and which section each page sits in.
 NAV_SECTIONS = (("craft", "CRAFT", ACCENT), ("items", "ITEMS", BLUE), ("market", "MARKET", GREEN),
                 ("trade", "TRADE & MAPS", SUFFIX_C))
-NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "Waystone roller": "⬢",
+NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "Waystone roller": "⬢", "Forgemaster's Bench": "⚒",
              "Craft planner": "⎔", "Custom route": "✎", "Item check": "◎", "Appraise": "⚖", "Vaal": "Ψ", "Stash scanner": "▦", "Search regex": "⌕",
              "Build": "⚔", "Prices": "◆", "Net worth": "◔", "Sales": "✉", "My shop": "¤",
              "Map tracker": "⌖", "Hotkeys": "⌨", "Settings": "⚙"}
 NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
-             "Craft planner": "craft", "Custom route": "craft",
+             "Forgemaster's Bench": "craft", "Craft planner": "craft", "Custom route": "craft",
              "Item check": "items", "Appraise": "items", "Vaal": "items", "Stash scanner": "items", "Search regex": "items", "Build": "items",
              "Prices": "market", "Net worth": "market",
              "Sales": "trade", "My shop": "trade", "Map tracker": "trade", "Hotkeys": "trade",
@@ -1525,6 +1554,8 @@ class App(tk.Tk):
         self._use_ctx = None                                    # (tool, currency) of the orb just used: craft log
         self.sc_stats = {"cells": 0, "items": 0, "keep": 0}     # Stash scanner
         self.sc_rows = []
+        self.bn_stats = {"swaps": 0, "used": 0, "new": 0, "kept": 0}        # Forgemaster's Bench
+        self.bn_things, self.bn_swaps, self.bn_left = [], [], []            # what was read, and what goes in of it
         self._countdown_job = None
         self._build_style()
         self._load_config()
@@ -1663,9 +1694,9 @@ class App(tk.Tk):
                 data[k] = AX.CLASS_RENAMES[v][0]
         saved_targets = data.pop("targets", [])
         saved_ta = data.pop("ta_targets", [])
-        self.ta_cells, self.wr_cells, self.sc_cells, self.pl_cells, self.st_cells = {}, {}, {}, {}, {}
+        self.ta_cells, self.wr_cells, self.sc_cells, self.pl_cells, self.st_cells, self.bn_cells = {}, {}, {}, {}, {}, {}
         for prefix, store in (("ta", self.ta_cells), ("wr", self.wr_cells), ("sc", self.sc_cells),
-                              ("pl", self.pl_cells), ("st", self.st_cells)):
+                              ("pl", self.pl_cells), ("st", self.st_cells), ("bn", self.bn_cells)):
             for area in TA_GRIDS:
                 raw = data.pop(f"{prefix}_cells_{area}", None)
                 try:
@@ -1738,7 +1769,7 @@ class App(tk.Tk):
                     data[k] = DEFAULTS.get(k)
             data["targets"] = [t.to_json() for t in self.targets]
             data["ta_targets"] = [t.to_json() for t in self.ta_targets]
-            for prefix in ("ta", "wr", "sc", "pl", "st"):
+            for prefix in ("ta", "wr", "sc", "pl", "st", "bn"):
                 for area, cells in getattr(self, f"{prefix}_cells", {}).items():
                     if cells is not None:
                         data[f"{prefix}_cells_{area}"] = sorted([list(x) for x in cells])
@@ -1823,6 +1854,7 @@ class App(tk.Tk):
         self._build_pl_tab()
         self._build_rx_tab()
         self._build_wr_tab()
+        self._build_bn_tab()
         self._build_sc_tab()
         self.check_tab_index = self.tabs.index("end")
         self._build_check_tab()
@@ -1862,7 +1894,7 @@ class App(tk.Tk):
         b = ttk.Button(f1, text="Setup wizard", command=lambda: self.open_wizard("chaos"))
         b.grid(row=3, column=0, columnspan=7, sticky="w", pady=(8, 0))
         Tooltip(b, "Walks you through every position one at a time (Chaos spam, Transmute & Augment or the "
-                   "Waystone roller). Nothing is clicked.")
+                   "Waystone roller or Forgemaster's Bench). Nothing is clicked.")
 
         c2, f2 = self._card(left, "LIMITS")
         c2.pack(fill="x", pady=(0, 12))
@@ -1979,7 +2011,7 @@ class App(tk.Tk):
         except Exception:
             name = ""
         return {"Chaos spam": "chaos", "Transmute & Augment": "ta", "Waystone roller": "wr", "Custom route": "pl",
-                "Stash scanner": "sc"}.get(
+                "Stash scanner": "sc", "Forgemaster's Bench": "bn"}.get(
             name, self.run_kind or self.work_kind)
 
     def _view(self, kind=None):
@@ -3442,6 +3474,10 @@ class App(tk.Tk):
             for k, v in (("x1", x1), ("y1", y1), ("x2", x2), ("y2", y2)):
                 self.vars[f"{area}_{k}"].set(v)
         done.append("grids")
+        for key, (x, y) in CB.bench(sw, sh, ui).items():
+            self.vars[f"bn_{key}_x"].set(x)
+            self.vars[f"bn_{key}_y"].set(y)
+        done.append("Forgemaster's Bench")
 
         def put(xk, yk, name):
             p = CB.currency_slot(name, sw, sh, ui)
@@ -3499,7 +3535,8 @@ class App(tk.Tk):
                     for c in range(cols):
                         pts.append((x1 + (x2 - x1) * c / (cols - 1), y1 + (y2 - y1) * r / (rows - 1), "", BLUE))
         for xk, yk, label in (("orb_x", "orb_y", "Chaos"), ("ta_trans_x", "ta_trans_y", "Transmute"),
-                              ("ta_aug_x", "ta_aug_y", "Augment"), ("wr_exalt_x", "wr_exalt_y", "Exalt")):
+                              ("ta_aug_x", "ta_aug_y", "Augment"), ("wr_exalt_x", "wr_exalt_y", "Exalt"),
+                              *((f"bn_{key}_x", f"bn_{key}_y", f"Bench: {label.lower()}") for key, label, _t in self.BN_SPOTS)):
             x, y = self._num(xk), self._num(yk)
             if x or y:
                 pts.append((x, y, label, ACCENT))
@@ -4171,11 +4208,7 @@ class App(tk.Tk):
                     self.q.put(("log", f"Dry run: the mouse is on {r['title']}. Nothing was clicked.", BLUE))
                     return
                 time.sleep(0.08)
-                pyautogui.keyDown("ctrl")
-                try:
-                    pyautogui.click()
-                finally:
-                    pyautogui.keyUp("ctrl")
+                ctrl_click()
                 time.sleep(0.4)
                 pyperclip.copy(price)
                 pyautogui.hotkey("ctrl", "a")
@@ -6425,6 +6458,425 @@ class App(tk.Tk):
                     self.q.put(("status", "ERROR", RED, str(e)))
             threading.Thread(target=work, daemon=True).start()
         self._countdown(self._num("start_delay", 0, 10), go, "Reading the first item in {}... (nothing is used)")
+
+    # =====================================================================
+    # Forgemaster's Bench tab (3-to-1; what goes in and what comes out: poe2_bench)
+    # =====================================================================
+    BN_SPOTS = (("slot1", "Left slot", "The centre of the bench's left slot."),
+                ("slot3", "Right slot", "The centre of the bench's right slot. The middle one is halfway between them."),
+                ("btn", "Reforge button", "The bench's Reforge button."),
+                ("out", "New item", "The slot above the three, where the new item comes out."))
+    BN_COLS = (("on", "Use", 62), ("goes", "Goes in", 214), ("out", "Comes out", 270))
+    BN_STATES = {"work": "now", "done": "done", "skip": "changed", "refused": "refused", "stopped": "stopped"}
+
+    def _build_bn_tab(self):
+        root = self._tab("Forgemaster's Bench")
+        root.columnconfigure(0, weight=0)
+        root.columnconfigure(1, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
+        self._head(head, "Forgemaster's Bench", "Puts three of the same in the bench and takes the new one out, for as long "
+                                                "as there are three.")
+        left = tk.Frame(root, bg=BG)
+        left.grid(row=1, column=0, sticky="ns", padx=(0, 14))
+
+        c1, f1 = self._card(left, "SCREEN POSITIONS")
+        c1.pack(fill="x", pady=(0, 12))
+        for i, (key, label, tip) in enumerate(self.BN_SPOTS):
+            self._pos_row(f1, 1 + i, label, f"bn_{key}_x", f"bn_{key}_y", tip + " Open the bench in the game first.")
+        self._pos_row(f1, 5, "Top-left cell", "inventory_x1", "inventory_y1",
+                      "The centre of the top-left cell of your inventory (shared with the other pages).")
+        self._pos_row(f1, 6, "Bottom-right", "inventory_x2", "inventory_y2",
+                      "The centre of the bottom-right cell of your inventory.")
+        self.bn_scroll_row = ttk.Frame(f1, style="Card.TFrame")
+        self._pos_row(f1, 7, "Scroll of Wisdom", "bn_scroll_x", "bn_scroll_y",
+                      "A stack of Scrolls of Wisdom in your inventory. Only for \"Use new items again\".")
+        self.bn_scroll_row = [w for w in f1.grid_slaves(row=7)]
+        b = ttk.Button(f1, text="Fill from screen size", command=self._bn_fill_positions)
+        b.grid(row=8, column=0, columnspan=7, sticky="w", pady=(8, 0))
+        Tooltip(b, "Works out all of these from your screen size (not the scrolls). Check them with Test positions, and Pick "
+                   "the ones that are off.")
+
+        c4, kf = self._card(left, "KEEP")
+        c4.pack(fill="x", pady=(0, 12))
+        kf.columnconfigure(0, weight=1)
+        lbl = tk.Label(kf, text="An item that matches this search never goes in. It works like the game's own search box.",
+                       bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left")
+        lbl.grid(row=1, column=0, sticky="ew", pady=(0, 8))
+        self._fit_wrap(lbl)
+        box = ttk.Frame(kf, style="Card.TFrame")
+        box.grid(row=2, column=0, sticky="ew")
+        box.columnconfigure(0, weight=1)
+        self.bn_keep = KeepSearch(self, box)
+
+        c2, f2 = self._card(left, "NEW ITEMS")
+        c2.pack(fill="x", pady=(0, 12))
+        ck = ttk.Checkbutton(f2, text="Use new items again", variable=self.vars["bn_again"], command=self._bn_again_changed)
+        ck.grid(row=1, column=0, sticky="w")
+        lbl = tk.Label(f2, text="Identifies each new item with a Scroll of Wisdom, keeps what matches your search, and puts "
+                                "the rest back in until no three are left. Off: new items stay in your inventory.",
+                       bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=300)
+        lbl.grid(row=2, column=0, sticky="ew", pady=(4, 0))
+        self._fit_wrap(lbl)
+
+        ctl = tk.Frame(left, bg=BG)
+        ctl.pack(fill="x")
+        v = {}
+        v["start_btn"] = ttk.Button(ctl, text=f"▶ Start ({hk_show(HOTKEYS['start'])})", style="Start.TButton",
+                                    command=lambda: self.start(kind="bn"))
+        v["start_btn"].pack(side="left", fill="x", expand=True, padx=(0, 5))
+        Tooltip(v["start_btn"], "Works off the list. Without a list it reads your items first and waits for the next Start.")
+        v["pause_btn"] = ttk.Button(ctl, text=f"Pause ({hk_show(HOTKEYS['pause'])})", style="Pause.TButton",
+                                    command=self.toggle_pause, state="disabled")
+        v["pause_btn"].pack(side="left", fill="x", expand=True, padx=(0, 5))
+        Tooltip(v["pause_btn"], "Finishes the three it's working on, then waits.")
+        v["stop_btn"] = ttk.Button(ctl, text=f"■ Stop ({hk_show(HOTKEYS['stop'])})", style="Stop.TButton",
+                                   command=self.stop, state="disabled")
+        v["stop_btn"].pack(side="left", fill="x", expand=True)
+        diag = tk.Frame(left, bg=BG)
+        diag.pack(fill="x", pady=(8, 0))
+        for i, (text, tip, cmd) in enumerate((
+                ("Test positions", "Moves the mouse over the slots, the button and the first and last cell. No clicks.",
+                 self.bn_test_positions),
+                ("Copy log", "Copies the log to your clipboard.", self.copy_log),
+                ("Save", "Saves positions and options. Also saved when you close.", self._save_config))):
+            b = ttk.Button(diag, text=text, command=cmd)
+            b.grid(row=0, column=i, sticky="ew", padx=(0, 6) if i < 2 else 0)
+            Tooltip(b, tip)
+            diag.columnconfigure(i, weight=1)
+
+        right = tk.Frame(root, bg=BG)
+        right.grid(row=1, column=1, sticky="nsew")
+        right.columnconfigure(0, weight=1)
+        c3, gf = self._card(right, "YOUR ITEMS")
+        c3.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        if self.bn_cells.get("inventory") is None:
+            self.bn_cells["inventory"] = set()              # the player marks what may go in: nothing by default
+        self.bn_grid = CellGrid(self, gf, self.bn_cells, lambda: "inventory",
+                                legend=(("Marked", "sel"), ("Goes in", "work"), ("Stays", "skip"), ("New", "hit"),
+                                        ("Not marked", "off")))
+        b = ttk.Button(gf, text="Read items", style="Accent.TButton", command=self.bn_read)
+        b.grid(row=5, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        Tooltip(b, "Hovers every marked cell and copies the item in it. Nothing is clicked.")
+
+        c5, lf = self._card(right, "THE THREES")
+        c5.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        lf.columnconfigure(0, weight=1)
+        tv = ttk.Treeview(lf, columns=[c[0] for c in self.BN_COLS], show="headings", height=7, selectmode="none")
+        for key, title, _w in self.BN_COLS:
+            tv.heading(key, text=title, anchor="center" if key == "on" else "w")
+            tv.column(key, anchor="center" if key == "on" else "w")
+        fit_columns(tv, {key: w for key, _t, w in self.BN_COLS}, "out", ("goes",), 205)
+        for tag, color in (("off", MUTED), ("work", ACCENT), ("done", GREEN), ("skip", ORANGE), ("refused", ORANGE),
+                           ("stopped", ORANGE)):
+            tv.tag_configure(tag, foreground=color)
+        tv.grid(row=1, column=0, sticky="ew")
+        sb = ttk.Scrollbar(lf, orient="vertical", command=tv.yview)
+        sb.grid(row=1, column=1, sticky="ns")
+        tv.configure(yscrollcommand=sb.set)
+        tv.bind("<Button-1>", self._bn_click)
+        self.bn_tree, self.bn_rows = tv, {}
+        self.bn_left_lbl = tk.Label(lf, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left")
+        self.bn_left_lbl.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        self._fit_wrap(self.bn_left_lbl)
+
+        v.update(self._status_card(right, 2, ("Swaps", "Items used", "New items", "Kept")))
+        v.update(self._log_card(right, 3, "LAST NEW ITEM  /  LOG"))
+        self.views["bn"] = v
+        self.bn_grid.draw()
+        self._bn_again_changed(first=True)
+        self._bn_fill()
+
+    def _bn_again_changed(self, first=False):
+        for w in self.bn_scroll_row:
+            (w.grid if self.vars["bn_again"].get() else w.grid_remove)()
+        if not first:
+            self._save_config(quiet=True)
+
+    def _bn_fill_positions(self):
+        """The bench's and the inventory's positions from the screen size (poe2_calib)."""
+        sw, sh, ui = self._cal_args()
+        for key, (x, y) in CB.bench(sw, sh, ui).items():
+            self.vars[f"bn_{key}_x"].set(x)
+            self.vars[f"bn_{key}_y"].set(y)
+        for n, (x, y) in enumerate(CB.grid("inventory", sw, sh, ui), 1):
+            self.vars[f"inventory_x{n}"].set(x)
+            self.vars[f"inventory_y{n}"].set(y)
+        self._save_config(quiet=True)
+        self._set_status("IDLE", MUTED, f"Filled in for a {sw} × {sh} screen. Open the bench in the game and check them with "
+                                        "Test positions.", kind="bn")
+
+    # ---------- the list ----------
+    def _bn_replan(self):
+        """The list again from what was read: after reading, and when the search changes."""
+        search = self.bn_keep.search() if self.bn_keep.text() else None
+        self.bn_swaps, self.bn_left = BN.plan(self.bn_things, search.matches if search else None)
+        self._bn_fill()
+
+    def _bn_reset(self):
+        self.bn_things = []
+        self._bn_replan()
+
+    def _bn_todo(self):
+        """The ticked rows that Start still has to do."""
+        return [s for s in self.bn_swaps if s.on and not s.state]
+
+    def _bn_fill(self):
+        self.bn_tree.delete(*self.bn_tree.get_children())
+        self.bn_rows = {}
+        for s in self.bn_swaps:
+            self._bn_row(s)
+        why = Counter(w for _t, w in self.bn_left)
+        self.bn_left_lbl.config(text="Left alone:  " + "  ·  ".join(f"{n} × {w}" for w, n in why.most_common()) if why else
+                                "" if self.bn_swaps else "Mark your items above and press Read items: the threes show up here.")
+        self._bn_paint()
+
+    def _bn_paint(self):
+        """The colours of the marked cells: what goes in, what stays."""
+        self.bn_grid.state = {t.cell: "skip" for t, _w in self.bn_left}
+        self.bn_grid.state.update({t.cell: "empty" if s.state == "done" else "work" if s.on and not s.state else "skip"
+                                   for s in self.bn_swaps for t in s.things})
+        self.bn_grid.draw()
+
+    def _bn_values(self, s):
+        rest = f"  ({s.rest} left)" if s.rest else ""
+        return self.BN_STATES.get(s.state, "✓" if s.on else ""), s.goes_in, s.comes_out + rest
+
+    def _bn_row(self, s):
+        """Shows a row of the list, or shows it again."""
+        tags = (s.state or ("" if s.on else "off"),)
+        iid = next((i for i, x in self.bn_rows.items() if x is s), None)
+        if iid is None:
+            self.bn_rows[self.bn_tree.insert("", "end", values=self._bn_values(s), tags=tags)] = s
+        else:
+            self.bn_tree.item(iid, values=self._bn_values(s), tags=tags)
+
+    def _bn_set(self, s, on):
+        """Ticks a row or takes the tick off."""
+        s.on = on
+        self._bn_row(s)
+        self._bn_paint()
+
+    def _bn_click(self, e):
+        s = self.bn_rows.get(self.bn_tree.identify_row(e.y))
+        if s and not s.state and not self._running():
+            self._bn_set(s, not s.on)
+
+    def _bn_mark(self, s, state):
+        s.state = state
+        self._bn_row(s)
+        try:
+            self.bn_tree.see(next(i for i, x in self.bn_rows.items() if x is s))
+        except Exception:
+            pass
+        self._bn_paint()
+
+    def _bn_add_rows(self, swaps):
+        """Another round: threes that the new items made."""
+        self.bn_swaps += swaps
+        for s in swaps:
+            self._bn_row(s)
+
+    # ---------- reading ----------
+    def _bn_cfg(self):
+        spot = lambda k: (self._num(f"bn_{k}_x"), self._num(f"bn_{k}_y"))
+        x1, y1, x2, y2 = (self._num(f"inventory_{k}") for k in ("x1", "y1", "x2", "y2"))
+        cols, rows = TA_GRIDS["inventory"]
+        left, right = spot("slot1"), spot("slot3")
+        search = self.bn_keep.search() if self.bn_keep.text() else None
+        cfg = {k: self._num(k) for k in ("action_ms", "copy_ms", "verify_ms")}
+        cfg.update(dry_run=bool(self.vars["dry_run"].get()), again=bool(self.vars["bn_again"].get()),
+                   spare=[t for t, why in self.bn_left if why == BN.NO_THIRD],
+                   slots=[left, ((left[0] + right[0]) // 2, (left[1] + right[1]) // 2), right], btn=spot("btn"),
+                   out=spot("out"), scroll=spot("scroll"), keep=search.matches if search else None,
+                   marked=sorted(self.bn_grid.selected("inventory"), key=lambda rc: (rc[1], rc[0])),
+                   cells={(r, c): (round(x1 + (x2 - x1) * c / (cols - 1)), round(y1 + (y2 - y1) * r / (rows - 1)))
+                          for r in range(rows) for c in range(cols)})
+        return cfg
+
+    def _bn_ready_check(self):
+        if INPUT_ERROR:
+            self._log(INPUT_ERROR, RED, kind="bn")
+            return False
+        if self.bn_keep.text() and self.bn_keep.search() is None:
+            self._set_status("BROKEN SEARCH", RED, f"Your KEEP search can't be used: {self.bn_keep.error}", kind="bn")
+            return False
+        spots = [(label, f"bn_{key}_x", f"bn_{key}_y") for key, label, _t in self.BN_SPOTS]
+        spots += [("Top-left cell", "inventory_x1", "inventory_y1"), ("Bottom-right", "inventory_x2", "inventory_y2")]
+        missing = [label for label, xk, yk in spots if self._num(xk) <= 0 or self._num(yk) <= 0]
+        if missing:
+            self._set_status("NO POSITIONS", RED, f"Not set yet: {', '.join(missing)}. Press Fill from screen size, or Pick them.",
+                             kind="bn")
+            return False
+        if self.vars["bn_again"].get() and (self._num("bn_scroll_x") <= 0 or self._num("bn_scroll_y") <= 0):
+            self._set_status("NO POSITIONS", RED, "Pick where your Scrolls of Wisdom are, or switch \"Use new items again\" off.",
+                             kind="bn")
+            return False
+        if not self.bn_grid.selected("inventory"):
+            self._set_status("NO CELLS", RED, "Mark the cells that hold your items: drag over them on the grid.", kind="bn")
+            return False
+        return True
+
+    def bn_read(self):
+        """The Read items button: a new list."""
+        if self._no_input() or self._running() or self._countdown_job:
+            return
+        self._bn_reset()
+        self.start(kind="bn")
+
+    def _bn_launch(self):
+        cfg, todo = self._bn_cfg(), self._bn_todo()
+        self.stop_event.clear()
+        self.pause_event.clear()
+        self.bn_stats = {"swaps": 0, "used": 0, "new": 0, "kept": 0, "total": sum(s.times for s in todo), "read": 0,
+                         "cells": 0 if todo else len(cfg["marked"])}
+        self.run_started = time.time()
+        self._view("bn")["progress"].config(value=0)
+        self._run_buttons(True)
+        if todo:
+            self._log(f"Run started: {self.bn_stats['total']} swap(s) from your list."
+                      + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""), ACCENT, kind="bn")
+        else:
+            self._bn_reset()
+            self.bn_grid.clear_states()
+            self._log(f"Reading {len(cfg['marked'])} cell(s). Nothing is clicked.", ACCENT, kind="bn")
+        self.worker = threading.Thread(target=self._bn_run if todo else self._bn_read_run,
+                                       args=(cfg, todo) if todo else (cfg,), daemon=True)
+        self.worker.start()
+
+    def _bn_read_run(self, cfg):
+        """Hovers every marked cell and copies what's in it (no clicks)."""
+        q, things, result = self.q, [], None
+        try:
+            for n, cell in enumerate(cfg["marked"], 1):
+                self._wait_if_paused()
+                q.put(("wcell_bn",) + cell + ("work",))
+                text = self._copy_at(*cfg["cells"][cell], cfg, quick=True)
+                if text:
+                    things.append(BN.look(text, cell, self._raw(text)))
+                q.put(("wcell_bn",) + cell + ("sel" if text else "empty",))
+                q.put(("bn_stats", {"read": n}))
+            q.put(("bn_list", things))
+        except _Stopped:
+            result = ("STOPPED", ACCENT, "Stopped by you. Nothing was clicked.")
+        except Exception as e:
+            result = self._run_error(e)
+        finally:
+            if result:
+                q.put(("bn_done",) + result)
+
+    def _bn_show(self, things):
+        """The marked cells were read: the list, and what the player does next."""
+        self.bn_things = things
+        self._bn_replan()
+        n, key = len(self.bn_swaps), hk_show(HOTKEYS["start"])
+        if not things:
+            result = ("NO ITEMS", RED, "The marked cells look empty. Is your inventory open? Check the cells with Test positions.")
+        elif not n:
+            result = ("NO THREES", ACCENT, "Nothing here comes in three. The line under the list says why.")
+        else:
+            again = "" if not self.vars["bn_again"].get() or self.bn_keep.text() else \
+                " There's no KEEP search, so every new item goes back in."
+            result = ("LIST READY", GREEN, f"{n} three{'s' * (n != 1)} found. Click a row to leave it out, then press Start "
+                                           f"({key}).{again}")
+        self._bn_finished(*result, alert=False)
+
+    def _bn_finished(self, label, color, detail, alert=True):
+        self._bn_update_stats()
+        self._set_status(label, color, detail, kind="bn")
+        self._log(f"{label}: {detail}", GREEN if self.bn_stats["new"] else color, kind="bn")
+        if alert:
+            self._alert("Forgemaster's Bench", label, detail, self.bn_stats["kept"])
+        self._run_finished()
+
+    def _bn_update_stats(self):
+        v, st = self._view("bn"), self.bn_stats
+        for lbl, key in zip(v["stats"], ("swaps", "used", "new", "kept")):
+            lbl.config(text=str(st[key]))
+        done, total = (st.get("read", 0), st["cells"]) if st.get("cells") else (st["swaps"], st.get("total", 0))
+        v["progress"].config(value=min(100, done * 100 / max(1, total)))
+        if self.run_kind == "bn" and self._running() and not self.pause_event.is_set() and not self.stop_event.is_set():
+            v["status_lbl"].config(text="READING" if st.get("cells") else "WORKING", fg=GREEN)
+            v["detail_lbl"].config(text=f"Cell {done} of {total}." if st.get("cells") else f"{done} of {total} swaps done.")
+
+    # ---------- the run ----------
+    def _ctrl_click(self, x, y, cfg):
+        """Ctrl+click moves an item from the inventory into the bench, and out of it again."""
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
+        pyautogui.moveTo(x, y)
+        self._sleep(40)
+        if not cfg["dry_run"]:
+            release_modifiers()
+            ctrl_click()
+
+    def _run_error(self, e):
+        """(label, color, detail) for an exception that ended a run."""
+        if pyautogui and isinstance(e, pyautogui.FailSafeException):
+            return "ABORTED", RED, "Mouse moved into a screen corner: run aborted."
+        return "ERROR", RED, f"{type(e).__name__}: {e}"
+
+    def _bn_run(self, cfg, swaps):
+        """Works off the ticked rows (poe2_bench.Run decides, _BenchHands clicks)."""
+        q, colors = self.q, {"good": GREEN, "warn": ORANGE, "row": BLUE}
+        names = {"row": "bn_row", "more": "bn_more", "stats": "bn_stats"}
+
+        def tell(kind, *what):
+            if kind == "log":
+                q.put(("log", what[0], colors.get(what[1], TEXT)))
+            elif kind == "cell":
+                q.put(("wcell_bn",) + what[0] + (what[1],))
+            elif kind == "item":
+                q.put(("item", what[0], [], AX.parse_item(what[0])))
+            else:
+                q.put((names[kind],) + what)
+        self._orb_left = {}
+        run = BN.Run(_BenchHands(self, cfg), cfg, cfg["cells"], self.bn_things, tell, cfg["keep"], cfg["again"], cfg["spare"])
+        result = ("STOPPED", ACCENT, "Stopped by you.")
+        try:
+            label, detail = (run.rehearse if cfg["dry_run"] else run.work)(swaps)
+            result = (label, GREEN if label == "DONE" else ACCENT, detail)
+        except BN.Stop as e:
+            result = (e.args[0], RED, e.args[1])
+        except _Stopped:
+            if run.inside:
+                result = result[:2] + ("Stopped by you. Something is still in the bench: take it out by hand.",)
+        except Exception as e:
+            result = self._run_error(e)
+        finally:
+            q.put(("bn_stats", dict(run.stats)))
+            q.put(("bn_done",) + result)
+
+    def bn_test_positions(self):
+        if self._no_input():
+            return
+        if INPUT_ERROR or self._running() or self._countdown_job:
+            return
+        cfg = self._bn_cfg()
+        spots = list(zip(("left slot", "middle slot", "right slot"), cfg["slots"])) + [
+            ("Reforge button", cfg["btn"]), ("new item", cfg["out"]), ("top-left cell", cfg["cells"][(0, 0)]),
+            ("bottom-right cell", cfg["cells"][(4, 11)])]
+        if self.vars["bn_again"].get():
+            spots.append(("Scrolls of Wisdom", cfg["scroll"]))
+        missing = [name for name, (x, y) in spots if x <= 0 or y <= 0]
+        if missing:
+            self._set_status("NO POSITIONS", RED, f"Not set yet: {', '.join(missing)}. Press Fill from screen size, or Pick them.",
+                             kind="bn")
+            return
+
+        def go():
+            def work():
+                try:
+                    for name, (x, y) in spots:
+                        self.q.put(("log", f"Mouse on {name} ({x}, {y})", BLUE))
+                        pyautogui.moveTo(x, y, duration=0.25)
+                        time.sleep(1.0)
+                    self.q.put(("status", "IDLE", MUTED, "Positions shown. Nothing was clicked."))
+                except Exception as e:
+                    self.q.put(("status", "ERROR", RED, str(e)))
+            threading.Thread(target=work, daemon=True).start()
+        self.run_kind = None
+        self._countdown(self._num("start_delay", 0, 10), go, "Showing positions in {}... (no clicks)")
 
     # =====================================================================
     # Craft planner tab
@@ -10052,8 +10504,9 @@ class App(tk.Tk):
         cb_ = ttk.Frame(fc, style="Card.TFrame")
         cb_.grid(row=2, column=0, columnspan=3, sticky="w", pady=(10, 0))
         tipped(cb_, ttk.Button, "Sets every grid corner (inventory, stash, quad tab) and every orb position (Chaos spam, "
-                                "Transmute & Augment, Waystone roller, Run route) from your screen size. Orb positions "
-                                "are the Currency tab's slots, so open that tab before a run. Your own picks are "
+                                "Transmute & Augment, Waystone roller, Run route) and the Forgemaster's Bench from your "
+                                "screen size. Orb positions are the Currency tab's slots, so open that tab before a run. "
+                                "Your own picks are "
                                 "replaced; you can still Pick any of them again.", text="Fill all positions",
                style="Accent.TButton", command=self.calibrate_all).pack(side="left")
         tipped(cb_, ttk.Button, "Shows dots where the positions are, over the game, for 5 seconds (open your "
@@ -11123,7 +11576,7 @@ class App(tk.Tk):
             self._mk_fetching = True
             self._mk_refresh()
         k = self._visible_kind()
-        if k in ("chaos", "ta", "wr", "pl", "sc") and not (self._running() or self._countdown_job):
+        if k in ("chaos", "ta", "wr", "pl", "sc", "bn") and not (self._running() or self._countdown_job):
             self.work_kind = k
 
     def _run_buttons(self, running):
@@ -11195,6 +11648,10 @@ class App(tk.Tk):
             if not self._sc_ready_check():
                 return
             launch = self._sc_launch
+        elif kind == "bn":
+            if not self._bn_ready_check():
+                return
+            launch = self._bn_launch
         else:
             kind = "chaos"
             if not self._ready_check():
@@ -12362,6 +12819,19 @@ class App(tk.Tk):
                     self._log(f"{label}: {detail}", GREEN if self.sc_stats.get("keep") else color, kind="sc")
                     self._alert("Stash scanner", label, detail, self.sc_stats.get("keep", 0))
                     self._run_finished()
+                elif kind == "wcell_bn":
+                    self.bn_grid.set_cell(msg[1], msg[2], msg[3])
+                elif kind == "bn_stats":
+                    self.bn_stats.update(msg[1])
+                    self._bn_update_stats()
+                elif kind == "bn_list":
+                    self._bn_show(msg[1])
+                elif kind == "bn_row":
+                    self._bn_mark(msg[1], msg[2])
+                elif kind == "bn_more":
+                    self._bn_add_rows(msg[1])
+                elif kind == "bn_done":
+                    self._bn_finished(*msg[1:])
                 elif kind == "ta_stats":
                     self.ta_stats.update(msg[1])
                     self._ta_update_stats()
@@ -12438,6 +12908,9 @@ class App(tk.Tk):
             return
         if self.run_kind == "sc":
             self._sc_update_stats()
+            return
+        if self.run_kind == "bn":
+            self._bn_update_stats()
             return
         v = self._view("chaos")
         used, rate, tm = v["stats"]
@@ -12595,37 +13068,20 @@ class CellGrid:
         self.draw()
 
 
-class RegexGoal:
-    """The "Pick stats / My regex" switch on a roller's goal card, and what My regex shows: the player's own search text,
-    the stats the app recognizes in it, their odds and the cost (poe2_regex does the reading). kind: "chaos", "ta" or
-    "wr". The page builds its picked stats into .stats, which shows while the switch is on the first choice."""
-    FIRST = {"chaos": "Pick stats", "ta": "Pick stats", "wr": "Pick mods"}
-    MARKS = {"ok": ("✓", GREEN), "unknown": ("?", ORANGE), "never": ("✕", RED)}
-    SHOW = 3                                      # stats named per part before "and N more"
+class SearchBox:
+    """A player's own search text (poe2_regex.Search): the box to paste it in, the saved searches and what is wrong with it.
+    kind: which settings it uses ("<kind>_rx")."""
+    MODES = ("Own", "Gear", "Waystones", "Tablet")        # the saved searches it offers
+    TEST_HINT = ""
 
-    def __init__(self, app, parent, kind):
+    def __init__(self, app, kind):
         self.app, self.kind = app, kind
-        self.error, self._parsed = "", (None, None)
-        self.item = None                          # the copied item the odds go by (Test on item, or a run's first read)
-        self.rec, self.status, self.mean, self.res, self.shown, self.tag_note = None, "", None, None, [], ""
-        self.found = self.cost = self.tip_text = self.base_used = ""
-        self._known, self._others, self._kinds, self.same_base = {}, {}, {}, False
-        self._seq, self._job, self._replace = 0, None, ""
-        V = app.vars
-        sw = ttk.Frame(parent, style="Card.TFrame")
-        sw.grid(row=1, column=0, columnspan=6, sticky="w", pady=(0, 10))
-        for i, (key, text) in enumerate((("stats", self.FIRST[kind]), ("regex", "My regex"))):
-            b = ttk.Radiobutton(sw, text=text, value=key, variable=V[f"{kind}_goal"], command=self.mode_changed)
-            b.pack(side="left", padx=(0, 14))
-        Tooltip(b, "Paste a search you already use in the game (from poe2.re, for example). The run stops when the "
-                   "item matches it, the way the game's search box would.")
-        self.stats = ttk.Frame(parent, style="Card.TFrame")
-        self.stats.grid(row=2, column=0, columnspan=6, sticky="ew")
-        self.stats.columnconfigure(0, weight=1)
-        self.box = f = ttk.Frame(parent, style="Card.TFrame")
-        f.grid(row=2, column=0, columnspan=6, sticky="ew")
-        f.columnconfigure(0, weight=1)
+        self.error, self._parsed, self._replace = "", (None, None), ""
 
+    def _build(self, f, height=3, buttons=()):
+        """Rows 0 to 4 of f: the saved searches, the box, its buttons ((text, tip, command) more), a name to save it under
+        and a note."""
+        app = self.app
         r0 = ttk.Frame(f, style="Card.TFrame")
         r0.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         ttk.Label(r0, text="Saved", style="Muted.TLabel").pack(side="left", padx=(0, 8))
@@ -12637,20 +13093,17 @@ class RegexGoal:
         Tooltip(self.saved_box, "The same list as SAVED SEARCHES on the Search regex page.")
 
         self.entry = tk.Text(f, wrap="char", bg=FIELD, fg=ACCENT, insertbackground=TEXT, relief="flat", padx=8, pady=6,
-                             height=3, width=40, font=("Consolas", 10), highlightthickness=1,
+                             height=height, width=40, font=("Consolas", 10), highlightthickness=1,
                              highlightbackground=BORDER, highlightcolor=ACCENT, undo=True)
         self.entry.grid(row=1, column=0, sticky="ew")
-        self.entry.insert("1.0", V[f"{kind}_rx"].get())
+        self.entry.insert("1.0", app.vars[f"{self.kind}_rx"].get())
         self.entry.bind("<KeyRelease>", lambda e: self._typed())
 
         r2 = ttk.Frame(f, style="Card.TFrame")
         r2.grid(row=2, column=0, sticky="ew", pady=(8, 0))
-        for text, tip, cmd in (
-                ("Paste", "Puts the regex you copied in the box.", self.paste),
-                ("Save as...", "Keeps this regex under a name, for all three rollers and the Search regex page.",
-                 self._ask_name),
-                ("Test on item", "Copies the item under your saved position and shows which parts match. Nothing is "
-                                 "used. The odds then go by that item.", self.test)):
+        for text, tip, cmd in (("Paste", "Puts the regex you copied in the box.", self.paste),
+                               ("Save as...", "Keeps this regex under a name, for all three rollers, the Forgemaster's Bench "
+                                              "and the Search regex page.", self._ask_name)) + tuple(buttons):
             b = ttk.Button(r2, text=text, command=cmd)
             b.pack(side="left", padx=(0, 6))
             Tooltip(b, tip)
@@ -12668,6 +13121,195 @@ class RegexGoal:
         self.note.grid(row=4, column=0, sticky="ew", pady=(6, 0))
         app._fit_wrap(self.note)
         self._say("")
+
+    # ---------- the text ----------
+    def text(self):
+        return (self.app.vars[f"{self.kind}_rx"].get() or "").strip()
+
+    def search(self):
+        """The poe2_regex.Search of the text, or None (self.error says why)."""
+        text = self.text()
+        if self._parsed[0] != text:
+            try:
+                self._parsed, self.error = (text, RX.Search(text)), ""
+            except RX.SearchError as e:
+                self._parsed, self.error = (text, None), str(e)
+        return self._parsed[1]
+
+    def set_text(self, text):
+        text = RX.clean(text)
+        self._say("")
+        self.app.vars[f"{self.kind}_rx"].set(text)
+        self.entry.delete("1.0", "end")
+        self.entry.insert("1.0", text)
+        self.refresh()
+
+    def _typed(self):
+        text = RX.clean(self.entry.get("1.0", "end"))
+        if text != self.text():
+            self.app.vars[f"{self.kind}_rx"].set(text)
+            self.saved_var.set("")
+            self._say("")
+            self.refresh()
+
+    def paste(self):
+        try:
+            text = self.app.clipboard_get()
+        except Exception:
+            text = ""
+        if not (text or "").strip():
+            self._say("Nothing to paste: copy your regex first.", RED)
+        elif "Rarity:" in text and "--------" in text:
+            self._say("That's an item, not a regex." + self.TEST_HINT, RED)
+        else:
+            self.saved_var.set("")
+            self.set_text(text)
+
+    def _say(self, text, color=MUTED):
+        self.note.config(text=text, fg=color)
+        (self.note.grid if text else self.note.grid_remove)()
+
+    def refresh(self):
+        """After every change of the text."""
+
+    # ---------- saved searches (one list with the Search regex page) ----------
+    def _saved(self):
+        """{label: name} of the saved searches this page can use."""
+        return {self.app._rx_saved_label(n, e): n for n, e in sorted(self.app._rx_saved_all().items(),
+                                                                    key=lambda x: x[0].lower())
+                if isinstance(e, dict) and e.get("mode") in self.MODES}
+
+    def saved_labels(self):
+        return list(self._saved())
+
+    def pick_saved(self, label):
+        name = self._saved().get(label)
+        if name:
+            self.set_text(self.app.rx_saved_text(name))
+
+    def _ask_name(self):
+        if self.name_row.winfo_ismapped():
+            self.name_row.grid_remove()
+            return
+        self._replace = ""
+        self.name_row.grid()
+        self.name_entry.focus_set()
+
+    def _save_clicked(self):
+        msg = self.save_as(self.name_var.get())
+        done = msg.startswith("Saved")
+        self._say(msg, GREEN if done else ORANGE)
+        if done:
+            self.name_row.grid_remove()
+
+    def save_as(self, name):
+        """Keeps the regex in the saved searches. Returns what to tell the player; a taken name asks once first."""
+        name = (name or "").strip()
+        if not name:
+            return "Type a name first."
+        if self.search() is None:
+            return self.error
+        saved = self.app._rx_saved_all()
+        if name in saved and self._replace != name:
+            self._replace = name
+            return f'"{name}" is already saved. Press Save again to replace it.'
+        self._replace = ""
+        saved[name] = {"mode": "Own", "text": self.text()}
+        self.app._rx_store(saved, select=name)
+        self.saved_box.config(values=self.saved_labels())
+        self.saved_var.set(next((l for l, n in self._saved().items() if n == name), ""))
+        return f'Saved "{name}".'
+
+
+class _BenchHands:
+    """What a run at the Forgemaster's Bench does to the game (see poe2_bench.Run): every look and every click is one of the
+    app's own, so Stop, Pause and the Safe edition's block count for them too."""
+
+    def __init__(self, app, cfg):
+        self.app, self.cfg = app, cfg
+
+    def copy(self, spot, sure=False):
+        return self.app._copy_at(*spot, self.cfg, quick=not sure)
+
+    def raw(self, text):
+        return self.app._raw(text)
+
+    def move(self, spot):
+        self.app._ctrl_click(*spot, self.cfg)
+
+    def press(self, spot):
+        self.app._click_at(*spot, "left", self.cfg)
+
+    def hover(self, spot):
+        pyautogui.moveTo(*spot)
+
+    def wait(self, ms=None):
+        self.app._sleep(self.cfg["action_ms"] if ms is None else ms)
+
+    def pause(self):
+        self.app._wait_if_paused()
+
+    def identify(self, spot, text):
+        scroll = self.cfg["scroll"]
+        try:
+            self.app._orb_ready(*scroll, self.cfg, "Scroll of Wisdom")
+        except _NoOrb as e:
+            raise BN.NoScrolls(e.text() if e.found else "You're out of Scrolls of Wisdom.") from None
+        self.app._apply_orb(*scroll, *spot, self.cfg, checked=True)
+        text, changed = self.app._read_result_raw(*spot, text, self.cfg)
+        if not changed or not text:
+            raise BN.Stop("STOPPED", "The scroll didn't identify the new item. Check the Scroll of Wisdom position. If a scroll hangs "
+                                     "on your mouse, right-click to let go of it.")
+        return text
+
+
+class KeepSearch(SearchBox):
+    """What must never go into the Forgemaster's Bench: the player's own search text."""
+
+    def __init__(self, app, parent):
+        super().__init__(app, "bn")
+        self._build(parent, height=2)
+        self.refresh()
+
+    def refresh(self):
+        broken = bool(self.text()) and self.search() is None
+        self._say(f"This search can't be used: {self.error}" if broken else "", RED)
+        if self.app.bn_things:
+            self.app._bn_replan()
+
+
+class RegexGoal(SearchBox):
+    """The "Pick stats / My regex" switch on a roller's goal card, and what My regex shows: the player's own search text,
+    the stats the app recognizes in it, their odds and the cost (poe2_regex does the reading). kind: "chaos", "ta" or
+    "wr". The page builds its picked stats into .stats, which shows while the switch is on the first choice."""
+    FIRST = {"chaos": "Pick stats", "ta": "Pick stats", "wr": "Pick mods"}
+    MARKS = {"ok": ("✓", GREEN), "unknown": ("?", ORANGE), "never": ("✕", RED)}
+    SHOW = 3                                      # stats named per part before "and N more"
+    TEST_HINT = " Use Test on item to check one."
+
+    def __init__(self, app, parent, kind):
+        super().__init__(app, kind)
+        self.item = None                          # the copied item the odds go by (Test on item, or a run's first read)
+        self.rec, self.status, self.mean, self.res, self.shown, self.tag_note = None, "", None, None, [], ""
+        self.found = self.cost = self.tip_text = self.base_used = ""
+        self._known, self._others, self._kinds, self.same_base = {}, {}, {}, False
+        self._seq, self._job = 0, None
+        V = app.vars
+        sw = ttk.Frame(parent, style="Card.TFrame")
+        sw.grid(row=1, column=0, columnspan=6, sticky="w", pady=(0, 10))
+        for i, (key, text) in enumerate((("stats", self.FIRST[kind]), ("regex", "My regex"))):
+            b = ttk.Radiobutton(sw, text=text, value=key, variable=V[f"{kind}_goal"], command=self.mode_changed)
+            b.pack(side="left", padx=(0, 14))
+        Tooltip(b, "Paste a search you already use in the game (from poe2.re, for example). The run stops when the "
+                   "item matches it, the way the game's search box would.")
+        self.stats = ttk.Frame(parent, style="Card.TFrame")
+        self.stats.grid(row=2, column=0, columnspan=6, sticky="ew")
+        self.stats.columnconfigure(0, weight=1)
+        self.box = f = ttk.Frame(parent, style="Card.TFrame")
+        f.grid(row=2, column=0, columnspan=6, sticky="ew")
+        f.columnconfigure(0, weight=1)
+        self._build(f, buttons=(("Test on item", "Copies the item under your saved position and shows which parts match. "
+                                 "Nothing is used. The odds then go by that item.", self.test),))
 
         if kind != "wr":
             r5 = ttk.Frame(f, style="Card.TFrame")
@@ -12716,55 +13358,9 @@ class RegexGoal:
         self._wraps = []
         self.mode_changed(first=True)
 
-    # ---------- the text ----------
+    # ---------- the switch ----------
     def on(self):
         return self.app.vars[f"{self.kind}_goal"].get() == "regex"
-
-    def text(self):
-        return (self.app.vars[f"{self.kind}_rx"].get() or "").strip()
-
-    def search(self):
-        """The poe2_regex.Search of the text, or None (self.error says why)."""
-        text = self.text()
-        if self._parsed[0] != text:
-            try:
-                self._parsed, self.error = (text, RX.Search(text)), ""
-            except RX.SearchError as e:
-                self._parsed, self.error = (text, None), str(e)
-        return self._parsed[1]
-
-    def set_text(self, text):
-        text = RX.clean(text)
-        self._say("")
-        self.app.vars[f"{self.kind}_rx"].set(text)
-        self.entry.delete("1.0", "end")
-        self.entry.insert("1.0", text)
-        self.refresh()
-
-    def _typed(self):
-        text = RX.clean(self.entry.get("1.0", "end"))
-        if text != self.text():
-            self.app.vars[f"{self.kind}_rx"].set(text)
-            self.saved_var.set("")
-            self._say("")
-            self.refresh()
-
-    def paste(self):
-        try:
-            text = self.app.clipboard_get()
-        except Exception:
-            text = ""
-        if not (text or "").strip():
-            self._say("Nothing to paste: copy your regex first.", RED)
-        elif "Rarity:" in text and "--------" in text:
-            self._say("That's an item, not a regex. Use Test on item to check one.", RED)
-        else:
-            self.saved_var.set("")
-            self.set_text(text)
-
-    def _say(self, text, color=MUTED):
-        self.note.config(text=text, fg=color)
-        (self.note.grid if text else self.note.grid_remove)()
 
     def mode_changed(self, first=False):
         show, hide = (self.box, self.stats) if self.on() else (self.stats, self.box)
@@ -12778,60 +13374,18 @@ class RegexGoal:
     def test(self):
         {"chaos": self.app.test_read, "ta": self.app.ta_test_read, "wr": self.app.wr_test_read}[self.kind]()
 
-    # ---------- saved searches (one list with the Search regex page) ----------
-    def _saved(self):
-        """{label: name} of the saved searches this page can use."""
-        modes = ("Own", self.app.vars["wr_table"].get()) if self.kind == "wr" else ("Own", "Gear")
-        return {self.app._rx_saved_label(n, e): n for n, e in sorted(self.app._rx_saved_all().items(),
-                                                                    key=lambda x: x[0].lower())
-                if isinstance(e, dict) and e.get("mode") in modes}
-
-    def saved_labels(self):
-        return list(self._saved())
+    @property
+    def MODES(self):
+        return ("Own", self.app.vars["wr_table"].get()) if self.kind == "wr" else ("Own", "Gear")
 
     def pick_saved(self, label):
         name = self._saved().get(label)
-        if not name:
-            return
-        entry = self.app._rx_saved_all()[name]
+        entry = self.app._rx_saved_all().get(name) or {}
         if entry.get("mode") == "Gear" and entry.get("cls") in self.app.pool.data:
             self.app.vars[f"{self.kind}_rx_cls"].set(entry["cls"])
             self.app.vars[f"{self.kind}_rx_base"].set("")
             self.item = None
-        self.set_text(self.app.rx_saved_text(name))
-
-    def _ask_name(self):
-        if self.name_row.winfo_ismapped():
-            self.name_row.grid_remove()
-            return
-        self._replace = ""
-        self.name_row.grid()
-        self.name_entry.focus_set()
-
-    def _save_clicked(self):
-        msg = self.save_as(self.name_var.get())
-        done = msg.startswith("Saved")
-        self._say(msg, GREEN if done else ORANGE)
-        if done:
-            self.name_row.grid_remove()
-
-    def save_as(self, name):
-        """Keeps the regex in the saved searches. Returns what to tell the player; a taken name asks once first."""
-        name = (name or "").strip()
-        if not name:
-            return "Type a name first."
-        if self.search() is None:
-            return self.error
-        saved = self.app._rx_saved_all()
-        if name in saved and self._replace != name:
-            self._replace = name
-            return f'"{name}" is already saved. Press Save again to replace it.'
-        self._replace = ""
-        saved[name] = {"mode": "Own", "text": self.text()}
-        self.app._rx_store(saved, select=name)
-        self.saved_box.config(values=self.saved_labels())
-        self.saved_var.set(next((l for l, n in self._saved().items() if n == name), ""))
-        return f'Saved "{name}".'
+        super().pick_saved(label)
 
     # ---------- the item and base the odds are for ----------
     def set_item(self, text):
@@ -13390,7 +13944,8 @@ class SetupWizard(tk.Toplevel):
                  font=("Segoe UI", 9), wraplength=560, justify="left", anchor="w").pack(anchor="w", pady=(2, 12))
         for v, t in (("chaos", "Chaos spam: a Chaos Orb stack and one rare item"),
                      ("ta", "Transmute & Augment: orb stacks and your normal bases"),
-                     ("wr", "Waystone roller: orb stacks and your waystones or tablets")):
+                     ("wr", "Waystone roller: orb stacks and your waystones or tablets"),
+                     ("bn", "Forgemaster's Bench: its slots, its button and your inventory")):
             ttk.Radiobutton(self.body, text=t, value=v, variable=self.tool, command=self._where_box).pack(anchor="w")
         self.where_fr = tk.Frame(self.body, bg=BG)
         self.where_fr.pack(anchor="w", pady=(12, 0))
@@ -13403,7 +13958,7 @@ class SetupWizard(tk.Toplevel):
     def _where_box(self):
         for w in self.where_fr.winfo_children():
             w.destroy()
-        if self.tool.get() == "chaos":
+        if self.tool.get() in ("chaos", "bn"):
             return
         key = "ta_mode" if self.tool.get() == "ta" else "wr_mode"
         self.where.set(self.app.vars[key].get() or "single")
@@ -13417,6 +13972,15 @@ class SetupWizard(tk.Toplevel):
         if tool == "chaos":
             return [("Chaos Orb", "your Chaos Orb stack", "orb_x", "orb_y"),
                     ("Item", "the rare item you will roll", "item_x", "item_y")]
+        if tool == "bn":
+            out = [(label, what, f"bn_{key}_x", f"bn_{key}_y") for (key, label, _t), what in zip(a.BN_SPOTS, (
+                "the bench's left slot (open the bench first)", "the bench's right slot", "the bench's Reforge button",
+                "the slot above the three, where the new item comes out"))]
+            if a.vars["bn_again"].get():
+                out.append(("Scroll of Wisdom", "your Scrolls of Wisdom in the inventory", "bn_scroll_x", "bn_scroll_y"))
+            return out + [("Top-left cell", "the centre of the top-left cell of your inventory", "inventory_x1", "inventory_y1"),
+                          ("Bottom-right cell", "the centre of the bottom-right cell of your inventory", "inventory_x2",
+                           "inventory_y2")]
         out = []
         if tool == "ta":
             for kind, name in (("trans", "Orb of Transmutation"), ("aug", "Orb of Augmentation")):
@@ -13437,7 +14001,7 @@ class SetupWizard(tk.Toplevel):
                        f"{where}_x2", f"{where}_y2")]
 
     def _start(self):
-        if self.tool.get() != "chaos":
+        if self.tool.get() in ("ta", "wr"):
             self.app.vars["ta_mode" if self.tool.get() == "ta" else "wr_mode"].set(self.where.get())
         self.steps, self.i = self.plan(), 0
         self._step()

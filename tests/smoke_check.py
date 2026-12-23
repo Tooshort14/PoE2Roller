@@ -86,12 +86,47 @@ try:
 except OSError:
     pass
 assert [e for e in ev if e[0] == "up"] == [("up", "alt"), ("up", "ctrl")], ("keys go up after an error", ev)
+
+
+class _Corner(_Rec):
+    """The mouse in a screen corner, the emergency stop: pyautogui then raises before anything it does, also before it lets
+    go of a key (failSafeCheck in 0.9.54). `at`: the key or click during which the mouse got there."""
+    FAILSAFE, at, there = True, "", False
+
+    def _do(self, what, e):
+        if self.there and self.FAILSAFE:
+            raise OSError("fail-safe")
+        if e:
+            ev.append(e)
+        self.there = self.there or what == self.at
+
+    def keyDown(self, k): self._do(k, ("down", k))
+    def keyUp(self, k): self._do("", ("up", k))
+    def click(self, button="left"): self._do("click", ("click", button))
+
+
+for at, press in (("ctrl", m.send_copy), ("alt", m.send_copy), ("c", m.send_copy), ("ctrl", m.ctrl_click), ("click", m.ctrl_click)):
+    ev.clear()
+    m.pyautogui = _Corner()
+    m.pyautogui.at = at
+    try:
+        press()
+    except OSError:
+        pass
+    down = [k for e, k in ev if e == "down"]
+    assert down and sorted(down) == sorted(k for e, k in ev if e == "up"), ("no key stays down in Windows", at, ev)
+    assert m.pyautogui.FAILSAFE is True, "and the corner still stops the next thing"
+ev.clear()
+m.pyautogui = _Corner()
+m.ctrl_click()
+assert [e for e in ev if e[0] != "wait"] == [("down", "ctrl"), ("click", "left"), ("up", "ctrl")], ev
 m.SAFE = True
-try:
-    m.send_copy()
-    raise AssertionError("Safe edition pressed keys")
-except RuntimeError:
-    pass
+for press in (m.send_copy, m.ctrl_click):
+    try:
+        press()
+        raise AssertionError("Safe edition pressed keys")
+    except RuntimeError:
+        pass
 m.pyautogui, m.time.sleep, m.SAFE = _old_pg, _old_sleep, _old_safe
 src_all = _insp.getsource(m)
 assert "pyautogui.hotkey(*COPY_KEYS)" not in src_all and src_all.count("send_copy()") >= 3, "every copy uses send_copy"

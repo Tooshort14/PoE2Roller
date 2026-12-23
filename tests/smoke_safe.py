@@ -43,10 +43,10 @@ a.sales = [{"who": "Buyer1", "item": "Thing", "price": "1 div", "left": 3, "top"
 a.shop_rows = [{"id": "x1", "new": 7, "title": "Doom Song", "status": "undercut", "reason": "", "amount": 9,
                 "currency": "chaos", "mk": None, "hours": 1, "my": 9}]
 calls = []
-for kind in (None, "chaos", "ta", "wr", "pl", "sc"):
+for kind in (None, "chaos", "ta", "wr", "pl", "sc", "bn"):
     calls.append(("start", lambda k=kind: a.start(from_hotkey=True, kind=k)))
 for name in ("test_positions", "ta_test_positions", "wr_test_positions", "pl_test_positions", "test_read",
-             "_shop_reprice", "open_wizard"):
+             "_shop_reprice", "open_wizard", "bn_read", "bn_test_positions"):
     calls.append((name, getattr(a, name)))
 calls.append(("pick_position", lambda: a.pick_position("Chaos Orb", "orb_x", "orb_y")))
 for act, _l, _w in a.HK_ACTIONS + (("kick", "", ""),):
@@ -71,7 +71,7 @@ note = a.rx_saved_note.config.call_args.kwargs["text"]
 check("own regex" in note and "roller" not in note, ("no word of the rollers here", note))
 for name, args in (("_copy_at", (1, 2, {})), ("_click_at", (1, 2, "left", {})), ("_apply_orb", (1, 2, 3, 4, {})),
                    ("_use_chaos", ({},)), ("_send_chat", (["/hideout"],)),
-                   ("_read_result_raw", (1, 2, "", {}))):
+                   ("_read_result_raw", (1, 2, "", {})), ("_ctrl_click", (1, 2, {"dry_run": False}))):
     try:
         getattr(a, name)(*args)
         check(False, f"{name} should refuse in Safe")
