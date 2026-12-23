@@ -133,10 +133,10 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   (same rules as `Planner.apply`: rarity, open slots, omen side, fractured mods can't be removed, corrupted)
   -> skip without a click; repeat Once / Until a stat lands / Until done (max N); `pl_max_total` cap. Omens:
   the omen stack is copied first (stop if it isn't there: an empty stack would let the orb go through without
-  it), then right-clicked (switches it on). After each use `_read_result`; unchanged = out of currency or
-  wrong position -> stop (mentions a possibly still active omen). Desecrate/Reforge/Upgrade (`TL.RUN_BY_HAND`)
+  it), then switched on (see "Omens in Run in game"). After each use `_read_result`; unchanged = out of currency or
+  wrong position -> stop. Desecrate/Reforge/Upgrade (`TL.RUN_BY_HAND`)
   set the pause and ask the user to do the step, Resume (F10) re-reads the item. Dry run: one look per step,
-  no clicks. Assumes omens are toggled by right-click in the inventory (poe2wiki, 2026-12-14).
+  no clicks.
 - **Stash scanner tab (2026-12-14, owner's idea 5)**: inventory / stash / quad, shared corner positions, own
   `CellGrid` (sc_cells). `_sc_run` hovers and copies each chosen cell (quick copy, never clicks), skips a cell
   whose text equals the cell left or above (`TL.same_item`: big items read once), `AX.analyze_item` ->
@@ -725,7 +725,30 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   Shift is down, and Shift tapped 0.03 s before a click. The item stayed in place and Shift was up afterwards.
 - Tests: tests/smoke_shift.py. Not there for the other pages (Transmute & Augment, waystones, Custom route), not tried on a Mac.
 
+## Omens in Run in game (2026-12-23; local until the owner says push)
+
+- **Bug in every version up to 0.18.0:** when a step with an omen repeats, every second orb went without its omen. The rest of a stack
+  stays on after one was used, and the right-click before the next orb switched it off. The page counted the omens all the same.
+  Nobody reported it: found when the numbers check led to a first test of omens in the game.
+- `_omen_look` reads the screen around the omen (`screen_part`, Windows' own GDI, no Pillow) and `TL.omen_on` looks for the red border.
+  `_omen_switch` clicks only when the omen isn't as it should be, and looks whether it worked. `_omens_only` runs before every orb: this
+  omen on, the route's others off. After the orb the stack is read: none gone = the run stops and says so.
+- Where the screen can't be read (Mac, an odd color setting) the app goes by its own clicks: a wrong start is found after one orb.
+- Off again: at the end of a run, when it's paused, and before a step done by hand. Not with the mouse in a screen corner, with the item
+  hanging on the mouse, or under another window: then the text says that the omen is still on.
+- Tried in the game with a magic ring (claude_test\ingame_omens.py): Regal; Stop between omen and orb; the omen on before the start; then
+  Exalted + Sinistral twice and Exalted without. 3 Exalted, 2 omens, both on prefixes, the last orb without one, as the page said.
+  Not tried: Whittling, essences, a stash tab of bases, other screen sizes, a Mac.
+- Tests: tests/smoke_omens.py, with real pictures of the border (tests/omen_borders.png).
+
 ## Missed clicks and the player's own waits (2026-12-23, owner's wish; local until the owner says push)
+
+- Late answers: a roll that came 2.9 s or more after the click was taken for a missed click, and a hit could be rolled over. After a
+  miss the item is read once more right before the next orb: safe up to about 4.5 s, 3.7 s with Shift held, and the run waits twice as
+  long for a roll once that happened. "Wait for a roll to show" is a lower limit: 1500 ms are about 3 s, since copying takes time too.
+- Not counted: an orb when the item was picked up (the game missed the right-click on the stack), dry runs, items that were finished before
+  the first orb (craft log). The craft log keeps "Stop at" apart, and the luck card goes by the stats the run was for.
+- A full tablet still stops the run with "Exalt to fill open slots" on, as before. Going on with Chaos Orbs would be nicer: owner's call.
 
 - **Bug in every version up to 0.18.0:** when the game missed one left-click, the orb stayed on the mouse. The retry's right-click put
   it back and the left-click after it picked the item up: "No item under the Item position any more". Shown in the game with the
@@ -761,6 +784,7 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   stats and stop number of Chaos spam. `_clog_start` takes the page's own now.
 - Test scripts for the PC: `app.clog.enabled = False` doesn't keep them out of the owner's craft log, every start switches it on again.
   Use `app.vars["craft_log"].set(False)`. The runs in his log up to 23 Dec 09:40 are such tests (real orbs, real rolls).
-- Seen, not changed: stopped in the middle of an orb, Transmute & Augment, waystones and routes leave that orb out of their count.
+- Seen, not changed: stopped in the middle of an orb, Transmute & Augment and waystones leave that orb out of their count. Transmute &
+  Augment runs that older versions logged keep the wrong stats.
 - Tests: tests/smoke_waits.py. 17,000 random runs with missed and late clicks, same rolls, stops, small stacks and a skill on Shift
   were compared with what the fake game used (not in the repo).

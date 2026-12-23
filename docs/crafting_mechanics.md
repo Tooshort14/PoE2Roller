@@ -99,6 +99,12 @@ A mod type whose best tier for this item level is below the floor still rolls at
 | Divine | the Blessed / Sanctification | implicits only / sanctify a rare (no more crafting after) |
 | Vaal | Corruption | always a change (no longer obtainable since 0.5, poe2wiki) |
 
+How an omen is switched on (tried in the game, 23 Dec 2026, Omen of Sinistral Exaltation and of Resurgence): a right-click on it
+in the inventory switches it on, a second one off again. An omen that is on has a red border, orange at the top; it shows 70 to
+100 ms after the click. The copied text is the same either way. Several can be on at once. **When one of a stack was used, the rest
+of the stack stays on**, and the next orb of that kind uses the next one. Two omens that can't both work on an orb usually stop it
+from being used (poe2wiki "Omen").
+
 Which omens can be got: sources disagree (Coronation, Alchemy and Greater Annulment omens stopped dropping in
 0.3 per game8; some 1.0 lists show them from Ritual again; Homogenising was Standard-only in 0.5). The
 four Chaotic waystone omens are gone in 1.0 (GGG notes). **Rule used by the guide: an omen is offered only when it
