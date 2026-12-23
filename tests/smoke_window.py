@@ -168,5 +168,14 @@ for SCALE[0] in SCALES:
         cut = any(font.measure(text) + 8 > tree.column(c, "width") for c, text in zip(tree["columns"], row))
         ck(app.bn_tip.text() == ("  →  ".join(row[1:]) if cut else ""), ("the whole row", SCALE[0], row, app.bn_tip.text()))
         ck(SCALE[0] > 1 or not cut or "Enhancement" in row[1], ("cut off in the bench's list at 1240", row))
+    # why a run stopped, on every page that runs something: the whole text is on its card (23 Dec 2026: cut off on a 1366 screen at 125%)
+    why = "Your item can't be read any more since the app pressed Shift. Most likely you have a skill on Shift: using it closes your stash. "
+    for kind, v in app.views.items():
+        app.tabs.select(next(i for i, p in enumerate(app.tabs._pages) if str(v["detail_lbl"]).startswith(str(p["widget"]) + ".")))
+        v["detail_lbl"].config(text=why * 2)
+        settle(app, app)
+        lbl, card = v["detail_lbl"], v["detail_lbl"].master
+        ck(lbl.winfo_width() >= lbl.winfo_reqwidth() - 2 and lbl.winfo_x() + lbl.winfo_width() <= card.winfo_width(),
+           ("the status text", SCALE[0], kind, lbl.winfo_width(), lbl.winfo_reqwidth(), card.winfo_width()))
     app.destroy()
 print("stats window ok:", n, "checks at", ", ".join(f"{x:.0%}" for x in SCALES))

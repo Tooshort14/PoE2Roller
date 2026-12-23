@@ -59,7 +59,9 @@ A mod type whose best tier for this item level is below the floor still rolls at
 ### Using an orb with the mouse (tried in the game, 1.0.0c, 23 Dec 2026)
 - Right-click picks an orb up for use, left-click on an item uses it. With Shift down it stays on the cursor and every
   left-click uses one, until the stack is empty or Shift goes up: then it is dropped.
-- A second right-click on the stack puts the orb back (0.28 and 0.76 s after the first).
+- A right-click on any item takes an orb off the cursor, also 0.02 s after the right-click on its stack, and does nothing without
+  one (tried on a sceptre, a ring and a waystone in the inventory). A second right-click on the stack puts the orb back, too
+  (0.28 to 0.76 s after the first), and so does a left-click on an empty cell.
 - Shift down and up takes an orb off the cursor without a click, also when Shift wasn't down at the right-click and 0.01 s after
   it. A Shift "up" without a "down" before it does nothing.
 - Shift+left-click on an item with nothing on the cursor does nothing. Without Shift the click picks the item up.
@@ -67,7 +69,10 @@ A mod type whose best tier for this item level is below the floor still rolls at
   the same as before.
 - Ctrl+Alt+C copies the item under the mouse also while Shift is down and an orb is on the cursor. A new roll was in the copied
   text 0.4 s after the click.
-- A skill on Shift is used as well, and the character walks away from the stash (players: pathofexile.com/forum/view-thread/3963293).
+- A skill on Shift: one press of 0.1 s closes the stash and the inventory at once (Bone Cage, in the hideout). Players say the
+  character walks away from the stash (pathofexile.com/forum/view-thread/3963293).
+- Windows shows another mouse pointer while an orb or an item is on the cursor (GetCursorInfo): it changes 6 to 17 ms after the
+  right-click, and back when the cursor is free again.
 - F8, the app's Stop key, is also the game's own screenshot key ("Screenshot saved"). For at least 0.5 s after it the game misses a
   key that goes down and up; mouse clicks still count.
 

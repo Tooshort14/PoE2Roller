@@ -31,6 +31,8 @@ class Shifty:
         s.clicks.append((b, "orb" if s.at == ORB else "item" if s.at == ITEM else s.at, shift))
         if b == "right" and s.at == ORB:
             s.held = not s.held and s.stack > 0                         # a second right-click puts it back
+        elif b == "right":
+            s.held = False                                              # so does one on the item
         elif b == "left" and s.at == ITEM:
             if s.held:
                 s.stack -= 1; s.used += 1
@@ -130,6 +132,9 @@ check(GAME.keys == {"shift"}, "held")
 a.destroy()
 check(not GAME.keys, "closing the app lets go of Shift")
 a._drop_orb()
+a._in_hand, a._item_at = True, (300, 400, 30, 120, 360)
+a.destroy()
+check(not GAME.clicks and not GAME.keys, ("closing the app clicks nothing", GAME.clicks))
 # stopped in the moment Shift goes down
 a.stop_event.set()
 try:

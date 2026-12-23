@@ -1,7 +1,9 @@
 # When the game misses a click, and the waits players set for it (Settings > Clicking and reading; 23 Dec 2026).
 # The fake game does what the real one did that day: a right-click on a stack takes an orb in hand, or puts back the one that is
-# there; a left-click on an item uses it; without an orb that click picks the item up; when Shift goes up the orb is dropped.
-# "deaf" are the left-clicks it misses (1 = the first), "slow" is how long an orb must be in hand before a click counts.
+# there; a right-click on an item takes it off the mouse as well, and does nothing without one; a left-click on an item uses it;
+# without an orb that click picks the item up; when Shift goes up the orb is dropped; a skill on Shift closes the stash.
+# "deaf" are the left-clicks it misses (1 = the first), "slow" is how long an orb must be in hand before a click counts, "late" how
+# much later it gets to a click, at the place where the mouse is by then.
 # Every run goes through the page's own start, so with the waits from Settings. Run: python tests/smoke_waits.py
 import json, os, queue
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -17,7 +19,8 @@ def check(c, msg):
         print("FAIL", msg); raise SystemExit(1)
     ok += 1
 
-CHAOS, TRANS, TRANS2, AUG, SCROLL, SPOT, OMEN = (10, 20), (30, 20), (40, 20), (50, 20), (60, 20), (300, 400), (70, 20)
+CHAOS, TRANS, TRANS2, AUG, SCROLL, OMEN = (10, 20), (30, 20), (40, 20), (50, 20), (60, 20), (70, 20)
+SPOT, BASE_AT, STONE_AT = (300, 400), (310, 410), (320, 420)              # the item of each page
 def mod(affix, name, tier, line): return '{ %s Modifier "%s" (Tier: %d) }\n%s\n' % (affix, name, tier, line)
 class Bow:
     """A rare bow (Chaos Orbs, a hit after `hit` of them) or a white one (Transmutation, then Augmentation brings the hit)."""
@@ -52,15 +55,39 @@ class Unknown:
     def take(s, orb): s.done = orb == "Scroll of Wisdom"; return s.done
     def text(s): return "Item Class: Rings\nRarity: Magic\nSapphire Ring\n--------\n" + ("Item Level: 80\n" if s.done else "Unidentified\n")
 class Game:
-    def __init__(s, item, deaf=(), slow=0, stop_at=0, then=None):
+    def __init__(s, item, deaf=(), slow=0, stop_at=0, then=None, skill=False, deaf_right=(), late=0, deaf_orb=()):
         s.item, s.deaf, s.slow, s.stop_at, s.then = item, set(deaf), slow, stop_at, then     # then: what happens right after a right-click
+        s.skill, s.closed, s.shifted, s.stray = skill, False, False, 0                       # skill: one on Shift. stray: clicks in the world
+        s.rights, s.deaf_right = 0, set(deaf_right)                                          # right-clicks on the item, and the missed ones
+        s.late, s.waiting, s.places = late, [], set()                                        # places: where it was clicked, stacks aside
+        s.deaf_orb, s.takes = set(deaf_orb), 0                                               # right-clicks on a stack, and the missed ones
         s.stacks = {CHAOS: ["Chaos Orb", 20], TRANS: ["Orb of Transmutation", 20], TRANS2: ["Orb of Transmutation", 20],
                     AUG: ["Orb of Augmentation", 20], SCROLL: ["Scroll of Wisdom", 20], OMEN: ["Omen of Whittling", 20]}
         s.at, s.keys, s.hand, s.lifted, s.ms, s.since, s.lefts, s.used = (0, 0), set(), None, False, 0, 0, 0, []
         s.rests, s.held_for, s.moved, s.c_down = [], [], 0, 0
+    def tick(s, ms):
+        s.ms += ms
+        while s.waiting and s.waiting[0][0] <= s.ms:
+            s.take(s.waiting.pop(0)[1])
     def click(s, b):
         s.rests.append(s.ms - s.moved)
+        s.waiting.append((s.ms + s.late, b))
+        s.tick(0)
+    def take(s, b):
+        if s.closed:
+            s.stray += 1
+            return
+        if s.at not in s.stacks:
+            s.places.add(s.at)
+        if b == "right" and s.at not in s.stacks:
+            s.rights += 1
+            if s.rights not in s.deaf_right and not (s.hand and s.ms - s.since < s.slow):
+                s.hand = None
+            return
         if b == "right":
+            s.takes += 1
+            if s.takes in s.deaf_orb:
+                return
             s.hand, s.since = None if s.hand else s.at if s.stacks[s.at][1] else None, s.ms
             if s.then:
                 s.then()
@@ -78,8 +105,14 @@ class Game:
                 s.hand = None
     def down(s, k):
         s.keys.add(k)
+        if k == "shift":
+            s.shifted = True
+            if s.skill:
+                s.closed, s.hand = True, None
         if k == "c":
             s.c_down = s.ms
+            if s.closed:
+                return
             if s.at in s.stacks:
                 if s.stacks[s.at][1]:                                   # an empty cell copies nothing
                     clip["t"] = "Item Class: Stackable Currency\nRarity: Currency\n%s\n--------\nStack Size: %d/20\n" % tuple(s.stacks[s.at])
@@ -93,7 +126,9 @@ class Game:
         s.keys.discard(k)
 def go_to(x, y, **k): GAME.at, GAME.moved = (x, y), GAME.ms
 def nap(ms):
-    GAME.ms += ms
+    if a.stop_event.is_set():
+        raise m._Stopped()
+    GAME.tick(ms)
     if a.stop_event.is_set():
         raise m._Stopped()
 pg.moveTo, pg.click = go_to, lambda button="left": GAME.click(button)
@@ -106,10 +141,10 @@ class Now:
 a = m.App()
 a._sleep = nap
 real_nap, real_thread = m.time.sleep, m.threading.Thread
-m.time.sleep, m.threading.Thread = lambda s: setattr(GAME, "ms", GAME.ms + s * 1000), Now
+m.time.sleep, m.threading.Thread = lambda s: GAME.tick(s * 1000), Now
 phys = AX.Target(a.affixes.family("Bows", "Prefix", "LocalPhysicalDamagePercent"), ("T1",))
 a.targets, a.ta_targets = [phys], [phys]
-for k, (x, y) in dict(orb=CHAOS, item=SPOT, ta_trans=TRANS, ta_trans2=TRANS2, ta_aug=AUG, ta_item=SPOT, wr_chaos=CHAOS, wr_item=SPOT).items():
+for k, (x, y) in dict(orb=CHAOS, item=SPOT, ta_trans=TRANS, ta_trans2=TRANS2, ta_aug=AUG, ta_item=BASE_AT, wr_chaos=CHAOS, wr_item=STONE_AT).items():
     a.vars[k + "_x"].set(x); a.vars[k + "_y"].set(y)
 a.vars["ta_mode"].set("single"); a.vars["wr_mode"].set("single"); a.vars["wr_table"].set("Waystones"); a.vars["wr_use_alch"].set(False)
 a.vars["wr_goal"].set("regex"); a.rxg["wr"].mode_changed(); a.rxg["wr"].set_text('"extra cold"')
@@ -130,8 +165,12 @@ def run(start, game, **settings):
     label, detail = (done[2], done[4]) if done[0] == "done" else (done[1], done[3])
     check(not game.lifted, ("the item stays where it is", label, detail))
     check(game.hand is None and not game.keys, ("nothing left on the mouse, no key down", label, detail, game.hand, game.keys))
+    check(not game.stray, ("no click after the stash closed", label, detail, game.stray))
+    check(len(game.places) < 2, ("only the stacks and the run's item are clicked", label, detail, game.places))
+    check(a.vars["keep_orb"].get() or not game.shifted or CORNER, ("Shift is only pressed with the switch on", label, detail))
     return label, detail, [x[1] for x in out if x[0] == "log"], shown[-1] if shown else None
 
+CORNER = False                                          # the mouse is in a screen corner: no click any more, so Shift takes the orb off
 # ---- Chaos spam: the game misses one click (in 0.18.0 the retry put the orb back and picked the item up) ----
 for keep in (False, True):
     for deaf in ({1}, {3}, {2, 3}, {1, 4, 5}):
@@ -173,10 +212,61 @@ def corner():
             raise FailSafeException()
     pg.click = pg.moveTo = lambda *x, **k: (_ for _ in ()).throw(FailSafeException())
     pg.keyDown, pg.keyUp = lambda k: (refuse(), GAME.down(k)), lambda k: (refuse(), GAME.up(k))
+CORNER = True
 end, text, log, used = run(a._launch, Game(Bow(5), then=corner))
 check(end == "ABORTED" and not GAME.used and pg.FAILSAFE, (end, text))
-pg.moveTo, pg.click = go_to, lambda button="left": GAME.click(button)
+pg.moveTo, pg.click, CORNER = go_to, lambda button="left": GAME.click(button), False
 pg.keyDown, pg.keyUp = lambda k: GAME.down(k), lambda k: GAME.up(k)
+
+# ---- a skill on the Shift key: one press of it closes the stash (tried in the game, 23 Dec 2026) ----
+for start in (a._launch, a._ta_launch, a._wr_launch):
+    thing = lambda: Stone() if start == a._wr_launch else Bow(5, white=start == a._ta_launch)
+    end, text, log, st = run(start, Game(thing(), {1}, skill=True), keep_orb=False)
+    check(end in ("MATCH FOUND", "HIT", "DONE") and GAME.used, ("a missed click, and the run goes on", start.__name__, end, text))
+    n = len(GAME.used)
+    # the game misses the right-click that takes the orb off, too
+    end, text, log, st = run(start, Game(thing(), {1}, skill=True, deaf_right={1}))
+    check(end in ("MATCH FOUND", "HIT", "DONE") and len(GAME.used) == n, ("and that one", start.__name__, end, text, GAME.used))
+    run(start, Game(thing(), {1}, stop_at=1, skill=True))
+    # a game that gets to every click 0.1 s later: the app waits long enough for that, also around the right-click on the item
+    end, text, log, st = run(start, Game(thing(), {1, 2}, late=100))
+    check(end in ("MATCH FOUND", "HIT", "DONE") and len(GAME.used) == n, ("late clicks", start.__name__, end, text, GAME.used))
+    for how in (dict(late=100), dict(slow=100), dict(slow=250)):
+        run(start, Game(thing(), then=a.stop_event.set, **how))
+    run(start, Game(thing(), then=a.stop_event.set, deaf_right={1}))
+    end, text, log, st = run(start, Game(thing(), skill=True, then=a.stop_event.set))
+    check(end == "STOPPED" and not GAME.used and "right-click its stack" in text, (start.__name__, end, text))
+# the switch can't work then: found before the first left-click, and said
+end, text, log, used = run(a._launch, Game(Bow(5), skill=True), keep_orb=True)
+check((end, used, GAME.used, GAME.lefts) == ("SKILL ON SHIFT", None, [], 0) and "Keep the orb in hand" in text
+      and text.endswith("Nothing was used."), (end, text, used))
+end, text, log, used = run(a._launch, Game(Bow(5)), keep_orb=True)
+check((end, used) == ("MATCH FOUND", 5), ("no skill there: as before", end, text))
+a.vars["keep_orb"].set(False)
+# Stop, but another window lies over the item: no click on that one, and the text says what to do
+real_at, m.game_at = m.game_at, lambda x, y: False
+GAME = game = Game(Bow(5), then=a.stop_event.set)
+while not a.q.empty():
+    a.q.get_nowait()
+a._launch()
+done = [x for x in iter(lambda: a.q.get_nowait() if not a.q.empty() else None, None) if x[0] == "done"][0]
+check(done[2] == "STOPPED" and not game.rights and not game.shifted and "right-click its stack" in done[4], (done, game.rights))
+m.game_at = real_at
+# the game misses the right-click on the orbs: the item is picked up, and there are no more clicks at its place
+GAME = game = Game(Bow(5), deaf_orb={1})
+a._launch()
+done = [x for x in iter(lambda: a.q.get_nowait() if not a.q.empty() else None, None) if x[0] == "done"][0]
+check(done[2] == "ERROR" and game.lifted and (game.rights, game.lefts) == (0, 1), (done, game.rights, game.lefts))
+# Stop while the app takes the orb off, with the longest wait a player can set: the run ends at once
+class Halt(Game):
+    def take(s, b):
+        super().take(b)
+        if s.rights == 1 and not a.stop_event.is_set():
+            s.stopped = s.ms
+            a.stop_event.set()
+run(a._launch, Halt(Bow(5), {1}), action_max=5000)
+check(GAME.ms - GAME.stopped < 700, ("not ten seconds later", GAME.ms - GAME.stopped))
+a.vars["action_max"].set(360)
 
 # ---- F8 is also the game's screenshot key, and the game misses keys while it saves one: a run keeps F8 to itself ----
 class Kept(Exception): pass
@@ -215,7 +305,7 @@ check("1 of 1 at 120 ms" in log[-1] and "0 of 5 at 240 ms" in log[-1] and "first
 check(a.vars[A].get() == 120, "the player's setting stays as it is")
 end, text, log, used = run(a._launch, Game(Bow(5), slow=330))
 check((end, len(GAME.used)) == ("MATCH FOUND", 5) and "360 ms" in log[1] and "0 of 5 at 360 ms" in log[-1], (end, log))
-end, text, log, used = run(a._launch, Game(Bow(5), slow=9999))
+end, text, log, used = run(a._launch, Game(Bow(5), deaf=range(1, 99)))
 check((end, GAME.lefts, used) == ("STOPPED", 3, 0) and "3 times in a row" in text, ("the stall limit, as before", end, text, used))
 check(not any("Missed clicks" in x for x in log), ("nothing worked, so it isn't the wait: no advice on it", log))
 game = Game(Bow(40), {5, 9, 14, 20}); game.stacks[CHAOS][1] = 40
@@ -233,12 +323,12 @@ for deaf in ({1}, {2}, {1, 3}, {1, 2}):
     end, text, log, st = run(a._ta_launch, Game(Bow(white=True), deaf), ta_mode="single")
     check((end, st["trans"], st["augs"]) == ("HIT", 1, 1) and GAME.used == ["Orb of Transmutation", "Orb of Augmentation"], (deaf, end, text, st, GAME.used))
     check(not any("empty" in x for x in log), ("the stack isn't empty", log))
-end, text, log, st = run(a._ta_launch, Game(Bow(white=True), slow=9999))
+end, text, log, st = run(a._ta_launch, Game(Bow(white=True), deaf=range(1, 99)))
 check((end, GAME.lefts, st["trans"]) == ("STOPPED", 3, 0) and "missed" in text, (end, text, GAME.lefts))
 for deaf in ({1}, {2, 3}):
     end, text, log, st = run(a._wr_launch, Game(Stone(), deaf))
     check((end, st["chaos"]) == ("DONE", len(GAME.used)) and COLD in GAME.item.text(), (deaf, end, text, st, GAME.used))
-end, text, log, st = run(a._wr_launch, Game(Stone(), slow=9999))
+end, text, log, st = run(a._wr_launch, Game(Stone(), deaf=range(1, 99)))
 check((end, GAME.lefts, st["chaos"]) == ("STOPPED", 3, 0), (end, text))
 # several stacks: the next one is for when a stack is empty, not for missed clicks
 a.vars["stash_x1"].set(300); a.vars["stash_y1"].set(400); a.vars["stash_x2"].set(1100); a.vars["stash_y2"].set(1200)
@@ -271,6 +361,12 @@ try:
     check(False, "a missed scroll stops the bench")
 except m.BN.Stop:
     check(GAME.hand is None and not GAME.keys and not GAME.lifted, "nothing on the mouse")
+GAME = Game(Unknown(), deaf_orb={1})
+try:
+    hands.identify(SPOT, GAME.item.text())
+    check(False, "a missed right-click stops it, too")
+except m.BN.Stop:
+    check(GAME.lifted and not GAME.rights and not a._in_hand, ("no more clicks where the item was", GAME.rights))
 
 # ---- the craft log counts orbs that were used ----
 import tempfile
@@ -303,6 +399,8 @@ end, text, log, used = run(a._launch, Game(Bow(5)))
 check(set(GAME.rests) == {30} and set(GAME.held_for) == {50}, ("as before", GAME.rests, set(GAME.held_for)))
 end, text, log, used = run(a._launch, Game(Bow(5)), aim_ms=90, hold_ms=200)
 check(end == "MATCH FOUND" and set(GAME.rests) == {90} and set(GAME.held_for) == {200}, (GAME.rests, GAME.held_for))
+end, text, log, used = run(a._launch, Game(Bow(5), {2}), aim_ms=90, hold_ms=200)
+check(end == "MATCH FOUND" and GAME.rights and set(GAME.rests) == {90}, ("the right-click on the item, too", GAME.rests))
 run(a._ta_launch, Game(Bow(white=True)), ta_mode="single")
 check(set(GAME.rests) == {90} and set(GAME.held_for) == {200}, ("Transmute & Augment too", GAME.rests, GAME.held_for))
 run(a._wr_launch, Game(Stone()))

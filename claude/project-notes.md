@@ -714,7 +714,9 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   nothing (the next try starts with a fresh right-click) and when the app closes. `let_go` works in a screen corner too.
 - It is pressed again right before every click: had the player tapped Shift, the orb is gone and a plain click would pick the
   item up. With Shift down that click does nothing.
-- What the game does is in docs/crafting_mechanics.md. A skill on Shift is the one known risk, so the tooltip says so.
+- What the game does is in docs/crafting_mechanics.md. With a skill on Shift the switch can't work: pressing Shift closes the stash.
+  The run copies the item once after Shift first goes down, and stops before the first left-click when nothing comes
+  (`_ShiftSkill`, "SKILL ON SHIFT", nothing used). The tooltip says it, too.
 - Tried in the game with 13 Chaos Orbs (claude_test\ingame_shift.py and ingame_keep.py): 0.87 s per orb with a right-click each
   time, 0.70 s with Shift held (about 0.99 and 0.82 s with the app's own waits). With the finished switch: F10 and F8 while
   Shift is down, and Shift tapped 0.03 s before a click. The item stayed in place and Shift was up afterwards.
@@ -725,9 +727,13 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 - **Bug in every version up to 0.18.0:** when the game missed one left-click, the orb stayed on the mouse. The retry's right-click put
   it back and the left-click after it picked the item up: "No item under the Item position any more". Shown in the game with the
   app's own steps (claude_test\ingame_miss.py). Transmute & Augment and waystones went on to the next stack and did the same.
-- Now `_drop_orb` takes the orb off the mouse (Shift down for `TAP` = 0.1 s) after a missed click, at the end of every run and when the
-  app closes. `_in_hand` says whether one can be there: True after the right-click, "maybe" after the left-click until the item
-  shows a new roll. If a run ended between the two clicks, its message says how to put the orb back.
+- Now `_drop_orb` takes the orb off the mouse after a missed click and at the end of every run: a right-click on the item
+  (`_item_at`), twice, since the game can miss one of them and it does nothing without an orb. `_in_hand` says whether one can be
+  there: True after the right-click on the orb, "maybe" after the left-click until the item shows a new roll, False when nothing is at
+  the item's place any more (then no more clicks there). If a run ended between the two clicks, its message says how to put the orb
+  back. At the end of a run nothing is clicked when another window lies over the item (`game_at`, Windows only).
+- Not with a short press of Shift, as first built this morning: the owner put a skill on Shift, and one press closed his stash. Shift
+  is only pressed with the switch above, and with the mouse in a screen corner (emergency stop: no more clicks there).
 - An item that looks the same isn't always a missed click: a Chaos Orb can bring the same roll again. `_same_roll` reads the stack:
   one less = used. So "Chaos used", the luck card, the craft log's uses and the player's maximum go by orbs really used.
 - After a miss the same stack is tried again: Chaos spam up to the stall limit, Transmute & Augment and waystones 3 times
@@ -744,11 +750,14 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 - The same on the other two pages, 09:40 with the owner there (claude_test\ingame_two.py): a white ring on Transmute & Augment and two
   waystones in the inventory grid, the first click with each orb on each item missed. 1 Transmutation, 1 Augmentation (the last one of
   its stack) and 2 Chaos Orbs used, as the pages said. Nothing moved, nothing stayed on the mouse. A miss costs about 4 seconds.
+- With a skill on Shift (Bone Cage), 10:25 (claude_test\ingame_cancel.py found the way, ingame_fix.py tried it): a missed click on
+  Chaos spam and on a waystone, Stop right after the right-click on the orb, and the switch. 2 Chaos Orbs, as the pages said.
   Not tried in the game: a PC that really is slow, the corner, a Mac.
+- Found on the way: the text under LIVE STATUS was cut off on small screens with larger Windows text. It follows its card now.
 - Found on the way, there since 0.10.0: the craft log's line for a Transmute & Augment run with picked stats had the item type,
   stats and stop number of Chaos spam. `_clog_start` takes the page's own now.
 - Test scripts for the PC: `app.clog.enabled = False` doesn't keep them out of the owner's craft log, every start switches it on again.
   Use `app.vars["craft_log"].set(False)`. The runs in his log up to 23 Dec 09:40 are such tests (real orbs, real rolls).
 - Seen, not changed: stopped in the middle of an orb, Transmute & Augment, waystones and routes leave that orb out of their count.
-- Tests: tests/smoke_waits.py. 8,000 random runs with missed clicks, same rolls, stops and small stacks were compared with what
-  the fake game used (not in the repo).
+- Tests: tests/smoke_waits.py. 17,000 random runs with missed and late clicks, same rolls, stops, small stacks and a skill on Shift
+  were compared with what the fake game used (not in the repo).

@@ -128,6 +128,24 @@ def let_go(key):
         pyautogui.FAILSAFE = corner
 
 
+def game_at(x, y):
+    """Is the game's window at this spot of the screen? True when that can't be told (only Windows says it)."""
+    if not IS_WIN:
+        return True
+    try:
+        import ctypes
+        from ctypes import wintypes as T
+        u = ctypes.WinDLL("user32")                   # not ctypes.windll: these types are only for here
+        u.WindowFromPoint.argtypes, u.WindowFromPoint.restype = [T.POINT], T.HWND
+        u.GetAncestor.argtypes, u.GetAncestor.restype = [T.HWND, T.UINT], T.HWND
+        u.GetWindowTextW.argtypes = [T.HWND, T.LPWSTR, ctypes.c_int]
+        title = ctypes.create_unicode_buffer(200)
+        u.GetWindowTextW(u.GetAncestor(u.WindowFromPoint(T.POINT(int(x), int(y))), 2), title, 200)
+        return title.value.strip().lower().startswith("path of exile 2")
+    except Exception:
+        return True
+
+
 def send_copy(hold=COPY_HOLD):
     """Press the game's advanced item copy: each key down, a short hold, then each key up, last first. The keys always
     go up, even after an error. Never in the Safe edition."""
@@ -1970,8 +1988,7 @@ class App(tk.Tk):
                        "It usually means that the game misses the clicks.")
         tipped(f2, ttk.Checkbutton, "Right-clicks the Chaos Orb once, then holds Shift as you would by hand: about a fifth less "
                                     "time per orb, and a missed click can't pick your item up. The item is still read after every "
-                                    "orb. Leave it off if you have a skill on Shift: the game can use that skill, and your "
-                                    "character walks away from the stash.",
+                                    "orb. Leave it off if you have a skill on Shift: using it closes your stash.",
                text="Keep the orb in hand (hold Shift)",
                variable=self.vars["keep_orb"]).grid(row=5, column=0, columnspan=7, sticky="w", pady=(6, 0))
 
@@ -2053,7 +2070,7 @@ class App(tk.Tk):
         v = {}
         v["status_lbl"] = tk.Label(f, text="IDLE", bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 20), anchor="w")
         v["status_lbl"].grid(row=1, column=0, columnspan=len(stat_names), sticky="w")
-        v["detail_lbl"] = ttk.Label(f, text="Ready.", style="Muted.TLabel", wraplength=560, justify="left")
+        v["detail_lbl"] = self._fit_wrap(ttk.Label(f, text="Ready.", style="Muted.TLabel", wraplength=300, justify="left"), 14)
         v["detail_lbl"].grid(row=2, column=0, columnspan=len(stat_names), sticky="w", pady=(0, 8))
         v["stats"] = [self._stat(f, 3, i, n) for i, n in enumerate(stat_names)]
         v["progress"] = ttk.Progressbar(f, mode="determinate", maximum=100)
@@ -11924,25 +11941,43 @@ class App(tk.Tk):
             raise _Stopped()
 
     def _drop_orb(self, missed=False):
-        """Nothing on the mouse after this: when Shift goes up the game drops the orb. If it isn't held, it goes down for a moment, but
-        only when an orb can be in hand: the run ended between the two clicks, or the game missed the second one (missed: for sure).
-        Left there, the next right-click would only put the orb back, and the click after it pick the item up (seen in the game,
-        23 Dec 2026)."""
-        held, hand = self.__dict__.pop("_orb_held", False), self.__dict__.pop("_in_hand", False)
-        if not held and (hand or missed):
-            shift_down(corner=True)
-            held = time.time()
+        """Nothing on the mouse after this. An orb held with Shift goes when Shift goes up. Else a right-click on the item takes it off,
+        and does nothing without one (tried in the game, 23 Dec 2026). Only when an orb can be in hand: the run ended between the two
+        clicks, or the game missed the second one (missed: for sure). Left there, the next right-click would only put the orb back, and
+        the click after it pick the item up. Not with a press of Shift: a skill on that key closes the stash."""
+        held, hand = self.__dict__.pop("_orb_held", False), self.__dict__.get("_in_hand", False)
         if held:
             time.sleep(min(TAP, max(0, held + TAP - time.time())))    # too short, and the game misses it (as with the copy keys)
             let_go("shift")
+        elif (hand or missed) and SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
+        elif (hand or missed) and self.__dict__.get("_item_at"):
+            x, y, aim, wait, most = self._item_at
+            nap = self._sleep if missed else lambda ms: time.sleep(min(ms, 500) / 1000)       # a run that is over isn't stopped again
+            nap(wait)                                 # the game may still be at the click before
+            for _ in range(2):                        # the game can miss one of these, too
+                pyautogui.moveTo(x, y)
+                nap(aim)
+                release_modifiers()
+                pyautogui.click(button="right")
+                nap(max(wait, most) if missed else wait)
+        self._in_hand = False
 
     def _hand_free(self, result):
         """At the end of every run: nothing stays on the mouse, where the player's next click would use it. result: (label, color,
-        detail). When the run ended between the two clicks the detail says what to do if the game didn't notice (it isn't in front
-        after a click on the app's Stop button)."""
-        hand = self.__dict__.get("_in_hand") is True
-        self._drop_orb()
-        return result[:2] + (result[2] + " If an orb hangs on your mouse now, right-click its stack to put it back.",) if hand else result
+        detail). When the run ended between the two clicks, or no click is possible any more, the detail says what to do."""
+        hand = self.__dict__.get("_in_hand", False)
+        tell = hand is True
+        try:
+            if hand and not self.__dict__.get("_orb_held") and not game_at(*self._item_at[:2]):
+                self._in_hand, tell = False, True     # another window lies over the item
+            self._drop_orb()
+        except Exception:                             # the mouse is in a screen corner (the emergency stop): it stays there
+            shift_down(corner=True)
+            time.sleep(TAP)
+            let_go("shift")
+            self._in_hand, tell = False, True
+        return result[:2] + (result[2] + " If an orb hangs on your mouse now, right-click its stack to put it back.",) if tell else result
 
     def _same_roll(self, cfg):
         """The item is as it was. True: the orb was used and brought the same roll again (its stack has one less). False: the game missed
@@ -11978,6 +12013,7 @@ class App(tk.Tk):
                        f"To start with {last} ms, make it the first number of Wait after each click in Settings."), BLUE))
 
     def destroy(self):
+        self._in_hand = False                         # no more clicks
         self._drop_orb()                              # closed in the middle of a run: Shift would stay down in Windows
         super().destroy()
 
@@ -12001,6 +12037,8 @@ class App(tk.Tk):
         """_read_result_raw, then the craft log gets the roll (what self._use_ctx says was just used). Returns (text, whether the orb
         was used): False means that the game missed a click."""
         text, changed = self._read_result_raw(x, y, before, cfg)
+        if not text:
+            self._in_hand = False                     # the click picked the item up or the stash is closed: no more clicks there
         if text and not cfg.get("dry_run"):
             changed = changed or self._same_roll(cfg)
             n = cfg.setdefault("clicks", {}).setdefault(cfg.get("action_ms", 0), [0, 0])     # orbs and misses with this wait
@@ -12078,6 +12116,7 @@ class App(tk.Tk):
         self._sleep(cfg.get("aim_ms", 30))
         if not cfg["dry_run"]:
             release_modifiers()
+            self._item_at = ix, iy, cfg.get("aim_ms", 30), cfg["action_ms"], cfg.get("action_max", 0)
             self._in_hand = True
             pyautogui.click(button="right")
         self._sleep(cfg["action_ms"])
@@ -12264,11 +12303,17 @@ class App(tk.Tk):
             self._sleep(cfg.get("aim_ms", 30))
             if not cfg["dry_run"]:
                 release_modifiers()
+                self._item_at = cfg["item_x"], cfg["item_y"], cfg.get("aim_ms", 30), cfg["action_ms"], cfg.get("action_max", 0)
                 self._in_hand = True
                 pyautogui.click(button="right")
             self._sleep(cfg["action_ms"])
             if cfg.get("keep_orb") and not cfg["dry_run"]:
                 self._hold_orb()
+                if not cfg.get("shift_works"):        # once in a run: a skill on Shift has closed the stash by now
+                    if not self._copy_item(cfg):
+                        self._in_hand = False         # it goes when Shift goes up
+                        raise _ShiftSkill()
+                    cfg["shift_works"] = True
         pyautogui.moveTo(cfg["item_x"], cfg["item_y"])
         self._sleep(cfg.get("aim_ms", 30))
         if not cfg["dry_run"]:
@@ -12370,6 +12415,10 @@ class App(tk.Tk):
                                                  "and is still in place.")
             else:
                 result = ("NO CHAOS ORB", RED, e.text() + " Nothing was clicked.")
+        except _ShiftSkill:
+            result = ("SKILL ON SHIFT", RED, "Your item can't be read any more since the app pressed Shift. Most likely you have a skill on "
+                                             "Shift: using it closes your stash. Turn off \"Keep the orb in hand\", or take the skill off "
+                                             "Shift. Nothing was used.")
         except _Stopped:
             result = ("STOPPED", ACCENT, f"Stopped by you after {used} round(s) of the dry run: nothing was used."
                       if cfg.get("dry_run") else f"Stopped by you after {used} Chaos Orb(s).")
@@ -13498,7 +13547,9 @@ class _BenchHands:
         self.app._apply_orb(*scroll, *spot, self.cfg, checked=True)
         text, changed = self.app._read_result_raw(*spot, text, self.cfg)
         if not changed or not text:
-            self.app._drop_orb(missed=True)
+            if text:                                  # else the item was picked up: no more clicks there
+                self.app._drop_orb(missed=True)
+            self.app._in_hand = False
             raise BN.Stop("STOPPED", "The scroll didn't identify the new item. Check the Scroll of Wisdom position.")
         return text
 
@@ -14032,6 +14083,10 @@ class _Gone(Exception):
 
 class _Stuck(Exception):
     """An orb changed nothing on the item, three times in a row."""
+
+
+class _ShiftSkill(Exception):
+    """The item can't be read any more since Shift went down: a skill on that key closed the stash."""
 
 
 class _NoOrb(Exception):
