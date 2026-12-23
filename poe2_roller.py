@@ -6469,9 +6469,9 @@ class App(tk.Tk):
                         text, info, rd = read(x, y)
                         if not text:
                             raise _Gone()
-                        why = refused_for(info, rd) or (rd["rarity"] != "rare" and not cfg["dry_run"] and "another one now")
+                        why = refused_for(info, rd) or (rd["rarity"] != "rare" and not cfg["dry_run"] and "it isn't rare any more")
                         if why:
-                            result = ("SKIPPED", RED, f"The item under the position is {why}. Nothing more was used.")
+                            result = ("SKIPPED", RED, f"The item changed while the run was paused: {why}. Nothing more was used.")
                             return
                     if good(text, rd):
                         ok = True
@@ -9270,7 +9270,8 @@ class App(tk.Tk):
 
     def _luck_goal(self):
         """What the cost on the Chaos spam page is for."""
-        return dict({k: str(self.vars[k].get()) for k in ("need", "est_variant", "item_class", "est_ilvl", "est_fractured")},
+        return dict({k: str(self.vars[k].get()) for k in ("need", "est_variant", "item_class", "est_ilvl", "est_fractured",
+                                                             "est_chaos_tier")},
                     stats=[t.describe() for t in self.targets])
 
     def _luck_after_chaos(self, used, label):
@@ -12261,7 +12262,7 @@ class App(tk.Tk):
             if self.clog.run is not None:
                 self.clog.run["estimate"] = ""
             if self.__dict__.get("_run_goal"):
-                self._run_goal["res"] = None
+                self._run_goal.update(res=None, est_chaos_tier=tier)
         self.update_estimate()
         self.rx_refresh("chaos")
         self._log(f"Your stack is {self.chaos_name()} Orbs: the cost goes by those now.", MUTED)
@@ -12556,6 +12557,8 @@ class App(tk.Tk):
         if any(TL.run_omen_slot(st) for st in steps):
             self._log("Omens: keep them in your inventory, all switched off (no red border). The app switches on the one a step needs, "
                       "and off again afterwards.", BLUE, kind="pl")
+        elif steps:
+            self._log("Make sure that no omen in your inventory is switched on (red border): an orb would use it up.", BLUE, kind="pl")
         self.worker = threading.Thread(target=self._pl_run, args=(cfg, steps, list(self.targets), cells), daemon=True)
         self.worker.start()
 
@@ -12593,7 +12596,9 @@ class App(tk.Tk):
         part = None if self.__dict__.get("_omen_blind") else screen_part(x, y, self.OMEN_VIEW)
         if not part or len(set(part)) < 10:           # one colour: the screen can't be read
             return None, None
-        return TL.omen_on(part, 2 * self.OMEN_VIEW), part
+        on = TL.omen_on(part, 2 * self.OMEN_VIEW)
+        self._omen_red = self.__dict__.get("_omen_red") or on                 # seen once: from then on "no border" can be trusted
+        return on, part
 
     def _omen_switch(self, name, on, cfg):
         """Makes sure that this omen of the route is on, or off. Clicks only when it isn't yet. False when it can't be done."""
@@ -12611,14 +12616,19 @@ class App(tk.Tk):
                 if self._omen_look(x, y)[0] == on:
                     break
             if n == 3:
+                self._omens[name] = not on
                 return False
-            self._click_at(x, y, "right", cfg)
+            release_modifiers()
+            self._omens[name] = not (self._omens.get(name, False) if now is None else now)        # known also when Stop comes right now
+            self._omen_pic = name, before
+            pyautogui.click(button="right")
+            self._sleep(cfg["action_ms"])
             waited, (now, after) = 0, self._omen_look(x, y)
             while now is not None and now != on and waited < cfg["verify_ms"]:
                 self._sleep(60)
                 waited += 60
                 now, after = self._omen_look(x, y)
-            if now is None or now != on and before and TL.points_changed(before, after, 2 * self.OMEN_VIEW) > 60:
+            if now is None or on and not now and before and TL.points_changed(before, after, 2 * self.OMEN_VIEW) > 60:
                 self._omen_blind = True               # something changed, but not to the game's red: from here on the clicks count
                 break
         self._omens[name] = on
@@ -12643,11 +12653,25 @@ class App(tk.Tk):
                 now = self._omen_look(x, y)[0]
                 if now is not None:
                     self._omens[name] = now
+                if not self.__dict__.get("_omen_red"):        # then the stacks tell whether one was used that shouldn't be
+                    self._omen_left[name] = orb_stack(self._copy_at(x, y, cfg, quick=True))[0]
+
+    def _omens_wrong(self, want, cfg):
+        """After an orb, as long as no red border was ever seen: [(another omen of the route that it used up, too, how many)]."""
+        out = []
+        for name, had in self._omen_left.items():
+            if name != want and had and (self._omen_blind or not self._omen_red):
+                left = orb_stack(self._copy_at(*cfg["pos"][name], cfg, quick=had < 2))[0]
+                if left < had:
+                    out.append((name, had - left))
+                    self._omen_left[name], self._omens[name] = left, left > 0
+        return out
 
     def _pl_paused(self, steps, cfg):
         """_wait_if_paused for a route: its omens are off meanwhile, or the player's own orbs would use one up."""
-        if self.pause_event.is_set():
-            self._omens_only(None, cfg)
+        stuck = self._omens_only(None, cfg) if self.pause_event.is_set() else None
+        if stuck:
+            self.q.put(("log", f"Your {stuck} is still switched on (red border): your own orbs would use it.", ACCENT))
         paused = self._wait_if_paused()
         if paused:
             self._omens_seen(steps, cfg)
@@ -12657,33 +12681,40 @@ class App(tk.Tk):
         """At the end of a route its omens go off, or the player's next orb would use one up. result: (label, color, detail)."""
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
-        on = [n for n, x in self._omens.items() if x]
-        left = list(on) if result[0] in ("ABORTED", "ERROR") else []          # no more clicks: the corner, or the item hangs on the mouse
-        for name in on if not left else ():
+        on, left = [], []
+        for name, believed in self._omens.items():
+            if result[0] in ("ABORTED", "ERROR"):     # no more clicks: the mouse is in a screen corner, or the item hangs on it
+                left += [name] * believed
+                continue
             try:
                 x, y = cfg["pos"][name]
-                now = True if game_at(x, y) else None
-                for _ in range(3):
-                    if not now:
-                        break
+                now = believed
+                if game_at(x, y):
                     pyautogui.moveTo(x, y)
-                    time.sleep(max(60, cfg.get("aim_ms", 30)) / 1000)
-                    now = self._omen_look(x, y)[0]
-                    if now is not False:
+                    time.sleep(0.15)                  # the border of a click just before takes 0.1 s
+                    seen, part = self._omen_look(x, y)
+                    last, pic = self.__dict__.get("_omen_pic", (None, None))
+                    if believed and seen is False and last == name and pic and TL.points_changed(pic, part, 2 * self.OMEN_VIEW) > 60:
+                        self._omen_blind, seen = True, None                   # on, in another color
+                    now = believed if seen is None else seen
+                    for _ in range(3):
+                        if not now:
+                            break
+                        on += [name] * (name not in on)
                         release_modifiers()
                         pyautogui.click(button="right")
                         time.sleep(0.4)
                         now = self._omen_look(x, y)[0] or False               # can't be seen: the click counts
-                if now is not False:
-                    left.append(name)
+                left += [name] * now
             except Exception:                         # the mouse is in a screen corner now
-                left.append(name)
+                left += [name] * believed
         self._omens = {}
         if left:
             return result[:2] + (result[2] + f" Your {' and '.join(left)} {'is' if len(left) == 1 else 'are'} still switched on (red "
                                  "border): right-click to switch it off, or your next orb uses it.",)
         if on:
-            self.q.put(("log", f"Switched off again: {', '.join(on)}.", MUTED))
+            self.q.put(("log", f"Switched off: {', '.join(on)}." + (" Check that there's no red border: the app can't see it here."
+                                                                    if self._omen_blind or not self._omen_red else ""), MUTED))
         return result
 
     def _pl_one(self, cfg, steps, targets, ix, iy, used, cnt):
@@ -12778,7 +12809,7 @@ class App(tk.Tk):
                     if not cfg["dry_run"] and omen.lower() not in held.lower():
                         return ("fatal", "STOPPED", ACCENT, f"{label}: no {omen} at its position (out of them, or "
                                 "the position is wrong). Nothing was used for this step.")
-                    had = orb_stack(held)[0]
+                    had = self._omen_left[omen] = orb_stack(held)[0]
                 if not cfg["dry_run"]:
                     stuck = self._omens_only(omen, cfg)
                     if stuck:
@@ -12796,33 +12827,41 @@ class App(tk.Tk):
                 if omen and new and changed and spent:
                     # a real check, not only the border: is one of the stack gone?
                     left = orb_stack(self._copy_at(*pos[omen], cfg, quick=had < 2))[0]
-                    self._omens[omen] = 0 < left < had
+                    self._omens[omen], self._omen_left[omen] = 0 < left < had, left
                     gone = [omen] if left >= had else []
+                more = self._omens_wrong(omen, cfg) if new and changed and spent else []
+                for x, k in more:
+                    used[x] = used.get(x, 0) + k
                 for x in gone:
                     used[x] -= 1
                     if not used[x]:
                         del used[x]
                 cnt["total"] -= slot in gone
-                if gone:
+                if gone or more:
                     push(i + 1)
+                without = f" This {slot} was used without your {omen}: none of them is gone." if omen in gone and changed and new else ""
+                too = f" This {slot} used your {more[0][0]}, too: it was still switched on." if more else ""
                 if not new:
                     return ("fatal", "ERROR", RED, "No item under the Item position any more: " + GONE)
                 if spent:
-                    self.clog.roll("Run route", " + ".join(x for x in spent if x not in gone or x == slot), text, new, changed)
+                    self.clog.roll("Run route", " + ".join([x for x in spent if x not in gone or x == slot] + [x for x, _k in more]), text, new,
+                                   changed)
                 info, hits = look(new)
                 if info["item_class"] and cls and info["item_class"] != cls:
                     return ("fatal", "ERROR", RED, f"A different item ({info['item_class']}) is under the Item "
                                                    "position now. Stopped.")
                 if len(hits) >= need:
-                    return ("hit", "MATCH FOUND", ACCENT, f"Hit after {cnt['total']} use(s): {hit_text(hits)}")
+                    return ("hit", "MATCH FOUND", ACCENT, f"Hit after {cnt['total']} use(s): {hit_text(hits)}" + ("." + without + too) * bool(without + too))
                 if cfg["dry_run"]:
                     break                                        # one look per step: nothing changes anyway
                 if not changed:
                     return ("fatal", "STOPPED", ACCENT, f"{label}: the item did not change. The {slot} position is wrong, or the game "
                             "missed a click (try larger waits in Settings).")
-                if gone:
-                    return ("fatal", "STOPPED", ACCENT, f"{label}: this {slot} was used without your {omen}, none of them is gone. It was "
-                            "switched on before the run, or the game missed the click. Make sure it's off (no red border) and start again.")
+                if without:
+                    return ("fatal", "STOPPED", ACCENT, f"{label}:{without}{too} It was switched on before the run, or the game missed the "
+                            "click. Make sure it's off (no red border) and start again.")
+                if too:
+                    return ("fatal", "STOPPED", ACCENT, f"{label}:{too} Make sure it's off (no red border) and start again.")
                 text = new
                 if rep == "Until a stat lands" and len(hits) > before:
                     break
@@ -12836,7 +12875,7 @@ class App(tk.Tk):
         """Run the route on one item (cells None) or on every chosen cell [(row, col, x, y)] of the inventory or a
         stash tab: each base gets the whole route; empty cells and other item types are skipped."""
         q = self.q
-        self._orb_left, self._omens, self._omen_blind = {}, {}, False
+        self._orb_left, self._omens, self._omen_left, self._omen_blind, self._omen_red, self._omen_pic = {}, {}, {}, False, False, (None, None)
         used = {}
         cnt = {"total": 0, "item": 0, "items": len(cells or []), "hits": 0, "had": 0}      # had: finished before the first orb
         result = ("STOPPED", ACCENT, "Stopped.")

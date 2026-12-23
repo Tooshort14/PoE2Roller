@@ -733,7 +733,9 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 - `_omen_look` reads the screen around the omen (`screen_part`, Windows' own GDI, no Pillow) and `TL.omen_on` looks for the red border.
   `_omen_switch` clicks only when the omen isn't as it should be, and looks whether it worked. `_omens_only` runs before every orb: this
   omen on, the route's others off. After the orb the stack is read: none gone = the run stops and says so.
-- Where the screen can't be read (Mac, an odd color setting) the app goes by its own clicks: a wrong start is found after one orb.
+- Where the screen can't be read (Mac, an odd color setting) the app goes by its own clicks and reads the stacks of all the route's omens
+  after every orb: a wrong start is found after one orb, and the run stops. 1,400 random runs were compared with what the fake game used.
+- Known: Stop in the middle of an orb can leave the count one off. Omens that aren't in the route can't be checked (the log says so).
 - Off again: at the end of a run, when it's paused, and before a step done by hand. Not with the mouse in a screen corner, with the item
   hanging on the mouse, or under another window: then the text says that the omen is still on.
 - Tried in the game with a magic ring (claude_test\ingame_omens.py): Regal; Stop between omen and orb; the omen on before the start; then

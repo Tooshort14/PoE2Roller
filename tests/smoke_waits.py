@@ -527,6 +527,16 @@ run(a._launch, Game(Bow(5), events=[(4000, pick_another)]))
 a._chaos_tier("Greater"); a._luck_after_chaos(5, "MATCH FOUND")
 check(cards[-1]["share"] is None and "Average" not in cards[-1]["sub"], ("another orb and other stats: unknown, no guess", cards[-1]))
 a.vars["est_chaos_tier"].set("Orb"); a.targets = [phys]
+a._est_res = tries(80)                                  # the player looks at Perfect Chaos Orbs meanwhile, the run goes on with normal ones
+def pick_perfect(): a.vars["est_chaos_tier"].set("Perfect"); a._est_res = tries(5)
+end, text, log, used = run(a._launch, Game(Bow(5), events=[(4000, pick_perfect)]))
+a._luck_after_chaos(used, end)
+check("Average: 80 " in cards[-1]["sub"], ("the orb the run used", cards[-1]))
+a.vars["est_chaos_tier"].set("Orb"); a._est_res = tries(80)
+run(a._launch, Game(Bow(5)))
+a._chaos_tier("Greater"); a._est_res = tries(30); a._luck_after_chaos(5, "MATCH FOUND")
+check("Average: 30 " in cards[-1]["sub"], ("the stack held Greater ones: the average for those", cards[-1]))
+a.vars["est_chaos_tier"].set("Orb")
 
 # ---- the player's own waits ----
 D = m.DEFAULTS

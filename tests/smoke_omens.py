@@ -152,6 +152,39 @@ for sees in EVERY:
     check("switched on" not in text, ("nothing to warn about", text))
 end, text, log, st = go(WHITTLING, OGame(Bow(9), then=when(2, lambda: (GAME.deaf_omen.update(range(1, 99)), a.stop_event.set()))))
 check(end == "STOPPED" and GAME.on and "Omen of Whittling is still switched on" in text, ("the game misses that click: the player is told", text))
+# Stop right after the app's own click on the omen: it knows about that click, and leaves it off
+class StopAt(OGame):
+    """Stop at the n-th right-click on an omen."""
+    def __init__(s, *x, n=1, **k): super().__init__(*x, **k); s.n = n
+    def take(s, b):
+        super().take(b)
+        if s.at in ORB_OF and b == "right" and s.omen_clicks == s.n:
+            a.stop_event.set()
+TWO = [step("Exalted", "sinistral exaltation"), step("Exalted")]
+for sees in EVERY:
+    for n, uses in ((1, 0), (2, 1)):
+        end, text, log, st = go(TWO, StopAt(Open(), n=n, sees=sees))
+        check((end, st["total"]) == ("STOPPED", uses) and not GAME.on, ("nothing stays on", sees, n, end, text, GAME.on))
+    # the game misses the click that switches it off: the next orb must not use one up, and where it can't be seen the run stops and counts it
+    end, text, log, st = go(TWO, OGame(Open(), sees=sees, deaf_omen={2}))
+    right = {"Exalted Orb": 2, "Omen of Sinistral Exaltation": 1 if sees == "clear" else 2}
+    check(st["used"] == right == {"Exalted Orb": len(GAME.used), "Omen of Sinistral Exaltation": 9 - GAME.stacks[LEFT][1]}, (sees, end, text, st, GAME.spent))
+    check(end == ("ROUTE DONE" if sees == "clear" else "STOPPED") and (sees == "clear" or "Omen of Sinistral Exaltation, too" in text), (sees, end, text))
+for sees in ("odd", "black", "none"):                                   # on already when the run starts, and the first step wants none
+    end, text, log, st = go([step("Exalted"), step("Exalted", "sinistral exaltation")], OGame(Open(), on={LEFT}, sees=sees))
+    check((end, st["used"]) == ("STOPPED", {"Exalted Orb": 1, "Omen of Sinistral Exaltation": 1}), (sees, end, text, st))
+# the game misses every click that switches it off when the player pauses, and Resume comes before the app waits: it knows that it's on
+game = OGame(Open(), deaf_omen={2, 3, 4}, events=[(3000, lambda: a.pause_event.set()), (7000, lambda: a.pause_event.clear())])
+end, text, log, st = go([step("Exalted", "sinistral exaltation", "Up to max", 2), step("Exalted")], game)
+check((end, GAME.spent) == ("ROUTE DONE", [["Sinistral"], ["Sinistral"], []]) and any("still switched on" in x for x in log), (end, text, GAME.spent, log))
+# a red border that can be seen never counts as off, whatever else changes on the screen
+real_changed, TL.points_changed = TL.points_changed, lambda *x: 500
+end, text, log, st = go(TWO, OGame(Open(), deaf_omen={2}))
+check((end, GAME.spent) == ("ROUTE DONE", [["Sinistral"], []]) and not GAME.on, (end, text, GAME.spent))
+TL.points_changed = real_changed
+# a hit on an orb that went without its omen says so
+end, text, log, st = go(WHITTLING, OGame(Bow(1), on={WHITTLE}, sees="none"))
+check(end == "MATCH FOUND" and "without your Omen of Whittling" in text, (end, text))
 # with the mouse in a screen corner (the emergency stop) there are no more clicks
 def corner():
     pg.click = pg.moveTo = lambda *x, **k: (_ for _ in ()).throw(FailSafeException())
