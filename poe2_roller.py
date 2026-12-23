@@ -12644,6 +12644,15 @@ class App(tk.Tk):
                 if now is not None:
                     self._omens[name] = now
 
+    def _pl_paused(self, steps, cfg):
+        """_wait_if_paused for a route: its omens are off meanwhile, or the player's own orbs would use one up."""
+        if self.pause_event.is_set():
+            self._omens_only(None, cfg)
+        paused = self._wait_if_paused()
+        if paused:
+            self._omens_seen(steps, cfg)
+        return paused
+
     def _omens_off(self, result, cfg):
         """At the end of a route its omens go off, or the player's next orb would use one up. result: (label, color, detail)."""
         if SAFE:
@@ -12723,12 +12732,10 @@ class App(tk.Tk):
                 if cfg["dry_run"]:
                     q.put(("log", f"{label}: done by hand, skipped in a dry run.", MUTED))
                     continue
-                self._omens_only(None, cfg)                      # the player's own orbs must not use one up
                 self.pause_event.set()
                 q.put(("pl_hand", f"{label}: do this by hand now, then press Resume "
                                   f"({hk_show(HOTKEYS['pause'])}) to go on."))
-                self._wait_if_paused()
-                self._omens_seen(steps, cfg)
+                self._pl_paused(steps, cfg)
                 text = self._copy_at(ix, iy, cfg)
                 if not text:
                     return ("fatal", "ERROR", RED, f"After {label} there is no item under the Item position.")
@@ -12747,10 +12754,7 @@ class App(tk.Tk):
             while n < mx:
                 if cnt["total"] >= cfg["max_total"]:
                     return ("fatal", "STOPPED", ACCENT, f"Used the most allowed ({cnt['total']}) without your goal.")
-                if self.pause_event.is_set():
-                    self._omens_only(None, cfg)
-                if self._wait_if_paused():
-                    self._omens_seen(steps, cfg)
+                if self._pl_paused(steps, cfg):
                     text = self._copy_at(ix, iy, cfg) or text      # paused: look again before clicking
                     info, hits = look(text)
                     if cls and info["item_class"] != cls:
@@ -12862,7 +12866,7 @@ class App(tk.Tk):
         q = self.q
         done = 0
         for n, (r, c, x, y) in enumerate(cells):
-            self._wait_if_paused()
+            self._pl_paused(steps, cfg)
             cnt["item"] = n + 1
             where = f"Cell {c + 1},{r + 1}"
             q.put(("wcell_pl", r, c, "work"))

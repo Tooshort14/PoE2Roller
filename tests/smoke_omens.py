@@ -203,6 +203,20 @@ for sees in EVERY:
     route([step("Exalted", "sinistral exaltation")], cells=[(0, 0) + SPOT, (0, 1, SPOT[0] + 90, SPOT[1])])()
     done = [x for x in iter(lambda: a.q.get_nowait() if not a.q.empty() else None, None) if x[0] == "pl_done"][0]
     check(done[1] == "DONE" and GAME.spent == [["Sinistral"]] * 2 and not GAME.on and not GAME.wrong, (sees, done, GAME.spent))
+# paused between two bases: the omens go off there, too
+seen = []
+GAME = Tab([Open(), Open()], events=resume_later(seen))
+real_pl_one = a._pl_one
+def then_pause(*x):
+    got = real_pl_one(*x)
+    if not seen:
+        a.pause_event.set()
+    return got
+a._pl_one = then_pause
+a.stop_event.clear(); a.pause_event.clear()
+route([step("Exalted", "sinistral exaltation")], cells=[(0, 0) + SPOT, (0, 1, SPOT[0] + 90, SPOT[1])])()
+del a._pl_one
+check(seen[:1] == [set()] and GAME.spent == [["Sinistral"]] * 2, (seen, GAME.spent))
 # ---- a dry run switches nothing and counts nothing ----
 end, text, log, st = go(WHITTLING, OGame(Bow(9)), dry=True)
 check((end, st["used"], st["total"], GAME.omen_clicks, GAME.lefts) == ("DRY RUN DONE", {}, 0, 0, 0), (end, text, st))
