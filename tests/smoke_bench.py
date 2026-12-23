@@ -144,13 +144,15 @@ swaps, left = plan(stack("Lesser Iron Rune", 2))
 check(not swaps and left[0][1] == "no three of them", left)
 # "Stack Size: 1,234/5,000" is one number
 check(BN.look(stack("Flesh Catalyst", "1,234", "5,000")).stack == 1234, "big stacks")
-# two stacks of the same thing: both go in when neither is enough alone; full ones go one at a time
+# stacks of the same thing join in the bench's slots (tried in the game): as many go in as three full stacks
 swaps, left = plan(stack("Storm Rune", 2), stack("Storm Rune", 1))
 check(len(swaps) == 1 and len(swaps[0].things) == 2 and swaps[0].times == 1 and not left, swaps)
 swaps, left = plan(stack("Storm Rune", 10), stack("Storm Rune", 5))
-check(sum(s.times for s in swaps) == 5 and all(len(s.things) <= 3 for s in swaps) and not left, [vars(s) for s in swaps])
+check([(s.times, s.rest, len(s.things)) for s in swaps] == [(5, 0, 2)] and not left, [vars(s) for s in swaps])
 swaps, left = plan(*[stack("Storm Rune", 1)] * 7)
-check([len(s.things) for s in swaps] == [3, 3] and len(left) == 1, swaps)
+check([(s.times, s.rest, len(s.things)) for s in swaps] == [(2, 1, 7)] and not left, [vars(s) for s in swaps])
+swaps, left = plan(*[stack("Storm Rune", 10)] * 4, stack("Storm Rune", 2))
+check([(s.times, s.rest, len(s.things)) for s in swaps] == [(10, 0, 3), (4, 0, 2)] and not left, [vars(s) for s in swaps])
 
 # ---------------------------------------------------------------- the player's own search
 keep = RX.Search('"quantity of waystones"').matches

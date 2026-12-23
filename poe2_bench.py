@@ -28,13 +28,13 @@ class Thing:
     def __init__(self, text, cell=None, raw=None):
         self.text, self.raw, self.cell = text, raw or text, cell
         self.cls = self.rarity = self.name = self.base = self.why = ""
-        self.ilvl = self.tier = self.uses = self.stack = None
+        self.ilvl = self.tier = self.uses = self.stack = self.most = None        # most: a full stack
         self.key = None
 
 
 class Swap:
-    """What goes into the bench at once: `things` (up to three cells, left slot first), Reforge clicked `times` times,
-    `rest` of a stack left over. on: ticked in the list. state: "" until a run gets to it."""
+    """What goes into the bench at once: `things` (three items, left slot first, or stacks of one kind), Reforge clicked
+    `times` times, `rest` of the stacks left over. on: ticked in the list. state: "" until a run gets to it."""
 
     def __init__(self, things, goes_in, comes_out, times=1, rest=0, on=True):
         self.things, self.goes_in, self.comes_out = things, goes_in, comes_out
@@ -97,17 +97,17 @@ def look(text, cell=None, raw=None):
         return int(re.sub(r"\D", "", m.group(1))) if m else None
     t.ilvl = number(r"Item Level: (\d+)")
     t.uses = number(r"(\d+) uses? remaining")
-    t.stack = number(r"Stack Size: ([\d,.\s]+)/.*")
+    t.stack, t.most = number(r"Stack Size: ([\d,.\s]+)/.*"), number(r"Stack Size: .*/([\d,.\s]+)")
     m = re.search(r"\(Tier (\d+)\)", t.base)
     t.tier = int(m.group(1)) if m else None
 
     if t.rarity not in _RARITIES:
         t.key = ("stack", t.name)
         t.why = "" if _made(t.name) else "no recipe the app knows"
-        t.stack = t.stack or 1
+        t.stack, t.most = t.stack or 1, t.most or 1
         return t
     marks = {l.lower() for l in lines}
-    t.stack = None
+    t.stack = t.most = None
     if any(l.startswith("unidentified") for l in marks):       # "Unidentified (Tier 3)" too
         t.why = "not identified"
     elif any(l.endswith("corrupted") for l in marks):
@@ -184,9 +184,15 @@ def plan(things, keep=None):
             groups.setdefault(t.key, []).append(t)
     for key, items in groups.items():
         if key[0] == "stack":
-            items = sorted(items, key=lambda t: (-t.stack, _at(t)))
-            for i in range(0, len(items), SLOTS):
-                some = sorted(items[i:i + SLOTS], key=_at)
+            room, packs = 0, []                         # stacks join in the slots, so as many go in as fit
+            for t in sorted(items, key=lambda t: (-t.stack, _at(t))):
+                if t.stack > room:
+                    packs.append([])
+                    room = SLOTS * t.most
+                packs[-1].append(t)
+                room -= t.stack
+            for some in packs:
+                some.sort(key=_at)
                 times, rest = divmod(sum(t.stack for t in some), SLOTS)
                 if times:
                     swaps.append(Swap(some, f"{times * SLOTS} × {key[1]}", (f"{times} × " if times > 1 else "") + _made(key[1]),
@@ -233,7 +239,7 @@ class Run:
         self.spare = [t for t in spare if t.stack is None]          # single items that can go in with new ones
         self.stacks = {t.cell for t in spare if t.stack is not None}        # stacks may have grown: read again each round
         self.fresh = []
-        self.inside = set()                                         # spots in the bench that hold something right now
+        self.inside = 0                                             # how many items are in the bench right now
         self.refused = set()                                        # keys of what the bench didn't take
         self.stats = {"swaps": 0, "used": 0, "new": 0, "kept": 0}
         self.note = ""
@@ -270,36 +276,71 @@ class Run:
         return None
 
     # ---------- one step each ----------
-    def _put(self, t, spot, where):
-        """An item from the inventory into the bench: it has to show up in `spot`."""
+    def _amount(self, name, enough):
+        """How many of a stackable are in the slots (looks no further once there are `enough`)."""
+        n = 0
+        for spot in self.slots:
+            t = look(self.hands.copy(spot))
+            n += t.stack or 0 if t.name == name else 0
+            if n >= enough:
+                break
+        return n
+
+    def _arrived(self, t, i, total):
+        """Is it in the bench now? A single item shows up in the next slot. A stack joins the ones of its kind there and what
+        doesn't fit goes to an empty slot (tried in the game), so there the amounts have to add up."""
+        if t.stack is None:
+            return self._same(t, self._until(self.slots[i], lambda text: self._same(t, text)))
+        for _ in range(self.LOOKS):
+            if self._amount(t.name, total) >= total:
+                return True
+            self.hands.wait(80)
+        return False
+
+    def _put(self, t, i, total):
+        """An item or stack from the inventory into the bench, as number `i`; `total`: how many of a stackable are in then."""
         for _ in range(2):                              # the second time only when the game missed the first click
             self.hands.move(self.cells[t.cell])
-            self.inside.add(spot)
+            self.inside += t.stack or 1
             self.hands.wait()
-            if self._same(t, self._until(spot, lambda text: self._same(t, text))):
+            if self._arrived(t, i, total):
                 self.taken[t.cell] = False
                 self.stacks.discard(t.cell)
                 return
-            self.inside.discard(spot)
+            self.inside -= t.stack or 1
             if self._empty(self.cells[t.cell]):
-                raise Stop("STOPPED", f"An item left your inventory but isn't in the {where}. Is the bench open, and are the slot "
+                raise Stop("STOPPED", f"{t.name} left your inventory but isn't in the bench. Is the bench open, and are the slot "
                                       "positions right? With the stash open, Ctrl+click puts items there: look in the stash tab "
                                       "you have open.")
-        raise Stop("STOPPED", "The items stay in your inventory. Is the bench open, and are the slot positions right? Nothing "
-                              f"showed up in the {where}.")
+        raise Stop("STOPPED", "The items stay in your inventory. Is the bench open, and are the slot positions right?")
 
-    def _take(self, spot):
-        """Out of the bench, into the inventory. Returns the cell it went to (only looked for with `again`)."""
+    def _take(self, spot, n=1):
+        """Out of the bench, into the inventory: an item, or a stack of `n`. Returns the cell it went to (only looked for with
+        `again`)."""
         cell = self._first_free() if self.again else None
         for _ in range(2):
             self.hands.move(spot)
-            self.inside.discard(spot)
+            self.inside -= n
             self.hands.wait()
             if self._empty(spot):
                 return cell
-            self.inside.add(spot)
+            self.inside += n
         raise Stop("STOPPED", "An item can't be taken out of the bench. Is your inventory full? Take it out by hand, then read your "
                               "items again.")
+
+    def _clear(self, n):
+        """Takes the `n` items or pieces of stacks that are left in the slots out again."""
+        for spot in self.slots:
+            if n <= 0:
+                break
+            text = self.hands.copy(spot) or self.hands.copy(spot)
+            if text:
+                size = look(text).stack or 1
+                n -= size
+                cell = self._take(spot, size)
+                if cell and self._until(self.cells[cell], bool, 2):
+                    self.taken[cell] = True
+                    self.stacks.add(cell)
 
     def _reforge(self):
         """Clicks Reforge and reads the new item. '' when the button did nothing."""
@@ -343,28 +384,28 @@ class Run:
     def _swap(self, s):
         """One row of the list. Returns its state: done, skip (changed since it was read) or refused."""
         for t in s.things:
-            if not self._same(t, self.hands.copy(self.cells[t.cell], sure=True)):
+            text = self.hands.copy(self.cells[t.cell], sure=True)
+            if not self._same(t, text):
                 self.tell("log", f"Left out: {s.goes_in}. The item in row {t.cell[0] + 1}, column {t.cell[1] + 1} changed since "
                                  "you read it.", "warn")
                 return "skip"
-        for t, spot, where in zip(s.things, self.slots, self.WHERE):
-            self._put(t, spot, where)
-        used, stacked = self.slots[:len(s.things)], s.things[0].stack is not None
+            t.stack = look(text).stack                  # a new one may have joined it
+        total = 0
+        for i, t in enumerate(s.things):
+            total += t.stack or 1
+            self._put(t, i, total)
         for n in range(s.times):
             text = self._reforge()
             if not text:
-                for spot in used:
-                    if not self._empty(spot):
-                        self._take(spot)
+                self._clear(total)
                 if n:
                     raise Stop("STOPPED", "Reforge stopped working halfway through a stack. The rest of it is back in your "
                                           "inventory.")
                 self.refused.add(s.things[0].key)
                 self.tell("log", f"The bench doesn't take {s.goes_in}: they're back in your inventory.", "warn")
                 return "refused"
-            if not stacked:
-                self.inside.clear()
-            self.inside.add(self.out)
+            total -= SLOTS
+            self.inside += 1 - SLOTS
             self.stats["swaps"] += 1
             self.stats["used"] += SLOTS
             self.stats["new"] += 1
@@ -373,14 +414,7 @@ class Run:
             cell = self._take(self.out)
             if self.again:
                 self._welcome(text, cell)
-        for spot in used if stacked else ():            # what's left of a stack comes back out
-            self.inside.discard(spot)
-            if not self._empty(spot):
-                self.inside.add(spot)
-                cell = self._take(spot)
-                if cell and self._until(self.cells[cell], bool, 2):
-                    self.taken[cell] = True
-                    self.stacks.add(cell)
+        self._clear(total)                              # what's left of a stack comes back out
         return "done"
 
     def _next_round(self):

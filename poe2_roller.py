@@ -6779,6 +6779,10 @@ class App(tk.Tk):
                 " There's no KEEP search, so every new item goes back in."
             result = ("LIST READY", GREEN, f"{n} three{'s' * (n != 1)} found. Click a row to leave it out, then press Start "
                                            f"({key}).{again}")
+        hidden = sum(why == "not identified" for _t, why in self.bn_left)
+        if hidden:
+            result = result[:2] + (result[2] + f" {hidden} {'isn' if hidden == 1 else 'aren'}'t identified yet: Doryani does that "
+                                   "for free.",)
         self._bn_finished(*result, alert=False)
 
     def _bn_finished(self, label, color, detail, alert=True):

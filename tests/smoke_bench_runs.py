@@ -48,9 +48,10 @@ class Bench:
     still show the old state after something moved there. dead: base types whose button stays dark."""
 
     def __init__(s, inv, is_open=True, lag=0, dead=(), make=None, slots=(None, None, None), out=None, deaf=(), drop=None,
-                 blink=False):
+                 blink=False, tail=False):
         s.inv, s.slots, s.out, s.open, s.lag, s.dead = dict(inv), list(slots), out, is_open, lag, dead
         s.make, s.deaf = make or [], deaf                    # deaf: which clicks the game misses (0 = the first)
+        s.tail = tail                                        # which slot Reforge takes a stackable from first: nobody knows
         s.found, s.blink, s.clicked = False, blink, False    # blink: the first look after a click shows nothing
         s.drop = drop                                        # something else that lands in the inventory during the run
         s.stash, s.lifted, s.mouse, s.keys, s.held, s.late = [], [], (0, 0), set(), None, {}
@@ -85,6 +86,26 @@ class Bench:
         s.inv[cell] = text
         return cell
 
+    def put(s, text):
+        """Ctrl+click from the inventory. A stack joins one of its kind in the slots, the rest goes to the first empty slot
+        (tried in the game, 22 Dec 2026). Returns what doesn't fit."""
+        new = BN.look(text)
+        n = new.stack or 0
+        for i, there in enumerate(s.slots):
+            old = BN.look(there) if there and n else None
+            if old and old.name == new.name and old.stack < old.most:
+                add = min(n, old.most - old.stack)
+                s.slots[i] = stack(new.name, old.stack + add, old.most)
+                n -= add
+                s.moved(SLOTS[i])
+        if new.stack:
+            text = stack(new.name, n, new.most) if n else None
+        if text and None in s.slots:
+            i = s.slots.index(None)
+            s.slots[i], text = text, None
+            s.moved(SLOTS[i])
+        return text
+
     def moved(s, spot):
         s.late[spot] = s.lag
 
@@ -101,10 +122,10 @@ class Bench:
             if kind == "cell" and i in s.inv:
                 if not s.open:
                     s.stash.append(s.inv.pop(i))
-                elif None in s.slots:
-                    n = s.slots.index(None)
-                    s.slots[n] = s.inv.pop(i)
-                    s.moved(SLOTS[n])
+                else:
+                    rest = s.put(s.inv.pop(i))
+                    if rest:
+                        s.inv[i] = rest
             elif kind == "slot" and s.slots[i]:
                 s.free(s.slots[i])
                 s.slots[i] = None
@@ -134,7 +155,7 @@ class Bench:
             if sum(x.stack for x in inside) < 3:
                 return
             need, out = 3, stack({"Lesser Iron Rune": "Iron Rune", "Iron Rune": "Greater Iron Rune"}[t.name])
-            for i, x in enumerate(s.slots):
+            for i, x in sorted(enumerate(s.slots), reverse=s.tail):
                 if x and need:
                     n = BN.look(x).stack
                     s.slots[i] = stack(t.name, n - min(n, need)) if n > need else None
@@ -259,9 +280,14 @@ read({(0, 0): stack("Lesser Iron Rune", 7)})
 run()
 check(GAME.forged == 2 and sorted(GAME.inv.values()) == [stack("Iron Rune", 2), stack("Lesser Iron Rune", 1)], GAME.inv)
 check(GAME.slots == [None] * 3 and GAME.out is None and a.bn_stats["used"] == 6, a.bn_stats)
-read(col(stack("Lesser Iron Rune", 2), stack("Lesser Iron Rune", 2)))
-run()
-check(GAME.forged == 1 and sorted(GAME.inv.values()) == [stack("Iron Rune"), stack("Lesser Iron Rune", 1)], GAME.inv)
+for tail in (False, True):
+    for sizes, forged, rest in (((2, 1), 1, 0), ((2, 2), 1, 1), ((1,) * 7, 2, 1), ((9, 8), 5, 2), ((10, 10, 9), 9, 2)):
+        read(col(*[stack("Lesser Iron Rune", n) for n in sizes]), tail=tail)
+        check(len(a.bn_swaps) == 1 and a.bn_swaps[0].times == forged, (sizes, a.bn_swaps))
+        run()
+        want = [stack("Iron Rune", forged)] + [stack("Lesser Iron Rune", rest)] * bool(rest)
+        check(GAME.forged == forged and sorted(GAME.inv.values()) == want and not any(GAME.slots), (sizes, tail, GAME.inv, GAME.slots))
+        check(status()[0] == "DONE" and a.bn_stats["used"] == 3 * forged, (sizes, status(), a.bn_stats))
 
 # a slow game: the item shows in the slot a moment later, and so does the new one
 read(THREE, lag=2)
