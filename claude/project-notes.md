@@ -741,7 +741,14 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   misses keys meanwhile, so the orb stayed on the mouse. Without a run F8 is the game's as usual.
 - Tried in the game, about 7 Chaos Orbs (claude_test\ingame_waits.py, ingame_drop.py, ingame_stop.py): two missed clicks in a row of
   runs, F8 between the two clicks, F8 with Shift down. The item stayed in place, the count was right, nothing stayed on the mouse.
-  Not tried in the game: a missed click on Transmute & Augment and waystones, a PC that really is slow, the corner, a Mac.
+- The same on the other two pages, 09:40 with the owner there (claude_test\ingame_two.py): a white ring on Transmute & Augment and two
+  waystones in the inventory grid, the first click with each orb on each item missed. 1 Transmutation, 1 Augmentation (the last one of
+  its stack) and 2 Chaos Orbs used, as the pages said. Nothing moved, nothing stayed on the mouse. A miss costs about 4 seconds.
+  Not tried in the game: a PC that really is slow, the corner, a Mac.
+- Found on the way, there since 0.10.0: the craft log's line for a Transmute & Augment run with picked stats had the item type,
+  stats and stop number of Chaos spam. `_clog_start` takes the page's own now.
+- Test scripts for the PC: `app.clog.enabled = False` doesn't keep them out of the owner's craft log, every start switches it on again.
+  Use `app.vars["craft_log"].set(False)`. The runs in his log up to 23 Dec 09:40 are such tests (real orbs, real rolls).
 - Seen, not changed: stopped in the middle of an orb, Transmute & Augment, waystones and routes leave that orb out of their count.
 - Tests: tests/smoke_waits.py. 8,000 random runs with missed clicks, same rolls, stops and small stacks were compared with what
   the fake game used (not in the repo).

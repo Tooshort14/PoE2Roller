@@ -280,6 +280,20 @@ b, c = Bow(9).text(), Bow(1).text()
 for changed in (True, False, True):
     log.roll("Chaos spam", "Chaos Orb", b, c if changed else b, changed)
 check(log.run["uses"] == 2 and [r["changed"] for r in log.rolls()] == ["1", "0", "1"], (log.run, log.rolls()))
+# each page's run is logged with the page's own stats (Transmute & Augment had those of Chaos spam; found 23 Dec 2026)
+a.clog, spam = m.CL.CraftLog(tempfile.mkdtemp()), (a.targets, a.ta_targets)
+ring = [AX.Target(next(f for f in a.affixes.families("Rings") if f.affix == side), ("T1",)) for side in ("Prefix", "Suffix")]
+a.ta_targets = ring
+for k, v in dict(item_class="Bows", est_variant="Warmonger Bow", need="1", ta_item_class="Rings", ta_variant="Ruby Ring", ta_need="2").items():
+    a.vars[k].set(v)
+def logged(start, game):
+    run(start, game)
+    return tuple(a.clog.run[k] for k in ("tool", "item_class", "base", "goal", "need"))
+check(logged(a._ta_launch, Game(Bow(white=True))) == ("Transmute & Augment", "Rings", "Ruby Ring", " + ".join(t.describe() for t in ring), 2),
+      a.clog.run)
+check(logged(a._launch, Game(Bow(5))) == ("Chaos spam", "Bows", "Warmonger Bow", phys.describe(), 1), a.clog.run)
+a.targets, a.ta_targets = spam
+a.vars["ta_need"].set("1"); a.vars["est_variant"].set("")
 
 # ---- the player's own waits ----
 D = m.DEFAULTS

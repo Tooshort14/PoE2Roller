@@ -12848,23 +12848,18 @@ class App(tk.Tk):
         self._clog_refresh()
         self._set_status("CLEARED", MUTED, "Craft log cleared.")
 
-    def _goal_text(self):
-        """The chosen stats as short text, for the craft log."""
-        try:
-            return " + ".join(t.describe() if hasattr(t, "describe") else str(t) for t in self.targets)[:200]
-        except Exception:
-            return ""
-
     def _clog_start(self, tool, estimate=""):
         self.clog.enabled = bool(self.vars["craft_log"].get())
-        card = self.rxg["ta" if tool == "Transmute & Augment" else "chaos"]
+        ta = tool == "Transmute & Augment"                # with stats of its own: a route has those of Chaos spam
+        card = self.rxg["ta" if ta else "chaos"]
         if tool in ("Chaos spam", "Transmute & Augment") and card.on():
             self.clog.start_run(tool, self.vars[f"{card.kind}_rx_cls"].get(), card.base_used, "regex " + card.text()[:200],
                                 "", estimate)
             return
-        cls = self.targets[0].family.cls if self.targets else ""
-        self.clog.start_run(tool, cls, self.vars["est_variant"].get() if "est_variant" in self.vars else "",
-                            self._goal_text(), self._num("need", 1, self.need_max()) if self.targets else "",
+        targets = self.ta_targets if ta else self.targets
+        self.clog.start_run(tool, targets[0].family.cls if targets else "", self.vars["ta_variant" if ta else "est_variant"].get(),
+                            " + ".join(t.describe() for t in targets)[:200],
+                            self._num("ta_need" if ta else "need", 1, self.need_max("ta" if ta else "chaos")) if targets else "",
                             estimate)
 
     def _alert(self, tool, label, detail, hits=0, test=False):
