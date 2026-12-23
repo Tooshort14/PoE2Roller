@@ -6658,8 +6658,8 @@ class App(tk.Tk):
         self._bn_paint()
 
     def _bn_say_left(self):
-        why = Counter(w for _t, w in self.bn_left)
-        self.bn_left_lbl.config(text="Left alone:  " + "  ·  ".join(f"{n} × {w}" for w, n in why.most_common()) if why else
+        why = [f"{n} × {w}".replace(" ", "\u00a0") for w, n in Counter(w for _t, w in self.bn_left).most_common()]
+        self.bn_left_lbl.config(text="Left alone:  " + "\u00a0\u00a0·  ".join(why) if why else         # breaks between reasons
                                 "" if self.bn_swaps else "Mark your items above and press Read items: the threes show up here.")
 
     def _bn_paint(self):

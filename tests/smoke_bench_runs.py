@@ -258,6 +258,9 @@ check(not GAME.log and GAME.inv[(0, 0)] == tablet(2), ("reading never clicks", G
 check(len(a.bn_swaps) == 1 and a.bn_swaps[0].goes_in == "3 × Breach Tablet, magic", a.bn_swaps)
 check([(t.cell, w) for t, w in a.bn_left] == [((0, 5), "no recipe the app knows")], a.bn_left)
 check(status()[0] == "LIST READY" and "1 three" in status()[1] and "Start" in status()[1], status())
+said = a.bn_left_lbl.config.call_args[1]["text"]
+check(said.replace("\u00a0", " ") == "Left alone:  1 × no recipe the app knows" and "no recipe the app knows" not in said,
+      ("one reason stays on one line", said))
 # nothing to do: says so, and Start reads again instead of running
 read({(0, 0): tablet(2)})
 check(status()[0] == "NO THREES" and not a._bn_todo(), status())
