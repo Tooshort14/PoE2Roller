@@ -245,6 +245,8 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   2026-12-22 on the owner's go.
   0.18.0 (My regex on the three rollers; costs, item rules and old prices put right; nothing cut off with display scaling)
   pushed 2026-12-22 on the owner's go, after the runs with real orbs.
+  0.19.0 (Forgemaster's Bench; orb held with Shift; own click delays; T1 of rune stats, missed clicks, omens in Run in game,
+  late server answers, counts) pushed 2026-12-23 on the owner's go, after the runs with real orbs and omens.
   0.14.0 (step-by-step Craft planner: desecration, Forgemarks, Bloodmarks, Arcane Flux, upgrades, live base prices,
   faster Find routes) released 2026-12-19 on the owner's go.
 - 2026-12-17 evening, after v0.11.0 (not pushed): **My shop** page (Trade & Maps, `poe2_shop.py`, test
@@ -655,7 +657,7 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   `app.after(ms, app.quit); app.mainloop()`, not `update()` in a loop: background results only arrive in `mainloop`.
   Point `m.CONFIG_FILE` at a temp file first. The fonts are stand-ins, so check cut-off text on the PC too.
 
-## Forgemaster's Bench (2026-12-22/23, silverion's idea; local until the owner says push)
+## Forgemaster's Bench (2026-12-22/23, silverion's idea; in 0.19.0)
 
 - silverion asked for a 3-to-1 looper on Discord. Owner's choices: a list first, nothing happens until Start; items that
   match the player's own search never go in; everything that takes one inventory cell; and a switch, off by default,
@@ -682,7 +684,7 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   also before letting go of a key, so Ctrl or Alt stayed down in Windows after that emergency stop. `let_go` fixes it for
   every key the app holds.
 
-## One name, several tiers or stats (2026-12-23, Hoody's report; local until the owner says push)
+## One name, several tiers or stats (2026-12-23, Hoody's report; in 0.19.0)
 
 - A player picked T1 Projectile Skills (+2) on gloves with Kolr's Hunt; the run stopped at +1 and called it a match. Cause:
   `target_hit` judged the tier by the affix name, and rune stats have one name for all tiers. In every version with rune
@@ -709,7 +711,7 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   Chaos Orbs. Owner's decision.
 - Not tried in the game (no such gloves here).
 
-## Keep the orb in hand (Shift) on Chaos spam (2026-12-23, Hoody's wish; local until the owner says push)
+## Keep the orb in hand (Shift) on Chaos spam (2026-12-23, Hoody's wish; in 0.19.0)
 
 - Switch "Keep the orb in hand (hold Shift)" (`keep_orb`, off), also for My regex on that page. One right-click, then Shift stays
   down (`_hold_orb`) and every left-click uses an orb. The item is read after every orb as before, so a run never goes past a hit.
@@ -725,7 +727,7 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   Shift is down, and Shift tapped 0.03 s before a click. The item stayed in place and Shift was up afterwards.
 - Tests: tests/smoke_shift.py. Not there for the other pages (Transmute & Augment, waystones, Custom route), not tried on a Mac.
 
-## Omens in Run in game (2026-12-23; local until the owner says push)
+## Omens in Run in game (2026-12-23; in 0.19.0)
 
 - **Bug in every version up to 0.18.0:** when a step with an omen repeats, every second orb went without its omen. The rest of a stack
   stays on after one was used, and the right-click before the next orb switched it off. The page counted the omens all the same.
@@ -743,7 +745,7 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   Not tried: Whittling, essences, a stash tab of bases, other screen sizes, a Mac.
 - Tests: tests/smoke_omens.py, with real pictures of the border (tests/omen_borders.png).
 
-## Missed clicks and the player's own waits (2026-12-23, owner's wish; local until the owner says push)
+## Missed clicks and the player's own waits (2026-12-23, owner's wish; in 0.19.0)
 
 - Late answers: a roll that came 2.9 s or more after the click was taken for a missed click, and a hit could be rolled over. After a
   miss the item is read once more right before the next orb: safe up to about 4.5 s, 3.7 s with Shift held, and the run waits twice as
