@@ -40,6 +40,8 @@ import poe2_pobcraft as PC
 import poe2_appraise as AP
 import poe2_regex as RX
 import poe2_bench as BN
+import poe2_voice as VO
+import poe2_trust as TU
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -449,6 +451,8 @@ DEFAULTS = {
     "alert_sound": True,
     "alert_toast": True,
     "alert_discord": "",             # Discord webhook URL (never put into problem reports)
+    "voice_on": True,                # Safe: the live helper says the result of a copy out loud
+    "voice_volume": 80,
     "craft_log": True,               # write every orb used to craft_rolls.csv / craft_runs.csv
 }
 
@@ -764,13 +768,13 @@ NAV_SECTIONS = (("craft", "CRAFT", ACCENT), ("items", "ITEMS", BLUE), ("market",
 NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "Waystone roller": "⬢", "Forgemaster's Bench": "⚒",
              "Craft planner": "⎔", "Custom route": "✎", "Item check": "◎", "Appraise": "⚖", "Vaal": "Ψ", "Stash scanner": "▦", "Search regex": "⌕",
              "Build": "⚔", "Prices": "◆", "Net worth": "◔", "Sales": "✉", "My shop": "¤",
-             "Map tracker": "⌖", "Hotkeys": "⌨", "Settings": "⚙"}
+             "Map tracker": "⌖", "Hotkeys": "⌨", "Is it safe?": "✓", "Settings": "⚙"}
 NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
              "Forgemaster's Bench": "craft", "Craft planner": "craft", "Custom route": "craft",
              "Item check": "items", "Appraise": "items", "Vaal": "items", "Stash scanner": "items", "Search regex": "items", "Build": "items",
              "Prices": "market", "Net worth": "market",
              "Sales": "trade", "My shop": "trade", "Map tracker": "trade", "Hotkeys": "trade",
-             "Settings": "bottom"}
+             "Is it safe?": "bottom", "Settings": "bottom"}
 
 
 def round_rect(x1, y1, x2, y2, r):
@@ -1675,6 +1679,8 @@ class App(tk.Tk):
         self.shop_rows, self.shop_raw, self._shop_busy, self._shop_next_ts, self._shop_done = [], [], False, 0.0, set()
         self._mk_busy, self._mk_fetching = False, False
         self._log_thread, self._log_stop = None, False
+        self.voice = VO.Voice() if SAFE else None
+        TU.watch()                                   # before anything asks a website
         self._build_ui()
         self.attributes("-topmost", self.vars["on_top"].get())
         self.protocol("WM_DELETE_WINDOW", self._close)
@@ -1751,6 +1757,8 @@ class App(tk.Tk):
                   indicatorcolor=[("selected", ACCENT), ("pressed", BORDER), ("!selected", FIELD)],
                   indicatorbackground=[("selected", ACCENT), ("!selected", FIELD)],
                   foreground=[("disabled", MUTED)])
+        s.configure("Bg.TCheckbutton", background=BG, focuscolor=BG)          # on the window itself instead of a card
+        s.map("Bg.TCheckbutton", background=[("active", BG)])
         s.configure("TButton", background=FIELD, foreground=TEXT, padding=(10, 6),
                     borderwidth=0, focusthickness=0)
         s.map("TButton", background=[("active", BORDER), ("disabled", CARD)],
@@ -1908,11 +1916,11 @@ class App(tk.Tk):
             row=0, column=0, columnspan=6, sticky="w", pady=(0, 12))
         return outer, inner
 
-    def _head(self, parent, title, sub=""):
+    def _head(self, parent, title, sub="", section=""):
         """Page header: the section's name in its colour, the page title, one short line."""
         sec = getattr(self, "_sec", "craft")
         name, color = next(((t, c) for k, t, c in NAV_SECTIONS if k == sec), ("SETTINGS", MUTED))
-        tk.Label(parent, text=name, bg=BG, fg=color, font=("Segoe UI Semibold", 8)).pack(anchor="w")
+        tk.Label(parent, text=section or name, bg=BG, fg=color, font=("Segoe UI Semibold", 8)).pack(anchor="w")
         ttk.Label(parent, text=title, style="Head.TLabel").pack(anchor="w")
         if sub:
             ttk.Label(parent, text=sub, style="Sub.TLabel").pack(anchor="w", pady=(2, 0))
@@ -1984,6 +1992,7 @@ class App(tk.Tk):
         self._build_shop_tab()
         self._build_maps_tab()
         self._build_hotkeys_tab()
+        self._build_trust_tab()
         self._build_settings()
         self.tabs.finish()
 
@@ -4950,6 +4959,99 @@ class App(tk.Tk):
             self._log(f"Nothing copied: hover the item in the game and press {COPY_NAME} first, then this key.",
                       "#e0a050")
         return text
+
+    # ---------- is it safe? ----------
+    def _build_trust_tab(self):
+        root = self._tab("Is it safe?")
+        root.columnconfigure(0, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        self._head(head, "Is it safe?", "What this app does, what it never does, and how to check that yourself.", section="ABOUT THIS APP")
+        c1, f1 = self._card(root, "WHAT IT DOES AND DOESN'T DO")
+        c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        f1.columnconfigure(1, weight=1)
+        for r, (good, text) in enumerate(TU.facts(SAFE), start=1):
+            ttk.Label(f1, text="✓" if good else "!", foreground=GREEN if good else ORANGE, font=("Segoe UI Semibold", 11),
+                      width=2).grid(row=r, column=0, sticky="nw", pady=3)
+            lb = ttk.Label(f1, text=text, justify="left", wraplength=700)
+            lb.grid(row=r, column=1, sticky="w", pady=3)
+            self._fit_wrap(lb, pad=48)
+        c2, f2 = self._card(root, "IS YOUR DOWNLOAD THE REAL ONE?")
+        c2.grid(row=2, column=0, sticky="ew", pady=(0, 12))
+        f2.columnconfigure(0, weight=1)
+        bar = ttk.Frame(f2, style="Card.TFrame")
+        bar.grid(row=1, column=0, sticky="w")
+        self.tu_btn = tipped(bar, ttk.Button, "Asks GitHub for this version and compares it with the copy you are running.",
+                             text="Check my copy", style="Accent.TButton", command=self._tu_check)
+        self.tu_btn.pack(side="left")
+        ttk.Button(bar, text="Open the download page", command=lambda: self._open_url(UP.RELEASES_PAGE)).pack(side="left", padx=(8, 0))
+        self.tu_note = tk.Label(f2, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 10), justify="left", anchor="w", wraplength=700)
+        self.tu_note.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        self._fit_wrap(self.tu_note)
+        lb = ttk.Label(f2, text="A fake copy could lie here. If you doubt yours, download the app again from GitHub: every file there has a "
+                                "SHA-256 number next to it (its fingerprint) and the result of a virus scan.",
+                       style="Muted.TLabel", justify="left", wraplength=700)
+        lb.grid(row=3, column=0, sticky="w", pady=(6, 0))
+        self._fit_wrap(lb)
+        c3, f3 = self._card(root, "WEBSITES IT CONTACTS")
+        c3.grid(row=3, column=0, sticky="ew", pady=(0, 12))
+        f3.columnconfigure(2, weight=1)
+        self.tu_sites = f3
+        self._tu_sites()
+        foot = tk.Frame(root, bg=BG)
+        foot.grid(row=4, column=0, sticky="ew")
+        self.tu_copy = tipped(foot, ttk.Button, "Copies this page as text, to show a friend.", text="Copy this page", command=self._tu_copy)
+        self.tu_copy.pack(side="left")
+        tk.Label(foot, text=GGG_NOTICE, bg=BG, fg=MUTED, font=("Segoe UI", 8)).pack(side="left", padx=(14, 0))
+
+    def _tu_sites(self):
+        """The websites, and how often each was asked since the app started. Filled again when the page is opened."""
+        for w in list(self.__dict__.get("_tu_rows", [])):
+            w.destroy()
+        self._tu_rows, f = [], self.tu_sites
+        r = 1
+        for row in TU.site_rows():
+            col = RED if row["unknown"] else TEXT
+            a_ = ttk.Label(f, text=row["name"], foreground=col, font=("Segoe UI Semibold", 10))
+            a_.grid(row=r, column=0, sticky="nw", pady=(6, 0))
+            n = row["asked"]
+            b_ = ttk.Label(f, text=f"asked {n}x" if n else "not asked", foreground=col if n else MUTED, font=("Segoe UI", 9))
+            b_.grid(row=r, column=1, sticky="nw", padx=(16, 16), pady=(7, 0))
+            c_ = ttk.Label(f, text=row["why"], foreground=col, justify="left", wraplength=520)
+            c_.grid(row=r, column=2, sticky="w", pady=(6, 0))
+            d_ = ttk.Label(f, text="It's told: " + row["sent"], style="Muted.TLabel", justify="left", wraplength=520)
+            d_.grid(row=r + 1, column=2, sticky="w")
+            self._tu_rows += [a_, b_, c_, d_]
+            r += 2
+        e_ = ttk.Label(f, text="Counted since you started the app. Like any website you visit, each one sees your internet address.",
+                       style="Muted.TLabel", justify="left", wraplength=700)
+        e_.grid(row=r, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        self._tu_rows.append(e_)
+
+    def _tu_check(self):
+        if self.__dict__.get("_tu_busy"):
+            return
+        self._tu_busy = True
+        self.tu_note.config(text="Asking GitHub...", fg=MUTED)
+
+        def work():
+            try:
+                if getattr(sys, "frozen", False):
+                    out = TU.check_exe(sys.executable, APP_VERSION, EDITION)
+                else:
+                    out = TU.check_folder(os.path.dirname(os.path.abspath(__file__)), APP_VERSION, EDITION)
+            except Exception as e:
+                out = ("unknown", f"Couldn't check it: {e}")
+            self.q.put(("trust",) + tuple(out))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _tu_copy(self):
+        lines = [f"{APP_NAME} {APP_VERSION}: is it safe?", ""]
+        lines += [("+ " if good else "! ") + text for good, text in TU.facts(SAFE)] + ["", "Websites it contacts:"]
+        lines += [f"- {r['name']}: {r['why']} It's told: {r['sent']}" for r in TU.site_rows()]
+        self._clip_put("\n".join(lines + ["", UP.RELEASES_PAGE, GGG_NOTICE]))
+        self.tu_copy.w.config(text="Copied")
+        self.after(1500, lambda: self.tu_copy.w.config(text="Copy this page"))
 
     # ---------- craft odds overlay ----------
     def odds_hovered(self):
@@ -10777,6 +10879,21 @@ class App(tk.Tk):
             Tooltip(b, tip)
         self.after(500, self._clog_refresh)
 
+        if SAFE:
+            cv, fv = self._card(sr, "VOICE")
+            cv.pack(fill="x", pady=(0, 12))
+            tipped(fv, ttk.Checkbutton, "With the live helper open, copy your item in the game (" + COPY_NAME + "): the app says what "
+                                        "changed and which orb comes next. Copy an orb or omen, and it says whether it's the right one.",
+                   text="Say the result out loud", variable=self.vars["voice_on"],
+                   command=lambda: self._save_config(quiet=True)).grid(row=1, column=0, columnspan=3, sticky="w")
+            ttk.Label(fv, text="Volume (0 to 100)", style="TLabel").grid(row=2, column=0, sticky="w", pady=(8, 0))
+            ttk.Spinbox(fv, from_=0, to=100, increment=10, width=6, textvariable=self.vars["voice_volume"]).grid(
+                row=2, column=1, sticky="w", padx=(12, 0), pady=(8, 0))
+            tipped(fv, ttk.Button, "Says one sentence. It's the voice Windows already has: nothing is downloaded.", text="Test voice",
+                   command=self._voice_test).grid(row=2, column=2, sticky="w", padx=(12, 0), pady=(8, 0))
+            self.voice_note = ttk.Label(fv, text="", style="Muted.TLabel", wraplength=330, justify="left")
+            self.voice_note.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
+
         ca, fa = self._card(sr, "ALERTS")
         ca.pack(fill="x", pady=(0, 12))
         lw = ttk.Label(fa, text="When a run ends", style="TLabel")
@@ -11774,6 +11891,8 @@ class App(tk.Tk):
         if page == "Prices" and not self.book.prices and not getattr(self, "_mk_fetching", False):
             self._mk_fetching = True
             self._mk_refresh()
+        if page == "Is it safe?":
+            self._tu_sites()
         k = self._visible_kind()
         if k in ("chaos", "ta", "wr", "pl", "sc", "bn") and not (self._running() or self._countdown_job):
             self.work_kind = k
@@ -11938,7 +12057,15 @@ class App(tk.Tk):
 
     def _key_filter(self, msg, data):
         """Windows: every key before any program gets it. While a run is on, the Stop key is the app's alone. F8 is also the game's
-        screenshot key, and the game misses keys while it saves one: the orb stayed on the mouse (seen in the game, 23 Dec 2026)."""
+        screenshot key, and the game misses keys while it saves one: the orb stayed on the mouse (seen in the game, 23 Dec 2026).
+        Safe: also hears the player's own copy key (_hear_copy); it always goes on to the game."""
+        if SAFE:
+            try:
+                if data.vkCode == 0x43:
+                    self._hear_copy(msg in (0x100, 0x104), data.flags)
+            except Exception:
+                pass                                  # whatever went wrong here, the keys go on working
+            return
         keep = False
         try:
             if data.vkCode == STOP_VK:
@@ -11951,6 +12078,62 @@ class App(tk.Tk):
             keep = False                              # whatever went wrong here, the keys go on working
         if keep:
             self.hotkeys.suppress_event()
+
+    def _helper_look(self):
+        """For the listener's thread, which can't ask the window: is the live helper open?"""
+        self._ears = SAFE and self._helper_open()
+
+    def _hear_copy(self, down, flags):
+        """The C key went down or up. With Ctrl and Alt, in the game, with the live helper open, it is the player copying an item:
+        then the clipboard is read once. Held down is one press, and a press that another program sent (flags) doesn't count:
+        Grinding Gear Games allows one read per manual key press."""
+        if not down:
+            self._copy_held = False
+            return
+        if self.__dict__.get("_copy_held"):
+            return
+        self._copy_held = True
+        if (self.__dict__.get("_ears") and not self.__dict__.get("_copy_busy") and not flags & 0x12
+                and VO.key_down(0x11) and VO.key_down(0x12) and VO.game_in_front()):
+            self._copy_busy = True
+            threading.Thread(target=self._read_copy, args=(VO.clip_count(),), daemon=True).start()
+
+    def _read_copy(self, before):
+        """Waits until the game has put the item on the clipboard (Windows counts the changes: nothing is read for that), then reads
+        it once. Nothing under the mouse, nothing copied: nothing is read."""
+        try:
+            end = time.time() + 1.0
+            while VO.clip_count() == before:
+                if time.time() > end:
+                    return
+                time.sleep(0.01)
+            seen, still = VO.clip_count(), 0
+            while still < 3:                          # emptied, then filled: wait for the last change
+                time.sleep(0.01)
+                now = VO.clip_count()
+                still = still + 1 if now == seen else 0
+                seen = now
+            text = self._tr(pyperclip.paste() or "")
+            self.q.put(("copied", text))
+        except Exception as e:
+            self.q.put(("log", f"The copied item couldn't be read: {e}", RED))
+        finally:
+            self._copy_busy = False
+
+    def _say(self, text):
+        """Safe: out loud, when the player wants that."""
+        if not SAFE or not text or not self.vars["voice_on"].get():
+            return
+        if self.voice.problem and self.voice.problem != self.__dict__.get("_voice_told"):
+            self._voice_told = self.voice.problem
+            self._log(self.voice.problem, "#e0a050", kind="all")
+        self.voice.say(text, self._num("voice_volume", 0, 100))
+
+    def _voice_test(self):
+        """Settings: one sentence at the volume that is set, also with the voice switched off."""
+        self.voice.say("Got maximum Life, tier 1. Next: Regal Orb.", self._num("voice_volume", 0, 100))
+        self.voice_note.config(text="")
+        self.after(1500, lambda: self.voice_note.config(text=self.voice.problem))
 
     def _on_key(self, key):
         """Global hotkeys, from any window (runs on the listener's thread)."""
@@ -13237,6 +13420,7 @@ class App(tk.Tk):
 
     # ---------- UI updates (main thread) ----------
     def _poll(self):
+        self._helper_look()
         try:
             self._sync_prices()
         except Exception as e:                          # never a reason for the window to stop listening to its runs
@@ -13371,6 +13555,10 @@ class App(tk.Tk):
                         self.check_hovered()
                     elif msg[1] == "price":
                         self.check_hovered(price=True)
+                elif kind == "trust":
+                    self._tu_busy = False
+                    self.tu_note.config(text=msg[2], fg={"real": GREEN, "changed": RED}.get(msg[1], ORANGE))
+                    self._tu_sites()
                 elif kind.startswith("upd_"):
                     self._update_msg(kind, msg[1:])
                 elif kind == "check":
@@ -13380,6 +13568,9 @@ class App(tk.Tk):
                     else:
                         self.tabs.select(self.check_tab_index)
                         self.check_text(msg[1], popup=True)
+                elif kind == "copied":
+                    if self._helper_open():
+                        self.g_helper.heard(msg[1])
                 elif kind == "check_price":
                     self.check_text(msg[1])
                     if "Rarity:" in (msg[1] or ""):
@@ -14692,7 +14883,7 @@ class GuideHelper(tk.Toplevel):
     """Craft planner's live helper: says which step you're on and what to use next. It reads your item once per key
     press (the item check key) or click on "Read my item", never by itself: Grinding Gear Games allows one
     clipboard read per manual key press. Full edition: the key copies the hovered item and reads it. Safe edition:
-    the player copies with Ctrl+Alt+C, then presses the key."""
+    the player's own Ctrl+Alt+C is enough (heard()), the result is said out loud, and a copied orb or omen is checked against the step."""
 
     def __init__(self, app, res):
         super().__init__(app)
@@ -14717,6 +14908,12 @@ class GuideHelper(tk.Toplevel):
         self.status.pack(side="left", anchor="w")
         tipped(head, ttk.Button, "Reads the item on your clipboard once (copy it in the game with Ctrl+Alt+C first).",
                text="Read my item", command=self.read_clipboard).pack(side="right")
+        self.verdict = None
+        if SAFE:
+            vb = ttk.Checkbutton(head, text="Voice", variable=app.vars["voice_on"], style="Bg.TCheckbutton",
+                                 command=lambda: app._save_config(quiet=True))
+            vb.pack(side="right", padx=(0, 14))
+            Tooltip(vb, "Says the result out loud. The volume is in Settings.")
         lc = tk.Frame(outer, bg=BORDER)
         lc.grid(row=1, column=0, sticky="nsew", padx=(0, 14))
         self.item_box = tk.Frame(lc, bg=CARD, padx=14, pady=12)
@@ -14724,12 +14921,16 @@ class GuideHelper(tk.Toplevel):
         right = tk.Frame(outer, bg=BG)
         right.grid(row=1, column=1, sticky="nsew")
         right.columnconfigure(0, weight=1)
+        if SAFE:                                       # what was said, for those who can't or don't want to hear it
+            self.verdict = tk.Label(right, text="", bg=BG, fg=TEXT, font=("Segoe UI Semibold", 13), anchor="w", justify="left",
+                                    wraplength=520)
+            self.verdict.grid(row=0, column=0, sticky="ew", pady=(0, 8))
         nc = tk.Frame(right, bg=ACCENT)
-        nc.grid(row=0, column=0, sticky="ew")
+        nc.grid(row=1, column=0, sticky="ew")
         self.next_box = tk.Frame(nc, bg=CARD, padx=16, pady=14)
         self.next_box.pack(fill="both", expand=True, padx=2, pady=2)
         rc = tk.Frame(right, bg=BORDER)
-        rc.grid(row=1, column=0, sticky="ew", pady=(12, 0))
+        rc.grid(row=2, column=0, sticky="ew", pady=(12, 0))
         self.route_box = tk.Frame(rc, bg=CARD, padx=14, pady=12)
         self.route_box.pack(fill="both", expand=True, padx=1, pady=1)
         self.set_route(res)
@@ -14738,9 +14939,12 @@ class GuideHelper(tk.Toplevel):
     @staticmethod
     def how_to():
         key = HOTKEYS["check"].upper()
+        if SAFE and IS_WIN:
+            return f"Press {COPY_NAME} on your item in the game. On an orb or omen, it tells you if that's the right one."
         if SAFE:
             return f"Copy your item in the game ({COPY_NAME}), then press {key} or click Read my item."
         return f"Hover your item in the game and press {key} (or copy it and click Read my item)."
+
     def set_route(self, res):
         self.res = res
         self.policy = res.policy
@@ -14753,8 +14957,26 @@ class GuideHelper(tk.Toplevel):
         R = self.app.g_routes
         self.steps = GD.guide(res, R["base"], R["ilvl"],
                               start_label=R.get("part_label") if res is R.get("part") else None)
-        self.last_text = None
+        self.last_text = self.item = self.adv = None       # the item of the last copy, and what comes next for it
+        self._tell("")
         self._show(None)
+
+    def _tell(self, words, color=TEXT, out_loud=True):
+        """Safe: shows the words, and says them."""
+        if self.__dict__.get("verdict") is not None:
+            self.verdict.config(text=words, fg=color)
+        if words and out_loud:
+            self.app._say(words)
+
+    def heard(self, text):
+        """Safe: what the player just copied in the game: an orb or omen to check, or the item."""
+        size, name = orb_stack(text)
+        if size and name:
+            words, right = VO.orb_words(name, self.adv)
+            self._tell(words, GREEN if right else RED if right is False else ORANGE)
+            self.status.config(text=f"You copied: {name} ({size} in the stack).", fg=MUTED)
+        elif "Item Class:" in (text or ""):
+            self.read(text, heard=True)
 
     def close(self):
         self.destroy()
@@ -14767,21 +14989,32 @@ class GuideHelper(tk.Toplevel):
             text = ""
         self.read(text)
 
-    def read(self, text):
+    def read(self, text, heard=False):
+        """heard: the player's own copy key, so the same text again means that nothing changed. The item check key and the button
+        can come after it for the same copy: nothing new to say then."""
         app = self.app
         if not text or ("Item Class:" not in text and "Rarity:" not in text):
             self.status.config(text="Nothing copied. " + self.how_to(), fg=ORANGE)
             return
-        self.last_text = text
+        again = text == self.last_text
         info = AX.analyze_item(text, app.affixes, app.pool, app.extra)
         cls = app.g_routes["cls"]
         if info.get("item_class") != cls:
+            if SAFE and info.get("item_class") in app.pool.data:
+                self._tell("That's not your item.", ORANGE)
             self.status.config(text=f"That's {info.get('item_class') or 'not an item'}, not {cls}. Copy the item "
                                     f"you're crafting.", fg=ORANGE)
             return
+        self.last_text = text
         item = GD.item_from_analysis(info, self.policy.pool)
+        rows = [r for r in info.get("mods", []) if (r.get("kind") or "").lower() in ("prefix", "suffix")]
+        item["tiers"] = {m[1]: r["tier"] for r, m in zip(rows, item["mods"]) if r.get("tier")}
         try:
             adv = GD.advise(self.policy, item)
+            if SAFE and (heard or not again):
+                words = VO.item_words(self.policy.goal, self.item, item, adv, VO.needs(self.adv), again)
+                self._tell(words, GREEN if words.startswith(("Got", "Stop")) else ORANGE if words.startswith(("Lost", "Close")) else TEXT)
+            self.item, self.adv = item, adv
             self.luck.saw(text, adv.get("names") or [])
             if adv.get("step") == "done" and self.luck.uses and not self.luck.shown:
                 self.luck.shown = True
