@@ -786,6 +786,7 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 - Found on the way: the text under LIVE STATUS was cut off on small screens with larger Windows text. It follows its card now.
 - Found on the way, there since 0.10.0: the craft log's line for a Transmute & Augment run with picked stats had the item type,
   stats and stop number of Chaos spam. `_clog_start` takes the page's own now.
+- Tests run on Windows for a release, where `game_at` and `screen_part` look at the real screen: a fake game has to replace both.
 - Test scripts for the PC: `app.clog.enabled = False` doesn't keep them out of the owner's craft log, every start switches it on again.
   Use `app.vars["craft_log"].set(False)`. The runs in his log up to 23 Dec 09:40 are such tests (real orbs, real rolls).
 - Seen, not changed: stopped in the middle of an orb, Transmute & Augment and waystones leave that orb out of their count. Transmute &

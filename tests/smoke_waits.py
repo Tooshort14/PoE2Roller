@@ -152,6 +152,7 @@ class Now:
     def __init__(s, target=None, args=(), daemon=None): s.go = lambda: target(*args)
     def start(s): s.go()
     def is_alive(s): return False
+m.game_at = lambda x, y: True                           # on Windows it asks which window is really there: here it's the fake game
 a = m.App()
 a._sleep = nap
 real_nap, real_thread = m.time.sleep, m.threading.Thread
