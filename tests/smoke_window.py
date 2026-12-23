@@ -95,14 +95,14 @@ for SCALE[0] in SCALES:
     ck(abs(s - SCALE[0]) < 0.02, ("the scale it sees", s, SCALE[0]))
     # larger text gets a larger window, never larger than the screen
     ck(abs(app.winfo_width() - min(1300 * SCALE[0], sw - 40)) < 3, ("main window", app.winfo_width(), SCALE[0], sw))
-    # every page's name in the menu, whole, also in a low window: none under the line above Settings
+    # every page's name in the menu, whole, also in a low window: none under the line above the last ones
     app.geometry(f"{app.winfo_width()}x{round(620 * SCALE[0])}")
     wait(app)
     line = app.tabs.groups["bottom"]["frame"].winfo_rooty()
     for page in app.tabs._pages:
         lbl = page["label"]
         ck(page["hidden"] or on_it(app, lbl), ("in the menu", SCALE[0], page["text"]))
-        ck(page["hidden"] or page["text"] == "Settings" or lbl.winfo_rooty() + lbl.winfo_height() <= line,
+        ck(page["hidden"] or m.NAV_PAGES.get(page["text"]) == "bottom" or lbl.winfo_rooty() + lbl.winfo_height() <= line,
            ("cut off at the bottom of the menu", SCALE[0], page["text"]))
     for bar in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):       # a list that fits had a white one
         for state in ((), ("disabled",), ("active",)):
