@@ -1,4 +1,4 @@
-# The window where a player picks stats, on small screens and where Windows shows text larger (Settings > Display >
+# The window where a player picks stats and the Forgemaster's Bench page, on small screens and where Windows shows text larger (Settings > Display >
 # Scale 125% or 150%, common on laptops): its scroll bar, every column, the search box and the buttons are on it.
 # Uses a real window: where there is no screen the test says so and stops. Run: python tests/smoke_window.py
 import os
@@ -6,6 +6,7 @@ import sys
 import tempfile
 try:
     import tkinter as tk
+    import tkinter.font as tkfont
     probe = tk.Tk()
     SCREEN = probe.winfo_screenwidth(), probe.winfo_screenheight()
     probe.destroy()
@@ -128,5 +129,31 @@ for SCALE[0] in SCALES:
             for name in ("ok_btn", "search_box", "paste_btn", "add_all_btn"):
                 ck(on_it(w, getattr(w, name)), (name, at))
         w.destroy()
+    # the Forgemaster's Bench page at the window's own size: nothing in its list, legend and buttons is cut off
+    app.geometry(f"{min(round(1300 * SCALE[0]), sw - 40)}x{min(round(940 * SCALE[0]), sh - 80)}+0+0")
+    app.tabs.select(next(i for i, p in enumerate(app.tabs._pages) if p["text"] == "Forgemaster's Bench"))
+    app.vars["bn_again"].set(True)
+    app._bn_again_changed()
+    stack = "Item Class: Stackable Currency\nRarity: Currency\n{}\n--------\nStack Size: {}/20\n--------\nx"
+    tablet = ("Item Class: Tablet\nRarity: Rare\nEldritch Rite\nIrradiated Tablet\n--------\nItem Level: 80\n--------\n{ Implicit "
+              "Modifier }\nAdds Irradiated to a Map\n10 uses remaining")
+    texts = [stack.format("Greater Essence of the Infinite", 4), stack.format("Lesser Essence of Enhancement", 20)] + [tablet] * 3
+    app._bn_show([m.BN.look(t, (i, 0)) for i, t in enumerate(texts)])
+    settle(app, app)
+    tree, font = app.bn_tree, tkfont.nametofont("TkDefaultFont").copy()
+    font.configure(family="Segoe UI", size=10)
+    ck(len(tree.get_children()) == 3, "three rows")
+    ck(sum(tree.column(c, "width") for c in tree["columns"]) <= tree.winfo_width() + 1, ("the bench's list", SCALE[0]))
+    for iid in tree.get_children():
+        for c, text in zip(tree["columns"], tree.item(iid, "values")):
+            ck(font.measure(text) + 8 <= tree.column(c, "width"), ("cut off in the bench's list", SCALE[0], text,
+                                                                 font.measure(text), tree.column(c, "width")))
+    page = app.tabs._cur["widget"]
+    todo = [page]
+    while todo:
+        w = todo.pop()
+        todo += w.winfo_children()
+        if w.winfo_class() in ("TButton", "TLabel", "Label", "TCheckbutton", "TRadiobutton") and w.winfo_ismapped():
+            ck(on_it(app, w), ("cut off on the bench page", SCALE[0], w.winfo_class(), str(w.cget("text"))[:60]))
     app.destroy()
 print("stats window ok:", n, "checks at", ", ".join(f"{x:.0%}" for x in SCALES))

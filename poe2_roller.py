@@ -6466,7 +6466,7 @@ class App(tk.Tk):
                 ("slot3", "Right slot", "The centre of the bench's right slot. The middle one is halfway between them."),
                 ("btn", "Reforge button", "The bench's Reforge button."),
                 ("out", "New item", "The slot above the three, where the new item comes out."))
-    BN_COLS = (("on", "Use", 62), ("goes", "Goes in", 214), ("out", "Comes out", 270))
+    BN_COLS = (("on", "Use", 62), ("goes", "Goes in", 236), ("out", "Comes out", 270))
     BN_STATES = {"work": "now", "done": "done", "skip": "changed", "refused": "refused", "stopped": "stopped"}
 
     def _build_bn_tab(self):
