@@ -1556,6 +1556,7 @@ class App(tk.Tk):
         self.sc_rows = []
         self.bn_stats = {"swaps": 0, "used": 0, "new": 0, "kept": 0}        # Forgemaster's Bench
         self.bn_things, self.bn_swaps, self.bn_left = [], [], []            # what was read, and what goes in of it
+        self.bn_new = set()                                                 # cells that hold a new item from the bench
         self._countdown_job = None
         self._build_style()
         self._load_config()
@@ -6615,6 +6616,7 @@ class App(tk.Tk):
 
     def _bn_reset(self):
         self.bn_things = []
+        self.bn_new.clear()
         self._bn_replan()
 
     def _bn_todo(self):
@@ -6626,16 +6628,20 @@ class App(tk.Tk):
         self.bn_rows = {}
         for s in self.bn_swaps:
             self._bn_row(s)
+        self._bn_say_left()
+        self._bn_paint()
+
+    def _bn_say_left(self):
         why = Counter(w for _t, w in self.bn_left)
         self.bn_left_lbl.config(text="Left alone:  " + "  ·  ".join(f"{n} × {w}" for w, n in why.most_common()) if why else
                                 "" if self.bn_swaps else "Mark your items above and press Read items: the threes show up here.")
-        self._bn_paint()
 
     def _bn_paint(self):
-        """The colours of the marked cells: what goes in, what stays."""
+        """The colours of the marked cells: what goes in, what stays, and what's new."""
         self.bn_grid.state = {t.cell: "skip" for t, _w in self.bn_left}
         self.bn_grid.state.update({t.cell: "empty" if s.state == "done" else "work" if s.on and not s.state else "skip"
                                    for s in self.bn_swaps for t in s.things})
+        self.bn_grid.state.update(dict.fromkeys(self.bn_new, "hit"))
         self.bn_grid.draw()
 
     def _bn_values(self, s):
@@ -6663,7 +6669,11 @@ class App(tk.Tk):
             self._bn_set(s, not s.on)
 
     def _bn_mark(self, s, state):
+        """A run got to this row. Its items may be gone or somewhere else now, so a new list never counts them again."""
         s.state = state
+        self.bn_things = [t for t in self.bn_things if t not in s.things]
+        if state == "work":
+            self.bn_new -= {t.cell for t in s.things}
         self._bn_row(s)
         try:
             self.bn_tree.see(next(i for i, x in self.bn_rows.items() if x is s))
@@ -6672,10 +6682,13 @@ class App(tk.Tk):
         self._bn_paint()
 
     def _bn_add_rows(self, swaps):
-        """Another round: threes that the new items made."""
+        """Another round: threes that the new items made, with what had no third before."""
+        used = {t.cell for s in swaps for t in s.things}
+        self.bn_left = [(t, why) for t, why in self.bn_left if t.cell not in used]
         self.bn_swaps += swaps
         for s in swaps:
             self._bn_row(s)
+        self._bn_say_left()
 
     # ---------- reading ----------
     def _bn_cfg(self):
@@ -12824,6 +12837,8 @@ class App(tk.Tk):
                     self._alert("Stash scanner", label, detail, self.sc_stats.get("keep", 0))
                     self._run_finished()
                 elif kind == "wcell_bn":
+                    if msg[3] == "hit":
+                        self.bn_new.add(msg[1:3])
                     self.bn_grid.set_cell(msg[1], msg[2], msg[3])
                 elif kind == "bn_stats":
                     self.bn_stats.update(msg[1])

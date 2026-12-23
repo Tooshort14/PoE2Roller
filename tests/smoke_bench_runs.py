@@ -424,6 +424,10 @@ log = run()
 check(GAME.forged == 3 and good in GAME.inv.values(), ("9 tablets make 3; one is kept, two aren't three", GAME.inv))
 check(BN.look(GAME.inv[SCROLLS]).stack == 2 and a.bn_stats["kept"] == 1 and a.bn_stats["new"] == 3, a.bn_stats)
 check(not GAME.lifted and any("Kept" in l for l in log), log)
+green = lambda: {cell for cell, state in a.bn_grid.state.items() if state == "hit"}
+check(green() == {cell for cell, t in GAME.inv.items() if "Tablet" in t}, ("the new ones are green on the grid", a.bn_grid.state))
+a.bn_keep.set_text('"collectors"')                           # a new search never brings back what was used up
+check(not a._bn_todo() and not a.bn_things, (a.bn_swaps, a.bn_things))
 # without a match they go in again, with one that had no third before
 a.bn_keep.set_text('"nothing like this"')
 read({**inv, (4, 1): tablet(1, n=8)}, cells=DOWN[:10], make=[tablet(9, n=i) for i in range(9)])
@@ -459,6 +463,11 @@ read(col(stack("Lesser Iron Rune", 10), stack("Iron Rune", 4)))
 run()
 check(GAME.forged == 5 and sorted(GAME.inv.values()) == [stack("Greater Iron Rune", 2), stack("Iron Rune"), stack("Lesser Iron Rune")],
       (GAME.forged, GAME.inv))
+read(col(stack("Iron Rune", 2), stack("Lesser Iron Rune", 3)))        # the 2 aren't left alone in the end
+check([w for _t, w in a.bn_left] == ["no three of them"], a.bn_left)
+run()
+check(GAME.forged == 2 and not a.bn_left and green() == {(0, 0)}, (a.bn_left, green(), GAME.inv))
+check(not a.bn_left_lbl.config.call_args[1]["text"], a.bn_left_lbl.config.call_args)
 read(col(stack("Iron Rune", 5), stack("Lesser Iron Rune", 3)))        # 2 are left over, and the new one makes them 3
 run()
 check(GAME.forged == 3 and list(GAME.inv.values()) == [stack("Greater Iron Rune", 2)], (GAME.forged, GAME.inv))
@@ -499,6 +508,17 @@ read({(0, 0): gem, SCROLLS: stack("Scroll of Wisdom", 5, 40), **col(*[tablet(3, 
      cells=DOWN[1:10], make=[tablet(9, n=i) for i in range(9)])
 run()
 check(GAME.inv[(0, 0)] == gem and GAME.forged == 4 and all(x[2] != (0, 0) for x in GAME.log), (GAME.forged, GAME.inv))
+# stopped after the first three and started again: the cells that got free in between are known
+read(col(*[way(3)] * 9))
+a._sleep = Stopper(6)                                        # 5 clicks for the first three, 1 for the next
+run()
+a._sleep = lambda ms: None
+check(GAME.forged == 1 and status()[0] == "STOPPED" and GAME.slots[0] == way(3), (GAME.forged, status()))
+GAME.slots = [None] * 3                                      # the player takes it out again
+GAME.free(way(3))
+log = run()
+check(status()[0] == "DONE" and GAME.forged == 2 and not any("Couldn't find" in l for l in log), (status(), log, GAME.inv))
+check(green() == {cell for cell, t in GAME.inv.items() if t == way(4)} and len(green()) == 2, (green(), GAME.inv))
 # Pause waits between two rows, never with something in the bench
 waits, was = [], a._wait_if_paused
 a._wait_if_paused = lambda: waits.append(any(GAME.slots) or bool(GAME.out))
