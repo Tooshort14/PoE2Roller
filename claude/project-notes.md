@@ -273,6 +273,9 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
 - Releases: PoE2Roller.exe + PoE2Roller-<v>.zip (full), PoE2Roller-Safe.exe (built with --exclude-module
   pyautogui...) + PoE2Roller-Safe-<v>.zip (`make_release_zip.safe_file`: edition file, requirements and launchers
   without pyautogui). The updater takes only its own edition's files (`UP.ASSETS`). Same data folder and config.
+- Discord posts (owner): the top with both editions and all links stay as they are, only the patch notes change, under 2,000
+  characters. Credit every player whose idea or report is in the version, as @name (23 Dec 2026). So far: silverion (Appraise,
+  My regex, Forgemaster's Bench), Tromboli (stuck Alt video, up to 10 stats), Hoody (T1 of rune stats, orb held with Shift).
 - PC test windows: the owner works on the MAIN monitor. Test/screenshot windows must open on the LEFT side of the
   second monitor (above the main one: work area x -828..4292, y -1440..0). claude_test\mon.py prints the spot
   (-798,-1410); run_shots.bat sets POE2ROLLER_SHOTS_AT from it (run_shots and the shot scripts use R.SHOTS_AT) and
@@ -679,7 +682,7 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   also before letting go of a key, so Ctrl or Alt stayed down in Windows after that emergency stop. `let_go` fixes it for
   every key the app holds.
 
-## One name, several tiers or stats (2026-12-23, a player's report; local until the owner says push)
+## One name, several tiers or stats (2026-12-23, Hoody's report; local until the owner says push)
 
 - A player picked T1 Projectile Skills (+2) on gloves with Kolr's Hunt; the run stopped at +1 and called it a match. Cause:
   `target_hit` judged the tier by the affix name, and rune stats have one name for all tiers. In every version with rune
@@ -706,7 +709,7 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   Chaos Orbs. Owner's decision.
 - Not tried in the game (no such gloves here).
 
-## Keep the orb in hand (Shift) on Chaos spam (2026-12-23, the same player's second wish; local until the owner says push)
+## Keep the orb in hand (Shift) on Chaos spam (2026-12-23, Hoody's wish; local until the owner says push)
 
 - Switch "Keep the orb in hand (hold Shift)" (`keep_orb`, off), also for My regex on that page. One right-click, then Shift stays
   down (`_hold_orb`) and every left-click uses an orb. The item is read after every orb as before, so a run never goes past a hit.
