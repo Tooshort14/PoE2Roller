@@ -56,6 +56,15 @@ A mod type whose best tier for this item level is below the floor still rolls at
   result without using it. Any change to the item ends the foresight. So one Lock can preview several different
   currencies, and you use the one whose preview you like (or a harmless one to move on).
 
+### Using an orb with the mouse (tried in the game, 1.0.0c, 23 Dec 2026)
+- Right-click picks an orb up for use, left-click on an item uses it. With Shift down it stays on the cursor and every
+  left-click uses one, until the stack is empty or Shift goes up: then it is dropped.
+- Shift+left-click on an item with nothing on the cursor does nothing. Without Shift the click picks the item up.
+- Ctrl+Alt+C copies the item under the mouse also while Shift is down and an orb is on the cursor. A new roll was in the copied
+  text 0.4 s after the click.
+- A skill on Shift is used as well, and the character walks away from the stash (players: pathofexile.com/forum/view-thread/3963293).
+- F8, the app's Stop key, is also the game's own screenshot key ("Screenshot saved").
+
 ## Omens (game text: "your next ... will ...")
 | Currency | Omen | Effect |
 |---|---|---|

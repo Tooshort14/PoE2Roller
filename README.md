@@ -36,6 +36,7 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
 
 - **Chaos spam**: rolls Chaos Orbs until your chosen T1/T2 stats land, with cost estimates from live
   poe.ninja prices. It reads the item after every orb and never uses another before the last roll shows.
+  It can keep the orb in hand with Shift, which is faster (off until you turn it on).
   A hit shows a luck card (how lucky it was against the estimate) to copy to Discord.
 - **Transmute & Augment**: crafts magic bases in your inventory, a stash tab or a quad tab.
 - **Craft planner**: pick the stats you want and get the craft step by step: the cheapest, safest and simplest

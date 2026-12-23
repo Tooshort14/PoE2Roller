@@ -240,6 +240,7 @@ DEFAULTS = {
     "item_x": 0, "item_y": 0,        # the item being crafted
     "max_chaos": 100,                # most Chaos Orbs one run may use
     "stall_limit": 3,                # stop after this many uses in a row change nothing
+    "keep_orb": False,               # Chaos spam: one right-click, then hold Shift so that the orb stays on the cursor
     "action_ms": 120,                # wait after each click
     "copy_ms": 150,                  # wait for the game to copy the item text
     "trade_pct": 90,                 # price check: each stat at least this % of the item's roll
@@ -1925,13 +1926,18 @@ class App(tk.Tk):
         Tooltip(b, "Walks you through every position one at a time (Chaos spam, Transmute & Augment or the "
                    "Waystone roller or Forgemaster's Bench). Nothing is clicked.")
 
-        c2, f2 = self._card(left, "LIMITS")
+        c2, f2 = self._card(left, "ORBS AND LIMITS")
         c2.pack(fill="x", pady=(0, 12))
         self._spin_row(f2, 1, "Max Chaos Orbs", "max_chaos", 1, 100000, 10,
                        "The run stops after using this many Chaos Orbs.")
         self._spin_row(f2, 3, "Stall limit", "stall_limit", 1, 20, 1,
                        "If this many Chaos Orbs in a row change nothing on the item, the run stops. "
                        "It usually means you are out of orbs or a click is missing.")
+        tipped(f2, ttk.Checkbutton, "Right-clicks the Chaos Orb once, then holds Shift as you would by hand: about a fifth less "
+                                    "time per orb. The item is still read after every orb. Leave it off if you have a skill on "
+                                    "Shift: the game can use that skill, and your character walks away from the stash.",
+               text="Keep the orb in hand (hold Shift)",
+               variable=self.vars["keep_orb"]).grid(row=5, column=0, columnspan=7, sticky="w", pady=(6, 0))
 
         ctl = tk.Frame(left, bg=BG)
         ctl.pack(fill="x")
@@ -11731,6 +11737,7 @@ class App(tk.Tk):
                                           "action_ms", "copy_ms", "verify_ms")}
         cfg["need"] = self._num("need", 1, self.need_max())
         cfg["dry_run"] = bool(self.vars["dry_run"].get())
+        cfg["keep_orb"] = bool(self.vars["keep_orb"].get())
         self.stop_event.clear()
         self.pause_event.clear()
         self.used = 0
@@ -11749,7 +11756,8 @@ class App(tk.Tk):
         self._log(f"Run started: up to {cfg['max_chaos']} Chaos Orbs, stop when "
                   + ("the item matches your regex." if card.on() else
                      f"{cfg['need']} of {len(targets)} stat(s) are on the item.")
-                  + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""), ACCENT)
+                  + ("  DRY RUN: no clicks." if cfg["dry_run"] else "  The orb stays in hand (Shift)." if cfg["keep_orb"] else ""),
+                  ACCENT)
         self.worker = threading.Thread(target=self._run, args=(cfg, targets), daemon=True)
         self.worker.start()
 
@@ -11816,10 +11824,32 @@ class App(tk.Tk):
                 raise _Stopped()
             time.sleep(0.01)
 
+    def _hold_orb(self):
+        """Hold Shift after the right-click on an orb: the game keeps it on the cursor, every left-click on the item uses one, the
+        item can still be copied, and a click without an orb leaves the item alone (tried in the game, 23 Dec 2026)."""
+        if SAFE or pyautogui is None:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
+        self._orb_held = True
+        pyautogui.keyDown("shift")
+        if self.stop_event.is_set():                  # stopped or closed at this very moment
+            self._drop_orb()
+            raise _Stopped()
+
+    def _drop_orb(self):
+        """Let go of Shift, if it is held: the game drops the orb from the cursor."""
+        if self.__dict__.pop("_orb_held", False):
+            let_go("shift")
+
+    def destroy(self):
+        self._drop_orb()                              # closed in the middle of a run: Shift would stay down in Windows
+        super().destroy()
+
     def _wait_if_paused(self):
         """Blocks while paused. Returns True if it paused (the item may have been changed by hand meanwhile)."""
         paused = False
         while self.pause_event.is_set():
+            if not paused:
+                self._drop_orb()
             paused = True
             if self.stop_event.is_set():
                 raise _Stopped()
@@ -11882,6 +11912,7 @@ class App(tk.Tk):
         if left.get((ox, oy), 0) > 0:
             left[(ox, oy)] -= 1
             return None
+        self._drop_orb()
         text = self._copy_at(ox, oy, cfg)
         n, name = orb_stack(text)
         if not n:
@@ -12081,15 +12112,20 @@ class App(tk.Tk):
                 self.q.put(("chaos_tier", tier))
             if self._use_ctx:
                 self._use_ctx = (self._use_ctx[0], name)
-        pyautogui.moveTo(cfg["orb_x"], cfg["orb_y"])
-        self._sleep(30)
-        if not cfg["dry_run"]:
-            release_modifiers()
-            pyautogui.click(button="right")
-        self._sleep(cfg["action_ms"])
+        if not self.__dict__.get("_orb_held"):
+            pyautogui.moveTo(cfg["orb_x"], cfg["orb_y"])
+            self._sleep(30)
+            if not cfg["dry_run"]:
+                release_modifiers()
+                pyautogui.click(button="right")
+            self._sleep(cfg["action_ms"])
+            if cfg.get("keep_orb") and not cfg["dry_run"]:
+                self._hold_orb()
         pyautogui.moveTo(cfg["item_x"], cfg["item_y"])
         self._sleep(30)
         if not cfg["dry_run"]:
+            if self.__dict__.get("_orb_held"):
+                self._hold_orb()                      # again: had the player tapped Shift, this click would pick the item up
             pyautogui.click(button="left")
         self._sleep(cfg["action_ms"])
 
@@ -12165,6 +12201,7 @@ class App(tk.Tk):
                               + "; ".join(h.describe() for h in hits))
                     return
                 if not changed and not cfg["dry_run"]:
+                    self._drop_orb()                  # maybe it isn't on the cursor any more: right-click it again
                     stalls += 1
                     if stalls >= cfg["stall_limit"]:
                         result = ("STOPPED", ACCENT, f"The item did not change {stalls} times in a row: out of "
@@ -12193,6 +12230,7 @@ class App(tk.Tk):
             else:
                 result = ("ERROR", RED, f"{type(e).__name__}: {e}")
         finally:
+            self._drop_orb()
             q.put(("done", 0 if cfg.get("dry_run") else used) + result)
 
     # ---------- Craft planner: run the route in the game ----------

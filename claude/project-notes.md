@@ -206,7 +206,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   which the in-app updater offers to everyone. So an approved release = bump APP_VERSION, commit, push.
   Push with `git -c push.negotiate=true push origin main`; check runs with `env -u GH_TOKEN gh api ...`
   (REST only).
-- No input randomization or anything meant to evade detection. Keep the plain at-your-own-risk notice.
+- Players can set every delay themselves (owner, 2026-12-23). Keep the plain at-your-own-risk notice.
 - Any feature that clicks in the game needs an emergency stop hotkey (PoE1 used F9/F10).
 - New screens follow `claude/ui-style.md`: use `_tab`, `_card`, `tipped`, `InfoIcon`, the button styles.
 - Smoke-test with stubbed tkinter before any live testing.
@@ -704,7 +704,18 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 - Seen, not changed: for one stat on an item with empty slots the Craft planner fills those first. Every added mod lowers the
   chance that a Chaos Orb swaps the right one: on the player's gloves (one mod to swap) its route costs about 4 times plain
   Chaos Orbs. Owner's decision.
-- Not tried in the game yet. The player's second wish, keeping the orb on the cursor with Shift, is a design question for the
-  owner. By the app's own waits it takes 0.82 s per orb instead of 0.99 s. A skill bound to Shift makes the character walk away
-  from the stash (pathofexile.com/forum/view-thread/3963293). Not known: whether Ctrl+Alt+C works while Shift is down, and
-  whether the orb stays when Shift goes up.
+- Not tried in the game (no such gloves here).
+
+## Keep the orb in hand (Shift) on Chaos spam (2026-12-23, the same player's second wish; local until the owner says push)
+
+- Switch "Keep the orb in hand (hold Shift)" (`keep_orb`, off), also for My regex on that page. One right-click, then Shift stays
+  down (`_hold_orb`) and every left-click uses an orb. The item is read after every orb as before, so a run never goes past a hit.
+- Shift goes up (`_drop_orb`) at the end of every run, when it is paused, before the stack is read, after an orb that changed
+  nothing (the next try starts with a fresh right-click) and when the app closes. `let_go` works in a screen corner too.
+- It is pressed again right before every click: had the player tapped Shift, the orb is gone and a plain click would pick the
+  item up. With Shift down that click does nothing.
+- What the game does is in docs/crafting_mechanics.md. A skill on Shift is the one known risk, so the tooltip says so.
+- Tried in the game with 13 Chaos Orbs (claude_test\ingame_shift.py and ingame_keep.py): 0.87 s per orb with a right-click each
+  time, 0.70 s with Shift held (about 0.99 and 0.82 s with the app's own waits). With the finished switch: F10 and F8 while
+  Shift is down, and Shift tapped 0.03 s before a click. The item stayed in place and Shift was up afterwards.
+- Tests: tests/smoke_shift.py. Not there for the other pages (Transmute & Augment, waystones, Custom route), not tried on a Mac.

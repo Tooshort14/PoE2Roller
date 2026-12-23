@@ -53,6 +53,8 @@ Chaos spam
   Picks the stats you want (T1, or T1 or T2), then right-clicks your Chaos Orbs and left-clicks
   the item until the stats land or a limit is hit. Shows the expected cost from live poe.ninja
   prices. Set the orb and item positions with the Pick buttons first.
+  "Keep the orb in hand (hold Shift)" right-clicks the orb once instead of every time, which is
+  faster. Leave it off if you have a skill on Shift.
   "My regex" (also on Transmute & Augment and the Waystone roller): paste a search you already use in
   the game and it rolls until the item matches that. It lists the stats it recognizes and the odds.
 
