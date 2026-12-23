@@ -144,6 +144,19 @@ The old Reforging Bench, renamed in 1.0 (the new Reforging Bench is the league's
   3 Greater or Perfect Essences, regular Soul Cores, Catalysts or Wombgifts of one type.
 - Mixed recipes: Lapis + Jade + Amber Amulet = Pearlescent Amulet; Ruby + Emerald + Sapphire = Diamond (Time-Lost ones
   too).
+- Tried in the game, 1.0.0c, 22 Dec 2026:
+  - Ctrl+click puts an item, or a whole stack, in the next empty slot (left to right) and takes it out again. The new item
+    lands in the slot on top about a second after Reforge; Ctrl+click moves it to the first free inventory cell (down the
+    first column, then the next).
+  - The slots take anything: unidentified items and items that don't match. The Reforge button is lit only when it can work,
+    a click on the dark one does nothing.
+  - Three magic Tier 1 waystones made one *unidentified* magic Tier 2 one. So what the bench makes from magic or rare items
+    can't go in again before it's identified.
+  - A stack of three or more in one slot is enough: 3 of 4 Greater Essences of the Body went, a Greater Essence of
+    Electricity came out, the fourth stayed in its slot.
+  - Three magic Ultimate Life Flasks light the button. Three Tier 15 waystones don't.
+  - The Essence and Rune stash tabs have an Upgrade button of their own ("click on this button and then click Runes to
+    upgrade them to the next tier").
 
 ## The stash search box
 What a pasted search does in the game. `poe2_regex.py` (My regex) and `poe2_tools.stat_regex` are built on this.
