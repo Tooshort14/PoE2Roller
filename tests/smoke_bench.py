@@ -83,11 +83,11 @@ check(not sanctified.why, "sanctified items work (poe2wiki)")
 # ---------------------------------------------------------------- three of the same
 swaps, left = plan(tablet(2), tablet(3), tablet(4))
 check(len(swaps) == 1 and not left and swaps[0].times == 1 and swaps[0].on, swaps)
-check(swaps[0].goes_in == "3 × Irradiated Tablet, magic" and swaps[0].comes_out == "a new one with 9 uses (2 + 3 + 4)",
+check(swaps[0].goes_in == "3 × Irradiated Tablet, magic" and swaps[0].comes_out == "a new one, 9 uses (2 + 3 + 4)",
       (swaps[0].goes_in, swaps[0].comes_out))
 check([t.cell for t in swaps[0].things] == [(0, 0), (1, 0), (2, 0)], "the cells they are in")
 swaps, left = plan(tablet(10), tablet(10), tablet(10))
-check(swaps[0].comes_out == "a new one with 10 of the 30 uses", swaps[0].comes_out)
+check(swaps[0].comes_out == "a new one, 10 of 30 uses", swaps[0].comes_out)
 # another type, another rarity or a unique one doesn't go with them
 other = tablet(5, "Challenger's Breach Tablet of the Cartographer")
 rare = tablet(5, "Legendary Rite\nIrradiated Tablet", "Rare")

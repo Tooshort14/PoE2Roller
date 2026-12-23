@@ -157,6 +157,19 @@ The old Reforging Bench, renamed in 1.0 (the new Reforging Bench is the league's
   - Three magic Ultimate Life Flasks light the button. Three Tier 15 waystones don't.
   - The Essence and Rune stash tabs have an Upgrade button of their own ("click on this button and then click Runes to
     upgrade them to the next tier").
+- Tried with the app's own page, 1.0.0c, 22 and 23 Dec 2026:
+  - An item in one of the slots and the new item copy like one in the inventory, with the same text.
+  - Stacks join: Ctrl+click fills up a stack of the same kind in the slots first, and what is over a full stack goes to the
+    next empty slot (20 + 4 Chaos Orbs: one slot with 20, one with 4). The amounts of all slots count together: 2 runes in
+    one slot and 1 in the next light the button.
+  - A new rune that goes back to the inventory joins a stack of its kind there.
+  - The lowest item level counts: rare Amethyst Rings of 27, 44 and 80 made one of item level 27, unidentified.
+  - Wombgifts are single items with an item level ("Rarity: Currency", no stack size). Signet ones of 79, 80 and 80 made a
+    Banded one of item level 79: another type, the lowest level.
+  - With only the inventory open Ctrl+click does nothing. With the stash open it puts items there.
+  - Three single items take five clicks, about 4 seconds. The new item can be read about a second after Reforge.
+  - "1 use remaining" (one) and "Unidentified (Tier 3)" are in the game's texts too.
+  - Doryani (Ziggurat, hideout) identifies everything in the inventory for free: "Identify Items".
 
 ## The stash search box
 What a pasted search does in the game. `poe2_regex.py` (My regex) and `poe2_tools.stat_regex` are built on this.

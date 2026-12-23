@@ -48,15 +48,16 @@ class Bench:
     still show the old state after something moved there. dead: base types whose button stays dark."""
 
     def __init__(s, inv, is_open=True, lag=0, dead=(), make=None, slots=(None, None, None), out=None, deaf=(), drop=None,
-                 blink=False, tail=False, hide=False):
+                 blink=False, tail=False, hide=0):
         s.inv, s.slots, s.out, s.open, s.lag, s.dead = dict(inv), list(slots), out, is_open, lag, dead
         s.make, s.deaf = make or [], deaf                    # deaf: which clicks the game misses (0 = the first)
-        s.looks, s.hide = 0, hide                            # hide: what's left in the slots after a Reforge can't be read
+        s.looks, s.hide = 0, hide                            # hide: how many looks miss what a Reforge left in the slots
         s.tail = tail                                        # which slot Reforge takes a stackable from first: nobody knows
         s.found, s.blink, s.clicked = False, blink, False    # blink: the first look after a click shows nothing
         s.drop = drop                                        # something else that lands in the inventory during the run
         s.stash, s.lifted, s.mouse, s.keys, s.held, s.late = [], [], (0, 0), set(), None, {}
         s.log, s.forged, s.seen = [], 0, set()               # seen: every cell that was read
+        s.gone = [None] * 3                                  # what lay in the slots before the last Reforge
 
     def what(s):
         for i, p in enumerate(SLOTS):
@@ -98,17 +99,17 @@ class Bench:
                 add = min(n, old.most - old.stack)
                 s.slots[i] = stack(new.name, old.stack + add, old.most)
                 n -= add
-                s.moved(SLOTS[i])
+                s.moved(SLOTS[i], there)
         if new.stack:
             text = stack(new.name, n, new.most) if n else None
         if text and None in s.slots:
             i = s.slots.index(None)
             s.slots[i], text = text, None
-            s.moved(SLOTS[i])
+            s.moved(SLOTS[i], s.gone[i])
         return text
 
-    def moved(s, spot):
-        s.late[spot] = s.lag
+    def moved(s, spot, before=None):
+        s.late[spot] = [s.lag, before]
 
     def click(s, button):
         kind, i = s.what()
@@ -151,7 +152,7 @@ class Bench:
         inside = [BN.look(t) for t in s.slots if t]
         if not inside or any(t.why or t.base in s.dead for t in inside) or len({t.key for t in inside}) > 1:
             return
-        t = inside[0]
+        t, s.gone = inside[0], list(s.slots)
         if t.stack:
             if sum(x.stack for x in inside) < 3:
                 return
@@ -179,13 +180,17 @@ class Bench:
     def copy(s):
         s.seen.add(s.what()[1])
         s.looks += 1
-        if s.hide and s.forged and s.what()[0] == "slot":
+        if s.hide and s.forged and s.what()[0] == "slot" and s.text():
+            s.hide -= 1
             return
         blind, s.clicked = s.blink and s.clicked, False
         if blind:
             return
-        if s.late.get(s.mouse, 0) > 0:
-            s.late[s.mouse] -= 1
+        late = s.late.get(s.mouse, [0, None])
+        if late[0] > 0:
+            late[0] -= 1
+            if late[1]:
+                clip["t"] = late[1]
         elif s.text():
             clip["t"] = s.text()
             s.found = s.found or s.mouse == OUT              # the new item was seen
@@ -201,6 +206,7 @@ m.send_copy = lambda: GAME.copy()
 a = m.App()
 a.clog.enabled = False
 a._sleep = lambda ms: None                                   # the fake game answers at once
+m.time.sleep = lambda s: None                                # ... and Ctrl+click needs no real time either
 
 
 def status():
@@ -228,6 +234,7 @@ def read(inv, cells=None, **game):
     GAME = Bench(inv, **game)
     a.bn_cells["inventory"] = set(cells if cells is not None else inv)
     a.stop_event.clear(); a.pause_event.clear()
+    a._bn_reset()
     a._bn_read_run(a._bn_cfg())
     return pump()
 
@@ -303,9 +310,21 @@ run()
 check(status()[0] == "STOPPED" and "stay in your inventory" in status()[1] and len(GAME.log) == 2, (status(), GAME.log))
 check(GAME.looks <= 22, ("looks before it stops", GAME.looks))
 # what's left of a stack can't be found in the slots: never "done" with something still in there
-read({(0, 0): stack("Lesser Iron Rune", 4)}, hide=True)
+read({(0, 0): stack("Lesser Iron Rune", 4)}, hide=99)
 run()
 check(GAME.forged == 1 and any(GAME.slots) and status()[0] == "STOPPED" and "still in the bench" in status()[1], (GAME.slots, status()))
+read({(0, 0): stack("Lesser Iron Rune", 4)}, hide=1)         # one look that misses it is fine
+run()
+check(status()[0] == "DONE" and not any(GAME.slots), (status(), GAME.slots))
+# a missed click or a slow game with stacks
+for missed in (0, 1, 2, 3):
+    read(col(stack("Lesser Iron Rune", 2), stack("Lesser Iron Rune", 2)), deaf=(missed,))
+    run()
+    check(GAME.forged == 1 and status()[0] == "DONE" and sorted(GAME.inv.values()) == [stack("Iron Rune"), stack("Lesser Iron Rune")],
+          (missed, status(), GAME.inv))
+read(col(stack("Lesser Iron Rune", 9), stack("Lesser Iron Rune", 8)), lag=1)
+run()
+check(GAME.forged == 5 and status()[0] == "DONE" and not any(GAME.slots), (status(), GAME.inv))
 # Wombgifts: single items, though the game calls them currency
 gift = lambda n: f"Item Class: Wombgifts\nRarity: Currency\nSignet Wombgift\n--------\nItem Level: {n}\nRequires 952 Hiveblood"
 read(col(gift(79), gift(80), gift(80), gift(80)))
@@ -316,6 +335,9 @@ check(GAME.forged == 1 and GAME.inv == {(0, 0): gift(79), (1, 0): gift(80).repla
 read(THREE, lag=2)
 run()
 check(GAME.forged == 1 and status()[0] == "DONE" and not GAME.lifted, status())
+read(col(*[tablet(3, n=i) for i in range(3)], *[way(3)] * 3), lag=2)    # the slots still show the last three for a moment
+run()
+check(GAME.forged == 2 and status()[0] == "DONE" and way(4) in GAME.inv.values(), (status(), GAME.inv))
 # a click the game missed is tried once more
 for missed in (0, 1, 3, 4):                                  # into the slots, Reforge, the new item out
     read(THREE, deaf=(missed,), blink=True)
@@ -508,6 +530,13 @@ read({(0, 0): gem, SCROLLS: stack("Scroll of Wisdom", 5, 40), **col(*[tablet(3, 
      cells=DOWN[1:10], make=[tablet(9, n=i) for i in range(9)])
 run()
 check(GAME.inv[(0, 0)] == gem and GAME.forged == 4 and all(x[2] != (0, 0) for x in GAME.log), (GAME.forged, GAME.inv))
+# many unmarked items before the first free cell: 25 took 8 seconds in the game, so the log says what the mouse is doing
+said = lambda log: sum("first free cell" in l for l in log)
+read(col(*[gem] * 10, *[way(3)] * 6), cells=DOWN[10:16])
+log = run()
+check(said(log) == 1 and GAME.forged == 2 and green() == {DOWN[10], DOWN[11]}, (log, green()))
+read(col(*[way(3)] * 6))
+check(not said(run()) and GAME.forged == 2, GAME.inv)
 # stopped after the first three and started again: the cells that got free in between are known
 read(col(*[way(3)] * 9))
 a._sleep = Stopper(6)                                        # 5 clicks for the first three, 1 for the next

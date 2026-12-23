@@ -651,3 +651,30 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   `xvfb-run` that makes `App()`, picks a tab and saves the screen with ImageMagick's `import`. Wait with
   `app.after(ms, app.quit); app.mainloop()`, not `update()` in a loop: background results only arrive in `mainloop`.
   Point `m.CONFIG_FILE` at a temp file first. The fonts are stand-ins, so check cut-off text on the PC too.
+
+## Forgemaster's Bench (2026-12-22/23, silverion's idea; local until the owner says push)
+
+- silverion asked for a 3-to-1 looper on Discord. Owner's choices: a list first, nothing happens until Start; items that
+  match the player's own search never go in; everything that takes one inventory cell; and a switch, off by default,
+  that identifies new items with a scroll, keeps what matches and feeds the rest back in until no three are left.
+- `poe2_bench.py` has no window and no clicks: `look` (one copied item), `plan` (the threes, and why the rest stays) and
+  `Run` (one step at a time, each checked by reading the game before the next click; anything unexpected raises `Stop`).
+  `_BenchHands` in poe2_roller.py lends it the app's own copy, click and stop. Page: `_build_bn_tab`, settings `bn_*`.
+- Only recipes the app knows go in. Left out on purpose: mixed ones (Pearlescent Amulet, Diamond), flasks and anything
+  bigger than a cell. Uniques start without a tick. The rules: docs/crafting_mechanics.md, "Forgemaster's Bench: 3-to-1".
+- How the threes are made: tablets share out their uses (10 at most on the new one), normal waystones go first, everything
+  else high item level with high, because the lowest of the three counts.
+- With the switch on the run finds a new item in the first free cell (down the columns). Cells the player didn't mark are
+  looked at once, so nothing of his is taken for a new item. With 25 of them that takes 8 seconds, once per run.
+- Positions come from the screen size (`poe2_calib.bench`): the window sits in the middle of what the inventory leaves
+  free. Measured at 3440x1440 only; other sizes are worked out.
+- Tests: tests/smoke_bench.py (rules, real item texts) and tests/smoke_bench_runs.py (the page and a fake bench with lag,
+  missed clicks, a closed window and a dark button).
+- Tried in the game, 22/23 Dec 2026 (Steam PoE2 1.0.0c, hideout, 3440x1440): three Tier 3 waystones (5 clicks), runes split
+  over three cells (3 + 2 + 5: three swaps, one back), three Wombgifts, three rare rings with the switch on (identified, kept
+  by the search), a rune chain with the switch on (3 Lesser, 1 regular joins 2 more, 1 Greater), the bench closed (stops,
+  nothing moved), a dry run. The first version had two things wrong: stacks join in the slots, and Wombgifts have item
+  levels. Not tried in the game: tablets, essences and liquid emotions with the page itself, Stop halfway, other screen sizes.
+- Found on the way (in released versions too): with the mouse in a screen corner pyautogui raises before anything it does,
+  also before letting go of a key, so Ctrl or Alt stayed down in Windows after that emergency stop. `let_go` fixes it for
+  every key the app holds.

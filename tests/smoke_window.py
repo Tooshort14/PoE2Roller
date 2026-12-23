@@ -155,5 +155,18 @@ for SCALE[0] in SCALES:
         todo += w.winfo_children()
         if w.winfo_class() in ("TButton", "TLabel", "Label", "TCheckbutton", "TRadiobutton") and w.winfo_ismapped():
             ck(on_it(app, w), ("cut off on the bench page", SCALE[0], w.winfo_class(), str(w.cget("text"))[:60]))
+    # at the smallest size the usual rows still fit, and resting on one that doesn't shows all of it
+    app.geometry("1240x800+0+0")
+    way = "Item Class: Waystones\nRarity: Normal\nWaystone (Tier 12)\n--------\nItem Level: 80"
+    texts = [stack.format("Greater Essence of the Body", 4), stack.format("Lesser Iron Rune", 20),
+             stack.format("Essence of Enhancement", 10)] + [tablet] * 3 + [way] * 3
+    app._bn_show([m.BN.look(t, (i % 5, i // 5)) for i, t in enumerate(texts)])
+    settle(app, app)
+    for iid in tree.get_children():
+        app.bn_tip.row = iid
+        row = tree.item(iid, "values")
+        cut = any(font.measure(text) + 8 > tree.column(c, "width") for c, text in zip(tree["columns"], row))
+        ck(app.bn_tip.text() == ("  →  ".join(row[1:]) if cut else ""), ("the whole row", SCALE[0], row, app.bn_tip.text()))
+        ck(SCALE[0] > 1 or not cut or "Enhancement" in row[1], ("cut off in the bench's list at 1240", row))
     app.destroy()
 print("stats window ok:", n, "checks at", ", ".join(f"{x:.0%}" for x in SCALES))

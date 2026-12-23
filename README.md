@@ -12,7 +12,7 @@ settings.*
 There are two editions. Pick one:
 
 - **RollsOfExile** has everything, including the pages that click in the game for you (Chaos spam, Transmute &
-  Augment, Waystone roller, Stash scanner, chat keys, reprice key).
+  Augment, Waystone roller, Forgemaster's Bench, Stash scanner, chat keys, reprice key).
   Automating the game goes against GGG's rules: that part is your own risk.
 - **RollsOfExile-Safe** has no automation at all. It never clicks, presses a key or moves your mouse: you copy
   an item with Ctrl+Alt+C and it reads that. Planner, odds, Vaal, Item and Price check, regex, prices, shop
@@ -46,6 +46,10 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
   through it on your item, stopping the moment your stats land.
 - **Search regex**: stash search text for waystones, tablets and gear stats, with saved searches.
 - **Waystone roller**: rolls waystones or tablets until they have the mods you want.
+- **Forgemaster's Bench** (full edition): mark your items, and it lists every three you can swap for a new one:
+  waystones, tablets, rings, amulets, jewels, charms, runes, essences and more. You leave out what you want to keep,
+  then it works the list off. Items that match your own search text never go in. It can also identify the new items
+  and use them again until no three are left.
 - **My regex** (Chaos spam, Transmute & Augment, Waystone roller): paste a search you already use in the game, from
   poe2.re for example, and the run stops when an item matches it. The app lists the stats it recognizes in it, with
   their odds and what the roll should cost (an estimate).

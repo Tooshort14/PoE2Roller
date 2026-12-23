@@ -166,9 +166,9 @@ def _swap(things):
         if not all(uses):
             out = "a new one"
         elif sum(uses) <= MOST_USES:
-            out = f"a new one with {sum(uses)} uses ({' + '.join(map(str, uses))})"
+            out = f"a new one, {sum(uses)} uses ({' + '.join(map(str, uses))})"
         else:
-            out = f"a new one with {MOST_USES} of the {sum(uses)} uses"
+            out = f"a new one, {MOST_USES} of {sum(uses)} uses"
     else:
         levels = [x.ilvl for x in things]
         out = f"a new one, item level {min(levels)}" if all(levels) else "a new one"
@@ -272,9 +272,13 @@ class Run:
     def _first_free(self):
         """The cell the next item from the bench goes to: the game fills the first free one, down the columns. A cell that
         wasn't marked is looked at once, so that nothing of the player's is taken for a new item."""
+        looked = 0
         for cell in self.order:
             if cell not in self.taken:
                 self.taken[cell] = not self._empty(self.cells[cell])
+                looked += 1
+                if looked == 4:                         # only the first time in a run: after that they're known
+                    self.tell("log", "Looking for the first free cell in your inventory.", "")
             if not self.taken[cell]:
                 return cell
         return None

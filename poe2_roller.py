@@ -616,6 +616,30 @@ class Tooltip:
             self.tip = None
 
 
+class RowTip(Tooltip):
+    """A list in a small window cuts long texts off: resting on such a row shows all of it. first: the column to start at."""
+
+    def __init__(self, tree, first=0):
+        super().__init__(tree, self._whole)
+        self.row, self.first = "", first
+        tree.bind("<Motion>", self._moved, add="+")
+
+    def _moved(self, event):
+        row = self.w.identify_row(event.y)
+        if row != self.row:
+            self.row = row
+            self._leave()
+            self._enter()
+
+    def _whole(self):
+        if not self.row or not self.w.exists(self.row):
+            return ""
+        texts = [str(x) for x in self.w.item(self.row, "values")]
+        cut = any(int(self.w.tk.call("font", "measure", ("Segoe UI", 10), text)) + 8 > self.w.column(c, "width")
+                  for c, text in zip(self.w["columns"], texts))
+        return "  →  ".join(texts[self.first:]) if cut else ""
+
+
 class InfoIcon(tk.Canvas):
     """A small round (i) badge. Hover it, or click it, to read what the neighbouring option does."""
 
@@ -6567,7 +6591,8 @@ class App(tk.Tk):
         for key, title, _w in self.BN_COLS:
             tv.heading(key, text=title, anchor="center" if key == "on" else "w")
             tv.column(key, anchor="center" if key == "on" else "w")
-        fit_columns(tv, {key: w for key, _t, w in self.BN_COLS}, "out", ("goes",), 205)
+        fit_columns(tv, {key: w for key, _t, w in self.BN_COLS}, "out", ("goes",), 215)
+        self.bn_tip = RowTip(tv, first=1)
         for tag, color in (("off", MUTED), ("work", ACCENT), ("done", GREEN), ("skip", ORANGE), ("refused", ORANGE),
                            ("stopped", ORANGE)):
             tv.tag_configure(tag, foreground=color)
@@ -6645,7 +6670,7 @@ class App(tk.Tk):
         self.bn_grid.draw()
 
     def _bn_values(self, s):
-        rest = f"  ({s.rest} left)" if s.rest else ""
+        rest = f" ({s.rest} left)" if s.rest else ""
         return self.BN_STATES.get(s.state, "✓" if s.on else ""), s.goes_in, s.comes_out + rest
 
     def _bn_row(self, s):

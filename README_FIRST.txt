@@ -82,6 +82,13 @@ Waystone roller
   Rolls waystones or tablets with Chaos Orbs until they have the mods you picked on the Search
   regex tab and none you avoid.
 
+Forgemaster's Bench (full edition)
+  Puts three of the same in the bench and takes the new one out. Open the bench in the game, mark the
+  inventory cells that hold your items and press "Read items": it lists every three and what comes
+  out. Nothing is clicked yet. Click a row to leave it out, then press Start. Items that match your
+  KEEP search never go in. "Use new items again" identifies each new item with a Scroll of Wisdom,
+  keeps what matches your search and puts the rest back in until no three are left.
+
 Stash scanner
   Pick the top-left and bottom-right cells of your inventory or stash tab, choose the cells, press
   Scan: it hovers each cell (no clicks) and lists every item with its T1/T2 count. Keepers (rare or
