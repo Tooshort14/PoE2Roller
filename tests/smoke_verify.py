@@ -59,6 +59,7 @@ def stuck_copy(t):
 pc.copy=stuck_copy
 GAME=Game([])
 import poe2_roller as m
+import tempfile; m.DATA_DIR = tempfile.mkdtemp(); m.CONFIG_FILE = os.path.join(m.DATA_DIR, "config.json")   # its own settings: tests run side by side
 m.time.sleep=lambda s: None
 a=m.App(); a._sleep=lambda ms: None
 a.clog.enabled = False   # tests never write a craft log

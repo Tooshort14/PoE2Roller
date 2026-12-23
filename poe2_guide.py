@@ -453,10 +453,12 @@ def make_want(pool, side, family, depth, label=""):
 # the item and the currency rules
 # ---------------------------------------------------------------------------------------------------------------
 class Pool:
-    """One base's mods with fast weighted draws. Entries are pool tuples (family, id, level, weight, groups)."""
+    """One base's mods with fast weighted draws. Entries are pool tuples (family, id, level, weight, groups). slots:
+    (prefixes, suffixes) a rare of this base can hold (ModPool.slots)."""
 
-    def __init__(self, pool_one, ilvl, des_one=None, texts=None, blood=None):
+    def __init__(self, pool_one, ilvl, des_one=None, texts=None, blood=None, slots=(3, 3)):
         self.ilvl = ilvl
+        self.slots = dict(zip(("prefix", "suffix"), slots))
         self.base = {k: [m for m in pool_one.get(k, []) if m[2] <= ilvl and m[3] > 0] for k in ("prefix", "suffix")}
         self._cache = {}
         self.by_id = {m[1]: (k, m) for k in ("prefix", "suffix") for m in self.base[k]}
@@ -568,9 +570,15 @@ def reveal_options(pool, item, side, bone="Preserved", faction="", rng=None):
     return [tuple(m) + (side,) for m in out]
 
 
-def open_sides(item):
-    cap = 3 if item["rarity"] == "rare" else 1
-    return [k for k in ("prefix", "suffix") if sum(1 for m in item["mods"] if m[5] == k) < cap]
+def holds(item, pool):
+    """{"prefix": n, "suffix": n}: what this item can hold. "slots" is on a copied item with a mod that changes it."""
+    return {"prefix": 1, "suffix": 1} if item["rarity"] != "rare" else item.get("slots") or pool.slots
+
+
+def open_sides(item, pool):
+    """The sides with room for a mod."""
+    cap = holds(item, pool)
+    return [k for k in ("prefix", "suffix") if sum(1 for m in item["mods"] if m[5] == k) < cap[k]]
 
 
 class Sim:
@@ -638,12 +646,12 @@ class Sim:
         if k == "Augmentation":
             if r != "magic" or len(item["mods"]) >= 2:
                 return False
-            return self.draw(item, open_sides(item), TRANS_MIN[act.get("tier", "Orb")])
+            return self.draw(item, open_sides(item, self.pool), TRANS_MIN[act.get("tier", "Orb")])
         if k == "Regal":
             if r != "magic":
                 return False
             item["rarity"] = "rare"
-            sides = [side] if side else open_sides(item)
+            sides = [side] if side else open_sides(item, self.pool)
             self.draw(item, sides, RARE_MIN[act.get("tier", "Orb")])
             return True
         if k == "Exalted":
@@ -652,7 +660,7 @@ class Sim:
             n = 2 if act.get("two") else 1
             ok = False
             for _ in range(n):
-                sides = [s for s in open_sides(item) if not side or s == side]
+                sides = [s for s in open_sides(item, self.pool) if not side or s == side]
                 if not sides:
                     break
                 ok = self.draw(item, sides, RARE_MIN[act.get("tier", "Orb")]) or ok
@@ -662,7 +670,7 @@ class Sim:
                 return False
             if self.remove(item, side, low=act.get("low")) is None:
                 return False
-            self.draw(item, open_sides(item), RARE_MIN[act.get("tier", "Orb")])
+            self.draw(item, open_sides(item, self.pool), RARE_MIN[act.get("tier", "Orb")])
             return True
         if k == "Annulment" and act.get("light"):     # Omen of Light: only a desecrated mod goes
             dm = item.get("desmods") or set()
@@ -683,7 +691,7 @@ class Sim:
                 item["mods"].remove(mark)
                 e_side = mark[5]
             else:
-                opened = open_sides(item)
+                opened = open_sides(item, self.pool)
                 sides = [x for x in opened if not side or x == side]
                 if not sides:
                     return False     # full: we never let a bone eat a random mod
@@ -722,7 +730,7 @@ class Sim:
             rem_side = side
             if self.remove(item, rem_side) is None:
                 return False
-            room = open_sides(item)
+            room = open_sides(item, self.pool)
             if not room:
                 return False
             m_side = self.rng.choice(room)
@@ -741,11 +749,11 @@ class Sim:
             e_side, m = act["essence"]
             if r != "rare" or (set(m[4]) & groups_on(item)) or crafted_on(item):
                 return False
-            full = sum(1 for x in item["mods"] if x[5] == e_side) >= 3
+            full = e_side not in open_sides(item, self.pool)
             rem_side = side or (e_side if full else None)
             if self.remove(item, rem_side) is None and full:
                 return False
-            if sum(1 for x in item["mods"] if x[5] == e_side) >= 3:
+            if e_side not in open_sides(item, self.pool):
                 return True             # removed the other side: no room (counted as a wasted try)
             item["mods"].append(tuple(m[:5]) + (e_side,))
             item.setdefault("crafted", set()).add(m[1])
@@ -760,7 +768,8 @@ class Sim:
                 item["mods"].remove(m)
             mn = FORGE_MIN[act.get("tier", "Forgemark")]
             for m in marks:          # each mark becomes a random mod in a free slot (its side first), fractured
-                sides = [m[5]] if m[5] in open_sides(item) else open_sides(item)
+                opened = open_sides(item, self.pool)
+                sides = [m[5]] if m[5] in opened else opened
                 n0 = len(item["mods"])
                 self.draw(item, sides, mn)
                 if len(item["mods"]) > n0:
@@ -909,7 +918,7 @@ class Policy:
             return False
         side = self.bonus[0]
         goods = sum(1 for m in mods if m[5] == side and self.goal.good(m))
-        return goods + self.goal.need_count(mods, side) + 1 <= 3
+        return goods + self.goal.need_count(mods, side) + 1 <= self.pool.slots[side]
 
     def _hardest(self):
         """The must-have stat least likely to land with this route's Exalted Orbs (None if every group is "any")."""
@@ -948,7 +957,7 @@ class Policy:
     def _des_act(self, item, side, want=None):
         """The bone for `side` (side omen when the other side is open too; faction omen for a lich stat)."""
         act = {"use": "Desecrate", "bone": self.o["bone"], "side": side}
-        others = [x for x in open_sides(item) if x != side]
+        others = [x for x in open_sides(item, self.pool) if x != side]
         if others:
             act["nec"] = True
         if want is not None and want in self.dw and self.faction_ok:
@@ -1057,7 +1066,7 @@ class Policy:
                         "make it rare with the stat only this essence gives"
                 return "restart", None, "bad mod on the magic item"
             # one good mod, other side open: Augment if that side has a stat we want and the essence won't fill it
-            sides = open_sides(item)
+            sides = open_sides(item, self.pool)
             want_side = [s for s in sides if self._rollable(g.missing(mods, s))]
             if self.ess and self.ess[0] in sides and self.ess[2] in g.missing(mods, self.ess[0]):
                 want_side = [s for s in want_side if s != self.ess[0]]
@@ -1091,14 +1100,14 @@ class Policy:
                 if junk:
                     return "blood", {"use": "Bloodmark", "mark": junk[0][1], "faction": self.vial[0],
                                      "vial": self.vial[1]}, "Bloodmark a junk suffix and reforge"
-                if "suffix" in open_sides(item):
+                if "suffix" in open_sides(item, self.pool):
                     act = {"use": "Exalted", "tier": "Orb"}
                     if self.o["omens"]:
                         act["side"] = "suffix"
                     return ("exalt_suffix" if self.o["omens"] else "exalt"), act, \
                         "add a suffix for the Bloodmark to replace"
                 return "stuck", None, "no suffix left for the Bloodmark"
-        opened = open_sides(item)
+        opened = open_sides(item, self.pool)
         des_on = has_desecrated(item)
         dm = item.get("desmods") or set()
         if self.o["des"]:
@@ -1117,7 +1126,7 @@ class Policy:
                     s = w.side
                     if s not in opened or not (w.ids & self.reveal_ids(s)):
                         continue
-                    room = 3 - sum(1 for m in mods if m[5] == s)
+                    room = holds(item, self.pool)[s] - sum(1 for m in mods if m[5] == s)
                     # last stat: the Well picks it from three; blocker: a junk pick shuts a heavy group out
                     if tot == 1 or (self.o["des"] == "block" and room >= 2 and need[s] >= 1):
                         step, act = self._des_act(item, s)
@@ -1197,7 +1206,7 @@ class Policy:
         # R. Forgemarks: a full item with junk and nothing fractured yet: mark every junk line, reforge once
         # (only when every missing stat can come from the normal pool: a Well of Souls, essence-only or Bloodforged
         # stat needs a slot the fractured junk would hold for good)
-        if self.o["forge"] and not item["locked"] and len(mods) >= 6 and \
+        if self.o["forge"] and not item["locked"] and len(mods) >= sum(holds(item, self.pool).values()) and \
                 not any(w in self.dw or w in self.eo or w in self.bw for w in g.missing(mods)):
             junk = [m for m in mods if not g.good(m) and m[1] != UNREVEALED]
             if junk and forge_material(self.cls, self.o["forge"]):
@@ -1213,7 +1222,7 @@ class Policy:
                 if w in miss[s]:
                     continue
                 blockers += [m for m in bad if set(m[4]) & w.groups]
-        opened = open_sides(item)
+        opened = open_sides(item, self.pool)
         # 1. a side that needs stats and has room: Exalted Orb
         cand = [s for s in ("prefix", "suffix") if miss[s] and s in opened]
         if cand:
@@ -1221,7 +1230,7 @@ class Policy:
             act = {"use": "Exalted", "tier": self.o["rtier"]}
             if self.o["omens"]:
                 act["side"] = s
-                room = 3 - sum(1 for m in mods if m[5] == s)
+                room = holds(item, self.pool)[s] - sum(1 for m in mods if m[5] == s)
                 if need[s] >= 2 and room >= 2:
                     act["two"] = True
                     return f"exalt_{s}", act, f"two {s}es"
@@ -1524,8 +1533,9 @@ def clone(item):
     out = {"rarity": item["rarity"], "mods": list(item["mods"]), "locked": set(item.get("locked", ())),
            "corrupted": item.get("corrupted", False), "desmods": set(item.get("desmods", ())),
            "crafted": set(item.get("crafted", ()))}
-    if "bone" in item:
-        out["bone"] = item["bone"]
+    for k in ("bone", "slots"):
+        if k in item:
+            out[k] = item[k]
     return out
 
 
@@ -1611,7 +1621,7 @@ def lowest_ilvl(goal, pool):
 def ilvl_odds(goal, pool, ilvl):
     """[(want label, how many times rarer per Perfect Exalted Orb at `ilvl` than at pool.ilvl)] for the stats
     that lose tiers there (1.0 or less are left out)."""
-    low = Pool({k: list(pool.base[k]) for k in ("prefix", "suffix")}, ilvl)
+    low = Pool({k: list(pool.base[k]) for k in ("prefix", "suffix")}, ilvl, slots=tuple(pool.slots.values()))
     out = []
     for w in goal.wants:
         if not any(i in pool.by_id for i in w.ids):
@@ -2003,6 +2013,7 @@ def guide(res, base_name, ilvl, start_label=None):
     pol = res.policy
     if pol is not None and getattr(pol, "pool", None) is not None:
         ilvl = min(ilvl, pol.pool.ilvl)       # a route worked out on lower item level bases
+    full = sum(pol.pool.slots.values())       # the lines a rare of this base holds
     used = sorted((s for s in res.steps if res.steps[s][0]), key=_rank)
     steps = [{"id": "intro", "title": "Read this first", "lines": intro_lines(pol, base_name), "uses": {}}]
     if res.uses.get(BASE):
@@ -2260,7 +2271,7 @@ def guide(res, base_name, ilvl, start_label=None):
                 other = "suffix" if sd == "prefix" else "prefix"
                 lines.append(("note", f"The Necromancy omen makes it a {sd}; skip it when no {other} is open (it "
                                       f"can only go there anyway)."))
-            lines.append(("note", "Never on an item with 6 mods: the bone would remove a random one."))
+            lines.append(("note", f"Never on an item with {full} mods: the bone would remove a random one."))
         elif s == "reveal":
             des_sides = {x.split("_")[1] for x in used if x.startswith("des_")}
             if "des" in used:
@@ -2304,7 +2315,8 @@ def guide(res, base_name, ilvl, start_label=None):
                                   "an expensive base, think twice."))
         elif s == "forge":
             mn = FORGE_MIN[pol.o["forge"]]
-            lines.append(("note", "When: the item is full (6 lines), some are junk and nothing on it is fractured."))
+            lines.append(("note", f"When: the item is full ({full} lines), some are junk and nothing on it is "
+                                  "fractured."))
             lines.append(("keep", "Mark every junk line at once: each becomes a new random line"
                                   + (f" of level {mn}+" if mn else "") + ", and every new line is fractured (locked for "
                                   "good, even if it's junk). An item can be reforged only once."))
@@ -2518,10 +2530,12 @@ def intro_lines(pol, base_name):
         ws = [w.label for w in pol.goal.wants if w.side == side]
         if ws:
             sides.append(f"{side}es: {', '.join(ws)}")
+    npre, nsuf = pol.pool.slots["prefix"], pol.pool.slots["suffix"]
     out = [
         ("keep", f"Your goal on the {base_name}: " + "; ".join(sides) + "."),
-        ("note", "A yellow (rare) item holds up to 6 lines: 3 prefixes and 3 suffixes. Each of your stats is always "
-                 "one or the other, so a full side can't take more lines of that kind."),
+        ("note", f"A yellow (rare) {'item' if npre == nsuf == 3 else base_name} holds up to {npre + nsuf} lines: "
+                 f"{npre} prefix{'es' if npre != 1 else ''} and {nsuf} suffix{'es' if nsuf != 1 else ''}. Each of your "
+                 "stats is always one or the other, so a full side can't take more lines of that kind."),
         ("note", "To see which line is a prefix or suffix and its tier: hold Alt while hovering the item (or copy it "
                  "with Ctrl+Alt+C). Tier 1 (T1) is the best roll."),
         ("note", "'Junk' in this guide = any line that isn't one of your stats."),
@@ -2765,7 +2779,10 @@ def item_from_analysis(info, pool):
     as unwanted mods of their side. Fractured mods can't be removed."""
     rar = (info.get("rarity") or "").lower()
     item = {"rarity": rar if rar in ("normal", "magic", "rare") else "rare", "mods": [], "locked": set(),
-            "corrupted": False, "desmods": set()}
+            "corrupted": False, "desmods": set(), "crafted": set()}
+    slots = dict(zip(("prefix", "suffix"), info.get("slots") or tuple(pool.slots.values())))
+    if slots != pool.slots:           # a jewel with Potent Liquid Contempt's mod (fractured, so it stays)
+        item["slots"] = slots
     for i, row in enumerate(info.get("mods", [])):
         side = (row.get("kind") or "").lower()
         if side not in ("prefix", "suffix"):
@@ -2786,6 +2803,8 @@ def item_from_analysis(info, pool):
             item["desmods"].add(t[1])
         if "fractured" in flags:
             item["locked"].add(t[1])
+        if "crafted" in flags:
+            item["crafted"].add(t[1])
     return item
 
 

@@ -36,6 +36,7 @@ sys.modules.update({"pyautogui":pg,"pyperclip":pc,"pynput":pn,"pynput.keyboard":
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 GAME=None
 import poe2_roller as m
+import tempfile; m.DATA_DIR = tempfile.mkdtemp(); m.CONFIG_FILE = os.path.join(m.DATA_DIR, "config.json")   # its own settings: tests run side by side
 a=m.App()
 a.clog.enabled = False   # tests never write a craft log
 board={"t":""}

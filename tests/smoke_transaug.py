@@ -46,6 +46,7 @@ class Game:
         clip["t"]=BASE+'{ Suffix Modifier "of Renown" (Tier: 2) — Speed }\n15(14-16)% increased Attack Speed (fractured)\n'+ROLLS[s.i]
 
 import poe2_roller as m, random, json
+import tempfile; m.DATA_DIR = tempfile.mkdtemp(); m.CONFIG_FILE = os.path.join(m.DATA_DIR, "config.json")   # its own settings: tests run side by side
 AXm=m.AX
 rng=random.Random(5)
 d=AXm.AffixData(); pool=(lambda P: P.data["Wands"][P.best_variant("Wands", []) or P.variants("Wands")[0]])(AXm.ModPool())

@@ -37,6 +37,7 @@ import poe2_luck as LK
 import poe2_vaal as VA
 import poe2_pobcraft as PC
 import poe2_appraise as AP
+import poe2_regex as RX
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -75,7 +76,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
 APP_NAME = "Rolls of Exile Safe" if SAFE else "Rolls of Exile"
 TAGLINE = "Your crafting buddy for PoE2."
 FORMERLY = "Formerly PoE2 Roller"           # shown for a few releases after the rename (2026-12-20)
-APP_VERSION = "0.17.1"
+APP_VERSION = "0.18.0"
 IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform.startswith("win")
 COPY_KEYS = ("command", "alt", "c") if IS_MAC else ("ctrl", "alt", "c")   # PoE2's advanced item copy
@@ -117,10 +118,10 @@ PRICE_FIXED = "⚠ The cheapest listings look price-fixed (odd currencies): chec
 MAX_TARGETS = 10              # stats a player can pick for Chaos spam, Transmute & Augment and the planner
 
 
-def max_need(targets, per_side, modpool):
-    """The most of these stats one item can hold at once: at most per_side prefixes and per_side suffixes (3 on a
-    rare, 1 on a magic item), and never two from one mod group. All five "+3 to Level of all ... Skills" share a
-    group, so an amulet holds one of them. "Stop at" never goes higher: such a run would use orbs forever."""
+def most_at_once(targets, per_side, modpool):
+    """The most of these stats one item can hold at once: at most per_side prefixes and per_side suffixes (1 on a magic
+    item; for a rare a pair, ModPool.slots: usually 3 and 3), and never two from one mod group. All five "+3 to Level of
+    all ... Skills" share a group, so an amulet holds one of them."""
     items = []
     for t in targets:
         fam = t.family if isinstance(t, AX.Target) else t          # Targets or stat families
@@ -134,7 +135,14 @@ def max_need(targets, per_side, modpool):
         if (pre if is_pre else suf) and not groups & used:
             n = max(n, 1 + best(i + 1, pre - is_pre, suf - (not is_pre), used | groups))
         return n
-    return max(1, best(0, per_side, per_side, frozenset()))
+    pre, suf = per_side if isinstance(per_side, tuple) else (per_side, per_side)
+    return best(0, pre, suf, frozenset())
+
+
+def max_need(targets, per_side, modpool):
+    """The highest "Stop at" for these stats: a run that waits for more of them than one item holds would use orbs
+    forever."""
+    return max(1, most_at_once(targets, per_side, modpool))
 
 
 def orb_stack(text):
@@ -199,6 +207,7 @@ def _thread_error(args):
 
 threading.excepthook = _thread_error
 
+RATES = ("chaos_per_div", "ex_per_chaos")        # settings
 DEFAULTS = {
     "on_top": False,
     # Chaos spam
@@ -266,7 +275,7 @@ DEFAULTS = {
     "check_updates": True,           # ask GitHub for a newer release when the program starts
     # roll cost estimate
     "est_ilvl": 82,
-    "est_fractured": "Prefix",
+    "est_fractured": "None",         # None, Prefix, Suffix or "Prefix|stat family" (Fractured in the stats window)
     "est_variant": "",
     "est_chaos_tier": "Orb",         # Chaos Orb, Greater (mods level 35+) or Perfect (50+)
     "chaos_per_div": "11.9",         # poe.ninja, Dec 2026; "Get live prices" updates them
@@ -274,6 +283,9 @@ DEFAULTS = {
     "league": "",
     "league_manual": False,          # True once the user picks a league; otherwise follow poe.ninja's current one
     "orb_prices": "{}",              # poe.ninja prices in Divine Orbs, by lowercase currency name (JSON)
+    "prices_when": "",               # when these prices were fetched (time.time())
+    "price_times": "{}",             # prices with a time of their own (JSON): a rate the player typed in, and orbs that the
+                                     # last fetch didn't have
     # Transmute & Augment
     "ta_mode": "inventory",          # single, inventory, stash, quad
     "ta_trans_x": 0, "ta_trans_y": 0,           # stack 1 (the only one for One item and Inventory)
@@ -308,6 +320,10 @@ DEFAULTS = {
     "wr_use_alch": True, "wr_use_exalt": False,
     "wr_max_chaos": 30, "wr_max_total": 400,
     "wr_on_hit": "Keep going",
+    # My regex: a roller's goal is the player's own search text ("regex") instead of the picked stats ("stats")
+    "chaos_goal": "stats", "chaos_rx": "", "chaos_rx_cls": "", "chaos_rx_base": "",
+    "ta_goal": "stats", "ta_rx": "", "ta_rx_cls": "", "ta_rx_base": "",
+    "wr_goal": "stats", "wr_rx": "",
     # Craft planner
     "pl_steps": "[]",
     "pl_trials": 3000,
@@ -365,6 +381,10 @@ RUNE_TIP = ("A socket-bound rune (Runes of Aldur) in one of the item's Augment s
 # PoE2's game files don't hold real roll weights, so every estimate treats every allowed tier as equally likely.
 # Top tiers are much rarer in the game, so the real cost is often far higher. Shown wherever odds or costs are.
 WEIGHT_WARN_SHORT = "Best case only: real costs are often 10 to 50 times higher. Use Craft of Exile for weighted odds."
+COST_ORBS = 3_000_000         # simulated Chaos Orbs behind one cost estimate, over all its tries (about 8 seconds)
+TA_TIP = ("Chance per base with one Transmute and, when it can still help, one Augment. Bases don't include the base's own "
+          "price. ")
+RARE_GOAL = "Fewer than 10 hits in 3 million simulated orbs: too rare for a reliable average."
 WEIGHTED_NOTE = ("Odds use Craft of Exile's community estimates of the roll weights (craftofexile.com): much closer "
                  "than counting every tier as equally likely, but still estimates, not GGG's own numbers.")
 WEIGHTED_SHORT = "Odds: Craft of Exile's community weight estimates (craftofexile.com)."
@@ -428,8 +448,20 @@ SAFE_NOTE = ("Safe edition: this program never clicks, presses keys or moves you
 GGG_NOTICE = "This product isn't affiliated with or endorsed by Grinding Gear Games in any way."
 
 
+def ui_scale(win):
+    """How much larger Windows shows text (Settings > Display > Scale): 1.0 at 100%, 1.5 at 150%. Letters grow by
+    themselves; sizes in pixels have to be multiplied by this."""
+    try:
+        return min(max(float(win.tk.call("tk", "scaling")) / (96 / 72), 1.0), 3.0)
+    except Exception:
+        return 1.0
+
+
 def fit_window(win, width, height, min_w=720, min_h=520):
-    """Size a window to the wanted size, but never larger than the screen, and centre it."""
+    """Size a window to the wanted size (more where Windows shows text larger), but never larger than the screen, and
+    centre it."""
+    s = ui_scale(win)
+    width, height = round(width * s), round(height * s)
     try:
         sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
     except Exception:
@@ -440,6 +472,36 @@ def fit_window(win, width, height, min_w=720, min_h=520):
     x, y = max((sw - w) // 2, 0), max((sh - h) // 3, 0)
     win.geometry(f"{w}x{h}+{x}+{y}")
     win.minsize(min(min_w, w), min(min_h, h))
+
+
+def one_in(p):
+    """The number in "1 in 3,580". Frequent things get a decimal: "1 in 1" would mean every time."""
+    return f"{1 / p:,.0f}" if p < 0.2 else f"{1 / p:.1f}".replace(".0", "")
+
+
+def fit_columns(tv, widths, give, less=(), least=150):
+    """Keep the columns of a list inside it. Tk widens a column by itself but never narrows one, so in a small window
+    the last columns and the scroll bar were cut off. The column `give` takes the room that is left; below `least` the
+    columns in `less` get narrower too."""
+    s = ui_scale(tv)
+    full = {c: round(w * s) for c, w in widths.items()}
+
+    def fit(room):
+        now = dict(full)
+        now[give] = room - sum(w for c, w in full.items() if c != give)
+        short = round(least * s) - now[give]
+        if short > 0 and less:
+            cut = min(-(-short // len(less)), round(min(widths[c] for c in less) * s * 0.4))
+            for c in less:
+                now[c] -= cut
+            now[give] += cut * len(less)
+        now[give] = max(now[give], 40)
+        for c, w in now.items():
+            tv.column(c, width=w)
+
+    for c, w in full.items():
+        tv.column(c, width=w, stretch=False)
+    tv.bind("<Configure>", lambda e: fit(e.width - 4), add="+")
 
 
 def low_priority_thread():
@@ -481,7 +543,8 @@ class Tooltip:
 
     def show(self, event=None):
         self._cancel()
-        if self.tip is not None:
+        text = self.text() if callable(self.text) else self.text
+        if self.tip is not None or not text:
             return
         try:
             # only while the mouse is really on the widget (a menu or dialog opened over it hides it)
@@ -498,7 +561,6 @@ class Tooltip:
                 pass
             outer = tk.Frame(tw, bg=ACCENT)
             outer.pack()
-            text = self.text() if callable(self.text) else self.text
             tk.Label(outer, text=text, justify="left", wraplength=330, bg=FIELD, fg=TEXT,
                      font=("Segoe UI", 9), padx=10, pady=7).pack(padx=1, pady=1)
             tw.update_idletasks()
@@ -627,7 +689,7 @@ class SideNav(tk.Frame):
 
     def __init__(self, parent, sections=NAV_SECTIONS):
         super().__init__(parent, bg=BG)
-        self.side = tk.Frame(self, bg=NAV_BG, width=self.W)
+        self.side = tk.Frame(self, bg=NAV_BG, width=round(self.W * ui_scale(self)))
         self.side.pack(side="left", fill="y")
         self.side.pack_propagate(False)
         tk.Frame(self, bg=BORDER, width=1).pack(side="left", fill="y")
@@ -657,15 +719,16 @@ class SideNav(tk.Frame):
 
     def _fit_height(self, e=None):
         """Tighter rows on short windows so every page stays in view."""
-        tight = self.winfo_height() < 900
+        high = self.winfo_height() / ui_scale(self)
+        tight = 0 if high >= 900 else 1 if high >= 700 else 2
         if tight == self._tight:
             return
         self._tight = tight
         for p in self._pages:
-            p["label"].configure(pady=2 if tight else 4)
+            p["label"].configure(pady=(4, 2, 0)[tight])
         for g in self.groups.values():
             if "head" in g:
-                g["head"].pack_configure(pady=(6, 1) if tight else (10, 2))
+                g["head"].pack_configure(pady=((10, 2), (6, 1), (2, 0))[tight])
 
     def finish(self):
         """Show the sections that have pages, in their order (call once all pages are added)."""
@@ -773,17 +836,24 @@ class ScrollFrame(tk.Frame):
         self.vbar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=self.vbar.set)
         self.canvas.pack(side="left", fill="both", expand=True)
-        self.inner = tk.Frame(self.canvas, bg=BG)
-        self._win = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
+        # The box is as high as the content, and never lower than the window (minsize in _fit). Setting its height on the
+        # canvas instead kept it that size when the content grew later: cut off, and no event to notice it by.
+        self.box = tk.Frame(self.canvas, bg=BG)
+        self.box.columnconfigure(0, weight=1)
+        self.inner = tk.Frame(self.box, bg=BG)
+        self.inner.grid(row=0, column=0, sticky="nsew")
+        self._win = self.canvas.create_window(0, 0, window=self.box, anchor="nw")
         self._bar_on = False
-        self.inner.bind("<Configure>", self._fit)
+        self.box.bind("<Configure>", self._fit)
+        self.box.bind("<Unmap>", self._fit)        # shorter content, scrolled out of view: the page goes back up to it
         self.canvas.bind("<Configure>", self._fit)
         self.bind_all("<MouseWheel>", self._wheel, add="+")
 
     def _fit(self, event=None):
         w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
         rh = self.inner.winfo_reqheight()
-        self.canvas.itemconfigure(self._win, width=w, height=max(h, rh))
+        self.canvas.itemconfigure(self._win, width=w)
+        self.box.rowconfigure(0, weight=1, minsize=h)
         self.canvas.configure(scrollregion=(0, 0, w, max(h, rh)))
         need = rh > h + 2
         if need and not self._bar_on:
@@ -1138,7 +1208,7 @@ class CraftOverlay:
             ok, whyo = True, ""
             if self.kind == "Exalted" and TL.side_of(o):
                 side = TL.side_of(o)
-                ok = sum(1 for m in self.item["mods"] if m[5] == side) < 3
+                ok = OV.side_room(self.item, side) > 0
                 whyo = f"no open {side}"
             on = self.omen == o
             chip = tk.Frame(orow, bg="#3a2f1b" if on else FIELD, highlightthickness=1,
@@ -1158,12 +1228,7 @@ class CraftOverlay:
 
     def _sides(self, r):
         res = self.res
-        rar = (res.get("rarity") or "").lower()
-        cap = 3 if rar == "rare" else 1 if rar == "magic" else 0
-        if self.kind == "Regal":
-            cap = 3
-        if self.kind == "Transmutation":
-            cap = 1
+        rar = "rare" if self.kind == "Regal" else "magic" if self.kind == "Transmutation" else self.item["rarity"]
         remove_p, lock_p = r.get("remove_p", {}), r.get("lock_p", {})
         for kind, color in (("Prefix", PREFIX_C), ("Suffix", SUFFIX_C)):
             k = kind.lower()
@@ -1174,8 +1239,9 @@ class CraftOverlay:
             head = tk.Frame(sec, bg=CARD)
             head.pack(fill="x")
             tk.Label(head, text=f"{kind.upper()}ES", bg=CARD, fg=color, font=(OV_FONT, 10, "bold")).pack(side="left")
-            free = max(0, cap - len(mods))
-            tk.Label(head, text=f"{len(mods)} of {cap}" + (f"  ·  {free} open" if free else "  ·  full"), bg=CARD,
+            free = OV.side_room(self.item, k, rarity=rar)
+            tk.Label(head, text=f"{len(mods)} of {OV.side_room(self.item, k, [], rar)}  ·  "
+                                + (f"{free} open" if free else "full"), bg=CARD,
                      fg=GREEN if free else MUTED, font=(OV_FONT, 9)).pack(side="left", padx=(10, 0))
             grid = tk.Frame(sec, bg=CARD)
             grid.pack(fill="x", pady=(8, 0))
@@ -1373,6 +1439,9 @@ class CraftOverlay:
                    "none yet: pick wanted enchantments on the Vaal page")
         tk.Label(self.result, text=f"Targets: {tgt}", bg=BG, fg=MUTED, font=(OV_FONT, 9), wraplength=600,
                  justify="left").pack(anchor="w", pady=(8, 0))
+        note = self.app._price_note(*self.app._pl_orbs([{"kind": self.kind, "tier": self.tier, "omen": self.omen}]))
+        if note and each != "—":
+            tk.Label(self.result, text=f"Costs: {note}", bg=BG, fg=ORANGE, font=(OV_FONT, 9), anchor="w").pack(anchor="w")
         if star:
             tk.Label(self.result, text=f"* without the {OV.omen_name(self.omen)}: poe.ninja has no price for it",
                      bg=BG, fg=MUTED, font=(OV_FONT, 9), wraplength=600, justify="left").pack(anchor="w")
@@ -1568,13 +1637,14 @@ class App(tk.Tk):
         self.option_add("*TCombobox*Listbox.selectBackground", ACCENT)
         self.option_add("*TCombobox*Listbox.selectForeground", "#14161a")
         s.configure("Treeview", background=FIELD, fieldbackground=FIELD, foreground=TEXT,
-                    bordercolor=BORDER, rowheight=24, borderwidth=0)
+                    bordercolor=BORDER, rowheight=round(24 * ui_scale(self)), borderwidth=0)
         s.map("Treeview", background=[("selected", SELECT)], foreground=[("selected", TEXT)])
         s.configure("Treeview.Heading", background=CARD, foreground=ACCENT, relief="flat",
                     font=("Segoe UI Semibold", 10), padding=(6, 6))
         s.map("Treeview.Heading", background=[("active", BORDER)])
-        s.configure("Vertical.TScrollbar", background=FIELD, troughcolor=CARD, arrowcolor=MUTED,
-                    bordercolor=CARD)
+        for bar in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):
+            s.configure(bar, background=FIELD, troughcolor=CARD, arrowcolor=MUTED, bordercolor=CARD)
+            s.map(bar, background=[("disabled", CARD), ("active", BORDER)], arrowcolor=[("disabled", CARD)])   # or white
         s.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=FIELD,
                     bordercolor=CARD, lightcolor=ACCENT, darkcolor=ACCENT)
 
@@ -1616,6 +1686,7 @@ class App(tk.Tk):
                 self.vars[k] = tk.IntVar(value=v)
             else:
                 self.vars[k] = tk.StringVar(value=str(v))
+        self._rates_seen = {k: str(self.vars[k].get()) for k in RATES}      # to notice when the player types another one
         self.targets = []
         for t in saved_targets if isinstance(saved_targets, list) else []:
             try:
@@ -1631,7 +1702,8 @@ class App(tk.Tk):
     def need_max(self, kind="chaos"):
         """The highest "Stop at" the chosen stats allow (max_need)."""
         t = self.ta_targets if kind == "ta" else self.targets
-        return max_need(t, 1 if kind == "ta" else 3, self.pool)
+        return max_need(t, 1 if kind == "ta" else self.pool.slots(self.vars["item_class"].get(),
+                                                                  self.vars["est_variant"].get()), self.pool)
 
     def _load_targets(self, saved):
         out = []
@@ -1837,12 +1909,16 @@ class App(tk.Tk):
         c3, f3 = self._card(right, "TARGET STATS")
         c3.grid(row=0, column=0, sticky="ew", pady=(0, 12))
         f3.columnconfigure(0, weight=1)
+        self.rxg = {"chaos": RegexGoal(self, f3, "chaos")}
+        f3 = self.rxg["chaos"].stats
         self.class_lbl = tk.Label(f3, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11), anchor="w")
         self.class_lbl.grid(row=1, column=0, columnspan=3, sticky="w")
         self.target_box = tk.Frame(f3, bg=CARD)
         self.target_box.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(6, 4))
         self.est_lbl = tk.Label(f3, text="", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 10), anchor="w")
+        self.est_lbl.config(justify="left")
         self.est_lbl.grid(row=4, column=0, columnspan=3, sticky="w", pady=(2, 10))
+        self._fit_wrap(self.est_lbl)
         self.est_tip = Tooltip(self.est_lbl, "")
         brow = ttk.Frame(f3, style="Card.TFrame")
         brow.grid(row=5, column=0, columnspan=3, sticky="ew")
@@ -1999,7 +2075,7 @@ class App(tk.Tk):
         tv = ttk.Treeview(f3, columns=[c[0] for c in self.SC_COLS], show="headings", height=12, selectmode="browse")
         for key, title, width in self.SC_COLS:
             tv.heading(key, text=title, command=lambda k=key: self._sc_sort(k))
-            tv.column(key, width=width, stretch=key == "top", anchor="w")
+            tv.column(key, width=round(width * ui_scale(self)), stretch=key == "top", anchor="w")
         tv.tag_configure("keep", foreground=GREEN)
         tv.grid(row=2, column=0, sticky="ew")
         sb = ttk.Scrollbar(f3, orient="vertical", command=tv.yview)
@@ -2396,8 +2472,9 @@ class App(tk.Tk):
         if not tg:
             line, col = "Pick stats for this item type in the Craft planner to see which orb is best.", MUTED
         elif b:
+            note = self._price_note(b["name"])
             line = (f"Best next orb: {b['name']}  ·  {b['hit'] * 100:.1f}% to finish your stats  ·  about "
-                    f"{PR.fmt_div(b['cost_per_hit'], cpd, epc)} per hit (estimate)")
+                    f"{PR.fmt_div(b['cost_per_hit'], cpd, epc)} per hit (estimate{', ' + note if note else ''})")
             col = GREEN
         elif any(o["hit"] for o in sr["options"]):
             line, col = "No prices yet for these orbs: press Load prices in the Craft planner.", ORANGE
@@ -2812,13 +2889,98 @@ class App(tk.Tk):
         return league or "Standard"
 
     def _rates(self):
-        """(Chaos per Divine, Exalted per Chaos): the price book's, else the typed ones."""
+        """(Chaos per Divine, Exalted per Chaos): the saved ones, which are never older than the price book's
+        (_sync_prices)."""
         def num(k):
             try:
-                return float(self.vars[k].get())
+                return AX.number(self.vars[k].get()) or None
             except Exception:
                 return None
-        return (self.book.cpd or num("chaos_per_div")), (self.book.epc or num("ex_per_chaos"))
+        return (num("chaos_per_div") or self.book.cpd), (num("ex_per_chaos") or self.book.epc)
+
+    def _prices_when(self):
+        try:
+            return float(self.vars["prices_when"].get() or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    def _price_times(self):
+        """{price: when} of the prices that are not from the last fetch: rates typed in, and orbs it didn't have."""
+        try:
+            return {str(k): float(v) for k, v in json.loads(self.vars["price_times"].get() or "{}").items()}
+        except Exception:
+            return {}
+
+    def _price_note(self, *orbs):
+        """What to say beside a cost about the age of its prices, the oldest one counts: nothing within a day. orbs: the
+        names of the orbs in it (both rates are in every cost)."""
+        own, fetched = self._price_times(), self._prices_when()
+        when = min(own.get(k.lower(), fetched) for orb in RATES + orbs for k in orb.split(" + "))
+        if when <= 0:
+            return "old prices"
+        days = int((time.time() - when) // 86400)
+        return f"prices {days} day{'s' if days != 1 else ''} old" if days > 0 else ""
+
+    def _old_prices(self, orbs=()):
+        """The same for the pages with a Load prices button, as a sentence after their result."""
+        note = self._price_note(*orbs)
+        return f"  The costs use {note}: press Load prices for today's." if note else ""
+
+    def _prices_in(self, league, prices, cpd=None, epc=None):
+        """Fresh poe.ninja prices (in Divine Orbs) the player asked for: every cost goes by them from here on, also instead of
+        a rate he typed. cpd, epc: Chaos per Divine and Exalted per Chaos, when they are worked out already."""
+        cpd = cpd or prices["divine orb"] / prices["chaos orb"]
+        epc = epc or prices["chaos orb"] / prices["exalted orb"]
+        for k, v in (("league", league), ("chaos_per_div", f"{cpd:.2f}"), ("ex_per_chaos", f"{epc:.2f}"),
+                     ("orb_prices", json.dumps(prices)), ("prices_when", str(time.time())), ("price_times", "{}")):
+            self.vars[k].set(v)
+        self._rates_seen = {k: str(self.vars[k].get()) for k in RATES}
+        self._save_config(quiet=True)
+        self.refresh_cost()
+
+    def _sync_prices(self):
+        """The Prices page and price checks fetch into the price book. When that is newer than the prices the costs use,
+        they use it too. A rate the player typed in stays, and an orb the book doesn't have keeps its price and its age."""
+        book, when = self.book, self._prices_when()
+        if not (book.cpd and book.epc and book.prices and book.when > when):
+            return
+        try:
+            orbs = dict(json.loads(self.vars["orb_prices"].get() or "{}"))
+        except Exception:
+            orbs = {}
+        mine = orbs or any(str(self.vars[k].get()) != DEFAULTS[k] for k in RATES)
+        if when <= 0 and mine and time.time() - book.when > 86400:
+            return                                       # saved by an older version, without a time: they may be the newer ones
+        league = (self.vars["league"].get() or "").strip()
+        if self.vars["league_manual"].get() and book.league != league:
+            return
+        own = self._price_times()
+        own.update({k: own.get(k, when) for k in orbs if k not in book.prices})
+        own = {k: t for k, t in own.items() if k not in book.prices}
+        fresh = {"chaos_per_div": f"{book.cpd:.2f}", "ex_per_chaos": f"{book.epc:.2f}", "orb_prices":
+                 json.dumps({**orbs, **book.prices}), "prices_when": str(book.when), "price_times": json.dumps(own),
+                 "league": book.league or league}
+        for k, v in fresh.items():
+            if k not in own:
+                self.vars[k].set(v)
+        self._rates_seen = {k: str(self.vars[k].get()) for k in RATES}
+        self.refresh_cost()
+
+    def _rate_typed(self, key):
+        """The player typed in a rate: it is as new as that, and no price check changes it until he asks for live prices.
+        Emptied, it takes the live one again."""
+        seen = self.__dict__.setdefault("_rates_seen", {})
+        text = str(self.vars[key].get())
+        if seen.get(key) == text:
+            return                                                    # Tab, an arrow...
+        seen[key], own = text, self._price_times()
+        own.pop(key, None)
+        try:
+            if AX.number(text) > 0:
+                own[key] = time.time()
+        except ValueError:
+            pass
+        self.vars["price_times"].set(json.dumps(own))
 
     def _conv(self):
         cpd, epc = self._rates()
@@ -2826,7 +2988,8 @@ class App(tk.Tk):
             orbs = dict(json.loads(self.vars["orb_prices"].get() or "{}"))
         except Exception:
             orbs = {}
-        orbs.update(self.book.prices or {})
+        for k, v in (self.book.prices or {}).items():
+            orbs.setdefault(k, v)
         return lambda p: TR.to_chaos(p, cpd, epc, orbs)
 
     def _fmt_chaos(self, chaos):
@@ -3061,7 +3224,7 @@ class App(tk.Tk):
         tv = ttk.Treeview(f3, columns=[c[0] for c in cols], show="headings", height=20, selectmode="browse")
         for key, title, width in cols:
             tv.heading(key, text=title)
-            tv.column(key, width=width, stretch=key == "name", anchor="w" if key == "name" else "e")
+            tv.column(key, width=round(width * ui_scale(self)), stretch=key == "name", anchor="w" if key == "name" else "e")
         tv.grid(row=2, column=0, sticky="nsew")
         sb = ttk.Scrollbar(f3, orient="vertical", command=tv.yview)
         sb.grid(row=2, column=1, sticky="ns")
@@ -3138,7 +3301,7 @@ class App(tk.Tk):
         tv = ttk.Treeview(f2, columns=[c[0] for c in cols], show="headings", height=10, selectmode="browse")
         for key, title, width in cols:
             tv.heading(key, text=title)
-            tv.column(key, width=width, stretch=key == "item", anchor="w" if key == "item" else "e")
+            tv.column(key, width=round(width * ui_scale(self)), stretch=key == "item", anchor="w" if key == "item" else "e")
         tv.grid(row=1, column=0, sticky="ew")
         self.nw_tree = tv
 
@@ -3483,7 +3646,7 @@ class App(tk.Tk):
         tv = ttk.Treeview(f1, columns=[c[0] for c in cols], show="headings", height=9, selectmode="browse")
         for key, title, width in cols:
             tv.heading(key, text=title)
-            tv.column(key, width=width, stretch=key == "item", anchor="w")
+            tv.column(key, width=round(width * ui_scale(self)), stretch=key == "item", anchor="w")
         tv.grid(row=1, column=0, sticky="ew")
         sb = ttk.Scrollbar(f1, orient="vertical", command=tv.yview)
         sb.grid(row=1, column=1, sticky="ns")
@@ -3652,13 +3815,7 @@ class App(tk.Tk):
         if SAFE:
             return self._chat_copy(action)
         if action == "search":
-            saved = {}
-            try:
-                saved = json.loads(self.vars["rx_saved"].get() or "{}")
-            except Exception:
-                pass
-            nm = self.vars["hk_search_name"].get()
-            text = (saved.get(nm) or {}).get("text", "") if nm else ""
+            text = self.rx_saved_text(self.vars["hk_search_name"].get())
             if not text:
                 self._log("Stash search key: choose a saved search on the Hotkeys page.", "#e0a050")
                 return
@@ -3769,7 +3926,7 @@ class App(tk.Tk):
         tv = ttk.Treeview(f3, columns=[c[0] for c in cols], show="headings", height=9, selectmode="browse")
         for key, title, width in cols:
             tv.heading(key, text=title)
-            tv.column(key, width=width, stretch=key in ("item", "status"), anchor="w")
+            tv.column(key, width=round(width * ui_scale(self)), stretch=key in ("item", "status"), anchor="w")
         for st, col in self.SHOP_COLORS.items():
             tv.tag_configure(st, foreground=col)
         tv.grid(row=1, column=0, sticky="ew")
@@ -4079,7 +4236,7 @@ class App(tk.Tk):
         tv = ttk.Treeview(f3, columns=[c[0] for c in cols], show="headings", height=10, selectmode="none")
         for key, title, width in cols:
             tv.heading(key, text=title, anchor="center" if key == "want" else "w")
-            tv.column(key, width=width, stretch=key == "text", anchor="center" if key == "want" else "w")
+            tv.column(key, width=round(width * ui_scale(self)), stretch=key == "text", anchor="center" if key == "want" else "w")
         tv.tag_configure("want", foreground=ACCENT)
         tv.grid(row=1, column=0, sticky="ew")
         sb = ttk.Scrollbar(f3, orient="vertical", command=tv.yview)
@@ -4162,7 +4319,9 @@ class App(tk.Tk):
             p = sum(r[2] for r in got)
             price, missing = self._pl_price_div({"kind": "Vaal", "tier": "Orb", "omen": "None"})
             cpd, epc = self._rates()
-            cost = f"  ·  about {PR.fmt_div(price / p, cpd, epc)}" if price and not missing and p else ""
+            note = self._price_note("Vaal Orb")
+            cost = f"  ·  about {PR.fmt_div(price / p, cpd, epc)}" + (f" ({note})" if note else "") \
+                if price and not missing and p else ""
             self.vl_sum.config(text=f"{p * 100:.1f}% per Vaal Orb to get a wanted enchantment  ·  about "
                                     f"{1 / p:,.0f} items{cost}", fg=ACCENT)
         else:
@@ -4304,7 +4463,7 @@ class App(tk.Tk):
         tv = ttk.Treeview(f2, columns=[c[0] for c in cols], show="headings", height=12, selectmode="browse")
         for key, title, width in cols:
             tv.heading(key, text=title)
-            tv.column(key, width=width, stretch=key == "name", anchor="w")
+            tv.column(key, width=round(width * ui_scale(self)), stretch=key == "name", anchor="w")
         tv.grid(row=1, column=0, sticky="ew")
         sb = ttk.Scrollbar(f2, orient="vertical", command=tv.yview)
         sb.grid(row=1, column=1, sticky="ns")
@@ -4859,11 +5018,9 @@ class App(tk.Tk):
         op = info.get("open") or {}
         if rar == "rare" and op.get("cap"):
             room = f"Open: {op['prefix']} prefix, {op['suffix']} suffix"
-        elif rar in ("normal", "magic"):                     # a Regal Orb makes it a rare with 3 + 3
-            npre = sum(1 for mm in info.get("mods", []) if mm.get("kind") == "Prefix")
-            nsuf = len(info.get("mods", [])) - npre
-            room = f"Room as a rare: {3 - npre} prefix{'es' if 3 - npre != 1 else ''}, {3 - nsuf} suffix" \
-                   f"{'es' if 3 - nsuf != 1 else ''}"
+        elif rar in ("normal", "magic"):                     # a Regal Orb makes it a rare
+            r = AP.rare_room(info)
+            room = "Room as a rare: " + ", ".join(f"{r[k]} {k}{'es' if r[k] != 1 else ''}" for k in ("prefix", "suffix"))
         else:
             room = ""
         if room:
@@ -4925,22 +5082,16 @@ class App(tk.Tk):
                 keep.append((f, int(mm["tier"])))
         if not keep:
             return None
-        rar = (info.get("rarity") or "").lower()
-        if rar == "rare":
-            op = info.get("open") or {}
-            room = {"prefix": op.get("prefix", 0), "suffix": op.get("suffix", 0)}
-        else:
-            npre = sum(1 for mm in info.get("mods", []) if mm.get("kind") == "Prefix")
-            room = {"prefix": 3 - npre, "suffix": 3 - (len(info.get("mods", [])) - npre)}
+        room = AP.rare_room(info)
         pool = GD.Pool(one, ilvl, self.extra.desecrated_pool(cls, base), self.extra.names,
-                       self.extra.blood_pool(cls, base))
+                       self.extra.blood_pool(cls, base), info.get("slots") or self.pool.slots(cls, base))
         local = cls in TR.LOCAL_CLASSES or any(r["Category"] == "Weapons" for f in self.affixes.classes.get(cls, {})
                                                .values() for r in f.tiers.get("T1", [])[:1])
 
         def cpd_epc():
             try:
-                return (float(str(self.vars["chaos_per_div"].get()).replace(",", "")),
-                        float(str(self.vars["ex_per_chaos"].get()).replace(",", "")))
+                return (AX.number(self.vars["chaos_per_div"].get()),
+                        AX.number(self.vars["ex_per_chaos"].get()))
             except Exception:
                 return 0.0, 0.0
         cpd, epc = cpd_epc()
@@ -5178,8 +5329,10 @@ class App(tk.Tk):
                          font=("Segoe UI", 9)).pack(side="left")
                 ttk.Button(row, text="Open in Craft planner", command=lambda n=i: self._ap_to_planner(out, n)).pack(
                     side="right")
+        used = {x[0] for f in out["finishes"] for x in f.get("uses") or ()}
+        old = self._old_prices(tuple(used)).replace("press Load prices", "press Load prices on the Craft planner")
         self.ap_status.config(text="Done. Every number is an estimate: costs from the Craft planner, prices from the "
-                                   "trade site's cheapest sellers.", fg=MUTED)
+                                   "trade site's cheapest sellers." + old, fg=ORANGE if old else MUTED)
 
     def _ap_to_planner(self, out, n):
         """Load finish n into the Craft planner, starting from the appraised item, and show it."""
@@ -5265,7 +5418,7 @@ class App(tk.Tk):
         Tooltip(self.rx_tab_box, "Show only the mods that can roll on one kind of tablet.")
         self.rx_class_lbl = ttk.Label(flt, text="Item type", style="Muted.TLabel")
         self.rx_class_box = ttk.Combobox(flt, textvariable=self.vars["rx_gear_class"], state="readonly", width=24,
-                                         values=self.affixes.class_names())
+                                         values=self.gear_types())
         self.rx_class_box.bind("<<ComboboxSelected>>", lambda e: (self._rx_fill(), self._rx_update()))
         self.rx_hint = ttk.Label(f1, text="", style="Muted.TLabel")
         self.rx_hint.grid(row=3, column=0, sticky="w", pady=(6, 0))
@@ -5274,7 +5427,7 @@ class App(tk.Tk):
         outer.grid(row=2, column=0, sticky="nsew")
         outer.columnconfigure(0, weight=1)
         outer.rowconfigure(0, weight=1)
-        ttk.Style(self).configure("Rx.Treeview", rowheight=26)
+        ttk.Style(self).configure("Rx.Treeview", rowheight=round(26 * ui_scale(self)))
         self.rx_tree = ttk.Treeview(outer, show="headings", selectmode="none", style="Rx.Treeview", height=18)
         self.rx_tree.grid(row=0, column=0, sticky="nsew")
         sb = ttk.Scrollbar(outer, orient="vertical", command=self.rx_tree.yview)
@@ -5357,9 +5510,9 @@ class App(tk.Tk):
                                       justify="left", wraplength=300)
         self.rx_saved_note.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
         self._rx_saved_refresh()
-        if not self.vars["rx_gear_class"].get():
+        if self.vars["rx_gear_class"].get() not in self.gear_types():
             self.vars["rx_gear_class"].set("Body Armours" if "Body Armours" in self.affixes.classes else
-                                           (self.affixes.class_names() or [""])[0])
+                                           (self.gear_types() or [""])[0])
         self._rx_mode_changed(first=True)
 
     def _rx_map_mode(self):
@@ -5388,7 +5541,7 @@ class App(tk.Tk):
         self.rx_tree.configure(columns=[c[0] for c in cols])
         for key, title, width in cols:
             self.rx_tree.heading(key, text=title, command=lambda k=key: self._rx_sort_by(k))
-            self.rx_tree.column(key, width=width, minwidth=24, stretch=(key == "mod"),
+            self.rx_tree.column(key, width=round(width * ui_scale(self)), minwidth=24, stretch=(key == "mod"),
                                 anchor="w" if key == "mod" else "center")
         self.rx_sort = None
         self._rx_fill()
@@ -5544,34 +5697,61 @@ class App(tk.Tk):
 
     def rx_text(self):
         m = self._rx_map_mode()
-        notes = []
         if m:
-            want, avoid, want_all, mins = self.rx_goal(m)
-            if m == "Tablet":
-                mins = {}
+            e = {"mode": m, "sel": self.rx_sel[m], "mins": self.rx_minimums()}
+        else:
+            cls = self.vars["rx_gear_class"].get()
+            e = {"mode": "Gear", "cls": cls, "sel": self.rx_gear.get(cls, {})}
+        return self._rx_entry_text(dict(e, any=self.vars["rx_any"].get()))
+
+    def gear_types(self):
+        """The item types of the gear search: waystones and tablets have a list of their own."""
+        return [c for c in self.affixes.class_names() if c not in ("Waystones", "Tablet")]
+
+    def _rx_entry_text(self, e):
+        """(search text, notes) for the choices of a saved search or of the page."""
+        m, notes, sel, want_all = e.get("mode"), [], e.get("sel") or {}, e.get("any") == "All"
+        if m in ("Waystones", "Tablet"):
+            keys = self.mapmods[m].by_key
+            want = [k for k, v in sel.items() if v == "want" and k in keys]
+            avoid = [k for k, v in sel.items() if v == "avoid" and k in keys]
+            mins = (e.get("mins") or {}) if m == "Waystones" else {}
             text = self.mapmods[m].regex(want, avoid, want_all, mins)
             if mins and any(mins.values()):
                 notes.append("Totals need Ctrl+Alt+C-style header lines like \"Item Rarity: +45%\".")
         else:
-            cls = self.vars["rx_gear_class"].get()
+            cls = e.get("cls", "")
             fams = self.affixes.families(cls)
-            groups, hybrid, skipped = [], False, []
-            for key, tier in self.rx_gear.get(cls, {}).items():
+            groups, hybrid, skipped, also, close = [], False, [], {}, {}
+            for key, tier in sel.items():
                 affix, family = key.split("|", 1)
                 f = self.affixes.family(cls, affix, family)
                 if not f:
                     continue
-                rx = TL.stat_regex(f, ("T1",) if tier == "T1 only" else ("T1", "T2"), fams)
+                want = ("T1",) if tier == "T1 only" else ("T1", "T2")
+                rx = TL.stat_regex(f, want, fams)
                 if rx:
                     groups.append(rx)
                     hybrid = hybrid or " / " in f.text("T1")
+                    also.update((o.label(), 1) for o in TL.also_finds(rx, f, fams) if f"{o.affix}|{o.family}" not in sel)
+                    top = {r["Mod ID"] for r in f.rows(want)}
+                    low = [self.extra.names.get(i, ("", ""))[1] for i in self.pool.tiers_of(f) if i not in top]
+                    if any(TL.finds(rx, x) for x in low):         # their best rolls are as high as a wanted tier's lowest
+                        # relics come in sizes with tiers of their own, so there "T3" would mean nothing
+                        close.setdefault("lower tiers" if cls == "Relics" else f"T{len(want) + 1}", []).append(f.label())
                 else:
                     skipped.append(f.label())
-            if self.vars["rx_any"].get() == "All":
+            if want_all:
                 text = TL.join_groups(groups)
             else:
                 text = TL.join_groups(["|".join(groups)]) if groups else ""
-            if hybrid:
+            if also:
+                more = f" and {len(also) - 2} more" if len(also) > 2 else ""
+                notes.append("Also finds " + ", ".join(list(also)[:2]) + more + ": the words are too alike.")
+            for tier, labels in close.items():
+                notes.append((f"High {tier} rolls" if tier.startswith("T") else f"High rolls of {tier}")
+                             + " are found too: " + ", ".join(labels) + ".")
+            if hybrid and not also:
                 notes.append("Two-line stats are found by one line, so the plain stat can light up too.")
             if skipped:
                 notes.append("No number to search for: " + ", ".join(skipped))
@@ -5581,13 +5761,17 @@ class App(tk.Tk):
         if not hasattr(self, "rx_out"):
             return
         text, notes = self.rx_text()
+        self._rx_show_text(text)
+        self.rx_note.config(text="  ".join(notes))
+        self.rx_own = ""                          # the ticked mods show again, not a player's own regex
+
+    def _rx_show_text(self, text):
         self.rx_out.delete("1.0", "end")
         self.rx_out.insert("1.0", text)
         lim = self._num("rx_limit", 20, 1000)
         n = len(text)
         self.rx_count.config(text=f"{n} / {lim} characters" + ("   too long: drop a mod or two" if n > lim else ""),
                              fg=RED if n > lim else GREEN if n else MUTED)
-        self.rx_note.config(text="  ".join(notes))
 
     # ---------- saved searches ----------
     def _rx_saved_all(self):
@@ -5597,7 +5781,24 @@ class App(tk.Tk):
         except Exception:
             return {}
 
-    MODE_NAMES = {"Waystones": "Waystones", "Tablet": "Tablets", "Gear": "Gear"}
+    MODE_NAMES = {"Waystones": "Waystones", "Tablet": "Tablets", "Gear": "Gear", "Own": "own regex"}
+
+    def rx_saved_text(self, name):
+        """The search text of a saved search. Made again from its choices: text saved before 2026-12-22 never matched an
+        "Adds # to #" stat (poe2_tools.stat_regex). An own regex is kept as it is."""
+        e = self._rx_saved_all().get(name) or {}
+        if e.get("mode") == "Own" or not e.get("sel") and not any((e.get("mins") or {}).values()):
+            return e.get("text", "")
+        try:
+            return self._rx_entry_text(e)[0] or e.get("text", "")
+        except Exception:
+            return e.get("text", "")
+
+    def _rx_store(self, saved, select=None):
+        """Writes the saved searches and shows them on the Search regex page."""
+        self.vars["rx_saved"].set(json.dumps(saved))
+        self._save_config(quiet=True)
+        self._rx_saved_refresh(select=select)
 
     def _rx_saved_label(self, name, entry):
         what = self.MODE_NAMES.get(entry.get("mode"), "?")
@@ -5619,16 +5820,15 @@ class App(tk.Tk):
         if not name:
             self.rx_saved_note.config(text="Type a name first.", fg=RED)
             return
-        entry = self._rx_entry()
-        if not entry["sel"] and not any((entry.get("mins") or {}).values()):
+        own = self.__dict__.get("rx_own")         # an own regex is on show: that one is saved
+        entry = {"mode": "Own", "text": own} if own else self._rx_entry()
+        if not own and not entry["sel"] and not any((entry.get("mins") or {}).values()):
             self.rx_saved_note.config(text="Choose some mods first.", fg=RED)
             return
         saved = self._rx_saved_all()
         existed = name in saved
         saved[name] = entry
-        self.vars["rx_saved"].set(json.dumps(saved))
-        self._save_config(quiet=True)
-        self._rx_saved_refresh(select=name)
+        self._rx_store(saved, select=name)
         self.rx_saved_note.config(text=("Updated" if existed else "Saved") + f" \"{name}\".", fg=GREEN)
 
     def _rx_entry(self):
@@ -5646,6 +5846,12 @@ class App(tk.Tk):
         return entry
 
     def _rx_copy_code(self):
+        own = self.__dict__.get("rx_own")
+        if own:
+            self._clip_put(own)
+            self.rx_saved_note.config(text="Your regex is copied as it is: others can paste it in the game's search"
+                                      + ("." if SAFE else " or under My regex."), fg=GREEN)
+            return
         e = self._rx_entry()
         if not e["sel"] and not any((e.get("mins") or {}).values()):
             self.rx_saved_note.config(text="Choose some mods first.", fg=RED)
@@ -5676,6 +5882,14 @@ class App(tk.Tk):
         name = self.rx_saved_labels.get(self.rx_saved_var.get())
         e = self._rx_saved_all().get(name)
         if not e:
+            return
+        if e.get("mode") == "Own":                # the player's own text: nothing to tick in the list
+            self.rx_own = e.get("text", "")
+            self.rx_save_name.set(name)
+            self._rx_show_text(self.rx_own)
+            self.rx_note.config(text="")
+            self.rx_saved_note.config(text=f"\"{name}\" is your own regex, shown under SEARCH TEXT."
+                                      + ("" if SAFE else " The rollers can use it too: My regex."), fg=GREEN)
             return
         self._rx_apply_entry(e, name)
         self.rx_saved_note.config(text=f"Loaded \"{name}\".", fg=GREEN)
@@ -5758,7 +5972,8 @@ class App(tk.Tk):
         ck = ttk.Checkbutton(f2, text="Exalt to fill open slots", variable=self.vars["wr_use_exalt"],
                              command=self._wr_mode_changed)
         ck.grid(row=2, column=0, columnspan=7, sticky="w")
-        Tooltip(ck, "Before each Chaos Orb, adds mods with Exalted Orbs while the waystone has fewer than 6.")
+        Tooltip(ck, "Before each Chaos Orb, adds mods with Exalted Orbs while a waystone has fewer than 6 or a tablet "
+                    "fewer than 4.")
         self._spin_row(f2, 3, "Chaos per item", "wr_max_chaos", 1, 500, 5,
                        "Gives up on a waystone after this many Chaos Orbs and moves on.")
         self._spin_row(f2, 4, "Chaos in total", "wr_max_total", 1, 5000, 10, "The run stops after this many.")
@@ -5800,6 +6015,8 @@ class App(tk.Tk):
         c4, f4 = self._card(right, "GOAL")
         c4.grid(row=0, column=0, sticky="ew", pady=(0, 12))
         f4.columnconfigure(0, weight=1)
+        self.rxg["wr"] = RegexGoal(self, f4, "wr")
+        f4 = self.rxg["wr"].stats
         self.wr_goal_lbl = tk.Label(f4, text="", bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left",
                                     wraplength=640)
         self.wr_goal_lbl.grid(row=1, column=0, sticky="w")
@@ -5844,6 +6061,8 @@ class App(tk.Tk):
         if not lines:
             lines = ["No mods chosen yet: click \"Choose mods...\" and pick mods to want or avoid."]
         self.wr_goal_lbl.config(text="\n".join(lines))
+        if "wr" in self.__dict__.get("rxg", {}):
+            self.rxg["wr"].refresh()                      # waystones or tablets: the list goes by the other table
 
     def _wr_keys(self, kind, i):
         n = "" if i == 1 else str(i)
@@ -5913,7 +6132,10 @@ class App(tk.Tk):
             self._log(INPUT_ERROR, RED, kind="wr")
             return False
         want, avoid, _a, mins = self.rx_goal(self.vars["wr_table"].get())
-        if not want and not avoid and not any(mins.values()):
+        if self.rxg["wr"].on():
+            if not self._rx_ready("wr"):
+                return False
+        elif not want and not avoid and not any(mins.values()):
             self._set_status("NO GOAL", RED, "Choose mods to want or avoid first: \"Choose mods...\".", kind="wr")
             return False
         mode = self.vars["wr_mode"].get()
@@ -5934,7 +6156,7 @@ class App(tk.Tk):
                    stacks={k: self._wr_stacks(k) for k in self._wr_used_orbs()},
                    use_alch=bool(self.vars["wr_use_alch"].get()), use_exalt=bool(self.vars["wr_use_exalt"].get()),
                    stop_on_hit=self.vars["wr_on_hit"].get() == "Stop", dry_run=bool(self.vars["dry_run"].get()),
-                   goal=(want, avoid, want_all, mins if table == "Waystones" else {}))
+                   goal=self.rxg["wr"].goal() or (want, avoid, want_all, mins if table == "Waystones" else {}))
         self.stop_event.clear()
         self.pause_event.clear()
         self.wr_stats = {"items": 0, "good": 0, "chaos": 0, "alch": 0, "exalt": 0}
@@ -5968,9 +6190,12 @@ class App(tk.Tk):
         st = {"items": 0, "good": 0, "chaos": 0, "alch": 0, "exalt": 0}
         result = ("IDLE", MUTED, "Stopped.")
         W = self.mapmods[cfg["table"]]
-        want, avoid, want_all, mins = cfg["goal"]
-        single = cfg["mode"] == "single"
+        rx = cfg["goal"] if isinstance(cfg["goal"], RX.Goal) else None
+        want, avoid, want_all, mins = ((), (), False, {}) if rx else cfg["goal"]
+        good = lambda text, rd: bool(rx.hits(self._raw(text))) if rx else W.good(rd, want, avoid, want_all, mins)
+        single, looked = cfg["mode"] == "single", False
         cls_word = "waystone" if cfg["table"] == "Waystones" else "tablet"
+        full = sum(AX.mod_slots(cfg["table"]))             # 6 mods on a waystone, 4 on a tablet
         stacks = cfg["stacks"]
         idx = {k: 0 for k in stacks}
         names = dict(self.WR_ORBS)
@@ -6050,6 +6275,14 @@ class App(tk.Tk):
                         result = ("SKIPPED", RED, f"The item is {why}.")
                         return
                     continue
+                if rx and not looked and not good(text, rd):        # can this ever match? asked once, before any orb
+                    looked = True
+                    q.put(("rx_item", "wr", text))
+                    refused = self._rx_refused(rx, text)
+                    if refused:
+                        q.put(("wcell", r, c, "skip"))
+                        result = refused
+                        return
                 st["items"] += 1
                 where = "the item" if single else f"row {r + 1}, column {c + 1}"
                 if rd["rarity"] == "normal":
@@ -6065,13 +6298,15 @@ class App(tk.Tk):
                 exalts = 0
                 while True:
                     self._wait_if_paused()
-                    if W.good(rd, want, avoid, want_all, mins):
+                    if good(text, rd):
                         ok = True
                         break
-                    if cfg["use_exalt"] and exalts < 6 and nmods(info, rd) < 6:
+                    if cfg["use_exalt"] and exalts < full and nmods(info, rd) < full:
                         got = use("exalt", x, y, text)
                         if got is None:
-                            result = ("STOPPED", ACCENT, "Out of Exalted Orbs, or the click missed.")
+                            result = ("STOPPED", ACCENT, "Out of Exalted Orbs, or the click missed." + (
+                                "" if cls_word == "waystone" else " Or the tablet is full: a rare one holds 3 or 4 mods, "
+                                "depending on your Atlas passives."))
                             return
                         st["exalt"] += 1
                         exalts += 1
@@ -6133,6 +6368,8 @@ class App(tk.Tk):
         spots = [(f"{names[k]} stack {i + 1}", x, y) for k in self._wr_used_orbs()
                  for i, (x, y) in enumerate(self._wr_stacks(k))]
         cells = self._wr_cells_xy()
+        if self._not_picked(self._corners(cells, "wr"), "wr"):
+            return
         if cells:
             spots.append(("first item", cells[0][2], cells[0][3]))
             if len(cells) > 1:
@@ -6153,16 +6390,19 @@ class App(tk.Tk):
         self._countdown(self._num("start_delay", 0, 10), go, "Showing positions in {}... (no clicks)")
 
     def wr_test_read(self):
+        if self._no_input():
+            return
         if INPUT_ERROR or self._running() or self._countdown_job:
             return
         cells = self._wr_cells_xy()
-        if not cells:
+        if not cells or self._not_picked(self._corners(cells, "wr"), "wr"):
             return
         x, y = cells[0][2], cells[0][3]
         cfg = {"copy_ms": self._num("copy_ms")}
         table = self.vars["wr_table"].get()
         W = self.mapmods[table]
         want, avoid, want_all, mins = self.rx_goal(table)
+        goal = self.rxg["wr"].goal()
 
         def go():
             def work():
@@ -6171,6 +6411,9 @@ class App(tk.Tk):
                     text = self._copy_at(x, y, cfg)
                     if not text:
                         self.q.put(("status", "ERROR", RED, "Could not read an item there. Check the positions."))
+                        return
+                    if goal:
+                        self._rx_tested(goal, text)
                         return
                     rd = W.read(text)
                     self.q.put(("item", text, [], AX.parse_item(text)))
@@ -6439,7 +6682,7 @@ class App(tk.Tk):
         if "base_stats" not in self.__dict__:
             self.base_stats = PC.load_base_stats()
         imp = (self.base_stats.get(item.base) or {}).get("imp", [])
-        out = PC.warnings(item, ms, left, PC.corrupted_implicit(item, imp))
+        out = PC.warnings(item, ms, left, PC.corrupted_implicit(item, imp), self.pool.slots(cls, item.base))
         stage = next((st.title for st in self.pb.stages if any(it is item for it in st.items)), "") if self.pb else ""
         note = PC.later_stage_note(self.pb, stage, item) if stage else ""
         return out + ([note] if note else [])
@@ -6455,7 +6698,7 @@ class App(tk.Tk):
             return None
         one = self.pool.with_rune(cls, base, rune) if rune else self.pool.data[cls][base]
         pool = GD.Pool(one, ilvl, self.extra.desecrated_pool(cls, base), self.extra.names,
-                       self.extra.blood_pool(cls, base))
+                       self.extra.blood_pool(cls, base), self.pool.slots(cls, base))
         chosen, lines = [], []
         for t in plan["targets"]:
             try:
@@ -6525,7 +6768,7 @@ class App(tk.Tk):
 
         def num(k):
             try:
-                return float(str(self.vars[k].get()).replace(",", ""))
+                return AX.number(self.vars[k].get())
             except Exception:
                 return 0.0
         cpd, epc = num("chaos_per_div"), num("ex_per_chaos")
@@ -6541,7 +6784,7 @@ class App(tk.Tk):
         league = (self.vars["league"].get() or "").strip()
         manual = bool(self.vars["league_manual"].get())
         cache = os.path.join(DATA_DIR, "trade_stats.json")
-        self._pb_pricing, self._pb_stop = True, False
+        self._pb_pricing, self._pb_stop, self._pb_used = True, False, set()
         self.pb_price_btn.state(["disabled"])
         self.pb_stop_btn.pack(side="left", padx=(6, 0))
         post = lambda fn: self.after(0, fn)
@@ -6630,6 +6873,7 @@ class App(tk.Tk):
     def _pb_store_price(self, key, res):
         allp = self._pb_json("pb_prices", {})
         allp[key] = res
+        self.__dict__.setdefault("_pb_used", set()).update(res.get("uses") or ())     # whose prices the costs use
         self.vars["pb_prices"].set(json.dumps(allp))
         self._save_config(quiet=True)
         self._pb_show()
@@ -6641,9 +6885,10 @@ class App(tk.Tk):
         self._pb_pricing = False
         self.pb_price_btn.state(["!disabled"])
         self.pb_stop_btn.pack_forget()
+        old = self._old_prices(tuple(self.__dict__.get("_pb_used") or ()))
         self.pb_price_lbl.config(text=("Stopped. " if stopped else "Done. ") + "Every price is an estimate: crafting "
-                                      "costs come from the planner, buying from the trade site's cheapest sellers.",
-                                 fg=MUTED)
+                                      "costs come from the planner, buying from the trade site's cheapest sellers." + old,
+                                 fg=ORANGE if old else MUTED)
         self._pb_show()
 
     def _pb_price_stop(self):
@@ -6663,7 +6908,7 @@ class App(tk.Tk):
         res = dict(old or {"buy": None, "sellers": 0, "listed": None, "why_buy": "", "url": ""})
         bad = r.pct_cost(0.9)
         unknown = sorted(x for x in r.cost_unknown if x != GD.BASE)
-        if any("counted as free" in n for n in R.get("notes") or []):
+        if R.get("base_unknown"):
             unknown.append(f"white {plan['base']}")
         res.update({"t": int(time.time()), "sig": self._pb_sig(plan), "craft": r.mean_cost(),
                     "bad": bad if bad != float("inf") else None, "unknown": unknown, "why_craft": "",
@@ -6697,7 +6942,7 @@ class App(tk.Tk):
         rune = self.vars["g_rune"].get()
         one = self.pool.with_rune(cls, base, rune) if rune else self.pool.data[cls][base]
         return cls, base, GD.Pool(one, ilvl, self.extra.desecrated_pool(cls, base), self.extra.names,
-                                  self.extra.blood_pool(cls, base)), ilvl
+                                  self.extra.blood_pool(cls, base), self.pool.slots(cls, base)), ilvl
 
     def _g_goal(self, pool):
         return self._g_goal_from(pool, self.guide_chosen(), self._num("g_any_need", 1, 10))
@@ -6745,8 +6990,8 @@ class App(tk.Tk):
 
     def _g_ex_to_div(self, ex):
         try:
-            cpd = float(str(self.vars["chaos_per_div"].get()).replace(",", ""))
-            epc = float(str(self.vars["ex_per_chaos"].get()).replace(",", ""))
+            cpd = AX.number(self.vars["chaos_per_div"].get())
+            epc = AX.number(self.vars["ex_per_chaos"].get())
             return ex / (cpd * epc) if cpd and epc else 0.0
         except Exception:
             return 0.0
@@ -6755,8 +7000,8 @@ class App(tk.Tk):
         if div is None or div == float("inf"):
             return "?"
         try:
-            cpd = float(str(self.vars["chaos_per_div"].get()).replace(",", ""))
-            epc = float(str(self.vars["ex_per_chaos"].get()).replace(",", ""))
+            cpd = AX.number(self.vars["chaos_per_div"].get())
+            epc = AX.number(self.vars["ex_per_chaos"].get())
         except Exception:
             cpd = epc = 0
         if div >= 1 or not (cpd and epc):
@@ -7211,10 +7456,11 @@ class App(tk.Tk):
                     _n, cls, item.base = max(hits)
             ms, left, rune, ess = [], [], "", []
             if cls and item.rarity in ("rare", "magic"):
-                cap = 3 if item.rarity == "rare" else 1
+                slots = self.pool.slots(cls, item.base) if item.rarity == "rare" else (1, 1)
                 rune = next((r for r in item.runes if r in self.pool.rune_pools.get(cls, {})), "")
                 one = self.pool.with_rune(cls, item.base, rune) if rune else self.pool.data[cls][item.base]
-                ms, left = PC.match_item(item, one, self.extra.names, self.extra.desecrated_pool(cls, item.base), cap)
+                ms, left = PC.match_item(item, one, self.extra.names, self.extra.desecrated_pool(cls, item.base),
+                                           slots)
                 flags = dict(item.mods)
                 for text in list(left):
                     if "crafted" not in flags.get(text, ()):
@@ -7342,8 +7588,8 @@ class App(tk.Tk):
     def _pb_money2(self, div):
         """'≈ 12.4 div (≈ 4,100 ex)': a total in Divine and Exalted Orbs at today's rate."""
         try:
-            cpd = float(str(self.vars["chaos_per_div"].get()).replace(",", ""))
-            epc = float(str(self.vars["ex_per_chaos"].get()).replace(",", ""))
+            cpd = AX.number(self.vars["chaos_per_div"].get())
+            epc = AX.number(self.vars["ex_per_chaos"].get())
         except Exception:
             cpd = epc = 0
         if div < 1 and cpd and epc:
@@ -7758,12 +8004,8 @@ class App(tk.Tk):
                     raise ValueError("Chaos, Divine or Exalted price missing.")
 
                 def done():
-                    self.vars["league"].set(lg)
-                    self.vars["chaos_per_div"].set(f"{d / c:.2f}")
-                    self.vars["ex_per_chaos"].set(f"{c / e:.2f}")
-                    self.vars["orb_prices"].set(json.dumps(prices))
+                    self._prices_in(lg, prices)
                     self.g_status.config(text=f"Prices from poe.ninja ({lg}), {time.strftime('%H:%M')}.", fg=GREEN)
-                    self._save_config(quiet=True)
                 self.after(0, done)
             except Exception as err:
                 self.after(0, lambda err=err: self.g_status.config(text=f"Couldn't reach poe.ninja: {err}", fg=RED))
@@ -7778,11 +8020,19 @@ class App(tk.Tk):
         if not goal.wants:
             self.g_status.config(text="Choose the stats you want first.", fg=RED)
             return
-        for side in ("prefix", "suffix"):
+        own = self._g_start_item(pool) if self.vars["g_start"].get() == "item" else None
+        slots = (own or {}).get("slots") or pool.slots    # your own jewel can hold one more (Potent Liquid Contempt)
+        for side, cap in slots.items():
             n_must = sum(1 for nd, ws in goal.groups if nd == len(ws) for w in ws if w.side == side)
-            if n_must > 3:
-                self.g_status.config(text=f"More than 3 must-have {side}es: a rare item holds 3.", fg=RED)
+            n = goal.need_count([], side)                 # with "Any of" stats that don't all fit on the other side
+            if n > cap:
+                self.g_status.config(text=(f"More than {cap} must-have {side}es" if n_must > cap else
+                                           f"Your stats need {n} {side}es") + f": a rare {base} holds {cap}.", fg=RED)
                 return
+        total, room = sum(nd for nd, _ws in goal.groups), sum(slots.values())
+        if total > room:
+            self.g_status.config(text=f"Your stats need {total} mods: a rare {base} holds {room}.", fg=RED)
+            return
         why = GD.essence_only_problem(goal, pool, cls, self._g_essences())
         if why:
             self.g_status.config(text=why, fg=RED)
@@ -7818,7 +8068,7 @@ class App(tk.Tk):
             return price(name) is not None
 
         try:
-            bpx = float(str(self.vars["g_base_price"].get() or 0).replace(",", ""))
+            bpx = AX.number(self.vars["g_base_price"].get() or 0)
         except Exception:
             bpx = 0.0
         # a price the trade lookup filled in (not one you typed) is looked up again: prices move, and the base or
@@ -7836,7 +8086,7 @@ class App(tk.Tk):
         part = None
         if start is None and self.vars["g_part"].get():
             try:
-                ppx = float(str(self.vars["g_part_price"].get() or 0).replace(",", ""))
+                ppx = AX.number(self.vars["g_part_price"].get() or 0)
             except Exception:
                 ppx = 0.0
             hard = GD.Policy(goal, pool, {"rtier": "Perfect"}, None, cls).hard
@@ -7861,7 +8111,7 @@ class App(tk.Tk):
         def work():
             nonlocal base_div, part
             low_priority_thread()     # the search uses a whole CPU core: let the game and the PC go first
-            notes = []
+            notes, base_unknown = [], False
             if look_base or look_part:
                 self.after(0, lambda: seq == self._g_seq and self.g_status.config(
                     text="Checking base prices on the trade site...", fg=MUTED))
@@ -7870,6 +8120,7 @@ class App(tk.Tk):
                                                    goal=goal)
                 if note:
                     notes.append(note)
+                base_unknown = look_base and bx is None
                 if look_base and bx is not None:
                     base_div = self._g_ex_to_div(bx)
                     self.after(0, lambda: (self.vars["g_base_price"].set(f"{round(bx, 1):g}"),
@@ -7902,13 +8153,14 @@ class App(tk.Tk):
                     self.after(0, lambda: seq == self._g_seq and self.g_status.config(
                         text=f"Trying item level {alt[0]} bases...", fg=MUTED))
                     pool_lo = GD.Pool({k: list(pool.base[k]) for k in ("prefix", "suffix")}, alt[0],
-                                      {k: list(pool.des[k]) for k in ("prefix", "suffix")}, pool.texts)
+                                      {k: list(pool.des[k]) for k in ("prefix", "suffix")}, pool.texts,
+                                      slots=tuple(pool.slots.values()))
                     lo = GD.recheck(R, goal, pool_lo, cls, price=price, base_price=self._g_ex_to_div(alt[1]),
                                     essences=ess, allowed=allowed)
                     if lo:
                         R["lowil"], R["lowil_info"] = lo, alt
                 R["goal"], R["pool"], R["cls"], R["base"], R["ilvl"] = goal, pool, cls, base, ilvl
-                R["notes"] = notes
+                R["notes"], R["base_unknown"] = notes, base_unknown
                 self.after(0, lambda: self._g_found(seq, R))
             except Exception as e:
                 self.after(0, lambda e=e: self._g_failed(seq, e))
@@ -7921,7 +8173,7 @@ class App(tk.Tk):
         price wins (high item level whites can cost a hundred times more)."""
         def num(k):
             try:
-                return float(str(self.vars[k].get()).replace(",", ""))
+                return AX.number(self.vars[k].get())
             except Exception:
                 return 0.0
         cpd, epc = num("chaos_per_div"), num("ex_per_chaos")
@@ -7952,7 +8204,7 @@ class App(tk.Tk):
                         bx = s2["low"]
                         few = s2["n"] if s2["n"] < TR.MIN_SELLERS else None
                 if bx is None:
-                    note = f"No white {base} (item level {low or ilvl}+) listed: counted as free."
+                    note = f"No white {base} (item level {low or ilvl}+) listed: its price is unknown."
                 elif few:
                     note = (note + " " if note else "") + (f"White {base}: only {self._sellers(few)}, so its "
                                                             "price is rough (not a market price yet).")
@@ -8012,6 +8264,16 @@ class App(tk.Tk):
         self.g_find_btn.state(["!disabled"])
         self.g_status.config(text=f"Couldn't work out routes: {e}", fg=RED)
 
+    def _g_cost(self, res, cost=None):
+        """A route's cost for its card. When something in it has no price the rest is the least it takes, never the whole
+        cost: "At least 12.4 div". cost: another figure of the same route (a bad run)."""
+        R = self.g_routes or {}
+        text = self._g_money(res.mean_cost() if cost is None else cost)
+        bought = any(R.get(k) is res for k in ("part", "lowil"))              # these start from a base with a price
+        if res.cost_unknown - {GD.BASE} or R.get("base_unknown") and not bought:
+            return "At least " + text.replace("≈ ", "", 1)
+        return text
+
     def _g_found(self, seq, R):
         if seq != getattr(self, "_g_seq", 0):
             return
@@ -8034,18 +8296,20 @@ class App(tk.Tk):
                        "group, or more stats than slots). Try fewer stats.")
             self.g_status.config(text=tip, fg=ORANGE)
         else:
-            unk = set()
+            unk, used = set(), set()
             for k in ("cheapest", "safest", "simplest", "part", "lowil"):
                 if R.get(k):
                     unk |= R[k].cost_unknown
+                    used |= R[k].kinds()
             unk.discard(GD.BASE)
             msg = "Done. Pick a route to see its steps."
             pr, ch = R.get("part"), R.get("cheapest")
             if pr and ch:
                 buy, roll = pr.mean_cost(), ch.mean_cost()
                 msg += (f"  Buying a magic base with {R.get('part_label', 'the hardest stat')} and crafting from it: "
-                        f"{self._g_money(buy)}; rolling it yourself: {self._g_money(roll)}. "
-                        + ("Buying is cheaper (route D)." if buy < roll else "Rolling it yourself is cheaper."))
+                        f"{self._g_cost(pr)}; rolling it yourself: {self._g_cost(ch)}. "
+                        + ("Buying is cheaper (route D)." if buy < roll else "Which is cheaper depends on the missing price."
+                           if self._g_cost(ch).startswith("At least") else "Rolling it yourself is cheaper."))
             lo = R.get("lowil")
             if lo and ch:
                 lv, lpx, hit = R["lowil_info"]
@@ -8061,8 +8325,11 @@ class App(tk.Tk):
                 if tip:
                     msg += "  " + tip
             if unk:
-                msg += "  No price for: " + ", ".join(sorted(unk)) + " (counted as free)."
-            self.g_status.config(text=msg, fg=GREEN if not unk else ORANGE)
+                msg += "  No price for: " + ", ".join(sorted(unk)) + "."
+            if unk or R.get("base_unknown"):
+                msg += "  A cost with something in it that has no price is the least it takes."
+            old = self._old_prices(used)
+            self.g_status.config(text=msg + old, fg=ORANGE if unk or old or R.get("base_unknown") else GREEN)
             # a new search shows the cheapest route first
             self.vars["g_route"].set(self._g_best_key(R))
         self._g_show_routes()
@@ -8133,8 +8400,10 @@ class App(tk.Tk):
                           anchor="w")
             tl.pack(side="left", fill="x", expand=True)
             self._fit_wrap(tl, pad=60 if on else 4)
-            tk.Label(inner, text=self._g_money(res.mean_cost()), bg=CARD, fg=ACCENT if on else TEXT,
-                     font=("Segoe UI Semibold", 18)).pack(anchor="w", pady=(4, 6))
+            cost = tk.Label(inner, text=self._g_cost(res), bg=CARD, fg=ACCENT if on else TEXT, justify="left", anchor="w",
+                            font=("Segoe UI Semibold", 18))
+            cost.pack(fill="x", pady=(4, 6))
+            self._fit_wrap(cost)
             grid = tk.Frame(inner, bg=CARD)
             grid.pack(fill="x")
             n_steps = len([s for s in res.steps if res.steps[s][0]]) + 2
@@ -8142,7 +8411,7 @@ class App(tk.Tk):
             p90 = res.pct_cost()
             compact = ncol >= 5          # five cards side by side: short labels so the numbers fit
             facts = [("Bad run" if compact else "Bad run (9 in 10 cost less)",
-                      self._g_money(p90) if p90 != float("inf") else ("swingy" if compact else "very swingy")),
+                      self._g_cost(res, p90) if p90 != float("inf") else ("swingy" if compact else "very swingy")),
                      ("Bases" if compact else "Bases per finished item",
                       f"≈ {bases:,.1f}" if bases < 10 else f"≈ {bases:,.0f}"),
                      ("Steps", str(n_steps)), ("Currencies" if compact else "Kinds of currency", str(len(res.kinds())))]
@@ -8162,7 +8431,7 @@ class App(tk.Tk):
                         + ", ".join(f"{lb} is {r:.1f}x rarer" for lb, r in hit) + ". " + summ)
             if key == "essence":
                 summ = R["essence"][0]["note"] + " " + summ
-                others = [f"{e['name']} {self._g_money(e['res'].mean_cost())}" for e in R["essence"][1:4]]
+                others = [f"{e['name']} {self._g_cost(e['res']).replace('At', 'at')}" for e in R["essence"][1:4]]
                 if others:
                     summ += "\nOther essences: " + ", ".join(others) + "."
             lbl = tk.Label(inner, text=summ, bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w",
@@ -8303,7 +8572,7 @@ class App(tk.Tk):
                 cost = sum((self._g_price(n) or 0) * v for n, v in uses if n != GD.BASE)
                 if any(n == GD.BASE for n, _v in uses):
                     try:
-                        bpx = float(str(self.vars["g_base_price"].get() or 0).replace(",", ""))
+                        bpx = AX.number(self.vars["g_base_price"].get() or 0)
                     except Exception:
                         bpx = 0.0
                     cost += self._g_ex_to_div(bpx) * dict(uses).get(GD.BASE, 0)
@@ -8327,11 +8596,12 @@ class App(tk.Tk):
         tk.Frame(f, bg=BORDER, height=1).grid(row=n, column=0, columnspan=2, sticky="ew", pady=8)
         tk.Label(f, text="Average total", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 9)).grid(row=n + 1, column=0,
                                                                                             sticky="w")
-        tk.Label(f, text=self._g_money(res.mean_cost()), bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 9)).grid(
+        tk.Label(f, text=self._g_cost(res), bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 9)).grid(
             row=n + 1, column=1, sticky="e")
         p90 = res.pct_cost()
-        tk.Label(f, text=(f"For a bad run (9 in 10 cost less) bring {self._g_money(p90)}." if p90 != float("inf")
-                          else "Very swingy: some tries take hundreds of bases. Bring spare currency."), bg=CARD,
+        tk.Label(f, text=(f"For a bad run (9 in 10 cost less) bring {self._g_cost(res, p90).replace('At', 'at')}."
+                          if p90 != float("inf") else
+                          "Very swingy: some tries take hundreds of bases. Bring spare currency."), bg=CARD,
                  fg=MUTED, font=("Segoe UI", 8), wraplength=230, justify="left").grid(
             row=n + 2, column=0, columnspan=2, sticky="w", pady=(4, 0))
         c2, f2 = self._card(aside, "LIVE HELPER")
@@ -8381,14 +8651,22 @@ class App(tk.Tk):
             self._log(f"Luck card: {e}", MUTED)
 
     def _luck_after_chaos(self, used, label):
-        """Chaos spam hit: the luck card from the run's orbs and the estimate (1 / average orbs per hit)."""
-        mean = getattr(self, "_est_mean", None)
+        """Chaos spam hit: the luck card, from the run's orbs and the tries behind the cost on the page. A My regex run's
+        cost starts from that very item; the one for picked stats from any rare, so it says nothing about an item that
+        already had some of them."""
+        rx = self.__dict__.get("_run_rx")
+        res = rx.get("res") if rx else self.__dict__.get("_est_res")
         if label != "MATCH FOUND" or self.vars["dry_run"].get() or not used:
             return
-        share = LK.geometric_share(1 / mean, used) if mean and mean > 1 else None
-        title = "  ·  ".join(x for x in (self.vars["est_variant"].get(), self.vars["item_class"].get()) if x)
-        sub = f"Average: {mean:,.0f} Chaos Orbs (estimate)" if mean else ""
-        self._luck_show(LK.card(title, f"Hit in {used} Chaos Orb{'s' if used != 1 else ''}", sub, share))
+        had = 0 if rx else self.__dict__.get("_run_had", 0)
+        mean = res["mean"] if res else None
+        title = "  ·  ".join(x for x in ((rx["base"], rx["cls"]) if rx else
+                                         (self.vars["est_variant"].get(), self.vars["item_class"].get())) if x)
+        sub = f"Average: {AX.about(mean, res['hits']):,} Chaos Orbs (estimate)" if mean else ""
+        if had and mean:
+            sub += f" from scratch. This item had {had} of your stats already."
+        self._luck_show(LK.card(title, f"Hit in {used} Chaos Orb{'s' if used != 1 else ''}", sub,
+                                None if had else LK.run_share(res, used)))
 
     def _helper_open(self):
         h = getattr(self, "g_helper", None)
@@ -8952,7 +9230,9 @@ class App(tk.Tk):
             return ""
 
     def _tr(self, text):
-        """Copied item text in English (non-English game clients, see poe2_lang)."""
+        """Copied item text as the app reads it: in English (non-English game clients, see poe2_lang), and without the
+        sentence above the name of an item your character can't use."""
+        text = AX.plain_copy(text)
         t = getattr(self, "translator", None)
         if t is None or not text:
             return text
@@ -9033,26 +9313,27 @@ class App(tk.Tk):
         i = 3 if k.startswith("Upgrade") else {"Forgemark": 0, "Greater": 1, "Perfect": 2}.get(tier, 0)
         return mats[i] or mats[0]
 
+    @staticmethod
+    def _pl_orbs(steps):
+        """The names under which the prices of these steps are saved."""
+        return [n for st in steps for n in (TL.orb_price_name(st.get("kind"), st.get("tier", "Orb")),
+                                            TL.OMEN_PRICE_NAME.get(st.get("omen") or "None")) if n]
+
     def _pl_price_div(self, st):
         """Price of one use of a step in Divine Orbs (orb + omen), and what is missing."""
         try:
             prices = json.loads(self.vars["orb_prices"].get() or "{}")
         except Exception:
             prices = {}
-        try:
-            cpd = float(str(self.vars["chaos_per_div"].get()).replace(",", ""))
-        except Exception:
-            cpd = 0.0
+        cpd = self._rates()[0] or 0.0
         k, tier = st.get("kind"), st.get("tier", "Orb")
         missing = []
         total = 0.0
         if k in TL.TYPED_PRICE_STEPS:
             what = self._pl_material(k, tier)
             try:
-                total += float(st.get("price") or 0) / cpd if cpd else 0.0
-                if not st.get("price"):
-                    missing.append(what)
-            except Exception:
+                total += AX.number(st["price"]) / cpd
+            except Exception:                                    # nothing typed, not a number, or no rate to go by
                 missing.append(what)
         else:
             name = TL.orb_price_name(k, tier)
@@ -9091,14 +9372,14 @@ class App(tk.Tk):
         if self.vars["pl_frac"].get() and not start:
             self.pl_sum.config(text="Choose the fractured mod, or untick \"Item is fractured\".", fg=RED)
             return
-        vaal = self._pl_vaal(steps, cls, base)
+        vaal, slots = self._pl_vaal(steps, cls, base), self.pool.slots(cls, base)
         self.pl_sum.config(text="Simulating...", fg=MUTED)
         self._pl_seq = getattr(self, "_pl_seq", 0) + 1
         seq = self._pl_seq
 
         def work():
             try:
-                res = TL.Planner(pool, targets, need, ilvl, des, vaal=vaal).run(steps, trials, start=start)
+                res = TL.Planner(pool, targets, need, ilvl, des, vaal=vaal, slots=slots).run(steps, trials, start=start)
                 self.after(0, lambda: self._pl_show(seq, steps, res))
             except Exception as e:
                 self.after(0, lambda e=e: self.pl_sum.config(text=f"Simulation failed: {e}", fg=RED))
@@ -9111,10 +9392,7 @@ class App(tk.Tk):
         self._pl_last_mean = round(sum(res["uses"]) / res["p"], 1) if res.get("p") else ""
         for w in self.pl_res.winfo_children():
             w.destroy()
-        try:
-            cpd = float(str(self.vars["chaos_per_div"].get()).replace(",", ""))
-        except Exception:
-            cpd = 0.0
+        cpd = self._rates()[0] or 0.0
         heads = ("#", "Step", "Uses per try", "Goal reached by here", "Cost per try")
         for c, h in enumerate(heads):
             ttk.Label(self.pl_res, text=h, style="Muted.TLabel").grid(row=0, column=c, sticky="w", padx=(0, 18))
@@ -9125,20 +9403,21 @@ class App(tk.Tk):
             missing |= set(miss)
             cost = uses * price
             per_try += cost
+            least = "at least " if miss else ""
             name = st["kind"] + ("" if st.get("tier") in (None, "Orb") else f" ({st['tier'].split(' (')[0]})")
             if st.get("omen") not in (None, "None"):
                 name += " + " + st["omen"].split(" (")[0]
             vals = (str(i + 1), name, f"{uses:,.2f}", f"{reach * 100:.1f}%",
-                    f"{cost:,.3f} Div" if price else "?")
+                    f"{least}{cost:,.3f} Div" if price else "?")
             for c, v in enumerate(vals):
                 tk.Label(self.pl_res, text=v, bg=CARD, fg=GREEN if (c == 3 and reach >= 0.5) else TEXT,
                          font=("Segoe UI", 10), anchor="w").grid(row=i + 1, column=c, sticky="w", padx=(0, 18))
+        base_c = str(self.vars["pl_base_price"].get() or "").strip()
         try:
-            base_c = float(str(self.vars["pl_base_price"].get() or 0))
-        except Exception:
-            base_c = 0.0
-        if cpd:
-            per_try += base_c / cpd
+            per_try += AX.number(base_c or 0) / cpd
+        except Exception:                                            # not a number, or no rate to go by
+            if base_c not in ("", "0"):
+                missing.add("the base")
         p = res["p"]
         if p <= 0:
             self.pl_sum.config(text=f"0 of {res['trials']:,} tries reached your goal: this route can't do it "
@@ -9148,22 +9427,26 @@ class App(tk.Tk):
                      + f"{p * 100:.2f}% of tries end with your stats (about 1 in {1 / p:,.0f})."]
             if per_try:
                 ch = lambda v: f"{v:,.1f}" if v < 10 else f"{v:,.0f}"
-                parts.append(f"Cost per try ≈ {per_try:,.3f} Divine ({ch(per_try * cpd)} Chaos).  "
-                             f"For one finished item ≈ {per_try / p:,.2f} Divine ({ch(per_try * cpd / p)} Chaos).")
+                about = "at least" if missing else "≈"                 # what has no price is never free
+                parts.append(f"Cost per try {about} {per_try:,.3f} Divine ({ch(per_try * cpd)} Chaos).  "
+                             f"For one finished item {about} {per_try / p:,.2f} Divine ({ch(per_try * cpd / p)} Chaos).")
                 try:
-                    sell = float(str(self.vars["pl_sell_price"].get()).replace(",", "") or 0)
+                    sell = AX.number(self.vars["pl_sell_price"].get() or 0)
                 except Exception:
                     sell = 0.0
-                if sell and cpd:
+                if sell and cpd and missing and sell > per_try * cpd / p:
+                    parts.append(f"Sells for {ch(sell)} Chaos. Can't tell whether it's worth it: a price is missing (below).")
+                elif sell and cpd:
                     profit = sell - per_try * cpd / p
                     parts.append(("Worth it: " if profit > 0 else "Not worth it: ")
-                                 + f"sells for {ch(sell)} Chaos, so about {ch(abs(profit))} Chaos "
+                                 + f"sells for {ch(sell)} Chaos, so {about.replace('≈', 'about')} {ch(abs(profit))} Chaos "
                                  + ("profit" if profit > 0 else "loss") + " per finished item on average"
                                  + (" (buying one may be cheaper)." if profit <= 0 else "."))
             self.pl_sum.config(text="\n".join(parts), fg=ACCENT)
         note = WEIGHTED_NOTE if getattr(self, "_pl_weighted", False) else "⚠ " + WEIGHT_WARN
         if missing:
             note += "  No price for: " + ", ".join(sorted(missing)) + " (Get live prices, or type a price)."
+        note += self._old_prices(self._pl_orbs(steps)).replace("press Load prices", "press Get live prices")
         self.pl_note.config(text=note, fg=MUTED if getattr(self, "_pl_weighted", False) else "#e0a050")
 
     # ---------- best route ----------
@@ -9183,7 +9466,7 @@ class App(tk.Tk):
         tv = ttk.Treeview(f, columns=[c_[0] for c_ in cols], show="headings", height=6, selectmode="browse")
         for key, title, width in cols:
             tv.heading(key, text=title)
-            tv.column(key, width=width, stretch=key == "route", anchor="w")
+            tv.column(key, width=round(width * ui_scale(self)), stretch=key == "route", anchor="w")
         tv.grid(row=2, column=0, sticky="ew", pady=(10, 0))
         sb = ttk.Scrollbar(f, orient="vertical", command=tv.yview)
         sb.grid(row=2, column=1, sticky="ns", pady=(10, 0))
@@ -9209,9 +9492,10 @@ class App(tk.Tk):
         return {"pool": pool, "targets": [i for i in self.vaal_targets if i in pool],
                 "socket": cls in VA.WEAPONS or cls in VA.ARMOUR}
 
-    def _pl_eval(self, pool, targets, need, ilvl, des, steps, trials=1500, start=None, base_div=None):
+    def _pl_eval(self, pool, targets, need, ilvl, des, steps, trials=1500, start=None, base_div=None, slots=(3, 3)):
         """Simulate a route: {"p", "try_div", "finished_div", "missing"} (costs in Divine Orbs, base included)."""
-        res = TL.Planner(pool, targets, need, ilvl, des, vaal=self._pl_vaal(steps)).run(steps, trials, start=start)
+        res = TL.Planner(pool, targets, need, ilvl, des, vaal=self._pl_vaal(steps), slots=slots).run(steps, trials,
+                                                                                                    start=start)
         per_try, missing = 0.0, set()
         for st, uses in zip(steps, res["uses"]):
             price, miss = self._pl_price_div(st)
@@ -9221,8 +9505,8 @@ class App(tk.Tk):
             per_try += base_div
         else:
             try:
-                cpd = float(str(self.vars["chaos_per_div"].get()).replace(",", ""))
-                per_try += float(str(self.vars["pl_base_price"].get() or 0)) / cpd if cpd else 0.0
+                cpd = AX.number(self.vars["chaos_per_div"].get())
+                per_try += AX.number(self.vars["pl_base_price"].get() or 0) / cpd if cpd else 0.0
             except Exception:
                 pass
         p = res["p"]
@@ -9238,14 +9522,14 @@ class App(tk.Tk):
             return
         targets, need = list(self.targets), self._num("need", 1, self.need_max())
         ilvl, des, start = self._num("est_ilvl", 1, 100), self.extra.desecrated_pool(cls, base), self._pl_start()
-        variants = TL.route_variants(self.PL_PRESETS)
+        variants, slots = TL.route_variants(self.PL_PRESETS), self.pool.slots(cls, base)
         self.pl_best_lbl.config(text=f"Simulating {len(variants)} routes...", foreground=MUTED)
 
         def work():
             rows = []
             for i, (label, steps) in enumerate(variants):
                 try:
-                    r = self._pl_eval(pool, targets, need, ilvl, des, steps, 1200, start)
+                    r = self._pl_eval(pool, targets, need, ilvl, des, steps, 1200, start, slots=slots)
                 except Exception:
                     continue
                 rows.append((label, steps, r))
@@ -9258,21 +9542,24 @@ class App(tk.Tk):
         tv = self.pl_best_tree
         tv.delete(*tv.get_children())
         self.pl_best_rows = {}
-        key = lambda r: (r[2]["finished_div"] is None, r[2]["finished_div"] or 0, -r[2]["p"])
+        # a route with a missing price costs more than the number says, so it comes after the ones that are complete
+        key = lambda r: (r[2]["finished_div"] is None, bool(r[2]["missing"]), r[2]["finished_div"] or 0, -r[2]["p"])
         cpd, epc = self._rates()
         for label, steps, r in sorted(rows, key=key):
             iid = tv.insert("", "end", values=(
                 label, f"{r['p'] * 100:.2f}%" if r["p"] else "can't",
-                PR.fmt_div(r["finished_div"], cpd, epc) if r["finished_div"] else "—",
+                ("at least " if r["missing"] else "") + PR.fmt_div(r["finished_div"], cpd, epc) if r["finished_div"] else "—",
                 ", ".join(sorted(r["missing"]))[:40]))
             self.pl_best_rows[iid] = steps
         kids = tv.get_children()
         if kids:
             tv.selection_set(kids[0])
             best = rows and sorted(rows, key=key)[0]
-            self.pl_best_lbl.config(text=f"Cheapest: {best[0]}" if best and best[2]["finished_div"] else
+            works, whole = best and best[2]["finished_div"], best and not best[2]["missing"]
+            self.pl_best_lbl.config(text=f"Cheapest: {best[0]}" if works and whole else
+                                    "Every route has a price missing, so nobody can say which is cheapest." if works else
                                     "No route reaches your goal at these settings.",
-                                    foreground=GREEN if best and best[2]["finished_div"] else "#e0a050")
+                                    foreground=GREEN if works and whole else "#e0a050")
 
     def _pl_best_use(self):
         sel = self.pl_best_tree.selection()
@@ -9307,7 +9594,7 @@ class App(tk.Tk):
 
         def num(k):
             try:
-                return float(str(self.vars[k].get()).replace(",", ""))
+                return AX.number(self.vars[k].get())
             except Exception:
                 return 0.0
         cpd, epc = num("chaos_per_div"), num("ex_per_chaos")
@@ -9409,12 +9696,8 @@ class App(tk.Tk):
                     raise ValueError("Chaos, Divine or Exalted price missing.")
 
                 def done():
-                    self.vars["league"].set(lg)
-                    self.vars["chaos_per_div"].set(f"{d / c:.2f}")
-                    self.vars["ex_per_chaos"].set(f"{c / e:.2f}")
-                    self.vars["orb_prices"].set(json.dumps(prices))
+                    self._prices_in(lg, prices)
                     self.pl_note.config(text=f"Prices from poe.ninja ({lg}), {time.strftime('%H:%M')}.")
-                    self._save_config(quiet=True)
                 self.after(0, done)
             except Exception as err:
                 self.after(0, lambda err=err: self.pl_note.config(text=f"Couldn't reach poe.ninja: {err}"))
@@ -9831,7 +10114,7 @@ class App(tk.Tk):
         tv = ttk.Treeview(fl, columns=[c[0] for c in cols], show="headings", height=5)
         for key, title, width in cols:
             tv.heading(key, text=title)
-            tv.column(key, width=width, stretch=key == "goal", anchor="w")
+            tv.column(key, width=round(width * ui_scale(self)), stretch=key == "goal", anchor="w")
         tv.grid(row=3, column=0, sticky="ew")
         self.clog_tree, self.clog_cols = tv, cols
         bar = ttk.Frame(fl, style="Card.TFrame")
@@ -9907,7 +10190,7 @@ class App(tk.Tk):
             w.destroy()
         cls = self.vars["item_class"].get()
         self.class_lbl.config(text=self._class_base_text(cls, self.vars["est_variant"].get())
-                              + (f"  ·  {self._rune(cls)}" if self._rune(cls) else "")
+                              + (f"  ·  {self._rune(cls)}" if self._rune(cls) else "") + self._cost_basis()
                               if (cls and self.targets) else "No stats chosen yet")
         for t in self.targets:
             fam = t.family
@@ -9926,6 +10209,26 @@ class App(tk.Tk):
         self.vars["need"].set(need)
         self.need_lbl.config(text=f"of {max(1, len(self.targets))}")
 
+    def _cost_basis(self):
+        """What the cost of the picked stats goes by, beside the base: the item level and the fractured mod."""
+        frac = self.fractured_spec()
+        if isinstance(frac, tuple):
+            fam = self.affixes.family(self.vars["item_class"].get(), *frac)
+            frac = f"  ·  fractured: {fam.label() if fam else frac[1]}"
+        else:
+            frac = f"  ·  a {frac.lower()} is fractured" if frac in ("Prefix", "Suffix") else ""
+        return f"  ·  item level {self._num('est_ilvl', 1, 100)}{frac}"
+
+    def refresh_cost(self, *pages):
+        """The costs on the roller pages ("chaos", "ta", or both) again, after a change of something they share: the item
+        level, the fractured mod, the kind of orb or the prices."""
+        if "chaos" in (pages or ("chaos",)):
+            self._refresh_targets()
+            self.update_estimate()
+            self.rx_refresh("chaos")
+        if "ta" in (pages or ("ta",)):
+            self.ta_update_estimate()
+
     def _class_base_text(self, cls, variant):
         """'Body Armours  ·  Evasion (Dex)', or just the item type when it has one base."""
         if variant in self.pool.variants(cls):
@@ -9938,7 +10241,7 @@ class App(tk.Tk):
             if self.picker.mode == mode:
                 self.picker.lift()
                 return
-            self.picker.destroy()
+            self.picker.close()
         self.picker = StatPicker(self, mode)
 
     def set_targets(self, cls, targets, variant=None, estimate=None):
@@ -9950,11 +10253,18 @@ class App(tk.Tk):
         self._save_config(quiet=True)
         if self.targets:
             self._log(f"Target stats for {cls}: " + "; ".join(t.describe() for t in self.targets), ACCENT)
-        if estimate:
-            self._show_estimate(estimate)
-        else:
-            self.update_estimate()
+        self.update_estimate() if not estimate else self._take_estimate(estimate)
         self._pl_show_target()
+
+    def _take_estimate(self, res):
+        """The cost the stats window worked out for exactly these stats: nothing to work out again."""
+        self._est_seq = self.__dict__.get("_est_seq", 0) + 1          # one still running is for older stats
+        cls = self.vars["item_class"].get()
+        base = self.vars["est_variant"].get()
+        self._est_weighted = self.pool.is_weighted(cls, base)
+        self._est_frac = self.picked_fracture(self.pool.with_rune(cls, base, self._rune(cls)) or {}, self.targets,
+                                              self.fractured_spec(), self._num("est_ilvl", 1, 100))
+        self._show_estimate(res)
 
     def chaos_min_level(self):
         return AX.CHAOS_TIERS.get(self.vars["est_chaos_tier"].get(), 0)
@@ -9963,11 +10273,13 @@ class App(tk.Tk):
         t = self.vars["est_chaos_tier"].get()
         return "Chaos" if t not in ("Greater", "Perfect") else f"{t} Chaos"
 
-    def chaos_money(self, orbs):
-        """'x Divine · y Exalted' for this many Chaos Orbs of the chosen tier, or '' without a price."""
+    def chaos_money(self, orbs, hits=600, short=False):
+        """'x Divine · y Exalted' for this many Chaos Orbs of the chosen tier, or '' without a price, and how old the prices
+        are when they aren't fresh. hits: how many simulated hits the number of orbs comes from (AX.about). short: only
+        the Divine Orbs."""
         def num(k):
             try:
-                return float(str(self.vars[k].get()).replace(",", ""))
+                return AX.number(self.vars[k].get())
             except Exception:
                 return 0.0
         cpd, epc = num("chaos_per_div"), num("ex_per_chaos")
@@ -9985,10 +10297,11 @@ class App(tk.Tk):
                 return ""
             each_div = 1 / cpd
         div = orbs * each_div
-        parts = [f"{div:,.1f} Divine"]
-        if cpd > 0 and epc > 0:
-            parts.append(f"{div * cpd * epc:,.0f} Exalted")
-        return "  ·  ".join(parts)
+        parts = [(f"{div:,.1f}" if div < 100 else f"{AX.about(div, hits):,}") + " Divine"]
+        if cpd > 0 and epc > 0 and not short:
+            parts.append(f"{AX.about(div * cpd * epc, hits):,} Exalted")
+        note = self._price_note(*([f"{tier} chaos orb"] if tier in ("Greater", "Perfect") else []))
+        return "  ·  ".join(parts) + (f" ({note})" if note else "")
 
     def fractured_spec(self):
         """est_fractured as simulate() takes it: 'None', 'Prefix', 'Suffix' or (affix, family)."""
@@ -9998,8 +10311,53 @@ class App(tk.Tk):
             return (kind, fam)
         return v if v in ("Prefix", "Suffix") else "None"
 
+    @staticmethod
+    def picked_fracture(pool, targets, fractured, ilvl):
+        """The picked stat that is also the fractured one, or None. The item has it, so it counts as one of the stats."""
+        if not isinstance(fractured, tuple):
+            return None
+        there = {m[1] for m in pool.get(fractured[0].lower(), []) if m[0] == fractured[1] and m[2] <= ilvl and m[3] > 0}
+        return next((t for t in targets if (t.family.affix, t.family.family) == fractured and AX.target_ids(t) & there), None)
+
+    def cant_happen(self, pool, targets, need, fractured, slots, ilvl, floor):
+        """Why `need` of these stats can't be on one item, or "": with this fractured mod (fractured_spec), these prefix and
+        suffix places, at this item level, with a Chaos Orb that adds mods of at least level `floor`."""
+        kind, family = fractured if isinstance(fractured, tuple) else (fractured, None)
+        side = kind == "Suffix"
+        left = (slots[0] - (kind == "Prefix"), slots[1] - side) if kind in ("Prefix", "Suffix") else slots
+        blocked = AX.blocked_by_fracture(pool, targets, kind, family) if family else []
+        rest = [t for t in targets if t not in blocked]
+        has = self.picked_fracture(pool, targets, fractured, ilvl)
+        if has:
+            need -= 1
+            if need < 1:
+                return f"The item has your fractured stat already (if it is {' or '.join(has.tiers)}), and it is one of these" + (
+                    ". Set Stop at to 2 for one more of them, or take it off the list." if rest else ": nothing to roll for.")
+        rolls = {m[1] for k in ("prefix", "suffix") for m in AX.eligible(pool.get(k, []), ilvl, floor)}
+        can = [t for t in rest if AX.target_ids(t) & rolls]
+        if most_at_once(can, left, self.pool) >= need:
+            return ""
+        if most_at_once(rest, left, self.pool) >= need:              # there is room, but some of them can't roll
+            level = {m[1]: m[2] for k in ("prefix", "suffix") for m in pool.get(k, []) if m[3] > 0}
+            needs = [(t, min((level[i] for i in AX.target_ids(t) if i in level), default=0)) for t in rest if t not in can]
+            low = [f"{' or '.join(t.tiers)} {t.family.label()} needs {n}" for t, n in needs if n > ilvl]
+            never = [t.family.label() for t, n in needs if not n]
+            return " ".join([f"Can't roll on this base: {', '.join(never)}."] * bool(never)
+                            + [f"Can't happen at item level {ilvl}: {', '.join(low)}."] * bool(low))
+        if blocked:
+            return ("Your fractured mod blocks " + ", ".join(t.family.label() for t in blocked)
+                    + ": it can't roll while that mod is on the item.")
+        if left == slots:
+            return ""
+        n = left[side]
+        return (f"Can't happen: the fractured {kind.lower()} leaves {n or 'no'} {kind.lower()} place{'s' if n != 1 else ''}. Is "
+                "nothing fractured? Set \"Fractured\" to None in the stats window.")
+
     def update_estimate(self):
         """Works out the roll cost for the chosen stats in the background and shows it on the main tab."""
+        self._est_seq = seq = self.__dict__.get("_est_seq", 0) + 1
+        self._est_mean = self._est_res = None
+        self.est_tip.text = ""
         if not self.targets:
             self.est_lbl.config(text="")
             return
@@ -10011,32 +10369,54 @@ class App(tk.Tk):
         pool = self.pool.with_rune(cls, variant, rune) or {}
         self._est_weighted = self.pool.is_weighted(cls, variant)
         targets, need = list(self.targets), self._num("need", 1, self.need_max())
-        ilvl, fr = self._num("est_ilvl", 1, 100), self.fractured_spec()
-        self.est_lbl.config(text="Working out the cost...")
+        ilvl, fr, room = self._num("est_ilvl", 1, 100), self.fractured_spec(), self.pool.slots(cls, variant)
+        floor = self.chaos_min_level()
+        self._est_frac = self.picked_fracture(pool, targets, fr, ilvl)
+        why = self.cant_happen(pool, targets, need, fr, room, ilvl, floor)
+        if why:
+            self.est_lbl.config(text=why, fg=RED)
+            return
+        self.est_lbl.config(text="Working out the cost...", fg=ACCENT)
 
         def work():
             try:
-                res = AX.summarize(AX.simulate(pool, targets, need, ilvl, fr, trials=600, max_rolls=30000,
-                                               min_level=self.chaos_min_level()))
+                res = AX.summarize(AX.simulate(pool, targets, need, ilvl, fr, trials=600, max_rolls=COST_ORBS,
+                                               min_level=floor, budget=COST_ORBS, room=room,
+                                               stop=lambda: seq != self._est_seq))
             except Exception:
                 res = None
-            self.after(0, lambda: self._show_estimate(res))
+            self.after(0, lambda: seq == self._est_seq and self._show_estimate(res))
         threading.Thread(target=work, daemon=True).start()
 
     def _show_estimate(self, res):
-        self._est_mean = res["mean"] if res else None
+        w = getattr(self, "_est_weighted", False)
+        self._est_mean = res["mean"] if res and w else None      # a best case is no average to be lucky against
+        self._est_res = res if res and w else None
+        self.est_lbl.config(fg=ACCENT if res else RED)
         if not res:
             self.est_lbl.config(text="Can't roll on this base at this item level.")
             return
-        w = getattr(self, "_est_weighted", False)
-        parts = [f"≈ {res['mean']:,.0f} {self.chaos_name()}" if w else
-                 f"Best case {res['mean']:,.0f}+ {self.chaos_name()}"]
-        money = self.chaos_money(res["mean"])
+        if res["mean"] is None:
+            self.est_lbl.config(text=self.chaos_more_than(res["floor"]))
+            self.est_tip.text = RARE_GOAL + " " + (WEIGHTED_NOTE if w else WEIGHT_WARN)
+            return
+        n = lambda x: f"{AX.about(x, res['hits']):,}"
+        parts = [(f"≈ {n(res['mean'])} {self.chaos_name()}" if w else f"Best case {n(res['mean'])}+ {self.chaos_name()}")
+                 + " (estimate)", f"9 in 10 within {n(res['p90'])}"]
+        money = self.chaos_money(res["mean"], res["hits"])
         if money:
             parts.append(money)
+        if self._est_frac:
+            parts.append(f"your fractured {self._est_frac.family.label()} counts as one if it is {' or '.join(self._est_frac.tiers)}")
         self.est_lbl.config(text="  ·  ".join(parts))
-        self.est_tip.text = (f"Average from simulated rolls. Half the time within {res['median']:,}, "
-                              f"9 in 10 within {res['p90']:,}. " + (WEIGHTED_NOTE if w else WEIGHT_WARN))
+        self.est_tip.text = (f"Average from simulated rolls. Half the time within {n(res['median'])}, "
+                              f"9 in 10 within {n(res['p90'])}. " + (WEIGHTED_NOTE if w else WEIGHT_WARN))
+
+    def chaos_more_than(self, floor):
+        """For a goal too rare to give an average: 'More than 280,000 Chaos  ·  more than 5,600 Divine'."""
+        floor = float(f"{floor:.1e}")                       # two digits are all this is good for
+        money = self.chaos_money(floor, short=True)
+        return f"More than {floor:,.0f} {self.chaos_name()}" + (f"  ·  more than {money}" if money else "")
 
     # =====================================================================
     # Transmute & Augment tab
@@ -10126,12 +10506,16 @@ class App(tk.Tk):
         c4, f4 = self._card(right, "TARGET STATS")
         c4.grid(row=0, column=0, sticky="ew", pady=(0, 12))
         f4.columnconfigure(0, weight=1)
+        self.rxg["ta"] = RegexGoal(self, f4, "ta")
+        f4 = self.rxg["ta"].stats
         self.ta_class_lbl = tk.Label(f4, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11), anchor="w")
         self.ta_class_lbl.grid(row=1, column=0, columnspan=3, sticky="w")
         self.ta_target_box = tk.Frame(f4, bg=CARD)
         self.ta_target_box.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(6, 4))
         self.ta_est_lbl = tk.Label(f4, text="", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 10), anchor="w")
+        self.ta_est_lbl.config(justify="left")
         self.ta_est_lbl.grid(row=3, column=0, columnspan=3, sticky="w", pady=(2, 10))
+        self._fit_wrap(self.ta_est_lbl)
         self.ta_est_tip = Tooltip(self.ta_est_lbl, "")
         brow = ttk.Frame(f4, style="Card.TFrame")
         brow.grid(row=4, column=0, columnspan=3, sticky="ew")
@@ -10350,27 +10734,41 @@ class App(tk.Tk):
             prices = {}
         return prices.get(AX.orb_name(kind, tier))
 
-    def ta_cost_text(self, odds):
+    def ta_cost_text(self, odds, least=False):
+        """The cost per hit in words. least: there is more to the goal than the app knows, so it's no better than this."""
         if not odds or not odds["p"]:
             return "Can't roll on this base with these orbs."
         bases = 1 / odds["p"]
         augs = odds["augs"] / odds["p"]
-        parts = [f"1 hit per ≈ {bases:,.0f} bases" if odds.get("weighted") else
-                 f"Best case: 1 hit per {bases:,.0f}+ bases", f"{bases:,.0f} Transmute + {augs:,.0f} Augment"]
+        first = f"{'At best ' if least else ''}1 hit per ≈ {bases:,.0f} bases" if odds.get("weighted") else \
+            f"Best case: 1 hit per {bases:,.0f}+ bases"
+        if odds.get("weighted") and not least:
+            tries = 1 if odds["p"] >= 0.9 else math.ceil(math.log(0.1) / math.log(1 - odds["p"]))
+            first += f"  ·  9 in 10 within {tries:,} bases"
+        parts = [f"{bases:,.0f} Transmute + {augs:,.0f} Augment"]
         pt = self.orb_price("Transmutation", self.vars["ta_trans_tier"].get())
         pa = self.orb_price("Augmentation", self.vars["ta_aug_tier"].get())
         if pt is not None and pa is not None:
             div = bases * pt + augs * pa
             try:
-                epc = float(str(self.vars["ex_per_chaos"].get()))
-                cpd = float(str(self.vars["chaos_per_div"].get()))
+                epc = AX.number(self.vars["ex_per_chaos"].get())
+                cpd = AX.number(self.vars["chaos_per_div"].get())
                 ex = div * cpd * epc
             except Exception:
                 ex = 0
-            parts.append(f"{div:,.2f} Divine" + (f" ({ex:,.0f} Exalted)" if ex else ""))
-        return "  ·  ".join(parts)
+            note = self._price_note(AX.orb_name("Transmutation", self.vars["ta_trans_tier"].get()),
+                                    AX.orb_name("Augmentation", self.vars["ta_aug_tier"].get()))
+            parts.append(f"{div:,.2f} Divine" + (f" ({ex:,.0f} Exalted)" if ex else "") + (f"  ·  {note}" if note else ""))
+        return first + "\n" + "  ·  ".join(parts)
+
+    def rx_refresh(self, *kinds):
+        """The My regex cards again, after a change of orbs or prices (only the ones in use do anything)."""
+        for k in kinds:
+            if k in self.__dict__.get("rxg", {}):
+                self.rxg[k].refresh()
 
     def ta_update_estimate(self):
+        self.rx_refresh("ta")
         if not hasattr(self, "ta_est_lbl"):
             return
         if not self.ta_targets:
@@ -10378,9 +10776,7 @@ class App(tk.Tk):
             return
         odds = self.ta_odds()
         self.ta_est_lbl.config(text=self.ta_cost_text(odds))
-        self.ta_est_tip.text = ("Chance per base with one Transmute and, when it can still help, one Augment. "
-                                "Bases don't include the base's own price. "
-                                + (WEIGHTED_NOTE if odds and odds.get("weighted") else WEIGHT_WARN))
+        self.ta_est_tip.text = TA_TIP + (WEIGHTED_NOTE if odds and odds.get("weighted") else WEIGHT_WARN)
 
     def set_ta_targets(self, cls, targets, variant=None):
         self.vars["ta_item_class"].set(cls)
@@ -10410,7 +10806,10 @@ class App(tk.Tk):
         if INPUT_ERROR:
             self._log(INPUT_ERROR, RED, kind="ta")
             return False
-        if not self.ta_targets:
+        if self.rxg["ta"].on():
+            if not self._rx_ready("ta"):
+                return False
+        elif not self.ta_targets:
             self._set_status("NO STATS", RED, "Choose 1 to 10 stats first: \"Choose stats...\".", kind="ta")
             return False
         mode = self.vars["ta_mode"].get()
@@ -10444,10 +10843,15 @@ class App(tk.Tk):
             self._ta_draw_grid()
         self._view("ta")["progress"].config(value=0)
         self._run_buttons(True)
-        targets = list(self.ta_targets)
+        targets, card = list(self.ta_targets), self.rxg["ta"]
+        self._run_rx = None
+        if card.on():
+            targets, cfg["need"] = [card.goal()], 1
+            self._rx_run_starts(card)
         where = dict(TA_MODES)[cfg["mode"]]
         self._log(f"Run started: {where}, {len(cfg['cells'])} cell(s), up to {cfg['ta_max_bases']} bases, stop when "
-                  f"{cfg['need']} of {len(targets)} stat(s) are on a base."
+                  + ("a base matches your regex." if card.on() else
+                     f"{cfg['need']} of {len(targets)} stat(s) are on a base.")
                   + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""), ACCENT, kind="ta")
         if not cfg["dry_run"]:
             self._clog_start("Transmute & Augment")
@@ -10470,7 +10874,8 @@ class App(tk.Tk):
         self._orb_left = {}
         st = {"bases": 0, "hits": 0, "trans": 0, "augs": 0}
         result = ("IDLE", MUTED, "Stopped.")
-        want_cls = targets[0].family.cls
+        goal = targets[0] if isinstance(targets[0], RX.Goal) else None
+        want_cls = "" if goal else targets[0].family.cls      # My regex: the type of the first base
         need = cfg["need"]
         limit = 5 if cfg["dry_run"] else cfg["ta_max_bases"]
         single = cfg["mode"] == "single"
@@ -10512,7 +10917,7 @@ class App(tk.Tk):
                     else self._copy_at(x, y, cfg, quick))
             if not text:
                 return text, None, []
-            info, hits = AX.check_item(targets, text, self.affixes)
+            info, hits = self._check(targets, text)
             q.put(("item", text, hits, info))
             return text, info, hits
 
@@ -10531,11 +10936,23 @@ class App(tk.Tk):
                         return
                     continue
                 rarity = (info["rarity"] or "").lower()
-                if info["item_class"] and info["item_class"] != want_cls:
+                if goal and not want_cls and rarity in ("normal", "magic"):
+                    want_cls = info["item_class"]
+                    q.put(("rx_item", "ta", text))
+                    refused = self._rx_refused(goal, text)
+                    if rarity == "normal" and hits:
+                        refused = ("STOPPED", ACCENT, "Your regex already matches a plain base, so there is nothing to roll "
+                                                      "for. Nothing was used.")
+                    if refused:
+                        q.put(("cell", r, c, "skip"))
+                        result = refused
+                        return
+                if info["item_class"] and want_cls and info["item_class"] != want_cls:
                     q.put(("cell", r, c, "skip"))
                     if info["item_class"] not in warned_cls:
                         warned_cls.add(info["item_class"])
-                        q.put(("log", f"Skipping {info['item_class']}: your stats are for {want_cls}.", MUTED))
+                        q.put(("log", f"Skipping {info['item_class']}: " + (
+                            f"this run is for {want_cls}." if goal else f"your stats are for {want_cls}."), MUTED))
                     if single:
                         result = ("WRONG ITEM", RED, f"The base is {info['item_class']}, your stats are for {want_cls}.")
                         return
@@ -10566,9 +10983,13 @@ class App(tk.Tk):
                     hit_set = {id(h) for h in hits}
                     have_kind = info["blocks"][0]["affix"].lower() if info["blocks"] else None
                     open_kind = {"prefix": "suffix", "suffix": "prefix"}.get(have_kind)
-                    open_targets = [t for t in targets if id(t) not in hit_set
-                                    and (open_kind is None or t.family.affix.lower() == open_kind)]
-                    if (open_targets and len(hits) + 1 >= need) or augment_only:
+                    if goal:                   # only when one more mod on the open side can make it match
+                        helps = goal.can_finish(self._raw(text), open_kind) if open_kind else True
+                    else:
+                        helps = len(hits) + 1 >= need and any(
+                            id(t) not in hit_set and (open_kind is None or t.family.affix.lower() == open_kind)
+                            for t in targets)
+                    if helps or augment_only:
                         before = text
                         got = use("aug", x, y, before, lambda t, i: t != before)
                         if got is None:
@@ -10621,6 +11042,8 @@ class App(tk.Tk):
         if self.vars["ta_use_aug"].get():
             spots += [(f"Augmentation stack {i + 1}", x, y) for i, (x, y) in enumerate(self._ta_stacks("aug"))]
         cells = self._ta_cells_xy()
+        if self._not_picked(self._corners(cells, "ta"), "ta"):
+            return
         if cells:
             spots.append(("first base", cells[0][2], cells[0][3]))
             if len(cells) > 1:
@@ -10640,14 +11063,16 @@ class App(tk.Tk):
         self._countdown(self._num("start_delay", 0, 10), go, "Showing positions in {}... (no clicks)")
 
     def ta_test_read(self):
+        if self._no_input():
+            return
         if INPUT_ERROR or self._running() or self._countdown_job:
             return
         cells = self._ta_cells_xy()
-        if not cells:
+        if not cells or self._not_picked(self._corners(cells, "ta"), "ta"):
             return
         x, y = cells[0][2], cells[0][3]
         cfg = {"copy_ms": self._num("copy_ms")}
-        targets = list(self.ta_targets)
+        targets, goal = list(self.ta_targets), self.rxg["ta"].goal()
 
         def go():
             def work():
@@ -10656,6 +11081,9 @@ class App(tk.Tk):
                     text = self._copy_at(x, y, cfg)
                     if not text:
                         self.q.put(("status", "ERROR", RED, "Could not read a base there. Check the positions."))
+                        return
+                    if goal:
+                        self._rx_tested(goal, text)
                         return
                     info, hits = AX.check_item(targets, text, self.affixes)
                     self.q.put(("item", text, hits, info))
@@ -10674,8 +11102,11 @@ class App(tk.Tk):
         if INPUT_ERROR:
             self._log(INPUT_ERROR, RED)
             return False
-        if not self.targets:
-            self._set_status("NO STATS", RED, "Choose 1 to 10 stats first: \"Regex: choose stats...\".")
+        if self.rxg["chaos"].on():
+            if not self._rx_ready("chaos"):
+                return False
+        elif not self.targets:
+            self._set_status("NO STATS", RED, "Choose 1 to 10 stats first: \"Choose stats...\".")
             return False
         for k in ("orb_x", "orb_y", "item_x", "item_y"):
             if self._num(k) <= 0:
@@ -10800,13 +11231,19 @@ class App(tk.Tk):
         self.run_started = time.time()
         self._view("chaos")["progress"].config(value=0)
         self._run_buttons(True)
-        targets = list(self.targets)
+        targets, card = list(self.targets), self.rxg["chaos"]
         cfg["orb_name"] = self.chaos_name() + " Orb"     # replaced by the stack's own name once it is read
+        cfg["tier"] = self.vars["est_chaos_tier"].get()
+        self._run_rx = None
+        if card.on():
+            targets, cfg["need"] = [card.goal()], 1
+            self._rx_run_starts(card)
         if not cfg["dry_run"]:
-            self._clog_start("Chaos spam", getattr(self, "_est_mean", None) or "")
-        self._log(f"Run started: up to {cfg['max_chaos']} Chaos Orbs, stop when {cfg['need']} of "
-                  f"{len(targets)} stat(s) are on the item." + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""),
-                  ACCENT)
+            self._clog_start("Chaos spam", (card.mean if card.on() else getattr(self, "_est_mean", None)) or "")
+        self._log(f"Run started: up to {cfg['max_chaos']} Chaos Orbs, stop when "
+                  + ("the item matches your regex." if card.on() else
+                     f"{cfg['need']} of {len(targets)} stat(s) are on the item.")
+                  + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""), ACCENT)
         self.worker = threading.Thread(target=self._run, args=(cfg, targets), daemon=True)
         self.worker.start()
 
@@ -10992,8 +11429,139 @@ class App(tk.Tk):
                 if text != marker and "Rarity:" in text:
                     if waited < cfg["copy_ms"]:
                         continue
-                    return self._tr(text)
+                    text = AX.plain_copy(text)
+                    english = self._tr(text)
+                    if english != text:            # My regex matches the game's own words
+                        raws = self.__dict__.setdefault("_raws", {})
+                        if len(raws) > 20:
+                            raws.clear()
+                        raws[english] = text
+                    return english
         return ""
+
+    def _check(self, targets, text):
+        """(info, hits) of a copied item: the picked stats it has or, for My regex, the lines that match when every part
+        does."""
+        if targets and isinstance(targets[0], RX.Goal):
+            return AX.parse_item(text), targets[0].hits(self._raw(text))
+        return AX.check_item(targets, text, self.affixes)
+
+    def _raw(self, text):
+        return self.__dict__.get("_raws", {}).get(text, text)
+
+    def _rx_run_starts(self, card):
+        self._run_rx = {"kind": card.kind, "text": card.text(), "item": None, "mean": card.mean, "res": card.res,
+                        "base": card.base_used, "cls": self.vars[f"{card.kind}_rx_cls"].get()}
+
+    def _rx_item(self, kind, text):
+        """The first item of a My regex run, or a tested one: the odds go by it from here on, and so do the run's luck
+        card and craft log line. An average for another type or base isn't carried over."""
+        card, run = self.rxg[kind], self.__dict__.get("_run_rx")
+        card.set_item(text)
+        if not run or run["kind"] != kind:
+            return
+        info = AX.parse_item(text)
+        place = {"cls": info["item_class"], "base": AX.find_base(text, info, self.pool) or ""}
+        run["item"] = text
+        if any(run[k] != v for k, v in place.items()):
+            run.update(place, mean=None, res=None)
+            self._rx_log_run(run)
+
+    def _chaos_tier(self, tier):
+        """The run's stack is another kind of Chaos Orb than the cost was for: from here on it goes by that kind."""
+        self.vars["est_chaos_tier"].set(tier)
+        if self._run_rx:
+            self._run_rx.update(mean=None, res=None)
+            self._rx_log_run(self._run_rx)
+        elif self.clog.run is not None:
+            self.clog.run["estimate"] = ""
+        self.update_estimate()
+        self.rx_refresh("chaos")
+        self._log(f"Your stack is {self.chaos_name()} Orbs: the cost goes by those now.", MUTED)
+
+    def _rx_odds_ready(self, card):
+        """A My regex card worked out its odds: the run on that very item and regex uses them."""
+        run = self.__dict__.get("_run_rx")
+        if run and run["item"] and run["item"] is card.item and (run["kind"], run["text"]) == (card.kind, card.text()):
+            run.update(mean=card.mean, res=card.res)
+            self._rx_log_run(run)
+
+    def _rx_log_run(self, run):
+        if self.clog.run is not None:
+            self.clog.run.update(item_class=run["cls"], base=run["base"], estimate=run["mean"] or "")
+
+    def _rx_ready(self, kind):
+        """The page's goal is My regex: can it be used? Says why not."""
+        g = self.rxg[kind]
+        if not g.text():
+            self._set_status("NO REGEX", RED, "Paste your regex first, or pick a saved one.", kind=kind)
+            return False
+        if g.goal() is None:
+            self._set_status("BROKEN REGEX", RED, g.error, kind=kind)
+            return False
+        return True
+
+    def _cant_reach(self, goal, targets, need, text):
+        """The result that ends a Chaos spam run before its first orb because no Chaos Orb can bring this item to the goal,
+        or None. goal: the run's poe2_regex.Goal, or None for picked stats."""
+        if re.search(r"^\s*(?:Twice )?Corrupted\s*$", text, re.M | re.I):
+            return "CORRUPTED", RED, "The item is corrupted: Chaos Orbs can't change it. Nothing was used."
+        if goal:
+            return self._rx_refused(goal, text)
+        mods = RX.item_mods(text)
+        cls = targets[0].family.cls
+        stays = "\n".join([f"Item Class: {cls}"] + [l for m in mods if m[2] for l in m[3]])
+        there = [t.describe() for t in self._check(targets, stays)[1]]
+        swaps, still = sum(1 for m in mods if not m[2]), need - len(there)
+        left = [t for t in targets if t.describe() not in there]
+        shut = self._shut_out(cls, left, text) if still > 0 else {}
+        if shut:
+            free = tuple(n - sum(1 for m in mods if m[2] and m[0] == side)
+                         for n, side in zip(AX.mod_slots(cls, text), ("prefix", "suffix")))
+            if most_at_once([t for t in left if t.describe() not in shut], free, self.pool) < still:
+                t, line = next((t, shut[t.describe()]) for t in left if t.describe() in shut)
+                return "BLOCKED", RED, (f"\"{line}\" is fractured on this item, so it stays, and {' or '.join(t.tiers)} "
+                                        f"{t.family.label()} can't roll beside it. This item can't reach your goal. Nothing was used.")
+        if mods and still > swaps:
+            return "TOO FEW MODS", RED, (
+                f"This item has {swaps} mod{'s' if swaps != 1 else ''} a Chaos Orb can change, and you want {still} more of your "
+                "stats on it. An orb swaps one mod for another, so add mods first (Exalted Orb). Nothing was used.")
+        return None
+
+    def _shut_out(self, cls, targets, text):
+        """{picked stat: the fractured line of this item that keeps it out}: the same stat in a tier that isn't wanted, or
+        another mod of its group."""
+        base, out = AX.find_base(text, AX.parse_item(text), self.pool) if cls in self.pool.data else "", {}
+        pool = self.pool.with_rune(cls, base, self.pool.rune_named(AX.rune_kind_of(text))) if base else None
+        if not pool:
+            return out
+        names = self.extra.names
+        item = RX.recognize(RX.Search("x"), RX.Known(pool, names), names, cls, base, item=text)
+        rows = [m for side in ("prefix", "suffix") for m in pool.get(side, [])]
+        for _side, mod, _frac, lines in item.fracs:
+            for t in targets if mod is not None else ():
+                ids = AX.target_ids(t)
+                if any(m[1] in ids and mod.groups & set(m[4]) for m in rows):
+                    out.setdefault(t.describe(), " / ".join(RX.short(l) for l in lines[1:]))
+        return out
+
+    def _rx_refused(self, goal, text):
+        """The result that ends a My regex run before its first orb, or None when it can go on. A part that no orb can
+        ever bring stops it for good; one the app doesn't know needs a second Start."""
+        found = goal.blocked(text)
+        if not found:
+            return None
+        sure, why = found[0] == "never", found[1]
+        if sure:
+            return "CAN'T MATCH", RED, why + " Nothing was used."
+        key = (goal.search.text, goal.on(text).cls)
+        ok = self.__dict__.setdefault("_rx_ok", set())
+        if key in ok:
+            self.q.put(("log", "Rolling anyway: " + why, ACCENT))
+            return None
+        ok.add(key)
+        return "CHECK THE REGEX", ACCENT, (why + " A run could use every orb. Nothing was used yet: press Start again to "
+                                                 "roll anyway.")
 
     def _use_chaos(self, cfg):
         if SAFE:
@@ -11001,6 +11569,10 @@ class App(tk.Tk):
         name = self._orb_ready(cfg["orb_x"], cfg["orb_y"], cfg, want="Chaos Orb")
         if name:
             cfg["orb_name"] = name                    # the craft log gets the orb really used
+            tier = "Orb" if name == "Chaos Orb" else next((t for t in ("Greater", "Perfect") if name.startswith(t)), "")
+            if tier and tier != cfg.get("tier", tier):
+                cfg["tier"] = tier
+                self.q.put(("chaos_tier", tier))
             if self._use_ctx:
                 self._use_ctx = (self._use_ctx[0], name)
         pyautogui.moveTo(cfg["orb_x"], cfg["orb_y"])
@@ -11026,22 +11598,31 @@ class App(tk.Tk):
                 result = ("ERROR", RED, "Could not read the item. Check the Item position and that the game "
                                         "window is in front.")
                 return
-            info, hits = AX.check_item(targets, text, self.affixes)
+            goal = targets[0] if isinstance(targets[0], RX.Goal) else None
+            info, hits = self._check(targets, text)
+            self._run_had = len(hits)                         # for the luck card
             q.put(("item", text, hits, info))
+            if goal:
+                q.put(("rx_item", "chaos", text))
             cls = info["item_class"]
             if not info.get("described", info["advanced"]):
                 q.put(("log", "No tier names in the copied text: turn on Advanced Mod Descriptions in the game "
                               "(Options > UI). Checking the numbers instead.", ACCENT))
-            want_cls = targets[0].family.cls
+            want_cls = "" if goal else targets[0].family.cls
             if cls and want_cls and cls != want_cls:
                 result = ("WRONG ITEM", RED, f"The item is {cls}, but your stats are for {want_cls}. "
                                              "Choose stats for this item type.")
                 return
             if len(hits) >= cfg["need"]:
-                result = ("MATCH FOUND", ACCENT, "The item already has your stats. Nothing was used.")
+                result = ("MATCH FOUND", ACCENT, "The item already " + ("matches your regex" if goal else "has your stats")
+                          + ". Nothing was used.")
                 return
             if info["rarity"] and info["rarity"].lower() != "rare":
                 result = ("NOT RARE", RED, f"The item is {info['rarity']}. Chaos Orbs only work on rare items.")
+                return
+            refused = self._cant_reach(goal, targets, cfg["need"], text)
+            if refused:
+                result = refused
                 return
             prev = text
             stalls = 0
@@ -11050,7 +11631,7 @@ class App(tk.Tk):
                 if self._wait_if_paused():
                     text = self._copy_item(cfg)           # paused: look again before clicking
                     if text and text != prev:
-                        info, hits = AX.check_item(targets, text, self.affixes)
+                        info, hits = self._check(targets, text)
                         q.put(("item", text, hits, info))
                         if len(hits) >= cfg["need"]:
                             result = ("MATCH FOUND", ACCENT, f"Hit after {used} Chaos Orb(s): "
@@ -11067,7 +11648,7 @@ class App(tk.Tk):
                     result = ("ERROR", RED, "No item under the Item position any more. It may have been "
                                             "picked up or moved: check the game before going on.")
                     return
-                info, hits = AX.check_item(targets, text, self.affixes)
+                info, hits = self._check(targets, text)
                 q.put(("item", text, hits, info))
                 if info["item_class"] and cls and info["item_class"] != cls:
                     result = ("ERROR", RED, f"A different item ({info['item_class']}) is under the Item "
@@ -11421,12 +12002,29 @@ class App(tk.Tk):
             self._save_config(quiet=True)
         self._countdown(3, grab, f"Hover the {label} in the game. Taking the position in {{}}...")
 
+    def _corners(self, cells, kind):
+        """What to pick for some cells [(row, column, x, y)], for _not_picked: the one item, or the grid's corners."""
+        names = ("Top-left cell", "Bottom-right") if self.vars[f"{kind}_mode"].get() != "single" else \
+            ("Base" if kind == "ta" else "Item",)
+        return [(name, c[2], c[3]) for name, c in zip(names, cells[:1] + cells[-1:])]
+
+    def _not_picked(self, spots, kind):
+        """True, with a word to the player, when one of these [(name, x, y)] has no position yet: the mouse would go to
+        the screen's corner, which pyautogui takes for an emergency stop."""
+        names = [name for name, x, y in spots if x <= 0 or y <= 0]
+        if names:
+            self._set_status("NO POSITIONS", RED, f"Set the {' and '.join(names)} position{'s' * (len(names) > 1)} with Pick "
+                                                  "first.", kind=kind)
+        return bool(names)
+
     def test_positions(self):
         if self._no_input():
             return
         if INPUT_ERROR or self._running() or self._countdown_job:
             return
         cfg = {k: self._num(k) for k in ("orb_x", "orb_y", "item_x", "item_y")}
+        if self._not_picked((("Chaos Orb", cfg["orb_x"], cfg["orb_y"]), ("Item", cfg["item_x"], cfg["item_y"])), "chaos"):
+            return
 
         def go():
             def work():
@@ -11447,7 +12045,9 @@ class App(tk.Tk):
         if INPUT_ERROR or self._running() or self._countdown_job:
             return
         cfg = {k: self._num(k) for k in ("item_x", "item_y", "copy_ms")}
-        targets = list(self.targets)
+        if self._not_picked((("Item", cfg["item_x"], cfg["item_y"]),), "chaos"):
+            return
+        targets, goal = list(self.targets), self.rxg["chaos"].goal()
 
         def go():
             def work():
@@ -11457,6 +12057,9 @@ class App(tk.Tk):
                     if not text:
                         self.q.put(("status", "ERROR", RED, "Could not read the item. Check the Item position "
                                                             "and that the game window is in front."))
+                        return
+                    if goal:
+                        self._rx_tested(goal, text)
                         return
                     info, hits = AX.check_item(targets, text, self.affixes)
                     self.q.put(("item", text, hits, info))
@@ -11472,6 +12075,23 @@ class App(tk.Tk):
                     self.q.put(("status", "ERROR", RED, str(e)))
             threading.Thread(target=work, daemon=True).start()
         self._countdown(self._num("start_delay", 0, 10), go, "Reading the item in {}... (nothing is used)")
+
+    def _rx_tested(self, goal, text):
+        """Test on item for My regex (on the reading thread): which parts match, and whether a run could start."""
+        info, missing = AX.parse_item(text), goal.missing(self._raw(text))
+        self.q.put(("item", text, [], info))
+        self.q.put(("rx_item", goal.mode, text))
+        n = len(goal.search.terms)
+        found = goal.blocked(text) if missing else None
+        if not missing:
+            say = "it matches your whole regex, so a run wouldn't start"
+        else:
+            say = f"{n - len(missing)} of {n} part{'s' if n != 1 else ''} match. Not yet: " + ", ".join(missing[:4]) \
+                  + (f" and {len(missing) - 4} more" if len(missing) > 4 else "")
+            if found:
+                say += ". " + found[1].rstrip(".")
+        self.q.put(("status", "IDLE", RED if found and found[0] == "never" else MUTED,
+                    f"Read {info['item_class'] or 'item'} ({info['rarity'] or '?'}): {say}."))
 
     def _clog_rows(self):
         return CL.summary(self.clog.runs())
@@ -11537,6 +12157,11 @@ class App(tk.Tk):
 
     def _clog_start(self, tool, estimate=""):
         self.clog.enabled = bool(self.vars["craft_log"].get())
+        card = self.rxg["ta" if tool == "Transmute & Augment" else "chaos"]
+        if tool in ("Chaos spam", "Transmute & Augment") and card.on():
+            self.clog.start_run(tool, self.vars[f"{card.kind}_rx_cls"].get(), card.base_used, "regex " + card.text()[:200],
+                                "", estimate)
+            return
         cls = self.targets[0].family.cls if self.targets else ""
         self.clog.start_run(tool, cls, self.vars["est_variant"].get() if "est_variant" in self.vars else "",
                             self._goal_text(), self._num("need", 1, self.need_max()) if self.targets else "",
@@ -11633,6 +12258,10 @@ class App(tk.Tk):
     # ---------- UI updates (main thread) ----------
     def _poll(self):
         try:
+            self._sync_prices()
+        except Exception as e:                          # never a reason for the window to stop listening to its runs
+            log_error("prices", type(e), e, e.__traceback__)
+        try:
             while True:
                 msg = self.q.get_nowait()
                 kind = msg[0]
@@ -11644,6 +12273,10 @@ class App(tk.Tk):
                     self._set_item(text, hits)
                     if hits:
                         self._log("On the item: " + "; ".join(h.describe() for h in hits), GREEN)
+                elif kind == "chaos_tier":
+                    self._chaos_tier(msg[1])
+                elif kind == "rx_item":
+                    self._rx_item(msg[1], msg[2])
                 elif kind == "log":
                     self._log(msg[1], msg[2])
                 elif kind == "alert_note":
@@ -11960,6 +12593,638 @@ class CellGrid:
     def clear_states(self):
         self.state = {}
         self.draw()
+
+
+class RegexGoal:
+    """The "Pick stats / My regex" switch on a roller's goal card, and what My regex shows: the player's own search text,
+    the stats the app recognizes in it, their odds and the cost (poe2_regex does the reading). kind: "chaos", "ta" or
+    "wr". The page builds its picked stats into .stats, which shows while the switch is on the first choice."""
+    FIRST = {"chaos": "Pick stats", "ta": "Pick stats", "wr": "Pick mods"}
+    MARKS = {"ok": ("✓", GREEN), "unknown": ("?", ORANGE), "never": ("✕", RED)}
+    SHOW = 3                                      # stats named per part before "and N more"
+
+    def __init__(self, app, parent, kind):
+        self.app, self.kind = app, kind
+        self.error, self._parsed = "", (None, None)
+        self.item = None                          # the copied item the odds go by (Test on item, or a run's first read)
+        self.rec, self.status, self.mean, self.res, self.shown, self.tag_note = None, "", None, None, [], ""
+        self.found = self.cost = self.tip_text = self.base_used = ""
+        self._known, self._others, self._kinds, self.same_base = {}, {}, {}, False
+        self._seq, self._job, self._replace = 0, None, ""
+        V = app.vars
+        sw = ttk.Frame(parent, style="Card.TFrame")
+        sw.grid(row=1, column=0, columnspan=6, sticky="w", pady=(0, 10))
+        for i, (key, text) in enumerate((("stats", self.FIRST[kind]), ("regex", "My regex"))):
+            b = ttk.Radiobutton(sw, text=text, value=key, variable=V[f"{kind}_goal"], command=self.mode_changed)
+            b.pack(side="left", padx=(0, 14))
+        Tooltip(b, "Paste a search you already use in the game (from poe2.re, for example). The run stops when the "
+                   "item matches it, the way the game's search box would.")
+        self.stats = ttk.Frame(parent, style="Card.TFrame")
+        self.stats.grid(row=2, column=0, columnspan=6, sticky="ew")
+        self.stats.columnconfigure(0, weight=1)
+        self.box = f = ttk.Frame(parent, style="Card.TFrame")
+        f.grid(row=2, column=0, columnspan=6, sticky="ew")
+        f.columnconfigure(0, weight=1)
+
+        r0 = ttk.Frame(f, style="Card.TFrame")
+        r0.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+        ttk.Label(r0, text="Saved", style="Muted.TLabel").pack(side="left", padx=(0, 8))
+        self.saved_var = tk.StringVar(value="")
+        self.saved_box = ttk.Combobox(r0, textvariable=self.saved_var, state="readonly", width=34)
+        self.saved_box.pack(side="left")
+        self.saved_box.bind("<<ComboboxSelected>>", lambda e: self.pick_saved(self.saved_var.get()))
+        self.saved_box.bind("<Button-1>", lambda e: self.saved_box.config(values=self.saved_labels()))
+        Tooltip(self.saved_box, "The same list as SAVED SEARCHES on the Search regex page.")
+
+        self.entry = tk.Text(f, wrap="char", bg=FIELD, fg=ACCENT, insertbackground=TEXT, relief="flat", padx=8, pady=6,
+                             height=3, width=40, font=("Consolas", 10), highlightthickness=1,
+                             highlightbackground=BORDER, highlightcolor=ACCENT, undo=True)
+        self.entry.grid(row=1, column=0, sticky="ew")
+        self.entry.insert("1.0", V[f"{kind}_rx"].get())
+        self.entry.bind("<KeyRelease>", lambda e: self._typed())
+
+        r2 = ttk.Frame(f, style="Card.TFrame")
+        r2.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        for text, tip, cmd in (
+                ("Paste", "Puts the regex you copied in the box.", self.paste),
+                ("Save as...", "Keeps this regex under a name, for all three rollers and the Search regex page.",
+                 self._ask_name),
+                ("Test on item", "Copies the item under your saved position and shows which parts match. Nothing is "
+                                 "used. The odds then go by that item.", self.test)):
+            b = ttk.Button(r2, text=text, command=cmd)
+            b.pack(side="left", padx=(0, 6))
+            Tooltip(b, tip)
+        self.name_row = ttk.Frame(f, style="Card.TFrame")
+        self.name_row.grid(row=3, column=0, sticky="w", pady=(8, 0))
+        self.name_var = tk.StringVar(value="")
+        en = ttk.Entry(self.name_row, textvariable=self.name_var, width=28)
+        en.pack(side="left")
+        en.bind("<Return>", lambda e: self._save_clicked())
+        ttk.Button(self.name_row, text="Save", style="Accent.TButton", command=self._save_clicked).pack(
+            side="left", padx=(6, 0))
+        self.name_entry = en
+        self.name_row.grid_remove()
+        self.note = tk.Label(f, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left")
+        self.note.grid(row=4, column=0, sticky="ew", pady=(6, 0))
+        app._fit_wrap(self.note)
+        self._say("")
+
+        if kind != "wr":
+            r5 = ttk.Frame(f, style="Card.TFrame")
+            r5.grid(row=5, column=0, sticky="w", pady=(6, 0))
+            ttk.Label(r5, text="Odds for", style="Muted.TLabel").pack(side="left", padx=(0, 8))
+            self.cls_var = tk.StringVar(value=V[f"{kind}_rx_cls"].get() or "Auto")
+            self.cls_box = ttk.Combobox(r5, textvariable=self.cls_var, state="readonly", width=20,
+                                        values=["Auto"] + app.affixes.class_names())
+            self.cls_box.pack(side="left")
+            self.cls_box.bind("<<ComboboxSelected>>", lambda e: self._cls_picked(self.cls_var.get()))
+            Tooltip(self.cls_box, "Auto: the app works out which item types your regex fits.")
+            self.base_btn = ttk.Button(r5, text="Any base  ▾", command=self._pick_base)
+            self.base_btn.pack(side="left", padx=(6, 0))
+            Tooltip(self.base_btn, "Which base the odds are for. Only the odds use it: the run goes by the item itself.")
+            r6 = ttk.Frame(f, style="Card.TFrame")
+            r6.grid(row=6, column=0, sticky="w", pady=(6, 0))
+            if kind == "chaos":
+                ttk.Label(r6, text="Chaos Orb", style="Muted.TLabel").pack(side="left", padx=(0, 8))
+                cb = ttk.Combobox(r6, textvariable=V["est_chaos_tier"], values=["Orb", "Greater", "Perfect"],
+                                  state="readonly", width=9)
+                cb.pack(side="left", padx=(0, 14))
+                cb.bind("<<ComboboxSelected>>", lambda e: (app.update_estimate(), self.refresh()))
+                Tooltip(cb, "Regular, Greater (added mod is level 35+) or Perfect (50+). A run reads your stack and sets "
+                            "this by itself.")
+            ttk.Label(r6, text="Item level", style="Muted.TLabel").pack(side="left", padx=(0, 8))
+            sp = ttk.Spinbox(r6, textvariable=V["est_ilvl"], from_=1, to=100, increment=1, width=5,
+                             command=self._ilvl_changed)
+            sp.pack(side="left")
+            sp.bind("<KeyRelease>", lambda e: self._ilvl_changed())
+            Tooltip(sp, "The item level the odds are for. Test on item, or a run, uses your item's own.")
+        self.found_lbl = tk.Label(f, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w")
+        self.found_lbl.grid(row=7, column=0, sticky="w", pady=(10, 2))
+        self.list = tk.Frame(f, bg=CARD)
+        self.list.grid(row=8, column=0, sticky="ew")
+        self.list.columnconfigure(3, weight=1)
+        self.list.bind("<Configure>", self._wrap)
+        self.cost_lbl = tk.Label(f, text="", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 10), anchor="w",
+                                 justify="left")
+        self.cost_lbl.grid(row=9, column=0, sticky="ew", pady=(8, 0))
+        app._fit_wrap(self.cost_lbl)
+        self.cost_tip = Tooltip(self.cost_lbl, "")
+        ttk.Label(f, text={"chaos": "Stops when the item matches the whole regex.",
+                           "ta": "A base is a hit when it matches the whole regex.",
+                           "wr": "An item is done when it matches the whole regex."}[kind],
+                  style="Muted.TLabel").grid(row=10, column=0, sticky="w", pady=(6, 0))
+        self._wraps = []
+        self.mode_changed(first=True)
+
+    # ---------- the text ----------
+    def on(self):
+        return self.app.vars[f"{self.kind}_goal"].get() == "regex"
+
+    def text(self):
+        return (self.app.vars[f"{self.kind}_rx"].get() or "").strip()
+
+    def search(self):
+        """The poe2_regex.Search of the text, or None (self.error says why)."""
+        text = self.text()
+        if self._parsed[0] != text:
+            try:
+                self._parsed, self.error = (text, RX.Search(text)), ""
+            except RX.SearchError as e:
+                self._parsed, self.error = (text, None), str(e)
+        return self._parsed[1]
+
+    def set_text(self, text):
+        text = RX.clean(text)
+        self._say("")
+        self.app.vars[f"{self.kind}_rx"].set(text)
+        self.entry.delete("1.0", "end")
+        self.entry.insert("1.0", text)
+        self.refresh()
+
+    def _typed(self):
+        text = RX.clean(self.entry.get("1.0", "end"))
+        if text != self.text():
+            self.app.vars[f"{self.kind}_rx"].set(text)
+            self.saved_var.set("")
+            self._say("")
+            self.refresh()
+
+    def paste(self):
+        try:
+            text = self.app.clipboard_get()
+        except Exception:
+            text = ""
+        if not (text or "").strip():
+            self._say("Nothing to paste: copy your regex first.", RED)
+        elif "Rarity:" in text and "--------" in text:
+            self._say("That's an item, not a regex. Use Test on item to check one.", RED)
+        else:
+            self.saved_var.set("")
+            self.set_text(text)
+
+    def _say(self, text, color=MUTED):
+        self.note.config(text=text, fg=color)
+        (self.note.grid if text else self.note.grid_remove)()
+
+    def mode_changed(self, first=False):
+        show, hide = (self.box, self.stats) if self.on() else (self.stats, self.box)
+        hide.grid_remove()
+        show.grid()
+        if self.on():
+            self.refresh()
+        if not first:
+            self.app._save_config(quiet=True)
+
+    def test(self):
+        {"chaos": self.app.test_read, "ta": self.app.ta_test_read, "wr": self.app.wr_test_read}[self.kind]()
+
+    # ---------- saved searches (one list with the Search regex page) ----------
+    def _saved(self):
+        """{label: name} of the saved searches this page can use."""
+        modes = ("Own", self.app.vars["wr_table"].get()) if self.kind == "wr" else ("Own", "Gear")
+        return {self.app._rx_saved_label(n, e): n for n, e in sorted(self.app._rx_saved_all().items(),
+                                                                    key=lambda x: x[0].lower())
+                if isinstance(e, dict) and e.get("mode") in modes}
+
+    def saved_labels(self):
+        return list(self._saved())
+
+    def pick_saved(self, label):
+        name = self._saved().get(label)
+        if not name:
+            return
+        entry = self.app._rx_saved_all()[name]
+        if entry.get("mode") == "Gear" and entry.get("cls") in self.app.pool.data:
+            self.app.vars[f"{self.kind}_rx_cls"].set(entry["cls"])
+            self.app.vars[f"{self.kind}_rx_base"].set("")
+            self.item = None
+        self.set_text(self.app.rx_saved_text(name))
+
+    def _ask_name(self):
+        if self.name_row.winfo_ismapped():
+            self.name_row.grid_remove()
+            return
+        self._replace = ""
+        self.name_row.grid()
+        self.name_entry.focus_set()
+
+    def _save_clicked(self):
+        msg = self.save_as(self.name_var.get())
+        done = msg.startswith("Saved")
+        self._say(msg, GREEN if done else ORANGE)
+        if done:
+            self.name_row.grid_remove()
+
+    def save_as(self, name):
+        """Keeps the regex in the saved searches. Returns what to tell the player; a taken name asks once first."""
+        name = (name or "").strip()
+        if not name:
+            return "Type a name first."
+        if self.search() is None:
+            return self.error
+        saved = self.app._rx_saved_all()
+        if name in saved and self._replace != name:
+            self._replace = name
+            return f'"{name}" is already saved. Press Save again to replace it.'
+        self._replace = ""
+        saved[name] = {"mode": "Own", "text": self.text()}
+        self.app._rx_store(saved, select=name)
+        self.saved_box.config(values=self.saved_labels())
+        self.saved_var.set(next((l for l, n in self._saved().items() if n == name), ""))
+        return f'Saved "{name}".'
+
+    # ---------- the item and base the odds are for ----------
+    def set_item(self, text):
+        """The odds go by this copied item: its type, base, item level and the mods that stay on it."""
+        info = AX.parse_item(text)
+        if self.kind != "wr" and info["item_class"] in self.app.pool.data:
+            self.app.vars[f"{self.kind}_rx_cls"].set(info["item_class"])
+            self.app.vars[f"{self.kind}_rx_base"].set(AX.find_base(text, info, self.app.pool) or "")
+        self.item = text
+        self.refresh()
+
+    def base_changed(self):
+        self.item = None
+        self.refresh()
+
+    def _cls_picked(self, cls):
+        self.app.vars[f"{self.kind}_rx_cls"].set("" if cls == "Auto" else cls)
+        self.app.vars[f"{self.kind}_rx_base"].set("")
+        self.base_changed()
+
+    def _ilvl_changed(self):
+        self.item = None                                  # the tested item has a level of its own
+        self.app.refresh_cost()
+
+    def _base_label(self):
+        """The base the odds are for. Without a choice: "Any base" when it makes no difference for this search, else
+        "Like <base>" for the one that was used."""
+        if self.app.vars[f"{self.kind}_rx_base"].get() or not self.base_used:
+            return self.base_used or "Any base"
+        return "Any base" if self.same_base else f"Like {self.base_used}"
+
+    def _cls(self):
+        """The item type the odds are for: the chosen one, or on Auto the one that fits."""
+        return self.app.vars[f"{self.kind}_rx_cls"].get() or (self.rec.cls if self.rec else "")
+
+    def _pick_base(self):
+        cls = self._cls()
+        if cls not in self.app.pool.data:
+            self._say("Choose an item type first.", RED)
+            return
+
+        def picked(base):
+            self.app.vars[f"{self.kind}_rx_cls"].set(cls)
+            self.app.vars[f"{self.kind}_rx_base"].set(base)
+            self.base_changed()
+        BaseMenu(self.app, self.base_btn, self.app.pool, cls, self.base_used, picked)
+
+    def known_for(self, cls, base, item=None):
+        """poe2_regex.Known for a base (base "": every base of the type), with the mods a rune in the item adds."""
+        table = {"Waystones": "Waystones", "Tablet": "Tablet"}.get(cls)
+        if self.kind == "wr" or table == "Waystones":
+            key = ("maps", table or "Waystones", "")
+        else:
+            rune = self.app.pool.rune_named(AX.rune_kind_of(item)) if item else ""
+            key = (cls, base, rune if rune in self.app.pool.runes_for(cls) else "")
+        if key not in self._known:
+            if len(self._known) > 80:
+                self._known.clear()
+            if key[0] == "maps":
+                self._known[key] = RX.known_maps(self.app.extra.maps.get(key[1], []), key[1] == "Waystones")
+            else:
+                A, pools = self.app, self.app.pool.data.get(cls, {})
+                pools = [A.pool.with_rune(cls, base, key[2])] if base in pools else \
+                    list({id(p): p for p in pools.values()}.values())
+                if cls not in self._others:
+                    self._others[cls] = RX.other_groups(cls, A.pool.data, A.extra, A._g_essences())
+                self._known[key] = RX.known_union(pools, A.extra.names, own=A.pool.own_lines(cls, base),
+                                                  implicits=A.pool.implicits(base), others=self._others[cls])
+        return self._known[key]
+
+    def _base_of(self, cls, text):
+        return AX.find_base(text, AX.parse_item(text), self.app.pool) if cls in self.app.pool.data else ""
+
+    def goal(self):
+        """The goal of a run: a poe2_regex.Goal, or None when picked stats are the goal or the regex is broken."""
+        search = self.search() if self.on() else None
+        if search is None:
+            return None
+        return RX.Goal(search, self.known_for, self.app.extra.names, self._base_of, mode=self.kind,
+                       min_level=self.app.chaos_min_level() if self.kind == "chaos" else 0)
+
+    # ---------- odds and cost ----------
+    def refresh(self, now=False):
+        """Works out the list and the cost again, a moment after the last change and off the window's thread."""
+        self._seq += 1
+        if self._job:
+            try:
+                self.app.after_cancel(self._job)
+            except Exception:
+                pass
+            self._job = None
+        if not self.on():
+            return
+        if now:
+            self._start()
+        else:
+            self._job = self.app.after(350, lambda: self._start(thread=True))
+
+    def _start(self, thread=False):
+        self._job = None
+        seq, search, A, V, k = self._seq, self.search(), self.app, self.app.vars, self.kind
+        if search is None:
+            self._show(seq, None, None, {})
+            return
+        opt = {"cls": "Waystones" if k == "wr" else V[f"{k}_rx_cls"].get(), "base": "", "item": self.item,
+               "ilvl": A._num("est_ilvl", 1, 100), "min": A.chaos_min_level() if k == "chaos" else 0}
+        if k == "wr":
+            opt["cls"] = V["wr_table"].get()
+        else:
+            opt["base"] = V[f"{k}_rx_base"].get()
+        if k == "ta":
+            opt.update(trans=AX.ORB_TIERS.get(V["ta_trans_tier"].get(), 0), aug=AX.ORB_TIERS.get(V["ta_aug_tier"].get(), 0),
+                       use_aug=bool(V["ta_use_aug"].get()))
+
+        def show(rec, res):
+            if not thread:
+                self._show(seq, rec, res, opt)
+                return
+            try:
+                A.after(0, lambda: self._show(seq, rec, res, opt))
+            except Exception:                            # the window was closed meanwhile
+                pass
+
+        def work():
+            try:
+                if k != "wr" and not opt["cls"]:
+                    fits, why = self._types(search, opt)
+                    if len(fits) != 1:
+                        show(None, {"types": why})
+                        return
+                    opt["cls"] = fits[0]
+                rec = self._recognize(search, opt)
+                show(rec, None)
+                res = self._cost(rec, opt, lambda: seq != self._seq)
+                show(rec, res or {})
+            except Exception as e:                       # a surprise in a player's regex must not kill the card
+                log_error("my regex", type(e), e, e.__traceback__)
+                show(None, {"error": f"Couldn't work out the odds: {e}"})
+        if thread:
+            threading.Thread(target=work, daemon=True).start()
+        else:
+            work()
+
+    def _types(self, search, opt):
+        """(item types, what to tell the player) for a regex without a chosen type: where all of it can be on one item.
+        With parts the app doesn't know, the types that have the most of the rest."""
+        A, fits, have, lost = self.app, {}, [], None
+        for cls in A.affixes.class_names():
+            rec = RX.recognize(search, self.known_for(cls, ""), A.extra.names, cls, "", self.kind, None, opt["ilvl"],
+                               opt["min"], (9, 9))                    # room is judged later, base by base
+            here = {r.term.text for r in rec.rows if r.kind == "unknown"}
+            lost = here if lost is None else lost & here
+            if rec.status() == "done" and not any(r.own for r in rec.rows):
+                return [cls], ""                                      # only about the item itself: any type says so
+            if rec.status() == "done":
+                have.append(cls)                                      # each item of this type has it: nothing to roll for
+            elif rec.status() not in ("never", "none", "noodds"):
+                fits[cls] = len(here)
+        if have and not fits:
+            fits = {cls: 0 for cls in have}
+        best = [c for c in fits if fits[c] == min(fits.values())]
+        if not best:
+            return [], ("The app doesn't recognize " + " or ".join(f'"{x}"' for x in sorted(lost)) + "." if lost else
+                        "No item type can have all of this at this item level.")
+        names = " and ".join(best) if len(best) < 3 else f"{len(best)} item types ({', '.join(best[:4])}" + \
+            ("..." if len(best) > 4 else "") + ")"
+        return best, f"This fits {names}. Choose one for the odds."
+
+    def _recognize(self, search, opt):
+        """The search on the chosen base; with none chosen, the best base that can roll for every part."""
+        A, cls, base = self.app, opt["cls"], opt["base"]
+        get = lambda b: RX.recognize(search, self.known_for(cls, b, opt["item"]), A.extra.names, cls, b, self.kind,
+                                     opt["item"], opt["ilvl"], opt["min"], A.pool.slots(cls, b))
+        self.same_base = False
+        if self.kind == "wr" or base or cls not in A.pool.data:
+            return get(base)
+        seen, best = {}, {}                                   # seen: one base of each kind that differs for this search
+        for b, key, forms in self._base_kinds(cls):
+            own = [RX.own_match(t.rx, forms) for t in search.terms]
+            seen.setdefault((key, tuple((line, bool(some)) for line, some in own)), b)
+        # "Any base" when the usual ones are all alike; one that has a wanted part anyway is only cheaper
+        usual = [b for (key, own), b in seen.items() if key[1] == A.pool.slots(cls)
+                 and not any(line and not t.neg for t, (line, _some) in zip(search.terms, own))]
+        for b in seen.values():
+            rec = get(b)
+            if rec.status() not in ("never", "done"):
+                self.same_base = usual == [b]
+                return rec
+            best.setdefault(rec.status(), rec)
+        return best.get("done") or best.get("never") or get("")
+
+    def _base_kinds(self, cls):
+        """[(base, its mods and slots, its own lines)] of an item type, best bases first, without the ones where only the
+        numbers of their own lines differ."""
+        if cls not in self._kinds:
+            pool, kinds = self.app.pool, {}
+            for b in sorted(pool.data[cls], key=lambda b: -pool.level(cls, b)):
+                own = RX.Own(pool.own_lines(cls, b), pool.implicits(b))
+                key = (id(pool.data[cls][b]), pool.slots(cls, b))
+                kinds.setdefault((key, own.shape()), (b, key, own.forms()))
+            self._kinds[cls] = list(kinds.values())
+        return self._kinds[cls]
+
+    def _cost(self, rec, opt, stop):
+        """The simulated cost where the odds are known (poe2_affixes.summarize), or {"p", "augs"} per base."""
+        if rec.status() not in ("exact", "atleast"):
+            return None
+        if self.kind == "ta":
+            return rec.transaug(opt["ilvl"] if not opt["item"] else None, opt["trans"], opt["aug"], opt["use_aug"])
+        sim = rec.simulate(trials=600, max_rolls=COST_ORBS, budget=COST_ORBS, stop=stop)
+        return AX.summarize(sim) or {"easy": sim["easy"]}
+
+    def _show(self, seq, rec, res, opt):
+        """Fills the card. res None: the cost is still being worked out."""
+        if seq != self._seq:
+            return
+        self.rec, self.mean, self.res, self.shown, self.tip_text, self.tag_note = rec, None, None, [], "", ""
+        if rec is None:
+            self.base_used, self.found = "", ""
+            self.status = "types" if (res or {}).get("types") else "broken"
+            self.cost = (res or {}).get("types") or (res or {}).get("error") or self.error
+        else:
+            self.base_used, self.status = rec.base, rec.status()
+            self.shown, self.tag_note = [self._row(r, opt) for r in rec.rows], self._tag_text(rec)
+            asked = [s for r, s in zip(rec.rows, self.shown) if not r.implied]
+            known = sum(1 for s in asked if s["mark"] != "unknown")
+            auto = "" if self.kind == "wr" or self.app.vars[f"{self.kind}_rx_cls"].get() else f"  ·  {rec.cls}"
+            self.found = f"Recognized {known} of {len(asked)} part{'s' if len(asked) != 1 else ''}" + (
+                "" if self.kind == "wr" else "  ·  odds for your item" if self.item else auto + f"  ·  item level {rec.ilvl}")
+            self.cost = self._cost_text(rec, res)
+            if res is not None:
+                self.app._rx_odds_ready(self)
+        self._draw()
+
+    def _cost_text(self, rec, res):
+        A, status = self.app, rec.status()
+        if status == "never":                             # the list already says why, when one part is to blame
+            return "This regex can never match this item." if any(r.kind == "never" for r in rec.rows) else rec.why_never()
+        if status == "noodds":
+            return "No odds for this item type: nobody knows how likely its mods are."
+        if status == "done":
+            return "The item itself matches this already, so there is nothing to roll for."
+        if status == "none":
+            return "Cost unknown: no stat recognized."
+        if status == "unknown":
+            return "Cost unknown: " + ("your item already has every part the app recognizes." if rec.has_known() else
+                                       "it only works with a mod your item has now, which an orb can take off for good."
+                                       if rec.only_now() else
+                                       "something the app has no odds for could finish it sooner.")
+        if res is None:
+            return "Working out the cost..."
+        if res.get("easy"):
+            return "Almost any rare matches this already: 1 or 2 Chaos (estimate)."
+        if "mean" not in res and "p" not in res:
+            return "Can't roll on this base at this item level."
+        weighted, least = A.pool.is_weighted(rec.cls, rec.base), status == "atleast"
+        notes = (WEIGHTED_NOTE if weighted else WEIGHT_WARN) + " Two mods that only match added up aren't counted."
+        if self.kind == "ta":
+            text = A.ta_cost_text(dict(res, weighted=weighted), least)
+            self.tip_text = TA_TIP + notes
+            return re.sub(r"bases", "bases (estimate)", text, count=1) if res["p"] else text
+        if res["mean"] is None:
+            self.tip_text = RARE_GOAL + " " + notes
+            return A.chaos_more_than(res["floor"]).replace(A.chaos_name(), A.chaos_name() + " (estimate)", 1)
+        n = lambda x: f"{AX.about(x, res['hits']):,}"
+        self.res = res if weighted and not least else None               # what a run's luck is measured against
+        self.mean = res["mean"] if self.res else None
+        text = f"{'At least ' if least else ''}≈ {n(res['mean'])} {A.chaos_name()} (estimate)" if weighted or least \
+            else f"Best case {n(res['mean'])}+ {A.chaos_name()} (estimate)"
+        money = A.chaos_money(res["mean"], res["hits"])
+        self.tip_text = ("Average from simulated Chaos Orbs, starting from " + (
+            "your item as it is. " if rec.mods else "a rare with all its mods. ") + (
+            f'The app doesn\'t know the fractured "{rec.lost_mod}": it could keep out some of these. ' if rec.lost_mod else
+            "The parts the app has no odds for come on top. " if least else
+            f"Half the time within {n(res['median'])}, 9 in 10 within {n(res['p90'])}. ") + notes)
+        return text + ("" if least else f"  ·  9 in 10 within {n(res['p90'])}") + (f"  ·  {money}" if money else "")
+
+    def _tag_text(self, rec):
+        """Parts that may find mods by a tag above them that nobody has seen on an item yet (poe2_regex._TAG_NAMES)."""
+        if self.kind == "wr":                                 # waystones and tablets have none
+            return ""
+        hit, out = ([f'"{"!" * neg}{r.term.text}"' for r in rec.rows if r.tags and r.term.neg == neg]
+                    for neg in (False, True)), []
+        for parts, end in zip(hit, ("find more mods by the tags above them, so it can stop sooner",
+                                    "keep out more mods by the tags above them")):
+            if parts:
+                out.append(f"{' and '.join(parts)} may {end}.")
+        return " ".join(out)
+
+    def _row(self, r, opt):
+        """One part of the search as the card shows it."""
+        out = {"mark": {"unknown": "unknown", "never": "never"}.get(r.kind, "ok"), "tiers": "", "side": "", "chance": "",
+               "unknown": "", "note": "", "text": ""}
+        lost = [f'"{p.text}"' for p in r.pieces if not p.known]
+        can = [p for p in r.pieces if p.known and not p.note.startswith("can't")]
+
+        def names(pieces, joint):
+            texts = [(f"{p.tiers} " if len(pieces) > 1 and p.tiers not in ("", "any tier") else "") + p.text for p in pieces]
+            more = len(texts) - self.SHOW
+            return joint.join(texts[:self.SHOW]) + (f" and {more} more" if more > 0 else "")
+        if r.kind == "unknown":
+            note = next((p.note for p in r.pieces if p.note), "")
+            out["text"] = " or ".join(lost) + (f" isn't recognized ({note})" if note else " isn't recognized")
+        elif r.kind == "never":
+            out["text"] = r.why
+        elif r.kind == "keep out":
+            out["text"] = "Keeps out: " + names(can, ", ") if can else "Keeps out mods this base can't have"
+            if lost:
+                note = next((f" ({p.note})" for p in r.pieces if not p.known and p.note), "")
+                out["mark"] = "unknown"
+                more = "Keeps out " + " and ".join(lost) + ", which the app doesn't recognize" + note
+                out["text"], out["unknown"] = (out["text"], more) if can else (more, "")
+        elif r.kind == "have" and r.own:
+            out["text"] = "Always there: " + r.pieces[0].text
+            out["note"] = (f"Every {self.rec.base or 'item of this type'} has that line, so nothing is rolled for this part. Write "
+                           "more of the mod's words to ask for a mod.")
+        elif r.kind == "have":
+            out["text"] = "Stays on the item: " + r.pieces[0].text
+        elif r.kind == "item":
+            out["text"] = "About the item itself: " + names(r.pieces, " or ")
+        else:
+            out["text"] = names(can, " or ")
+            if len(can) == 1:
+                out["tiers"] = can[0].tiers
+            if can and len({p.side for p in can}) == 1:
+                out["side"] = can[0].side
+            if lost:
+                out["unknown"] = " or ".join(lost) + (" isn't recognized" if len(lost) == 1 else " aren't recognized")
+        if r.implied:
+            out["note"] = f'Needed too: only this mod changes the item\'s "{r.implied}", which your regex keeps out.' \
+                if not r.term.neg else f'Not in your regex, but with this mod the game\'s search no longer finds the end of "{r.implied}".'
+        if r.kind == "stat" and self.rec.known.odds:
+            if self.kind == "ta":
+                t = self.rec.transaug(None if opt.get("item") else opt["ilvl"], opt["trans"], opt["aug"], opt["use_aug"],
+                                      only=r)
+                out["chance"] = f"1 in {one_in(t['p'])} bases" if t and t["p"] else ""
+            else:
+                p = self.rec.per_orb(r)
+                out["chance"] = f"1 in {one_in(p)}" if p else ""
+        return out
+
+    # ---------- drawing ----------
+    def _draw(self):
+        for w in self.list.winfo_children():
+            w.destroy()
+        self._wraps = []
+        if self.kind != "wr":
+            self.cls_var.set(self.app.vars[f"{self.kind}_rx_cls"].get() or "Auto")
+            self.base_btn.config(text=self._base_label() + "  ▾")
+        wide = [24] + [room if any(s[k] for s in self.shown) else 0 for k, room in (("tiers", 68), ("side", 50))]
+        for i, s in enumerate(self.shown):
+            sign, color = self.MARKS[s["mark"]]
+            tk.Label(self.list, text=sign, bg=CARD, fg=color, font=("Segoe UI Semibold", 10), width=2, anchor="w").grid(
+                row=2 * i, column=0, sticky="nw", pady=1)
+            if s["tiers"]:
+                tk.Label(self.list, text=s["tiers"], bg=BORDER, fg=TEXT, font=("Segoe UI Semibold", 9), padx=6).grid(
+                    row=2 * i, column=1, sticky="nw", padx=(0, 8), pady=2)
+            if s["side"]:
+                affix_tag(self.list, s["side"]).grid(row=2 * i, column=2, sticky="nw", pady=3)
+            col = 3 if s["side"] else 2 if s["tiers"] else 1
+            lbl = tk.Label(self.list, text=s["text"], bg=CARD, fg=TEXT if s["mark"] == "ok" else color,
+                           font=("Segoe UI", 10), anchor="w", justify="left")
+            lbl.grid(row=2 * i, column=col, columnspan=(4 if s["chance"] else 5) - col, sticky="ew", pady=1)
+            self._wraps.append((lbl, sum(wide[:col]) + ((125 if self.kind == "ta" else 105) if s["chance"] else 8)))
+            if s["chance"]:
+                tk.Label(self.list, text=s["chance"], bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="e").grid(
+                    row=2 * i, column=4, sticky="ne", padx=(12, 0), pady=2)
+            if s["unknown"] or s["note"]:
+                lbl = tk.Label(self.list, text="?  " + s["unknown"] if s["unknown"] else s["note"], bg=CARD, fg=ORANGE,
+                               font=("Segoe UI", 9), anchor="w", justify="left")
+                lbl.grid(row=2 * i + 1, column=1, columnspan=4, sticky="ew")
+                self._wraps.append((lbl, 40))
+        if self.tag_note:
+            lbl = tk.Label(self.list, text=self.tag_note, bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left")
+            lbl.grid(row=2 * len(self.shown), column=0, columnspan=5, sticky="ew", pady=(4, 0))
+            self._wraps.append((lbl, 8))
+        self.found_lbl.config(text=self.found)
+        for w in (self.found_lbl, self.list):             # no gap while there is nothing to list
+            (w.grid if self.shown else w.grid_remove)()
+        bad = self.status in ("broken", "never")
+        self.cost_lbl.config(text=self.cost, fg=(MUTED if not self.text() else RED) if bad else
+                             ACCENT if self.status in ("exact", "atleast") else MUTED)
+        self.cost_tip.text = self.tip_text
+        self._wrap()
+
+    def _wrap(self, e=None):
+        try:
+            width = int(self.list.winfo_width())
+        except Exception:
+            return
+        if width > 100:
+            for lbl, rest in self._wraps:
+                lbl.config(wraplength=max(160, width - rest))
 
 
 class _Stopped(Exception):
@@ -12381,7 +13646,7 @@ class GuideHelper(tk.Toplevel):
         self.policy = res.policy
         app = self.app
         try:
-            base_div = app._g_ex_to_div(float(str(app.vars["g_base_price"].get() or 0).replace(",", "")))
+            base_div = app._g_ex_to_div(AX.number(app.vars["g_base_price"].get() or 0))
         except Exception:
             base_div = 0.0
         self.luck = LuckSession(app._g_price, base_div, app._g_money)
@@ -12451,7 +13716,7 @@ class GuideHelper(tk.Toplevel):
             tk.Label(self.item_box, text=f"{(info or {}).get('base', '')}  ·  {item['rarity'].title()}", bg=CARD,
                      fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 8))
             rows = (info or {}).get("mods", [])
-            cap = 3 if item["rarity"] == "rare" else 1 if item["rarity"] == "magic" else 0
+            op = (info or {}).get("open") or {}
             for side in ("prefix", "suffix"):
                 mine = [(r, m) for r, m in zip([r for r in rows if (r.get("kind") or "").lower() in
                                                 ("prefix", "suffix")], item["mods"]) if m[5] == side]
@@ -12467,7 +13732,7 @@ class GuideHelper(tk.Toplevel):
                     if r.get("tier"):
                         tk.Label(row, text=f"T{r['tier']}", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(
                             side="right", padx=(0, 8))
-                for _ in range(max(0, cap - len(mine))):
+                for _ in range(op.get(side, 0)):
                     row = tk.Frame(self.item_box, bg=CARD)
                     row.pack(fill="x", pady=1)
                     affix_tag(row, side.title()).pack(side="left")
@@ -12546,7 +13811,7 @@ class StatPicker(tk.Toplevel):
         self.title("Choose stats - Craft planner" if self.guide else "Choose stats" if SAFE else
                    "Choose stats - " + ("Transmute & Augment" if self.ta else "Chaos spam"))
         self.configure(bg=BG)
-        fit_window(self, 1440, 780, 1100, 560)
+        fit_window(self, 1550, 780, 1160, 560)
         try:
             self.attributes("-topmost", bool(app.vars["on_top"].get()))
         except Exception:
@@ -12569,6 +13834,8 @@ class StatPicker(tk.Toplevel):
         self.rows = {}
         self._calc_job = None
         self._calc_seq = 0
+        self._before = self._shared()
+        self.protocol("WM_DELETE_WINDOW", self.close)
 
         page = tk.Frame(self, bg=BG)
         page.pack(fill="both", expand=True, padx=14, pady=12)
@@ -12581,8 +13848,8 @@ class StatPicker(tk.Toplevel):
         tk.Label(side_outer, text="ITEM TYPE", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 10), anchor="w",
                  padx=12, pady=8).pack(fill="x", padx=1, pady=(1, 0))
         sf = ScrollFrame(side_outer)
-        sf.configure(width=200)
-        sf.canvas.configure(width=200, bg=CARD)
+        sf.configure(width=round(200 * ui_scale(self)))
+        sf.canvas.configure(width=round(200 * ui_scale(self)), bg=CARD)
         sf.inner.configure(bg=CARD)
         sf.pack(fill="both", expand=True, padx=1, pady=(0, 1))
         self.side = sf.inner
@@ -12601,10 +13868,12 @@ class StatPicker(tk.Toplevel):
         mid.rowconfigure(1, weight=1)
         top = ttk.Frame(mid, style="Card.TFrame", padding=10)
         top.grid(row=0, column=0, sticky="ew", pady=(0, 8))
-        top.columnconfigure(5, weight=1)
+        top.columnconfigure(4, weight=1)
+        self.top_row = top
         self.cls_lbl = tk.Label(top, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 13))
         self.cls_lbl.grid(row=0, column=0, sticky="w", padx=(0, 14))
-        ttk.Label(top, text="Base").grid(row=0, column=1, padx=(0, 8))
+        self.base_word = ttk.Label(top, text="Base")
+        self.base_word.grid(row=0, column=1, padx=(0, 8))
         self.variant_var = tk.StringVar(value="")
         self.base_field = tk.Frame(top, bg=FIELD, cursor="hand2", highlightthickness=1, highlightbackground=BORDER)
         self.base_field.grid(row=0, column=2, sticky="w", padx=(0, 18))
@@ -12617,13 +13886,13 @@ class StatPicker(tk.Toplevel):
             w.bind("<Button-1>", lambda e: self._open_bases())
         Tooltip(self.base_lbl, "Which base you are crafting. Only stats that can roll on it are listed: an Energy "
                                "Shield base can't roll Armour, a Fire wand can't roll Cold spell damage, and so on.")
-        ttk.Label(top, text="Search").grid(row=0, column=3, padx=(0, 8))
-        sw = ttk.Frame(top, style="Card.TFrame")
-        sw.grid(row=0, column=4, sticky="w")
-        e = ttk.Entry(sw, textvariable=self.search_var, width=20)
-        e.pack(side="left")
+        sw = self.search_row = ttk.Frame(top, style="Card.TFrame")
+        self.search_word = ttk.Label(sw, text="Search")
+        self.search_word.pack(side="left", padx=(0, 8))
+        self.search_box = ttk.Entry(sw, textvariable=self.search_var, width=20)
+        self.search_box.pack(side="left")
         self.search_var.trace_add("write", lambda *a: self._fill())
-        pb = ttk.Button(sw, text="Paste stats", command=self._paste_stats)
+        pb = self.paste_btn = ttk.Button(sw, text="Paste stats", command=self._paste_stats)
         pb.pack(side="left", padx=(6, 0))
         self.add_all_btn = ttk.Button(sw, text="Add all shown", command=self._add_shown)
         Tooltip(self.add_all_btn, f"Adds every stat the search shows (up to {self.MAX} in all). Search \"level of "
@@ -12641,28 +13910,31 @@ class StatPicker(tk.Toplevel):
         self.rune_box.pack(side="left")
         self.rune_box.bind("<<ComboboxSelected>>", lambda e: self._base_changed())
         InfoIcon(self.rune_row, RUNE_TIP).pack(side="left", padx=(8, 0))
+        self._search_low = None
+        self._fit_top()
+        top.bind("<Configure>", lambda e: self._fit_top(e.width))
 
         tree_outer = tk.Frame(mid, bg=BORDER)
         tree_outer.grid(row=1, column=0, sticky="nsew")
         cols = ("stat", "t1", "t2", "o1", "o2")
         st = ttk.Style(self)
-        st.configure("Pick.Treeview", rowheight=28)
+        st.configure("Pick.Treeview", rowheight=round(28 * ui_scale(self)))
         self.tree = ttk.Treeview(tree_outer, columns=cols, show="headings", selectmode="browse", style="Pick.Treeview")
-        for c, txt, w, stretch, anchor in (("stat", "Stat", 330, True, "w"), ("t1", "T1", 120, False, "w"),
-                                           ("t2", "T2", 120, False, "w"), ("o1", "T1 odds*", 90, False, "e"),
-                                           ("o2", "T1 or T2*", 90, False, "e")):
+        for c, txt, anchor in (("stat", "Stat", "w"), ("t1", "T1", "w"), ("t2", "T2", "w"), ("o1", "T1 odds*", "e"),
+                               ("o2", "T1 or T2*", "e")):
             self.tree.heading(c, text=txt, anchor=anchor)
-            self.tree.column(c, width=w, stretch=stretch, anchor=anchor)
+            self.tree.column(c, anchor=anchor)
+        fit_columns(self.tree, {"stat": 330, "t1": 120, "t2": 120, "o1": 90, "o2": 90}, "stat", ("t1", "t2"))
         self.tree.tag_configure("prefix_head", foreground=PREFIX_C, background=CARD, font=("Segoe UI Semibold", 10))
         self.tree.tag_configure("suffix_head", foreground=SUFFIX_C, background=CARD, font=("Segoe UI Semibold", 10))
         self.tree.tag_configure("gap", background=FIELD)
         self.tree.tag_configure("chosen", foreground=ACCENT, font=("Segoe UI Semibold", 10))
         self.tree.tag_configure("rune", foreground=PURPLE)
         self.tree.tag_configure("essence", foreground=BLUE)
-        vsb = ttk.Scrollbar(tree_outer, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=vsb.set)
+        self.tree_bar = ttk.Scrollbar(tree_outer, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=self.tree_bar.set)
+        self.tree_bar.pack(side="right", fill="y", pady=1)         # first: what is packed last gets what is left
         self.tree.pack(side="left", fill="both", expand=True, padx=(1, 0), pady=1)
-        vsb.pack(side="right", fill="y", pady=1)
         # a click is a press and a release on the same row: a release alone (the base menu closing on its press
         # above the table) must not add the stat under the mouse
         self.tree.bind("<ButtonPress-1>", lambda e: setattr(self, "_press_row", self.tree.identify_row(e.y)))
@@ -12681,13 +13953,15 @@ class StatPicker(tk.Toplevel):
         self.chosen_box.grid(row=1, column=0, sticky="ew", pady=(6, 6))
         btns = ttk.Frame(bottom, style="Card.TFrame")
         btns.grid(row=2, column=0, sticky="ew")
-        ttk.Button(btns, text="Clear", command=self._clear).pack(side="left")
+        clear = ttk.Button(btns, text="Clear", command=self._clear)
         b = ttk.Button(btns, text="Craft of Exile ↗", command=self._open_coe)
-        b.pack(side="left", padx=(6, 0))
         Tooltip(b, "Opens Craft of Exile (PoE2), which has community-estimated mod weights, to check a stat's "
                    "real odds.")
-        ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="right")
-        ttk.Button(btns, text="Use these stats", style="Hero.TButton", command=self._ok).pack(side="right", padx=(0, 8))
+        ttk.Button(btns, text="Cancel", command=self.close).pack(side="right")
+        self.ok_btn = ttk.Button(btns, text="Use these stats", style="Hero.TButton", command=self._ok)
+        self.ok_btn.pack(side="right", padx=(0, 8))
+        clear.pack(side="left")               # the main button first: in a small window the last one gets cut
+        b.pack(side="left", padx=(6, 0))
 
         # ---- right: cost estimate (the Craft planner finds routes on its own page instead) ----
         if self.guide:
@@ -12696,6 +13970,28 @@ class StatPicker(tk.Toplevel):
             self._build_cost(page)
 
         self._select_class(self.cls, keep_chosen=True)
+
+    def _fit_top(self, width=None):
+        """The search box beside the base, or in its own row when the window is too narrow for both. It counts with the
+        longest item type and with "Add all shown", so that it doesn't jump while you use the window."""
+        low = False
+        try:
+            width = width or self.top_row.winfo_width()
+            if width > 1:
+                font = self.cls_lbl.cget("font")
+                need = 104 + max(int(self.tk.call("font", "measure", font, c)) for c in self.data.class_names()) + sum(
+                    w.winfo_reqwidth() for w in (self.base_word, self.base_field, self.search_word, self.search_box,
+                                                 self.paste_btn, self.add_all_btn))
+                low = need > width
+        except Exception:
+            low = False
+        if low == self._search_low:
+            return
+        self._search_low = low
+        if low:
+            self.search_row.grid(row=2, column=1, columnspan=5, sticky="w", pady=(8, 0))
+        else:
+            self.search_row.grid(row=0, column=3, columnspan=2, sticky="w", pady=0)
 
     # ---------- side menu ----------
     def _section(self, title, classes):
@@ -12962,7 +14258,15 @@ class StatPicker(tk.Toplevel):
         if self.ta:
             r = self.app.ta_odds([AX.Target(fam, tiers)], 1, self.variant_var.get(), ilvl)
             return r["p"] if r else None
-        return AX.odds_per_orb(pool, fam, tiers, ilvl, self.app.chaos_min_level())
+        fr, room = self.app.fractured_spec(), list(self._slots())
+        kind = fr[0] if isinstance(fr, tuple) else fr
+        if kind in ("Prefix", "Suffix"):                  # the fractured mod stays, so the others go more often
+            room[kind == "Suffix"] -= 1
+        return AX.odds_per_orb(pool, fam, tiers, ilvl, self.app.chaos_min_level(), room)
+
+    def _slots(self):
+        """Prefix and suffix slots of a rare on this base."""
+        return self.pool.slots(self.cls, self.variant_var.get())
 
     def _show_detail(self):
         sel = self.tree.selection()
@@ -13141,9 +14445,9 @@ class StatPicker(tk.Toplevel):
                 cb.pack(side="left")
                 cb.bind("<<ComboboxSelected>>", lambda e: self._recalc())
             affix_tag(row, fam.affix).pack(side="left", padx=(10, 0))
-            tk.Label(row, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w").pack(side="left")
             ttk.Button(row, text="Remove", width=8, command=lambda f=fam: self._remove(f)).pack(side="right")
-        n = max_need([f for f, _ in self.chosen], 1 if self.ta else 3, self.pool) if self.chosen else 1
+            tk.Label(row, text=fam.label(), bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w").pack(side="left")
+        n = max_need([f for f, _ in self.chosen], 1 if self.ta else self._slots(), self.pool) if self.chosen else 1
         if self.guide:
             n_any = sum(1 for f, _v in self.chosen if self.group_of.get(f) and self.group_of[f].get() == "Any of")
             if not n_any:
@@ -13181,7 +14485,8 @@ class StatPicker(tk.Toplevel):
         ttk.Label(hdr, text="ROLL COST", style="Title.TLabel").pack(side="left")
         InfoIcon(hdr, ("Exact chance per normal base: one Transmute, then one Augment when it can still help "
                        "(a magic item has 1 prefix + 1 suffix). " if self.ta else
-                       "Simulated from thousands of Chaos Orbs on a full rare (3 prefixes, 3 suffixes). ")
+                       "Simulated from thousands of Chaos Orbs on a rare with all its mods (3 prefixes and 3 suffixes; "
+                       "jewels, tablets and some amulets and rings hold other numbers). ")
                  + "Uses the real mod pool for the base, with Craft of Exile's community estimates of the roll "
                   "weights where they have them (all gear and jewels). Where they don't (tablets, waystones), "
                   "every allowed tier counts as equally likely: a best case.").pack(side="left",
@@ -13250,13 +14555,14 @@ class StatPicker(tk.Toplevel):
         ph.grid(row=r, column=0, columnspan=2, sticky="w", pady=(0, 6))
         ttk.Label(ph, text="PRICES", style="Title.TLabel").pack(side="left")
         InfoIcon(ph, "Get live prices reads Chaos, Divine and Exalted prices from poe.ninja's PoE2 currency "
-                     "exchange. You can also type them in.").pack(side="left", padx=(6, 0))
+                     "exchange. You can also type them in: a rate you typed stays until you press Get live prices.").pack(
+                         side="left", padx=(6, 0))
         r += 1
         for label, key in (("Chaos per Divine", "chaos_per_div"), ("Exalted per Chaos", "ex_per_chaos")):
             ttk.Label(f, text=label, style="Muted.TLabel").grid(row=r, column=0, sticky="w", pady=3, padx=(0, 10))
             e = ttk.Entry(f, textvariable=self.app.vars[key], width=9)
             e.grid(row=r, column=1, sticky="w")
-            e.bind("<KeyRelease>", lambda ev: self._show_money())
+            e.bind("<KeyRelease>", lambda ev, k=key: self._price_typed(k))
             r += 1
         ttk.Label(f, text="League", style="Muted.TLabel").grid(row=r, column=0, sticky="w", pady=3, padx=(0, 10))
         self.league_box = ttk.Combobox(f, textvariable=self.app.vars["league"], width=16,
@@ -13293,9 +14599,22 @@ class StatPicker(tk.Toplevel):
                  bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w").grid(
             row=3, column=0, columnspan=2, sticky="w", pady=(12, 0))
 
+    def _shared(self):
+        """The settings on this window that the roller pages use too."""
+        return [str(self.app.vars[k].get()) for k in ("est_ilvl", "est_fractured", "est_chaos_tier", "chaos_per_div",
+                                                      "ex_per_chaos")]
+
+    def close(self):
+        """Closed without "Use these stats": the pages never keep a cost for settings that changed here."""
+        changed = not self.guide and self._shared() != self._before
+        self.destroy()
+        if changed:
+            self.app.refresh_cost()
+
     def _recalc(self):
         if getattr(self, "guide", False):
             return
+        self.last = None                              # worked out before this change: never hand it to the page
         if self._calc_job:
             self.after_cancel(self._calc_job)
         self._calc_job = self.after(250, self._start_calc)
@@ -13327,8 +14646,8 @@ class StatPicker(tk.Toplevel):
         ilvl, fr = self._ilvl(), self.app.fractured_spec()
         self._calc_seq += 1
         seq = self._calc_seq
+        self.last = None
         if self.ta:
-            self.last = None
             res = self.app.ta_odds(targets, min(need, 2), self.variant_var.get(), ilvl)
             self.ta_last = res
             if not res or not res["p"]:
@@ -13342,23 +14661,23 @@ class StatPicker(tk.Toplevel):
                                        f"{res['p'] * 100:.1f}% chance per base")
             self._show_money()
             return
-        if isinstance(fr, tuple):
-            blocked = AX.blocked_by_fracture(pool, targets, fr[0], fr[1])
-            if blocked:
-                self.last = None
-                self.cost_big.config(text="-")
-                self.cost_money.config(text="")
-                self.cost_text.config(text="Your fractured mod blocks " + ", ".join(t.family.label() for t in blocked)
-                                           + ": it can't roll while that mod is on the item.")
-                return
+        room, floor = self._slots(), self.app.chaos_min_level()
+        self._frac = self.app.picked_fracture(pool, targets, fr, ilvl)
+        why = self.app.cant_happen(pool, targets, need, fr, room, ilvl, floor)
+        if why:
+            self.cost_big.config(text="-")
+            self.cost_money.config(text="")
+            self.cost_text.config(text=why)
+            return
         self.cost_big.config(text="...")
         self.cost_money.config(text="")
         self.cost_text.config(text="Working it out...")
 
         def work():
             try:
-                res = AX.summarize(AX.simulate(pool, targets, need, ilvl, fr, trials=800, max_rolls=30000,
-                                               min_level=self.app.chaos_min_level()))
+                res = AX.summarize(AX.simulate(pool, targets, need, ilvl, fr, trials=800, max_rolls=COST_ORBS,
+                                               min_level=floor, budget=COST_ORBS, room=room,
+                                               stop=lambda: seq != self._calc_seq))
             except Exception as e:
                 res = {"error": str(e)}
             self.after(0, lambda: self._show_calc(seq, res, targets, need))
@@ -13368,25 +14687,29 @@ class StatPicker(tk.Toplevel):
         if seq != self._calc_seq or not self.winfo_exists():
             return
         if not res or res.get("error"):
-            self.last = None
             self.cost_big.config(text="-")
             self.cost_text.config(text=(res or {}).get("error") or
                                   "These stats can't roll on this base at this item level.")
             self.cost_money.config(text="")
             return
         self.last = res
-        self.cost_big.config(text=(f"≈ {res['mean']:,.0f} " if self._weighted() else f"{res['mean']:,.0f}+ ")
+        if res["mean"] is None:
+            self.cost_big.config(text=self.app.chaos_more_than(res["floor"]).split("  ·  ")[0])
+            self.cost_text.config(text=RARE_GOAL)
+            self._show_money()
+            return
+        n = lambda x: f"{AX.about(x, res['hits']):,}"
+        self.cost_big.config(text=(f"≈ {n(res['mean'])} " if self._weighted() else f"{n(res['mean'])}+ ")
                              + self.app.chaos_name())
-        txt = f"Half the time within {res['median']:,}\n9 in 10 within {res['p90']:,}"
-        if res["capped"]:
-            txt += "\nSome tries passed 30,000 orbs: very unlikely."
-        self.cost_text.config(text=txt)
+        self.cost_text.config(text=f"Half the time within {n(res['median'])}\n9 in 10 within {n(res['p90'])}"
+                              + (f"\nYour fractured {self._frac.family.label()} counts as one of them if it is "
+                                 f"{' or '.join(self._frac.tiers)}." if self._frac else ""))
         self._show_money()
 
     def _rates(self):
         def num(k):
             try:
-                return float(str(self.app.vars[k].get()).replace(",", ""))
+                return AX.number(self.app.vars[k].get())
             except Exception:
                 return 0.0
         return num("chaos_per_div"), num("ex_per_chaos")
@@ -13395,14 +14718,22 @@ class StatPicker(tk.Toplevel):
         if self.ta:
             res = getattr(self, "ta_last", None)
             txt = self.app.ta_cost_text(res) if res and res["p"] else ""
-            money = txt.split("  ·  ")[2] if txt.count("  ·  ") >= 2 else ""
+            money = next((x for x in re.split(r"  ·  |\n", txt) if "Divine" in x), "")
             self.cost_money.config(text=money or ("Get live prices for the orb cost." if res else ""))
             return
         if not self.last:
             self.cost_money.config(text="")
             return
-        self.cost_money.config(text=self.app.chaos_money(self.last["mean"]) or
+        if self.last["mean"] is None:
+            money = self.app.chaos_more_than(self.last["floor"]).partition("  ·  ")[2]
+            self.cost_money.config(text=money[:1].upper() + money[1:])
+            return
+        self.cost_money.config(text=self.app.chaos_money(self.last["mean"], self.last["hits"]) or
                                "Get live prices for the price of this orb.")
+
+    def _price_typed(self, key):
+        self.app._rate_typed(key)
+        self._show_money()
 
     def _fetch_prices(self):
         league = (self.app.vars["league"].get() or "").strip()
@@ -13430,15 +14761,9 @@ class StatPicker(tk.Toplevel):
             return
         if leagues:
             self.league_box.config(values=leagues)
-        self.app.vars["league"].set(league)
-        self.app.vars["chaos_per_div"].set(f"{cpd:.2f}")
-        self.app.vars["ex_per_chaos"].set(f"{epc:.2f}")
-        if prices:
-            self.app.vars["orb_prices"].set(json.dumps(prices))
+        self.app._prices_in(league, prices or {}, cpd, epc)
+        self._before = self._shared()                 # the pages have these prices now
         self.price_note.config(text=f"poe.ninja, {time.strftime('%H:%M')}")
-        self.app.ta_update_estimate()
-        if self.app.targets:
-            self.app.update_estimate()
         self.app._log(f"Prices ({league}): 1 Divine = {cpd:.1f} Chaos, 1 Chaos = {epc:.1f} Exalted.", MUTED)
         self._show_money()
 
@@ -13462,6 +14787,10 @@ class StatPicker(tk.Toplevel):
         else:
             self.app.vars["item_rune"].set(self._rune())
             self.app.set_targets(self.cls, self._targets(), self.variant_var.get(), self.last)
+        if self._shared() != self._before:
+            self._before = self._shared()             # this page has its cost, the other one needs it too
+            self.app.refresh_cost("chaos" if self.ta else "ta")
+            self.app.rx_refresh("chaos")
         self.app._save_config(quiet=True)
         self.destroy()
 

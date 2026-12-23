@@ -99,6 +99,7 @@ class Game:
             clip["t"]="Item Class: Stackable Currency\nRarity: Currency\n"+n+"\n--------\nStack Size: 20/20\n"
 GAME=Game()
 import poe2_roller as m
+import tempfile; m.DATA_DIR = tempfile.mkdtemp(); m.CONFIG_FILE = os.path.join(m.DATA_DIR, "config.json")   # its own settings: tests run side by side
 TL=m.TL
 m.time.sleep=lambda s: None
 a=m.App(); a._sleep=lambda ms: None

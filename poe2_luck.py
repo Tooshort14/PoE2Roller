@@ -2,8 +2,8 @@
 player can paste on Discord.
 
 Two ways to know "how lucky":
-- One currency with a fixed chance per use (Chaos spam): the chance p comes from the app's estimate (1 / average
-  uses), and the share of crafters who need more than n uses is (1 - p) ** n.
+- Chaos spam: the share of the simulated runs behind the page's cost that needed more orbs than yours. When some of those
+  were cut off, a fixed chance per orb fills in: p = 1 / average, and (1 - p) ** n crafters need more than n orbs.
 - A planner route: the share of the route's simulated crafts that cost more than yours (runs that gave up count
   as costing more).
 
@@ -21,6 +21,17 @@ def geometric_share(p, n):
     return (1 - p) ** n
 
 
+def run_share(res, used):
+    """Share of crafters who need more than `used` orbs, from a cost estimate (poe2_affixes.summarize), or None."""
+    if not res or not res.get("mean") or not used:
+        return None
+    runs, cut = res.get("runs") or [], res.get("cut") or []
+    if res.get("capped") and not res.get("own"):
+        return geometric_share(1 / res["mean"], used)
+    seen = len(runs) + sum(1 for n in cut if n >= used)
+    return (sum(1 for n in runs if n > used) + seen - len(runs)) / seen if seen else None
+
+
 def sample_share(costs, failed, mine):
     """Share of simulated crafts that cost more than `mine` (failed runs count as more), or None."""
     total = len(costs) + max(0, failed)
@@ -34,8 +45,8 @@ def share_text(share):
     if share is None:
         return ""
     if share >= 0.5:
-        return f"luckier than {round(share * 100)}% of crafts like it"
-    return f"unluckier than {round((1 - share) * 100)}% of crafts like it"
+        return f"luckier than {min(99, round(share * 100))}% of crafts like it"
+    return f"unluckier than {min(99, round((1 - share) * 100))}% of crafts like it"
 
 
 def card(title, headline, sub, share):

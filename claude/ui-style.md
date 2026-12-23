@@ -62,7 +62,10 @@ Start / Pause / Stop sit in one row, equal width, Start on the left. Button text
 
 ## Layout
 
-- Window ~1020x940, centred, never larger than the screen (`fit_window`). Optional always-on-top.
+- Window 1300x940, centred, never larger than the screen (`fit_window`). Optional always-on-top.
+- Letters grow with Windows' display scaling (125%, 150%), pixels don't: multiply widths and row heights by
+  `ui_scale(self)`. Lists in a window that can get narrow: `fit_columns`. Pack the scroll bar and the main button first.
+  Check with tests/smoke_window.py (needs a real window).
 - `ttk.Notebook` tabs across the top, tab labels padded with two spaces each side ("  Settings  ").
   Tabs: CARD bg with MUTED text; selected tab FIELD bg with gold text.
 - Each tab is a `ScrollFrame` (scrolls only when the window is too short) with 18x16 padding.

@@ -288,10 +288,11 @@ txt = LK.discord_text(card)
 check("Hit in 14 Chaos Orbs" in txt and "82%" in txt and "(estimate)" in txt and "Rolls of Exile" in txt
       and "github.com/Tooshort14/RollsOfExile" in txt, txt)
 check(LK.discord_text(LK.card("X", "Done", "", None)).count("luck") == 0, "no share: no luck line")
+check([LK.share_text(x).split()[2] for x in (0.998, 0.002, 1.0)] == ["99%"] * 3, "nobody is luckier than 100%")
 # Full edition: a Chaos spam hit opens the card with the run's orbs and the estimate
 shown = []
 a._luck_show = lambda c: shown.append(c)
-a._est_mean = 27.0
+a._est_res = {"mean": 27.0, "hits": 40, "capped": 1, "cut": [9], "runs": [27] * 40, "own": False}   # some tries cut off
 a.vars["dry_run"].set(False)
 a.run_started = None
 a._luck_after_chaos(14, "MATCH FOUND")

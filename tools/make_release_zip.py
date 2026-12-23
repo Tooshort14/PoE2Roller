@@ -19,7 +19,7 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OLD_NAME = "PoE2Roller"           # release file name before the rename
 FILES = ["poe2_roller.py", "poe2_affixes.py", "poe2_tools.py", "poe2_update.py", "poe2_trade.py", "poe2_alerts.py",
-         "poe2_craftlog.py", "poe2_market.py", "poe2_prices.py", "poe2_clientlog.py", "poe2_calib.py", "poe2_filter.py", "poe2_build.py", "poe2_lang.py", "poe2_shop.py", "poe2_overlay.py", "poe2_vaal.py", "poe2_guide.py", "poe2_luck.py", "poe2_pobcraft.py", "poe2_appraise.py",
+         "poe2_craftlog.py", "poe2_market.py", "poe2_prices.py", "poe2_clientlog.py", "poe2_calib.py", "poe2_filter.py", "poe2_build.py", "poe2_lang.py", "poe2_shop.py", "poe2_overlay.py", "poe2_vaal.py", "poe2_guide.py", "poe2_luck.py", "poe2_pobcraft.py", "poe2_appraise.py", "poe2_regex.py",
          "poe2_edition.py", "Start_RollsOfExile.bat", "Start-RollsOfExile.ps1", "Start_RollsOfExile.command", "README_FIRST.txt", "README.md",
          "LICENSE", "requirements.txt"]
 

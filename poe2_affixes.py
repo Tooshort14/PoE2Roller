@@ -13,6 +13,7 @@ T1/T2 value ranges.
 """
 import csv
 import json
+import math
 import os
 import re
 import sys
@@ -345,7 +346,7 @@ def plain_line(line):
 
 def parse_item(text):
     """Pull what the matcher needs from copied item text."""
-    lines = [l.rstrip() for l in (text or "").replace("\r", "").split("\n")]
+    lines = [l.rstrip() for l in (plain_copy(text) or "").replace("\r", "").split("\n")]
     info = {"item_class": "", "rarity": "", "name": "", "blocks": [], "lines": [], "advanced": False,
             "described": False, "other": []}
     for i, l in enumerate(lines):
@@ -681,15 +682,70 @@ class ModPool:
         return (cls, base) in self.weighted
 
     def family_groups(self, fam):
-        """Mod groups of a stat family (an item never holds two mods of one group). A stat that isn't in the pool
-        (essence only and so on) counts as its own group."""
+        """Mod groups of a stat family (an item never holds two mods of one group), a rune's stats included. A stat that
+        isn't in the pool (essence only and so on) counts as its own group."""
         cache = self.__dict__.setdefault("_groups", {})
         if fam.cls not in cache:
-            cache[fam.cls] = {m[1]: frozenset(m[4]) for pool in self.data.get(fam.cls, {}).values()
+            cache[fam.cls] = {m[1]: frozenset(m[4]) for pool in [*self.rune_pools.get(fam.cls, {}).values(),
+                                                                 *self.data.get(fam.cls, {}).values()]
                               for k in ("prefix", "suffix") for m in pool.get(k, [])}
         ids = target_ids(Target(fam, TIERS))
         out = frozenset().union(*(cache[fam.cls].get(i, frozenset()) for i in ids))
         return out or frozenset([(fam.affix, fam.family)])
+
+    def _stats(self):
+        """data/PoE2_base_stats.json: what the bases themselves have ({} when it can't be read)."""
+        stats = self.__dict__.get("_base_stats")
+        if stats is None:
+            try:
+                import json
+                with open(os.path.join(os.path.dirname(pool_path()), "PoE2_base_stats.json"), encoding="utf-8") as f:
+                    stats = json.load(f)
+            except Exception:
+                stats = {}
+            self._base_stats = stats
+        return stats
+
+    def tiers_of(self, fam):
+        """Every mod id of a stat on its item type, the highest item level first: all its tiers, not only T1 and T2."""
+        side = fam.affix.lower()
+        level = {m[1]: m[2] for pool in {id(p): p for p in self.data.get(fam.cls, {}).values()}.values()
+                 for m in pool.get(side, []) if m[0] == fam.family}
+        return sorted(level, key=lambda i: -level[i])
+
+    def slots(self, cls, base=""):
+        """(prefixes, suffixes) a rare of this type can hold: 3 and 3, a jewel or tablet 2 and 2, changed by what the
+        base itself says ("+1 Prefix Modifier allowed", data/PoE2_base_stats.json)."""
+        return mod_slots(cls, " ".join((self._stats().get(base) or {}).get("imp") or []))
+
+    def own_lines(self, cls, base=""):
+        """The lines of the item itself that every item of this base has, with the base's own numbers, as the game writes
+        them: 'Physical Damage: 45-75', 'Requires: Level 79, 163 Dex'. Its mods can raise the numbers, never take a line
+        away. A tuple is one of several: ("", "Requires: Level 1") for a line only some have. "#": any level. Without a
+        base: the lines all bases of the type have."""
+        if base:
+            stats = self._stats().get(base) or {}
+            kinds = [_own_lines(cls, {**v, "gs": stats.get("gs")}) for v in stats.get("var") or [stats]]
+            return kinds[0] if len(kinds) == 1 else _one_name(kinds)
+        every = [self.own_lines(cls, b) for b in self.data.get(cls, {})]
+        if not every:
+            return []
+        label = _line_label
+        out = [l for l in every[0] if label(l) != "Requires" and all(label(l) in map(label, lines) for lines in every)]
+        skills = [[x for l in lines if l not in out for x in (l if isinstance(l, tuple) else (l,)) if x.startswith("Grants Skill")]
+                  for lines in every]
+        if any(skills):                                             # which one is up to the base
+            out.append(tuple(dict.fromkeys(([] if all(skills) else [""]) + [x for one in skills for x in one])))
+        level = ("", "Requires: Level 1")
+        return out + ([level] if level not in out and any("Requires" in str(l) for lines in every for l in lines) else [])
+
+    def implicits(self, base):
+        """[(lines, tags)] of the base's implicit mods: (["+(20-30)% to Cold Resistance"], "elemental cold resistance"). []
+        for a name with several bases, like the three Two-Stone Rings: which one it is only shows on the item."""
+        stats = self._stats().get(base) or {}
+        texts = [] if stats.get("imv") else stats.get("imp") or []
+        return [([re.sub(r"\[(?:[^\]|]*\|)?([^\]]*)\]", r"\1", l) for l in text.split("\n")], tags)
+                for text, tags in zip(texts, stats.get("imt") or [""] * len(texts))]
 
     def variants(self, cls):
         """Base names of an item type, grouped (armour type etc.), best bases first in each group."""
@@ -745,6 +801,96 @@ def flatten_tiers(rows, alpha):
     return out
 
 
+_SLOT_LINE = re.compile(r"([+-]\d+) (Prefix|Suffix) Modifiers? allowed", re.I)
+
+
+def req_text(req):
+    """'Requires: Level 80, 63 Str, 63 Dex' from [level, str, dex, int]."""
+    if not req or not any(req):
+        return ""
+    parts = ([f"Level {req[0]}"] if req[0] else []) + [f"{v} {n}" for v, n in zip(req[1:], ("Str", "Dex", "Int")) if v]
+    return "Requires: " + ", ".join(parts)
+
+
+TWO_ELEMENTS = "Elemental Damage: 3-7 (fire), 2-37 (lightning)"           # a weapon that deals damage of two elements
+_NO_LEVEL = ("Jewels", "Relics", "Tablet", "Waystones")                   # these never say "Requires: Level 64"
+
+
+def _line_label(line):
+    """What an own line is about: "Energy Shield". A skill or a line only some items have stands for itself."""
+    if isinstance(line, tuple):
+        names = {x.split(":")[0] for x in line}
+        return names.pop() if len(names) == 1 else line
+    return line if line.startswith("Grants Skill") else line.split(":")[0]
+
+
+def _one_name(kinds):
+    """The own lines of several bases with one name: a line they don't all have in the same words is one of several."""
+    out = []
+    for name in dict.fromkeys(_line_label(l) for lines in kinds for l in lines):
+        found = [next((l for l in lines if _line_label(l) == name), "") for lines in kinds]
+        texts = tuple(dict.fromkeys(x for l in found for x in (l if isinstance(l, tuple) else (l,))))
+        out.append(texts if len(texts) > 1 else texts[0])
+    return out
+
+
+def _own_lines(cls, stats):
+    """ModPool.own_lines for one base's entry in data/PoE2_base_stats.json."""
+    out, d = [], stats.get("def") or {}
+    if stats.get("wpn"):
+        low, high, crit, ms = stats["wpn"]
+        parts, rest = {}, 1.0
+        for k, v in (stats.get("el") or {}).items():               # 30: that much % of it, [28, 64]: on top, or both
+            lo, hi, share = (list(v) + [0])[:3] if isinstance(v, list) else (0, 0, v)
+            parts[k] = low * share / 100 + lo, high * share / 100 + hi
+            rest -= share / 100
+        if rest > 0 and high:
+            out.append(f"Physical Damage: {low * rest:.0f}-{high * rest:.0f}")
+        said = {k: f"{a:.0f}-{b:.0f} ({k.lower()})" for k, (a, b) in parts.items()}
+        if "Chaos" in said:
+            out.append("Chaos Damage: " + said.pop("Chaos"))
+        # fire, cold and lightning get one line, called Elemental Damage as soon as there are two: a mod can bring another
+        both = "Elemental Damage: " + ", ".join(said[k] for k in ("Fire", "Cold", "Lightning") if k in said)
+        if len(said) == 1:
+            out.append((*(f"{k} Damage: {v}" for k, v in said.items()), both + ", 2-3 (other)"))
+        else:
+            out.append(both if said else ("", TWO_ELEMENTS))
+        if crit:
+            out.append(f"Critical Hit Chance: {crit / 100:.2f}%")
+        out.append(f"Attacks per Second: {1000 / ms:.2f}")
+        if cls == "Crossbows":
+            out.append("Reload Time: 0.80")
+    if stats.get("blk"):
+        out.append(f"Block chance: {stats['blk']}%")
+    out += [f"{label}: {v}" for label, v in (("Armour", d.get("ar")), ("Evasion Rating", d.get("ev")), ("Energy Shield", d.get("es")),
+                                             ("Runic Ward", stats.get("wd")), ("Spirit", 100 if cls == "Sceptres" else 0)) if v]
+    req = stats.get("req") or [0]
+    if req[0] > 1 or any(req[1:]):
+        out.append(req_text(req))
+    elif cls not in _NO_LEVEL:
+        out.append(("", "Requires: Level 1"))                       # its mods bring the line: most need a level
+    if cls in ("Life Flasks", "Mana Flasks", "Charms"):             # a line ends at a number that a mod changed
+        kind = cls.split()[0]
+        out += [("Lasts # Seconds", "Lasts #") if cls == "Charms" else (f"Recovers # {kind} over # Seconds", "Recovers #"),
+                ("Consumes # of # Charges on use", "Consumes #"), "Currently has # Charges"]
+    for names in stats.get("gs") or []:                             # "Grants Skill: Level 18 Skeletal Warrior Minion"
+        skills = tuple("Grants Skill: " + n for n in names)
+        out.append(skills if len(skills) > 1 else skills[0])
+    if cls == "Belts":                                              # an implicit the files don't name: the belt rolls how many
+        out.append(("Has 1 Charm Slot", "Has 2 Charm Slots", "Has 3 Charm Slots"))
+    return out
+
+
+def mod_slots(cls, text=""):
+    """(prefixes, suffixes) a rare can hold, from its item type and the lines on it or its base. Sources:
+    docs/crafting_mechanics.md, "Item rules"."""
+    n = 2 if cls in ("Jewels", "Tablet") else 3
+    room = {"prefix": n, "suffix": n}
+    for by, side in _SLOT_LINE.findall(text or ""):
+        room[side.lower()] += int(by)
+    return max(0, room["prefix"]), max(0, room["suffix"])
+
+
 def target_ids(target):
     return {r["Mod ID"] for r in target.family.rows(target.tiers)}
 
@@ -752,14 +898,50 @@ def target_ids(target):
 CHAOS_TIERS = {"Orb": 0, "Greater": 35, "Perfect": 50}   # minimum modifier level of the added mod
 
 
+def number(text):
+    """A number somebody typed: "27.5", "27,5", "0,125" and "1,234.5" all work. Anything else is a ValueError."""
+    t = re.sub(r"\s", "", str(text))
+    if "," in t and "." in t:                                      # the last one is the decimal point
+        t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
+    elif "," in t:
+        t = t.replace(",", "" if re.fullmatch(r"[+-]?[1-9]\d{0,2}(?:,\d{3})+", t) else ".")
+    if not re.fullmatch(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?", t, re.I):
+        raise ValueError(f"not a number: {text!r}")
+    return float(t)
+
+
+def plain_copy(text):
+    """A copied item without the sentence the game puts above the name when your character can't use the item ("You cannot
+    use this item. Its stats will be ignored") and the line below it, so that the name is where it always is. In other
+    languages it is a sentence in the same place."""
+    lines = (text or "").split("\n")
+    cuts = [i for i, l in enumerate(lines) if len(l.strip()) > 3 and set(l.strip()) == {"-"}][:2]
+    if len(cuts) < 2:
+        return text
+    head = [i for i in range(cuts[0]) if lines[i].strip()]
+    name = [l.strip() for l in lines[cuts[0] + 1:cuts[1]] if l.strip()]
+    if len(head) != 3 or not 1 <= len(name) <= 2 or any(":" in l or l.startswith("{") for l in name) or \
+            not re.search(r"[.,\u3002\u3001\uff0c]\s*\S", lines[head[2]]):
+        return text
+    return "\n".join(lines[:head[2]] + lines[cuts[0] + 1:])
+
+
 def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, max_rolls=4000, seed=None,
-             min_level=0):
-    """Monte Carlo of Chaos Orbs on a full rare (3 prefixes, 3 suffixes).
-    Each Chaos Orb removes one random mod that is not fractured, then adds a random mod of the same kind
-    (the only open slot), never one whose group is already on the item. Every allowed mod is equally likely
-    unless the pool gives other weights. The fractured mod is never one of the targets' groups.
+             min_level=0, avoid=(), budget=None, room=(3, 3), stop=None, start=None):
+    """Monte Carlo of Chaos Orbs on a rare. room: its prefix and suffix slots (ModPool.slots).
+    Each Chaos Orb removes one random mod that is not fractured, then adds a random mod where there is room, never one
+    whose group is already on the item. On a full rare that is the slot that just opened; with more open slots prefixes
+    and suffixes are drawn together, as for an Exalted Orb. Every allowed mod is equally likely unless the pool gives
+    other weights.
+    Every try starts from a random full rare whose fractured mod is never one of the targets' groups, or from `start`:
+    the item as it is, [(kind, mod id, groups, fractured)].
     pool: {"prefix": [...], "suffix": [...]} for one item type and base.
-    Returns {"rolls": sorted list, "capped": runs that hit max_rolls, "p_first": chance per orb at the start}."""
+    avoid: mod ids that must not be on the item either (with no targets, that is the whole goal).
+    budget: stops trying after this many orbs over all runs, so a rare goal can't take minutes. stop: a function that
+    says when the answer isn't needed any more.
+    Returns {"rolls": sorted list, "capped": runs cut off by max_rolls or the budget (no hit), "cut": how far those got,
+    "own": started from `start`, "p_first": chance per orb at the start, "easy": every random rare tried had the goal
+    already}. summarize() turns it into the average."""
     import bisect
     import random
     rng = random.Random(seed)
@@ -780,7 +962,8 @@ def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, ma
         for mid, g, w, _f in k[0]:
             if mid in all_want:
                 want_groups |= g
-    need = max(1, min(need, len(targets)))
+    bad = frozenset(avoid)
+    need = max(1, min(need, len(targets))) if targets or not bad else 0
     # fractured: "Prefix" / "Suffix" / "None", or (kind, family) for one exact mod type
     frac_family = None
     if isinstance(fractured, (tuple, list)):
@@ -790,93 +973,141 @@ def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, ma
     frac_mod = None
     if frac_kind and frac_family:
         fam_mods = [m for m in kinds[frac_kind][0] if m[3] == frac_family]
-        frac_mod = fam_mods[-1] if fam_mods else None
+        frac_mod = next((m for m in reversed(fam_mods) if m[0] in all_want), fam_mods[-1] if fam_mods else None)
 
-    def draw(kind, groups, avoid_groups=frozenset(), src=None):
+    def draw(kind, groups, avoid_groups=frozenset(), src=None, never=()):
         ms, cum, tot = (src or kinds)[kind]
         if not ms:
             return None
         for _ in range(200):                      # rejection sampling: fast with few blocked groups
             m = ms[bisect.bisect_left(cum, rng.random() * tot)]
-            if not (m[1] & groups) and not (m[1] & avoid_groups):
+            if not (m[1] & groups) and not (m[1] & avoid_groups) and m[0] not in never:
                 return m
-        cands = [m for m in ms if not (m[1] & groups) and not (m[1] & avoid_groups)]
+        cands = [m for m in ms if not (m[1] & groups) and not (m[1] & avoid_groups) and m[0] not in never]
         return rng.choices(cands, weights=[m[2] for m in cands])[0] if cands else None
 
-    def hits(slots):
+    space = dict(zip(("prefix", "suffix"), room))
+
+    def draw_open(slots, i):
+        """(kind, new mod) for the item without its mod i, on any side with room."""
+        groups, count = set(), {"prefix": 0, "suffix": 0}
+        for j, s in enumerate(slots):
+            if j != i:
+                groups |= s[1][1]
+                count[s[0]] += 1
+        sides = [k for k in count if count[k] < space[k] and adds[k][2] > 0]
+        if len(sides) < 2:
+            return (sides[0], draw(sides[0], groups, src=adds)) if sides else (None, None)
+        weights = [adds[k][2] for k in sides]
+        for _ in range(200):
+            kind = rng.choices(sides, weights=weights)[0]
+            ms, cum, tot = adds[kind]
+            m = ms[bisect.bisect_left(cum, rng.random() * tot)]
+            if not m[1] & groups:
+                return kind, m
+        cands = [(k, m) for k in sides for m in adds[k][0] if not m[1] & groups]
+        return rng.choices(cands, weights=[m[2] for _k, m in cands])[0] if cands else (None, None)
+
+    def done(slots):
         ids = {s[1][0] for s in slots}
-        return sum(1 for w in want if w & ids)
+        return sum(1 for w in want if w & ids) >= need and not (bad and ids & bad)
+
+    own = [[k, (mid, frozenset(g), 0.0, None), frac] for k, mid, g, frac in start] if start is not None else None
+    gaps = own is not None and len(own) < sum(room)
 
     def fresh():
-        for _ in range(50):
+        if own is not None:
+            return None if done(own) else [list(s) for s in own]
+        nonlocal ready, looked
+        for _ in range(2000):                     # with only mods to keep out, few rares are left to roll
+            looked += 1
+            if looked > 60000 or stop and not looked & 1023 and stop():
+                return None
             slots, groups = [], set()
             ok = True
-            for kind in ("prefix", "suffix"):
-                for i in range(3):
+            for kind, n in zip(("prefix", "suffix"), room):
+                for i in range(n):
                     is_frac = frac_kind == kind and i == 0
                     if is_frac and frac_mod is not None:
                         m = frac_mod
                     else:
-                        m = draw(kind, groups, frozenset(want_groups) if is_frac else frozenset())
+                        m = draw(kind, groups, frozenset(want_groups) if is_frac else frozenset(),
+                                 never=bad if is_frac else ())       # it never leaves, so not one to keep out
                     if m is None:
                         ok = False
                         break
                     slots.append([kind, m, is_frac])
                     groups |= m[1]
-            if ok and hits(slots) < need:
+            if ok and not done(slots):
                 return slots
+            ready += ok
         return None
 
-    rolls, capped = [], 0
+    rolls, cut, spent, ready, looked = [], [], 0, 0, 0
     for _ in range(trials):
+        if budget and spent >= budget or stop and stop():
+            break
+        limit = min(max_rolls, budget - spent) if budget else max_rolls
         slots = fresh()
         if slots is None:
             break
         free = [i for i, s in enumerate(slots) if not s[2]]
-        n = 0
-        while n < max_rolls:
+        if not free:
+            break
+        n, hit = 0, False
+        while n < limit:
             n += 1
+            if stop and not n & 4095 and stop():
+                break
             i = rng.choice(free)
-            kind = slots[i][0]
-            groups = set()
-            for j, s in enumerate(slots):
-                if j != i:
-                    groups |= s[1][1]
-            m = draw(kind, groups, src=adds)
+            if gaps:
+                kind, m = draw_open(slots, i)
+            else:
+                kind = slots[i][0]
+                groups = set()
+                for j, s in enumerate(slots):
+                    if j != i:
+                        groups |= s[1][1]
+                m = draw(kind, groups, src=adds)
             if m is not None:
                 slots[i] = [kind, m, False]
-            if hits(slots) >= need:
+            if done(slots):
+                hit = True
                 break
-        if n >= max_rolls:
-            capped += 1
+        if not hit:
+            cut.append(n)
+        spent += n
         rolls.append(n)
     rolls.sort()
     p_first = 0.0
     if targets and need == 1:
-        for kind in ("prefix", "suffix"):
+        for kind, n in zip(("prefix", "suffix"), room):
             ms, cum, tot = adds[kind]
             blocked = frac_mod[1] if frac_mod is not None else frozenset()
             ms = [m for m in ms if not (m[1] & blocked)]
             tot = sum(m[2] for m in ms)
             good = sum(m[2] for m in ms if m[0] in all_want)
-            free_kind = 3 - (1 if frac_kind == kind else 0)
-            free_all = 6 - (1 if frac_kind else 0)
-            if tot:
+            free_kind = n - (1 if frac_kind == kind else 0)
+            free_all = sum(room) - (1 if frac_kind else 0)
+            if tot and free_all > 0:
                 p_first += (free_kind / free_all) * good / tot
-    return {"rolls": rolls, "capped": capped, "p_first": p_first}
+    return {"rolls": rolls, "capped": len(cut), "cut": cut, "own": own is not None, "p_first": p_first,
+            "easy": ready > 0 and not rolls}
 
 
-def odds_per_orb(pool, family, tiers, ilvl=82, min_level=0):
+def odds_per_orb(pool, family, tiers, ilvl=82, min_level=0, room=(3, 3)):
     """Chance that one Chaos Orb (of this minimum modifier level) on a full rare (no fractured mod) adds this
-    stat at these tiers, with every allowed mod equally likely. None if the stat can't roll on this pool."""
+    stat at these tiers, with every allowed mod equally likely. None if the stat can't roll on this pool.
+    room: the rare's prefix and suffix slots (ModPool.slots)."""
     kind = family.affix.lower()
     ms = eligible(pool.get(kind, []), ilvl, min_level)
     tot = sum(m[3] for m in ms)
     ids = {r["Mod ID"] for r in family.rows(tiers)}
     good = sum(m[3] for m in ms if m[1] in ids)
-    if not tot or not good:
+    share = room[kind == "suffix"] / max(1, sum(room))
+    if not tot or not good or not share:
         return None
-    return 0.5 * good / tot
+    return share * good / tot
 
 
 def blocked_by_fracture(pool, targets, kind, family):
@@ -894,13 +1125,51 @@ def blocked_by_fracture(pool, targets, kind, family):
     return out
 
 
+# With k hits seen, the real number expected is below this (97.5% sure, Poisson)
+_FEW_HITS = (3.69, 5.57, 7.22, 8.77, 10.24, 11.67, 13.06, 14.42, 15.76, 17.08)
+
+
 def summarize(result):
+    """Average, median and 9-in-10 number of orbs. A run that was cut off is no hit, so with cut off runs the average is
+    all orbs used / hits, and the median and 9 in 10 follow from it (each orb is about as likely as the last one). From an
+    item that may have a part of the goal already the first orbs are likelier than the rest: there the median is read off
+    the runs, and only what comes after it goes on at one steady chance.
+    Fewer than 10 hits say too little: mean, median and p90 are None, and the average is above "floor".
+    "runs": the orbs of each hit, "cut" and "own" as simulate() returns them (poe2_luck.run_share uses all three)."""
     r = result["rolls"]
     if not r:
         return None
-    pick = lambda q: r[min(len(r) - 1, int(q * len(r)))]
-    return {"mean": sum(r) / len(r), "median": pick(0.5), "p90": pick(0.9), "capped": result["capped"],
-            "trials": len(r), "p_first": result["p_first"]}
+    capped, cut = result["capped"], result.get("cut") or []
+    hits, total = len(r) - capped, sum(r)
+    done = list(r)
+    for n in cut:
+        done.remove(n)
+    out = {"mean": None, "median": None, "p90": None, "floor": None, "capped": capped, "hits": hits,
+           "trials": len(r), "p_first": result["p_first"], "runs": done, "cut": cut, "own": bool(result.get("own"))}
+    if not capped:
+        pick = lambda q: r[min(len(r) - 1, int(q * len(r)))]
+        out.update(mean=total / len(r), median=pick(0.5), p90=pick(0.9))
+    elif hits < len(_FEW_HITS):
+        out["floor"] = total / _FEW_HITS[hits]
+    else:
+        mean = total / hits
+        out.update(mean=mean, median=round(mean * 0.6931), p90=round(mean * 2.3026))
+        if out["own"]:
+            half = done[len(done) // 2]
+            later, more = [n for n in done if n > half], [n for n in cut if n > half]
+            if later:
+                steady = sum(n - half for n in later + more) / len(later)        # orbs per hit after the first half
+                left = (len(later) + len(more)) / (len(done) + len(more))
+                out.update(median=half, p90=round(half + steady * math.log(max(1.0, left / 0.1))))
+    return out
+
+
+def about(x, hits=600):
+    """A simulated number with only the digits this many hits are good for: 44776 from 57 hits is 45000."""
+    if x < 1:
+        return 1
+    digits = 1 if hits < 30 else 2 if hits < 300 else 3
+    return int(round(x, digits - len(str(int(x))))) if x >= 100 else round(x)
 
 
 # ---- live prices (poe.ninja, PoE2 currency exchange; values are in Divine Orbs) ----
@@ -1106,7 +1375,7 @@ def find_base(text, info, pool):
     names = pool.variants(cls)
     if not names:
         return ""
-    lines = [l.strip() for l in (text or "").replace("\r", "").split("\n")]
+    lines = [l.strip() for l in (plain_copy(text) or "").replace("\r", "").split("\n")]
     for l in lines:
         if l in names:
             return l
@@ -1132,7 +1401,8 @@ def ladders(pool_one):
 
 def analyze_item(text, data, pool, extra):
     """Read copied item text. Returns a dict with item class, base, rarity, item level and for each mod:
-    kind, name, lines, tier (1 = best), tiers in its family, flags (fractured, desecrated...), and the open slots."""
+    kind, name, lines, tier (1 = best), tiers in its family, flags (fractured, desecrated...), and the open slots
+    ("slots": what it can hold as a rare)."""
     info = parse_item(text)
     cls = info["item_class"]
     out = {"item_class": cls, "rarity": info["rarity"], "name": info.get("name", ""), "base": "", "ilvl": None,
@@ -1175,9 +1445,10 @@ def analyze_item(text, data, pool, extra):
             fam, mid, mids = cands[0]
             row.update(tier=mids.index(mid) + 1, tiers=len(mids), family=fam, mid=mid)
         out["mods"].append(row)
-    rare = (info["rarity"] or "").lower() == "rare"
-    cap = 3 if rare else 1 if (info["rarity"] or "").lower() == "magic" else 0
+    # the item's own lines say how many mods it can hold; in another language only its base can
+    out["slots"] = mod_slots(cls, text) if _SLOT_LINE.search(text or "") else pool.slots(cls, base)
+    cap = {"rare": out["slots"], "magic": (1, 1)}.get((info["rarity"] or "").lower(), (0, 0))
     npre = sum(1 for r in out["mods"] if r["kind"] == "Prefix")
     nsuf = sum(1 for r in out["mods"] if r["kind"] == "Suffix")
-    out["open"] = {"prefix": max(0, cap - npre), "suffix": max(0, cap - nsuf), "cap": cap}
+    out["open"] = {"prefix": max(0, cap[0] - npre), "suffix": max(0, cap[1] - nsuf), "cap": max(cap)}
     return out

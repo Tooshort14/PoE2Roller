@@ -107,6 +107,43 @@ assert (10, 20) not in right_at and (11, 20) in right_at, right_at
 assert "Alchemy stack 1 is empty, using stack 2." in [mm[1] for mm in msgs if mm[0] == "log"]
 assert items2[(cells[0][2], cells[0][3])]["rarity"] == "Rare", items2
 print("waystone: empty stack skipped before any click OK")
+# 2026-12-22: a rare tablet is full with 4 mods (2 + 2). The run counted to 6, tried an Exalted Orb on a full one, which
+# the game refuses, and stopped with "Out of Exalted Orbs"
+TAB = ["Map has (15-20)% increased Monster Rarity", "(5-7)% increased Pack Size in Map", "Map contains an additional Shrine",
+       "Map contains an additional Strongbox"]
+class TabletGame(WGame):
+    room, exalts, refused = 4, 0, 0
+    def click(s, b):
+        it, held = s.items.get(s.pos), s.held
+        if b == "left" and it and held == "exalt":
+            s.held = None
+            if len(it["mods"]) < s.room:
+                it["mods"].append(TAB[len(it["mods"])]); s.exalts += 1
+            else:
+                s.refused += 1
+        elif b == "left" and it and held == "chaos":
+            s.held = None; s.n += 1; it["mods"] = [x.replace("(", f"{s.n}(") for x in TAB[:len(it["mods"])]]
+        else:
+            super().click(b)
+never = next(k for k, r in a.mapmods["Tablet"].by_key.items() if "Wombgift" in str(r))
+for start_, want_ex in ((4, 0), (3, 1)):
+    spot = (cells[0][2], cells[0][3])
+    G = TabletGame({spot: {"rarity": "Rare", "cls": "Tablet", "mods": TAB[:start_]}})
+    a.stop_event.clear()
+    a._wr_run(dict(cfg, table="Tablet", cells=cells[:1], use_exalt=True, wr_max_chaos=3, goal=([never], [], False, {}),
+                   stacks={"chaos": [(30, 40)], "exalt": [(50, 60)]}))
+    done = None
+    while not a.q.empty():
+        x = a.q.get(); done = x if x[0] == "wr_done" else done
+    assert (G.exalts, G.refused, G.n) == (want_ex, 0, 3) and done[1] == "DONE", (start_, G.exalts, G.refused, G.n, done)
+# with only one of the two Atlas passives a tablet holds 3: the game refuses the Exalted Orb, and the message says why
+G = TabletGame({spot: {"rarity": "Rare", "cls": "Tablet", "mods": TAB[:3]}}); G.room = 3
+a._wr_run(dict(cfg, table="Tablet", cells=cells[:1], use_exalt=True, wr_max_chaos=3, goal=([never], [], False, {}),
+               stacks={"chaos": [(30, 40)], "exalt": [(50, 60)]}))
+while not a.q.empty():
+    x = a.q.get(); done = x if x[0] == "wr_done" else done
+assert done[1] == "STOPPED" and "3 or 4 mods" in done[3], done
+print("tablets: no Exalted Orb on a full one OK")
 # ---- craft planner ----
 a.set_targets("Body Armours", [m.AX.Target(fams["+# to maximum Life"], ("T1", "T2")),
                                m.AX.Target(fams["+#% to Fire Resistance"], ("T1", "T2"))], a.pool.variants("Body Armours")[0])
@@ -140,3 +177,101 @@ st = a._pl_start(); print("start:", st)
 cls, base, pool = a._pl_base_pool()
 r1 = TL.Planner(pool, a.targets, 2, 82).run([{"kind": "Chaos", "repeat": "Until done", "max": 60}], 1500, start=st)
 print("chaos x60 with fractured T1 life: %.2f" % r1["p"])
+
+# 2026-12-22: since 0.5.0 the game searches an item's text with the roll ranges in it ("+230(225-250) to maximum
+# Life") and with the mods' names ("{ Suffix Modifier "of Hoards" (Tier: 1) }"). "Adds # to #" searches never matched, some
+# decimals matched too low, and three tablet searches also hit another mod's name.
+import poe2_regex as RX
+names, npool = m.AX.ModExtra().names, m.AX.ModPool()
+# 2026-12-22 (numbers review): "16 or more" also found 15(15-18)%, by the 18 of its range. Now every mod of the item type
+# is tried: a stat is found only when its own roll is high enough, and a search that finds other stats too says so.
+tried, missed, wrong, silent, longest = 0, [], [], [], 0
+NUM = r"[+-]?\d+(?:\.\d+)?"
+gear = a.gear_types()
+assert "Bows" in gear and "Jewels" in gear and not {"Waystones", "Tablet"} & set(gear), "waystones and tablets have their own list"
+for cls in gear:
+    fams_ = a.affixes.families(cls)
+    every = {}                                     # line -> (side, stat) of every mod of the item type, all tiers
+    for base in npool.variants(cls):
+        for side in ("prefix", "suffix"):
+            for row in npool.data[cls][base][side]:
+                for l in names[row[1]][1].split(" / "):
+                    every.setdefault(l, set()).add((side.title(), row[0]))
+    for fam in fams_:
+        for tiers in (("T1",), ("T1", "T2")):
+            rx = m.TL.stat_regex(fam, tiers, fams_)
+            if not rx:
+                continue
+            longest = max(longest, len(rx))
+            find = re.compile(rx, re.I).search
+            rows = fam.rows(tiers)
+            for r in rows:                         # a wanted tier is found, at its lowest and highest roll
+                lines = [RX._rolls(x)[1] for x in r["Mod"].split(" / ")]
+                for pick in (0, -1):
+                    tried += 1
+                    if not any(find(x[pick][1]) for x in lines):
+                        missed.append((cls, rx, " / ".join(x[pick][1] for x in lines)))
+            # the number the search asks for, on the line of the stat it goes by
+            own = [l for l in range(len(rows[0]["Mod"].split(" / "))) if find(RX._rolls(rows[0]["Mod"].split(" / ")[l])[1][-1][1])]
+            temps = {RX._rolls(r["Mod"].split(" / ")[own[0]])[0] for r in rows}
+            low = min(float(RX._rolls(r["Mod"].split(" / ")[own[0]])[1][0][0][-1 if "# to #" in next(iter(temps)) else 0]) for r in rows)
+            also = m.TL.also_finds(rx, fam, fams_)
+            for l, who in every.items():
+                temp, rolls = RX._rolls(l)
+                for vals, text, _s in (rolls[0], rolls[len(rolls) // 2], rolls[-1]):
+                    tried += 1
+                    if not find(text):
+                        continue
+                    if temp in temps:
+                        if float(vals[-1 if "# to #" in temp else 0]) < low:
+                            wrong.append((cls, rx, text, low))
+                    elif not also:
+                        silent.append((cls, rx, text))
+print("gear searches tried:", tried, "missed:", len(missed), "too low:", len(wrong), "other stats without a word:", len(silent),
+      "longest:", longest)
+assert tried > 5000 and not missed and not wrong and not silent, (missed[:3], wrong[:3], silent[:3])
+arm = next(f for f in a.affixes.families("Body Armours") if f.label() == "#% increased Armour")
+txt, notes_ = a._rx_entry_text({"mode": "Gear", "cls": "Body Armours", "sel": {f"{arm.affix}|{arm.family}": "T1 only"}, "any": "Any"})
+assert notes_ == ["Also finds #% increased Armour and Energy Shield, #% increased Armour and Evasion and 1 more: the words are "
+                  "too alike."], (txt, notes_)
+# where T2's range reaches into T1's, a number can't tell them apart: it says so
+flat = next(f for f in a.affixes.families("Bows") if f.label() == "Adds # to # Physical Damage")
+key_ = f"{flat.affix}|{flat.family}"
+txt, notes_ = a._rx_entry_text({"mode": "Gear", "cls": "Bows", "sel": {key_: "T1 only"}, "any": "Any"})
+assert any(n == "High T2 rolls are found too: Adds # to # Physical Damage." for n in notes_), notes_
+assert not any("T2" in n for n in a._rx_entry_text({"mode": "Gear", "cls": "Bows", "sel": {key_: "T1 or T2"}, "any": "Any"})[1])
+# the same one tier down: "T1 or T2" of this stat also finds about 45% of T3's rolls, and three relic stats lower tiers
+assert "High T3 rolls are found too: Adds # to # Physical Damage." in a._rx_entry_text(
+    {"mode": "Gear", "cls": "Bows", "sel": {key_: "T1 or T2"}, "any": "Any"})[1]
+quiet, loud, told = [], [], 0
+for cls in gear:
+    level = {r[1]: (r[2], s_.title(), r[0]) for b_ in npool.variants(cls) for s_ in ("prefix", "suffix") for r in npool.data[cls][b_][s_]}
+    fams_ = a.affixes.families(cls)
+    for fam in fams_:
+        for pick, tiers in (("T1 only", ("T1",)), ("T1 or T2", ("T1", "T2"))):
+            rx = m.TL.stat_regex(fam, tiers, fams_)
+            if not rx:
+                continue
+            top = {r["Mod ID"] for r in fam.rows(tiers)}
+            low = [i for i, (_l, side, name) in level.items() if (side, name) == (fam.affix, fam.family) and i not in top]
+            hit = any(re.search(rx, RX._rolls(l)[1][-1][1], re.I) for i in low for l in names[i][1].split(" / "))
+            notes_ = a._rx_entry_text({"mode": "Gear", "cls": cls, "sel": {f"{fam.affix}|{fam.family}": pick}, "any": "Any"})[1]
+            said = any("are found too" in n for n in notes_)
+            told += hit
+            if hit != said:
+                (quiet if hit else loud).append((cls, fam.label(), pick, notes_))
+print("searches that reach a lower tier:", told, "without a word:", len(quiet))
+assert told > 30 and not quiet and not loud, (quiet[:3], loud[:3])
+txt, notes_ = a._rx_entry_text({"mode": "Gear", "cls": "Body Armours", "sel": {k_: "T1 only" for k_ in (
+    f"{fams['+# to maximum Life'].affix}|{fams['+# to maximum Life'].family}",)}, "any": "Any"})
+assert not any("Also finds" in n or "T2" in n for n in notes_), (txt, notes_)
+heads = 0
+for table, WT in a.mapmods.items():
+    lines = {f["key"]: [f'{{ {f["kind"]} modifier "{t["name"]}" (tier: 1) }}'.lower() for t in f["tiers"]] for f in WT.fams}
+    for f in WT.fams:
+        sn = WT.snippet(f["key"])
+        own = {t["name"] for t in f["tiers"]}
+        bad = [l for k, ls in lines.items() if k != f["key"] for l in ls if sn in l and not any(n.lower() in l for n in own)]
+        assert not bad, (table, f["text"], sn, bad[:2])
+        heads += 1
+print("waystone and tablet searches that stay off mod names:", heads)

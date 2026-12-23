@@ -46,6 +46,9 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
   through it on your item, stopping the moment your stats land.
 - **Search regex**: stash search text for waystones, tablets and gear stats, with saved searches.
 - **Waystone roller**: rolls waystones or tablets until they have the mods you want.
+- **My regex** (Chaos spam, Transmute & Augment, Waystone roller): paste a search you already use in the game, from
+  poe2.re for example, and the run stops when an item matches it. The app lists the stats it recognizes in it, with
+  their odds and what the roll should cost (an estimate).
 - **Stash scanner**: hovers every cell of your inventory or a stash tab and lists each item's tiers, marking
   keepers, with price check (one item or all keepers), a stash search text that lights the keepers up in the
   game, and copy-to-spreadsheet. It only moves the mouse: nothing is clicked.

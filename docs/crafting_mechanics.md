@@ -9,6 +9,15 @@ Checked 18 Dec 2026.
   PoE2 has no Orb of Scouring and no Orb of Alteration (Craft of Exile notes; poe-vault). A failed magic base is
   thrown away (or annulled down and augmented again).
 - Magic: at most 1 prefix + 1 suffix. Rare: at most 3 prefixes + 3 suffixes (game text on Augmentation/Exalted).
+  A rare jewel: 2 + 2 (poe2wiki.net "Crafting", 22 Dec 2026). A rare tablet: 2 + 2, the 3rd and 4th mod only with the
+  Atlas passives that allow them (poe2wiki.net "Precursor Tablet", exiledbench.com tablet guide, 22 Dec 2026).
+- Some amulets and rings change that: "+1 Prefix Modifier allowed" and the like is an implicit of the base itself
+  (game text in data/PoE2_base_stats.json): Absent, Lament, Portent, Distorted, Dusk, Gloam, Penumbra, Tenebrous and
+  Twisted Amulet; Dusk, Gloam, Penumbra and Tenebrous Ring. `ModPool.slots(cls, base)` gives a base's numbers and
+  `mod_slots(cls, item text)` a copied item's. NOT confirmed: whether those bases also change a magic item (the app keeps
+  1 + 1).
+- A jewel gets one more slot from Potent Liquid Contempt (Time-Lost jewels: Ancient Potent Liquid Contempt): its crafted
+  and fractured prefix says "+1 Suffix Modifier allowed", or the other way round (poe2db "Crafted Modifiers", 22 Dec 2026).
 - Item level gates tiers: a mod tier can roll only if its level is at or below the item level.
 - Two mods of the same mod group can't be on one item (RePoE "groups"; the simulator already enforces this).
 - Weights: the game's weights are hidden in 1.0 data. The app uses Craft of Exile's tables where it has them and
@@ -35,7 +44,8 @@ A mod type whose best tier for this item level is below the floor still rolls at
 - Regal: Magic → Rare, keeps mods, adds 1.
 - Alchemy: Normal or Magic → Rare with 4 random mods (old mods are not kept).
 - Exalted: Rare, adds 1 mod (max 6).
-- Chaos: Rare, removes 1 random mod and adds 1 random mod.
+- Chaos: Rare, removes 1 random mod and adds 1 random mod. On a rare with open slots the new mod can land on either
+  open side: the app draws it like an Exalted Orb's, no source spells it out (22 Dec 2026).
 - Annulment: Magic or Rare, removes 1 random mod.
 - Divine: rerolls the numbers inside each mod's range. Blessed: implicits only.
 - Fracturing Orb: rare with at least 4 *fracturable* mods; a random one becomes fractured (can't be removed or
@@ -122,6 +132,87 @@ suffix. Upgrading Forgemark: one tier up (item level ≤ 35). Materials by slot 
 
 ## Removed / not in PoE2 1.0
 Recombinator (removed in 0.5), Orb of Scouring, Orb of Alteration, the Chaotic waystone omens.
+
+## Forgemaster's Bench: 3-to-1 (poe2wiki.net "Forgemaster's Bench", read 22 Dec 2026)
+The old Reforging Bench, renamed in 1.0 (the new Reforging Bench is the league's Forgemark bench).
+- Three items of the same base type and rarity are destroyed for one new item: same rarity and base, the *lowest* item
+  level of the three; mods, sockets and quality are new and anything socketed is lost. Uniques: three of the same one.
+- Refused: unidentified, corrupted, mirrored, normal equipment, anything wider than 2 cells.
+- Waystones: 3 of one tier (any rarity) make one a tier higher, up to 15. Tablets: 3 of one type, magic or better, make
+  one new one with the uses added up (10 at most).
+- Upgrades: Lesser -> regular -> Greater for runes and essences of one type; liquid emotions one tier up. Random result:
+  3 Greater or Perfect Essences, regular Soul Cores, Catalysts or Wombgifts of one type.
+- Mixed recipes: Lapis + Jade + Amber Amulet = Pearlescent Amulet; Ruby + Emerald + Sapphire = Diamond (Time-Lost ones
+  too).
+
+## The stash search box
+What a pasted search does in the game. `poe2_regex.py` (My regex) and `poe2_tools.stat_regex` are built on this.
+Checked 22 Dec 2026.
+- Since 0.5.0 (29 May 2026) it searches the *advanced* item text: roll ranges and the `{ Prefix Modifier "Name"
+  (Tier: 1) — Damage }` lines count, and copying an item always gives that text. Up to 250 characters
+  (0.5.0 patch notes: "Searching by an item's text will now match the advanced description format").
+  Players met it in the game: a range's digits matched (poe2.re issues 185 and 189), and `fi.+res` matched a header
+  line's tags (issue 201).
+- Tried in the stash search box, game 1.0.0c, 22 Dec 2026 (a ring, a unique helmet, gloves and waystones; the box searches
+  the open stash tab, not the inventory):
+  - Every line counts in **both forms**: "+18(16-20)% to Fire Resistance" (`20\)% to fire`) and the short one without the
+    range (`18% to fire`). "— Unscalable Value" is there too, and the line without it.
+  - Mod names, tags and `{ Suffix Modifier` are found, a header is one line: `^. suffix`, `sortilege.+caster`, `speed .$`.
+  - A line ends right after a number that a mod changed: "Item Rarity: +14% (augmented)" ends at `14%$`, and a vest that
+    says "Requires: Level 33, 40 (augmented) Dex" is found by `level 33, 40$` but not by `dex`. "(rune)" is in the text.
+  - A part never runs over two lines: `hit chance.+monsters` finds nothing on a waystone with those two lines.
+  - `ilvl:80` or `"ilvl: 80"` is a shortcut for exactly that item level: `ilvl:8`, `"ilvl:8\d"` and `"ilvl"` find
+    nothing, and `"!ilvl:80"` keeps nothing out. `"level: 80"` works as text.
+  - `tier: 2` as a whole part is a shortcut too, but it finds no tier 2 mod, and `tier:15` no tier 15 waystone.
+    `"tier: 2\)"` finds the mod, `"tier 15"` the waystone.
+  - A rune's stat isn't added to a mod's: 18% from a rune and 18% from a mod aren't found by `36%`.
+  - The item's own lines count too, not only its mods: `"energy shield: 62"` found a helmet with that energy shield, and
+    `"!58 int"` left out the one that says "Requires: Level 40, 58 Int". So `"!phys"` can never match a weapon that has a
+    Physical Damage line, and `"crit"` matches every weapon by its Critical Hit Chance line, with or without a crit mod.
+    Also found: "Grants Skill: Level 18 Arctic Cyclone", "Grants Skill: Shrapnel Trap", "Requires: Level 20",
+    "Elemental Damage: 3-7 (fire), 2-37 (lightning)", "Monster Level: 79", "Revives Available: 5" and "Unidentified".
+  - The help text at the bottom isn't searched: `passive skill tree` finds no jewel, `map device` no waystone and
+    `place this item on` no relic.
+  - Ranges are searched as the item writes them, also the ones that run backwards: `\(7-6\)` found a relic with
+    "6(7-6)% reduced Merchant Prices".
+- Parts split at spaces outside quotes must all match; `|` means or, also between quoted parts; `!` in front of a part
+  means must not match. Capitals don't matter. Each line is matched by itself: `^` and `$` are its ends
+  (poewiki.net "Guide:Regex", poe.re issues 539 and 559).
+- NOT confirmed: whether the same stat on two mods is searched added up. `poe2_regex` accepts both. Whether the box sees
+  "121 (unmet) Str" when your character is too weak for the item, as a copy writes it (Exiled Exchange 2 #1053).
+
+### The item's own lines and the tags above a mod
+- How a copy writes the item's own lines (Exiled Exchange 2 bug reports #436, #856, #1053 on GitHub, read 22 Dec 2026):
+  "Physical Damage: 113-377 (augmented)", "Lightning Damage: 4-111 (lightning)" (from a mod: it has no "(augmented)"),
+  "Critical Hit Chance: 7.59%", "Attacks per Second: 1.76", "Reload Time: 0.80", "Block chance: 20%", "Armour: 176",
+  "Evasion Rating: 583", "Energy Shield: 61", "Requires: Level 77, 116 Str, 116 Dex". The bases' own numbers are in
+  data/PoE2_base_stats.json (`ModPool.own_lines`). A weapon with elemental or chaos damage of its own has a hidden implicit
+  for it in the game files ("local_weapon_implicit_hidden_...").
+- From 50 real items (tests/real_items.txt, the owner's, 22 Dec 2026, game 1.0.0c; tests/smoke_real_items.py holds the app
+  against them, letter for letter):
+  - Every belt has "Has 1(1-2) Charm Slot" ("Slots" from 2 on), under its own line "{ Implicit Modifier — Charm }". The
+    game files don't say which belt can have how many.
+  - Wands, staves, sceptres, some traps and some amulets say "Grants Skill: Level 18 Skeletal Warrior Minion". The skill
+    comes with the base (`skills_granted` in base_items.json), the level with the item. Every trap has "Grants Skill:
+    Shrapnel Trap" too. Four sceptres are called Shrine Sceptre, each with another skill.
+  - Fire, cold and lightning damage share one line as soon as there are two: "Elemental Damage: 3-7 (fire), 2-37
+    (lightning)". With one it is "Cold Damage: 20-32 (cold)".
+  - Bases without a requirement of their own (rings, amulets, belts, flasks, charms) still say "Requires: Level 56" when a
+    mod needs a level. Jewels, relics, waystones and tablets never do.
+  - Some ranges run backwards: "52(55-51)% reduced Duration of Bleeding on You", "31(35-30)% reduced Flask Charges". Others
+    don't ("(36-40)% reduced Ignite Duration on you"). It is the order in mods.json.
+  - A waystone's mods all say "(Tier: 1)": its tier decides which version of a mod it can get. What they add ("25% more
+    Waystones found") is only in the totals at the top, not below the mod.
+  - An item your character can't use has the line "You cannot use this item. Its stats will be ignored" above its name, with
+    a separator after it. Exiled Exchange 2 takes it out as well (renderer/src/parser/Parser.ts, CANNOT_USE_ITEM).
+- **Mod tags** ("— Damage, Physical, Attack"): they are the mod's `implicit_tags` of the game files, in that order, without
+  "defences", "resource", "bleed" and the ones that sum up others ("physical_damage", "cold_resistance",
+  "caster_speed"). Seen on real items: a wand (22 Dec 2026: "Elemental, Fire, Caster, Gem", "Elemental, Fire, Ailment",
+  "Attribute"), and copies in Exiled Exchange 2 #929, #977, #1053 and #856 from 2026 ("Life, Armour, Evasion", "Evasion",
+  "Armour, Elemental", "Damage, Minion"). In 2025 the game wrote "Defences" instead of "Armour, Evasion" (#426, #747).
+  The 50 real items had 88 more: all as expected, "Energy Shield" and "Charm" among them. "Flask" is never shown.
+  Never seen on an item: "Block", "Curse", "Aura", "Poison", and whether "% increased Elemental Damage with Attacks" shows
+  "Attack". `poe2_regex` treats those as unknown.
 
 ## Sources
 poe2db.tw (item headers and essence/alloy tables), poe2wiki.net (Essence, Desecrated modifier, Mark of the

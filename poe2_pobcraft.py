@@ -13,7 +13,7 @@ import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
 
-from poe2_affixes import data_slots, template, ladders
+from poe2_affixes import data_slots, template, ladders, req_text
 from poe2_build import decode
 
 UA = "RollsOfExile/{ver} (+https://github.com/Tooshort14/RollsOfExile)"
@@ -410,10 +410,11 @@ def families(pool_one, names, des_one=None):
     return [f for f in out if f.tiers and f.temps]
 
 
-def match_item(item, pool_one, names, des_one=None, cap=3):
-    """(matches, leftover lines) for one item's explicit mods. Mod ids PoB saved for a crafted item win; else the
-    smallest set of stat families that explains every line with values they can roll (so '85% increased Armour
-    and Evasion' + '+152 to maximum Life' is two stats, not the hybrid one that can't reach 85%)."""
+def match_item(item, pool_one, names, des_one=None, slots=(3, 3)):
+    """(matches, leftover lines) for one item's explicit mods. slots: (prefixes, suffixes) it can hold. Mod ids PoB
+    saved for a crafted item win; else the smallest set of stat families that explains every line with values they can
+    roll (so '85% increased Armour and Evasion' + '+152 to maximum Life' is two stats, not the hybrid one that can't
+    reach 85%)."""
     fams = families(pool_one, names, des_one)
     lines = []
     for text, flags in item.mods:
@@ -440,9 +441,9 @@ def match_item(item, pool_one, names, des_one=None, cap=3):
     want_des = any("desecrated" in fl for _t, _v, _x, fl in lines)
     cands = [f for f in fams if f.temps <= set(temps) and (not f.desecrated or want_des)]
     best = None
-    for n in range(1, min(len(cands), 2 * cap) + 1):
+    for n in range(1, min(len(cands), sum(slots)) + 1):
         for combo in itertools.combinations(cands, n):
-            got = _assign(combo, temps, cap)
+            got = _assign(combo, temps, slots)
             if got is None:
                 continue
             score = (got[0], n, got[2])
@@ -482,14 +483,14 @@ def _tier_range(f, temp, tier):
     return next(((lo, hi) for t, lo, hi in parts if t == temp), (0, 0))
 
 
-def _assign(combo, temps, cap):
-    """None if these families can't all be on one item (each family once, at most `cap` prefixes and suffixes,
+def _assign(combo, temps, slots):
+    """None if these families can't all be on one item (each family once, at most `slots` prefixes and suffixes,
     every value within what they can roll), else (lines left unexplained, {family: {template: (value, text, flags,
     [other families adding to the same line])}}, values under the lowest roll). Several lines with one pattern go one
     family each, biggest value to the family that rolls highest; one line with several families is their sum. A
     little over the top is allowed (a sanctified item: x1.22); a value under the lowest tier (a guide written for an
     older patch, or typed by hand) counts as that stat's lowest tier."""
-    if sum(1 for f in combo if f.side == "prefix") > cap or sum(1 for f in combo if f.side == "suffix") > cap:
+    if any(sum(1 for f in combo if f.side == side) > n for side, n in zip(("prefix", "suffix"), slots)):
         return None
     if len({(f.side, f.family) for f in combo}) < len(combo):
         return None
@@ -621,14 +622,6 @@ def defences(base_def, lines):
     return {k: (int((v + flat[k]) * (1 + inc[k] / 100) + 0.5), bool(flat[k] or inc[k])) for k, v in base_def.items()}
 
 
-def req_text(req):
-    """'Requires: Level 80, 63 Str, 63 Dex' from [level, str, dex, int]."""
-    if not req or not any(req):
-        return ""
-    parts = ([f"Level {req[0]}"] if req[0] else []) + [f"{v} {n}" for v, n in zip(req[1:], ("Str", "Dex", "Int")) if v]
-    return "Requires: " + ", ".join(parts)
-
-
 def stats_box(base, cls, base_stats, rows, ilvl, view, names, item=None, title=None):
     """What the game's hover box would show for this item. rows: [("tier", Fam, floor)] for stats with tiers,
     [("text", game text with ranges, kind)] for others (kind "essence", "desecrated"...). view: VIEWS; "build"
@@ -745,7 +738,7 @@ def corrupted_implicit(item, base_implicits):
                if "rune" not in f and "enchant" not in f)
 
 
-def warnings(item, matches, leftovers, implicit_corrupted=False):
+def warnings(item, matches, leftovers, implicit_corrupted=False, slots=(3, 3)):
     """Plain warnings for one build item: what crafting can't promise, and stat sets no rare can hold."""
     out = []
     if implicit_corrupted:
@@ -756,10 +749,10 @@ def warnings(item, matches, leftovers, implicit_corrupted=False):
                    + SANCTIFY + ".")
     if item.sanctified:
         out.append("The build's item is sanctified: its numbers can be higher than crafting gives.")
-    for side in ("prefix", "suffix"):
+    for side, cap in zip(("prefix", "suffix"), slots):
         n = sum(1 for m in matches if m.side == side)
-        if n > 3:
-            out.append(f"{n} {side}es: a rare holds 3. These can't all be on one item: untick one.")
+        if n > cap:
+            out.append(f"{n} {side}es: a rare holds {cap}. These can't all be on one item: untick one.")
     groups = {}
     for m in matches:
         for g in m.fam.groups:

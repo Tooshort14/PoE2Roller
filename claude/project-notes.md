@@ -243,6 +243,8 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   fixes; trade prices count sellers; error log) pushed 2026-12-21 on the owner's go.
   0.17.1 (up to 10 stats in Chaos spam and Transmute & Augment, Add all shown, Stop at respects mod groups) pushed
   2026-12-22 on the owner's go.
+  0.18.0 (My regex on the three rollers; costs, item rules and old prices put right; nothing cut off with display scaling)
+  pushed 2026-12-22 on the owner's go, after the runs with real orbs.
   0.14.0 (step-by-step Craft planner: desecration, Forgemarks, Bloodmarks, Arcane Flux, upgrades, live base prices,
   faster Find routes) released 2026-12-19 on the owner's go.
 - 2026-12-17 evening, after v0.11.0 (not pushed): **My shop** page (Trade & Maps, `poe2_shop.py`, test
@@ -509,3 +511,143 @@ supported endpoint, public tools must show "This product isn't affiliated with o
 - "Stop at" goes up to what one item can hold (`max_need`): 3 prefixes + 3 suffixes on a rare, 1 + 1 on a magic item,
   never two of one mod group. The five +3 skills share IncreaseSocketedGemLevel, so Stop at stays 1 (2 would use orbs
   forever).
+
+## Roll by my own regex (2026-12-22, silverion's idea; owner's design; local until the owner says push)
+
+- Chaos spam, Transmute & Augment and the Waystone roller have a "Pick stats / My regex" switch (`RegexGoal` in
+  poe2_roller.py, one per page in `self.rxg`). The run checks the item after each orb the way the game's search box
+  would and stops on a match. `poe2_regex.py` holds the logic without a window: `Search` (split, compile, match),
+  `recognize` (which stats each part means on a base, and their odds) and `Goal` (what a run asks).
+- Owner's choices: all three rollers; the app works out the stats, odds and cost from the regex by itself; a part it
+  doesn't know makes the cost "At least ≈ N"; one shared list with the Search regex page's saved searches (entries
+  with mode "Own").
+- The cost is unknown, never a guess, when an unknown part sits in an either/or (also inside brackets), or when the item
+  already has every part the app knows. An unknown "!" part makes it "At least". Two mods that only match added up aren't
+  counted (the tooltip says so).
+- The game finds more than mod lines, so the odds go by all of it: the tags above a mod ("fi.+res" matches "Elemental,
+  Fire, Resistance"; third entry of "names" in PoE2_mod_extra.json, built by tools/shown_tags.py), the item's own lines
+  ("Physical Damage: 45-75", "Requires: Level 79, 163 Dex": `ModPool.own_lines`) and the base's implicits
+  (`ModPool.implicits`). Mods change the numbers of an own line, never take it away, so `Own.forms` tries a line with many
+  numbers: a part that matches all of them is always there ("Always there: ...", a "!" part can never match), a part
+  that matches some has no odds. A tag nobody has seen on an item yet is a doubt, said under the list.
+- An own line can be a tuple, one of several: a belt's 1 to 3 Charm Slots, the skill of a Shrine Sceptre, or ("", line)
+  for a line only some items have. A tested item says itself which one it is (`Own.others`: "only some of these items have
+  it, and this one doesn't"). The box ends a line at a number that a mod changed, so "!dex" can match a bow, but only
+  together with "reduced Attribute Requirements": `Row.implied` adds that mod to the goal, its odds and the card.
+- What the box leaves out, the app leaves out (`_searched`): the help text at the bottom of an item.
+- tests/smoke_real_items.py holds all of this against 50 real copies (tests/real_items.txt). After a patch: copy some items
+  again, add them there, and see what differs.
+- "Odds for" starts on Auto: the item types that can have all the recognized stats. One type gives the odds straight
+  away, several ask to pick one. Test on item sets the type, base, item level and slots from the item.
+- With an item read, the cost starts from that item: its own mods, its open slots and all its fractured mods. Without one
+  it starts from a random full rare. Chaos Orb kind and item level have their own boxes on the card.
+- A Chaos Orb swaps one mod for another, so an item never gets more mods than it has: a goal that needs more is impossible
+  (`Recognized._swaps`; picked stats: "TOO FEW MODS" when a run starts). A fractured essence, desecrated or Bloodforged mod
+  keeps out its group (`other_groups`); a fractured mod nobody knows makes the cost "At least".
+- A run refuses to start on an item that can't match ("CAN'T MATCH": rarity, type, item level, a fractured mod) and
+  asks once when the app only doubts it ("CHECK THE REGEX", press Start again to roll anyway). An item that matches
+  already uses nothing.
+- The regex is matched on the game's own text, so it works with any client language; the recognized stats and odds are
+  English only.
+- Python's own matcher can take years on some regexes (`(a+)+`, `.*.*.*.*.*`), and nothing stops it, not even the stop
+  key. `_repeats` spots those and `_Steady` matches them another way: slower on a normal one, never long. Checked against
+  Python's matcher on 40,000 random regexes: 0 different.
+- The luck card and the craft log go by the item the run read, not by the type chosen on the card (`_run_rx`,
+  `_rx_item`); until that item's odds are worked out they show no average.
+- On the Search regex page a saved own regex can be shown, copied and saved under a second name. Copy share code copies
+  the regex itself.
+- Waystones and tablets show the recognized mods but no odds: nobody knows their weights.
+- Tests: tests/smoke_regex.py (logic) and tests/smoke_regex_runs.py (cards, runs, saved list).
+- Tried in the game 2026-12-22 (Steam PoE2 1.0.0c, hideout, every click blocked, no orb used): Test on item, a run on an
+  item that matches already, a dry run on a rare sceptre with the owner's Chaos Orbs (the cost switched to the kind of the
+  stack), and the search box itself: docs/crafting_mechanics.md, "The stash search box". That brought the ilvl: and tier:
+  shortcuts and "(augmented)". A real run on a rare wand (`"cast speed|crit"`): 8 Chaos Orbs, stopped by itself on the hit;
+  the card said about 7, 9 in 10 within 15. On a rare sceptre `minion` used nothing (every one says "Skeletal Warrior
+  Minion") and `"minions have|level of all minion"` stopped after 7 Chaos Orbs on +1 to Level of all Minion Skills (the card
+  said about 11). Test on item with two real waystones: right.
+  Transmute & Augment on three normal life flasks (bought from Sebastian Carroway in the hideout): 3 Transmutation and 2
+  Greater Augmentation Orbs, one hit; it left out the flask whose first mod made the goal impossible. Waystone roller on a
+  normal T15: 1 Alchemy and 10 Chaos without a match (it didn't stop at +29% when 30% was asked), then a second regex that
+  matched after 5 Chaos. Not tried: tablets, a stash tab full of bases, magic waystones.
+- "Test on item", "Test read" and "Test positions" without a position now say to pick one; the mouse went to the screen's
+  corner and pyautogui's own error showed.
+
+### Bugs found on the way (all in released versions up to 0.17.1, fixed)
+
+- **Rare goals looked up to half price.** The simulation stopped a try at 30,000 orbs and counted it as a hit (T1
+  physical + T1 attack speed on a bow showed about 22,000 Chaos; it's about 49,000, or 56,000 with a fractured
+  prefix). `summarize` now divides all orbs by the hits, and shows "More than N" under 10 hits. `about` rounds to the
+  digits that many hits are good for.
+- **Search regex, gear stats:** "Adds # to # Damage" never matched at all (a literal "#"), some decimals matched too low,
+  and nothing said when a search finds another stat too (now "Also finds ...", `also_finds`) or high rolls of a lower tier
+  (47 searches; "High T3 rolls are found too"). Three tablet searches also
+  hit other mods' names. The searches are 14% shorter now. The other gear searches did work: tried in the game with 0.17.1's
+  own search text (the box also reads the short form of a line, without its roll range). The test tries every gear search
+  on rolled items (1.5 million tries): 0 missed, 0 too low.
+- **Jewels, tablets and 13 amulet/ring bases** were taken for items with 3 + 3 slots on every page: Chaos spam, Craft
+  planner, Custom route, Craft odds window, Item check ("Open: 1 prefix, 1 suffix" and What can still roll on a full
+  jewel), Stash scanner, Appraise, live helper, build import. The planner's cost for a jewel with three wanted stats was
+  about half of what it should be (same route: 110 against 210). The Waystone roller with "Exalt to fill open slots"
+  stopped on a full tablet with "Out of Exalted Orbs". Now everything asks `ModPool.slots` (a base) or `mod_slots` (a copied
+  item's own lines); the planner refuses more stats than the base holds. Tests: tests/smoke_slots.py.
+- **An essence mod on a copied item** wasn't seen as its one crafted mod, so the live helper and a plan started from that
+  item could send a player for a second essence (`item_from_analysis`).
+- **Chaos spam, wrong cost on the screen:** the stats window handed over the cost of the goal before it; a slow
+  calculation could overwrite a newer one (`_est_seq`); a goal the fractured mod makes impossible showed as "More than
+  810,000", and so did a tier the item level is too low for and a stat the base can't have (`cant_happen`); the luck card
+  and cost could go by another kind of Chaos Orb than the stack that was used (the run reads it now); the luck card could say
+  "luckier than 100%"; closing the stats window with the X after changing the item level, fractured mod or orb kept the old
+  cost (`StatPicker.close`).
+- **What the cost was for wasn't said**: picked stats counted on a fractured prefix by default (14-17% off for a normal
+  rare). The page names the item level and the fractured mod now, and a new install starts with nothing fractured.
+- **Old prices:** a cost in Divine used the prices saved last, however old, and said nothing: 7 Chaos Orbs showed as 0.4
+  Divine from 19 Chaos per Divine while the game's exchange gave 27. The costs take the newest prices the app has
+  (`_sync_prices`: also what the Prices page and price checks fetched) and say "prices 3 days old" or "old prices"
+  (`_price_note`, by the oldest price in a cost). A rate the player typed in has its own time (setting `price_times`) and
+  stays until he presses Get live prices; so has an orb the last fetch didn't have. Prices saved by an older version have
+  no time: only prices of the last day replace them.
+- **A decimal comma:** "27,5" Chaos per Divine was read as 275, so every cost was ten times too low (`AX.number`).
+- **Custom route:** a step without a price counted as free, so a route could be "Worth it" or "Cheapest" because of what
+  was missing. It says "at least" now, can't tell a profit, and ranks complete routes first.
+- **Two rune stats of one mod group** (Thrud's Might: fire and elemental modifier magnitudes) could both be asked for with
+  Stop at 2: the run used orbs forever.
+- **A fractured stat that is also picked** showed "Can't roll on this base" at Stop at 1. It counts as one of the stats now
+  and the page says so (`picked_fracture`). The settings don't know its tier, so the page says "if it is T1 or T2"; a run
+  reads the item and refuses one whose fractured mod keeps the picked tier out (`_shut_out`).
+- **An empty "Chaos per Divine" box** made typed prices (essences, bones, the base) free on the Custom route; "0,125" was read
+  as 125; a typed "40,5" was ignored.
+- **The luck card** went by a fixed chance per orb, which is wrong for an item that has a part of the goal already
+  ("luckier than 99%" was 73%). It counts the simulated runs now (`poe2_luck.run_share`), and for picked stats gives no
+  verdict on an item that had some of them.
+- **Items your character can't use:** the game puts "You cannot use this item. Its stats will be ignored" where the name
+  belongs, and the app took that for the name. A price check on such a unique looked for a unique called that way and found
+  no price; Net worth and the popups showed it as the name. `AX.plain_copy` takes the line out, in any language.
+- **Craft planner:** a white base nobody lists counted as free, and the rest was shown as the whole cost ("≈ 2.5 div" with 106
+  bases to buy). It says "At least" now, also for a currency without a price, on the cards, the bad run, the shopping list
+  and in the comparison with buying (`_g_cost`). tests/smoke_rates.py.
+- **Transmute & Augment** kept showing the old cost when the kind of orb was changed (`rx_refresh`), and shows the 9 in 10
+  number too now.
+- Saved gear searches from before the fix are made again from their choices when used (`rx_saved_text`); the saved
+  data itself isn't changed.
+- **Six pages were cut off at the bottom without a scroll bar** at the size the app opens in, until the window was resized
+  (Transmute & Augment, Craft planner, Custom route, Waystone roller, Stash scanner, Settings; seen on the PC). Cards get
+  their real height only once they are shown, and `ScrollFrame` had fixed the page's height by then. It now lets the
+  content set the height (tests/smoke_scroll.py, with a real window; the other tests can't see layout).
+- **Display scaling (Windows shows text at 125% or 150%, usual on laptops) and small screens:** the stats window opened at
+  1440 x 780 pixels whatever the scaling: the search box, the odds and the list's scroll bar were cut off, and the main
+  button said "Use the". `ui_scale(win)` tells how much larger text is; windows, list columns, row heights and the menu
+  multiply their pixels by it (nothing changes at 100%). `fit_columns` keeps a list's columns inside it: Tk never narrows a
+  column by itself. tests/smoke_window.py checks it in a real window at 100, 125 and 150% and on a 1366 wide screen.
+  Seen in pictures made here with a font of the same letter widths; not tried on a PC with scaling on.
+
+The numbers were checked by a separate reviewer with its own simulator, several times, and everything it found is fixed and
+in the list above (its last list also had: mods the item has now that no orb brings back, `only_now`; a hybrid alloy mod
+blocks its own group only; with no base chosen every kind of base is tried; 21 names that several bases share, "var" in
+PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam knows one fractured mod, My regex knows all.
+
+### Looking at a page without the owner's PC
+
+- The workspace can draw the real window: `apt-get install python3-tk xvfb imagemagick`, then run a small script under
+  `xvfb-run` that makes `App()`, picks a tab and saves the screen with ImageMagick's `import`. Wait with
+  `app.after(ms, app.quit); app.mainloop()`, not `update()` in a loop: background results only arrive in `mainloop`.
+  Point `m.CONFIG_FILE` at a temp file first. The fonts are stand-ins, so check cut-off text on the PC too.

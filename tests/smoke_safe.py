@@ -51,11 +51,24 @@ for name in ("test_positions", "ta_test_positions", "wr_test_positions", "pl_tes
 calls.append(("pick_position", lambda: a.pick_position("Chaos Orb", "orb_x", "orb_y")))
 for act, _l, _w in a.HK_ACTIONS + (("kick", "", ""),):
     calls.append((f"chat {act}", lambda act=act: a._chat_action(act, from_game=True)))
+# My regex on the rollers (2026-12-22): its page is hidden here, and its Test button and runs never start anyway
+for kind in ("chaos", "ta", "wr"):
+    a.vars[f"{kind}_goal"].set("regex")
+    a.rxg[kind].set_text('"maximum life"')
+    calls.append((f"my regex test {kind}", a.rxg[kind].test))
+    calls.append((f"my regex start {kind}", lambda k=kind: a.start(from_hotkey=True, kind=k)))
+started = []
+a._countdown = lambda n, then, msg: started.append(msg)
 for name, fn in calls:
     try:
         fn()
     except Exception as e:
         print("note:", name, "raised", type(e).__name__, e)
+check(not started, ("nothing even counts down to a read or a run", started))
+a.vars["rx_saved"].set('{"Mine": {"mode": "Own", "text": "\\"maximum life\\""}}')
+a._rx_saved_refresh(select="Mine"); a._rx_load_saved()
+note = a.rx_saved_note.config.call_args.kwargs["text"]
+check("own regex" in note and "roller" not in note, ("no word of the rollers here", note))
 for name, args in (("_copy_at", (1, 2, {})), ("_click_at", (1, 2, "left", {})), ("_apply_orb", (1, 2, 3, 4, {})),
                    ("_use_chaos", ({},)), ("_send_chat", (["/hideout"],)),
                    ("_read_result_raw", (1, 2, "", {}))):

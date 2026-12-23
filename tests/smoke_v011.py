@@ -23,7 +23,8 @@ check(names[a.check_tab_index] == "Item check", "check tab index")
 for want in ("Prices", "Net worth", "Sales", "Map tracker", "Hotkeys", "Settings"):
     check(want in names, want)
 # price lines
-a.book.cpd, a.book.epc = 25.0, 6.0
+a.book.cpd, a.book.epc, a.book.when = 25.0, 6.0, 1.0
+a.vars["chaos_per_div"].set("25"); a.vars["ex_per_chaos"].set("6")      # what _sync_prices does with a book just fetched
 t, h, c, l = a._mk_lines({"kind": "exchange", "name": "Chaos Orb", "each_div": 0.04, "stack": 20, "total_div": 0.8})
 check(h == "120 Ex" and "Stack of 20" in l[0], (h, l))
 t, h, c, l = a._mk_lines({"kind": "unique", "name": "Bushwhack", "floor": {"min": 10, "low": 12, "median": 15, "n": 9},
@@ -117,7 +118,7 @@ rows = [("A", [{"kind": "Transmutation"}], {"p": 0.5, "finished_div": 2.0, "miss
 a.pl_best_tree.get_children.return_value = ("i1",)
 a._pl_best_show(rows)
 order = [c.kwargs["values"][0] if c.kwargs else c.args[2]["values"][0] for c in a.pl_best_tree.insert.call_args_list[-3:]]
-check(order == ["B", "A", "C"], order)
+check(order == ["A", "B", "C"], (order, "B costs less only because a price is missing"))
 # auto-calibration on the owner's screen size: measured values come back exactly
 a.cal_screen = (3440, 1440)
 a.vars["calib_ui"].set(100); a.vars["est_chaos_tier"].set("Orb"); a.vars["ta_trans_tier"].set("Greater")

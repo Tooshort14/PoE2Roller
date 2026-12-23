@@ -56,7 +56,8 @@ def omens_for(kind):
 # ---------------------------------------------------------------------------------------------------------------
 def item_from(res, pool_one):
     """Analyzed item (poe2_affixes.analyze_item) -> {"rarity", "mods": [(family, id, level, weight, groups, kind)],
-    "locked": ids of fractured mods}. A mod the data doesn't know keeps its line as its family and blocks nothing."""
+    "locked": ids of fractured mods, "slots": (prefixes, suffixes) it can hold as a rare}. A mod the data doesn't know
+    keeps its line as its family and blocks nothing."""
     by_id = {m[1]: m for k in ("prefix", "suffix") for m in pool_one.get(k, [])}
     mods, locked, row_ids = [], set(), {}
     for i, r in enumerate(res.get("mods", [])):
@@ -70,7 +71,18 @@ def item_from(res, pool_one):
         row_ids[i] = t[1]
         if "fractured" in (r.get("flags") or "").lower():
             locked.add(t[1])
-    return {"rarity": (res.get("rarity") or "").lower(), "mods": mods, "locked": locked, "row_ids": row_ids}
+    return {"rarity": (res.get("rarity") or "").lower(), "mods": mods, "locked": locked, "row_ids": row_ids,
+            "slots": res.get("slots") or FULL}
+
+
+FULL = (3, 3)                      # what most rares hold
+
+
+def side_room(item, side, mods=None, rarity=None):
+    """How many more prefixes (or suffixes) the item can take."""
+    cap = {"rare": dict(zip(("prefix", "suffix"), item.get("slots") or FULL))[side], "magic": 1}.get(
+        rarity or item["rarity"], 0)
+    return max(0, cap - sum(1 for m in (item["mods"] if mods is None else mods) if m[5] == side))
 
 
 def _groups(mods):
@@ -80,10 +92,9 @@ def _groups(mods):
     return g
 
 
-def _adds(mods, rarity, pool_one, ilvl, step_kind, tier, side=None):
-    """[(mod, chance)] for one added mod, by the estimated weights."""
-    cap = 3 if rarity == "rare" else 1
-    kinds = [k for k in ("prefix", "suffix") if sum(1 for m in mods if m[5] == k) < cap]
+def _adds(item, mods, rarity, pool_one, ilvl, step_kind, tier, side=None):
+    """[(mod, chance)] for one mod added to `item` when it holds `mods`, by the estimated weights."""
+    kinds = [k for k in ("prefix", "suffix") if side_room(item, k, mods, rarity)]
     if side:
         kinds = [k for k in kinds if k == side]
     taken = _groups(mods)
@@ -109,7 +120,7 @@ def check(item, kind):
     need = {"Transmutation": (r == "normal", "Needs a normal item"),
             "Augmentation": (r == "magic" and n < 2, "Needs a magic item with one mod"),
             "Regal": (r == "magic", "Needs a magic item"),
-            "Exalted": (r == "rare" and n < 6, "Needs a rare item with an open slot"),
+            "Exalted": (r == "rare" and n < sum(item.get("slots") or FULL), "Needs a rare item with an open slot"),
             "Chaos": (r == "rare" and bool(_removable(item)), "Needs a rare item"),
             "Annulment": (r in ("magic", "rare") and bool(_removable(item)), "Needs a magic or rare item"),
             "Fracturing": (r == "rare" and n >= 4 and not item["locked"], "Needs a rare with 4+ mods, none fractured"),
@@ -127,19 +138,19 @@ def branches(item, pool_one, ilvl, kind, tier="Orb", omen=None):
     tier = tier if kind in HAS_TIERS else "Orb"
     if kind in ("Transmutation", "Augmentation", "Regal"):
         new_r = "rare" if kind == "Regal" else "magic"
-        out = [(p, (), (m,), None) for m, p in _adds(mods, new_r, pool_one, ilvl, kind, tier)]
+        out = [(p, (), (m,), None) for m, p in _adds(item, mods, new_r, pool_one, ilvl, kind, tier)]
         return (out, "") if out else (None, "Nothing can roll on this base at this item level")
     if kind == "Exalted":
-        if side and sum(1 for m in mods if m[5] == side) >= 3:
+        if side and not side_room(item, side):
             return None, f"No open {side}"
-        first = _adds(mods, r, pool_one, ilvl, kind, tier, side)
+        first = _adds(item, mods, r, pool_one, ilvl, kind, tier, side)
         if not first:
             return None, "Nothing can be added"
         if not (omen or "").startswith("Greater"):
             return [(p, (), (m,), None) for m, p in first], ""
         out = []
         for m1, p1 in first:
-            second = _adds(mods + [m1], r, pool_one, ilvl, kind, tier)
+            second = _adds(item, mods + [m1], r, pool_one, ilvl, kind, tier)
             if not second:
                 out.append((p1, (), (m1,), None))
             for m2, p2 in second:
@@ -160,7 +171,7 @@ def branches(item, pool_one, ilvl, kind, tier="Orb", omen=None):
             if kind == "Annulment":
                 out.append((1 / len(gone), (g,), (), None))
                 continue
-            adds = _adds(rest, r, pool_one, ilvl, kind, tier)
+            adds = _adds(item, rest, r, pool_one, ilvl, kind, tier)
             if not adds:
                 out.append((1 / len(gone), (g,), (), None))
             for m, p in adds:
@@ -266,10 +277,7 @@ def still_roll(item, pool_one, ilvl, names, targets=(), need=1, price_of=None, e
     per open prefix/suffix, every mod that can land with the first fitting currency that adds without removing
     (Exalted, Augmentation, Regal, Transmutation; Chaos when the item is full).
     price_of(option) -> Divine Orbs or None; an option is {"kind", "tier", "omen", "essence", ...}."""
-    open_ = {"prefix": 0, "suffix": 0}
-    cap = {"rare": 3, "magic": 1}.get(item["rarity"], 0)
-    for side in open_:
-        open_[side] = max(0, cap - sum(1 for m in item["mods"] if m[5] == side))
+    open_ = {side: side_room(item, side) for side in ("prefix", "suffix")}
     if item.get("corrupted"):
         return {"open": open_, "options": [], "best": None, "adds": {"prefix": [], "suffix": []},
                 "adds_with": None, "why": "The item is corrupted: no currency changes it."}
@@ -354,7 +362,7 @@ def essence_options(item, pool_one, cls, essences, targets, need):
         if rarity != "rare":
             continue
         removable = [m for m in mods if m[1] not in item["locked"]]
-        side_full = sum(1 for m in mods if m[5] == side) >= 3
+        side_full = not side_room(item, side)
         for omen_side in (None, "prefix", "suffix"):
             if omen_side is None:
                 pick = [m for m in removable if m[5] == side] if side_full else removable

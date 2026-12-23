@@ -129,4 +129,9 @@ check(a.vars["item_rune"].get() == "Uhtred's Sidereus" and a.targets and a.targe
 a.vars["rx_mode"].set("Gear stats") if "rx_mode" in a.vars else None
 check(any(f.rune for f in a.affixes.families("Boots")) and
       a.affixes.families("Boots")[-1].rune, "rune stats listed last")
+# two rune stats of one mod group can't be on one item: "Stop at 2" used orbs forever and showed "More than 810,000"
+claw = {f.label(): f for f in a.affixes.families("Claws") if f.rune == "Thrud's Might"}
+mag = lambda word: next(AX.Target(f, ("T1",)) for l, f in claw.items() if word in l)
+check(m.most_at_once([mag("Explicit Fire"), mag("Explicit Elemental")], (3, 3), a.pool) == 1, sorted(claw))
+check(m.most_at_once([mag("Explicit Fire"), mag("Explicit Physical")], (3, 3), a.pool) == 2, "these two have a group each")
 print(ok, "checks passed")

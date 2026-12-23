@@ -663,6 +663,10 @@ check(SC.apply(ci_, ess_act) and G.crafted_on(ci_), "an essence mod is crafted")
 sf_ = rpool.base["suffix"][0]
 check(not SC.apply(ci_, {"use": "PerfectEssence", "essence": ("suffix", sf_), "name": "y"}), "no second essence mod")
 check(not SC.apply(G.clone(ci_), {"use": "AbyssEssence"}), "Essence of the Abyss is an essence too")
+# a copied item that has one already (its header says Crafted): the live helper mustn't send you for a second one
+for head_, on_ in (("Crafted Prefix", True), ("Fractured Crafted Prefix", True), ("Prefix", False)):
+    ct_ = f"Item Class: Rings\nRarity: Rare\nTest\n{rb}\n--------\nItem Level: 82\n--------\n{{ {head_} Modifier \"X\" }}\n+1 to Test\n"
+    check(G.crafted_on(G.item_from_analysis(AX.analyze_item(ct_, D, Pm, EX), rpool)) == on_, ("crafted on a copied item", head_))
 # ---- live base prices: white base and a magic base with the hardest stat (fake trade site)
 class FakeTrade:
     def __init__(self): self.q = []

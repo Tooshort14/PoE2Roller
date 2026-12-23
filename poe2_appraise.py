@@ -92,6 +92,14 @@ def noun(cls):
     return NOUN.get(cls, (cls or "items").lower())
 
 
+def rare_room(info):
+    """{"prefix": n, "suffix": n}: how many more mods an analyzed item can take as a rare."""
+    slots = dict(zip(("prefix", "suffix"), info.get("slots") or (3, 3)))
+    for m in info.get("mods", []):
+        slots[(m.get("kind") or "Suffix").lower()] -= 1
+    return {k: max(0, n) for k, n in slots.items()}
+
+
 def hint(info, side_of=None):
     """The instant line for an item (poe2_affixes.analyze_item output). side_of(label) -> "prefix"/"suffix"/None:
     where a required stat would go, so 'room for movement speed' can be judged. Returns {"level": "look"/"maybe"/
@@ -119,10 +127,9 @@ def hint(info, side_of=None):
     if rarity == "rare":
         room = op.get("prefix", 0) + op.get("suffix", 0)
         room_side = {"prefix": op.get("prefix", 0), "suffix": op.get("suffix", 0)}
-    else:                                       # white or magic: it can still become a rare with 3 + 3
-        npre = sum(1 for m in info.get("mods", []) if m.get("kind") == "Prefix")
-        room = 6 - len(info.get("mods", []))
-        room_side = {"prefix": 3 - npre, "suffix": 3 - (len(info.get("mods", [])) - npre)}
+    else:                                       # white or magic: it can still become a rare
+        room_side = rare_room(info)
+        room = sum(room_side.values())
     need = REQUIRED.get(cls)
     if need and not any(lb == need for lb, _l, _t in got):
         has_any = any(wanted_label(cls, " / ".join(m.get("lines") or [])) == need for m in info.get("mods", []))

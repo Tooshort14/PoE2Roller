@@ -1,0 +1,132 @@
+# The window where a player picks stats, on small screens and where Windows shows text larger (Settings > Display >
+# Scale 125% or 150%, common on laptops): its scroll bar, every column, the search box and the buttons are on it.
+# Uses a real window: where there is no screen the test says so and stops. Run: python tests/smoke_window.py
+import os
+import sys
+import tempfile
+try:
+    import tkinter as tk
+    probe = tk.Tk()
+    SCREEN = probe.winfo_screenwidth(), probe.winfo_screenheight()
+    probe.destroy()
+except Exception as e:
+    print("skipped, no window here:", e)
+    sys.exit(0)
+SCALES = [x for x in (1.0, 1.25, 1.5) if SCREEN[0] >= 1280 * x and SCREEN[1] >= 720 * x]
+if not SCALES:                                  # GitHub's computers have a screen of 1024 x 768
+    print("skipped, this screen is too small:", SCREEN)
+    sys.exit(0)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import urllib.request
+
+
+def no_net(*a, **k):
+    raise OSError("no network in the tests")
+
+
+urllib.request.urlopen = no_net
+import poe2_roller as m
+
+SCALE = [1.0]
+made = tk.Tk.__init__
+
+
+def scaled(self, *a, **k):
+    made(self, *a, **k)
+    self.tk.call("tk", "scaling", 96 / 72 * SCALE[0])          # what Windows' display setting does
+
+
+tk.Tk.__init__ = scaled
+n = 0
+
+
+def ck(ok, what):
+    global n
+    n += 1
+    assert ok, what
+
+
+def wait(app, ms=500):
+    app.after(ms, app.quit)
+    app.mainloop()
+
+
+def settle(app, w):
+    """Waits until the window is drawn and nothing on it moves any more (8 seconds at most)."""
+    def places(p):
+        out = []
+        for c in p.winfo_children():
+            out.append((c.winfo_ismapped(), c.winfo_x(), c.winfo_y(), c.winfo_width(), c.winfo_height()))
+            out += places(c)
+        return out
+    before, same = None, 0
+    for _ in range(80):
+        wait(app, 100)
+        now = places(w) + [w.winfo_width()]
+        same = same + 1 if now == before and w.winfo_ismapped() else 0
+        if same == 4:
+            return
+        before = now
+
+
+def on_it(win, w):
+    """The whole widget is inside the window and inside every box it's in, at least as large as it asks for."""
+    if not w.winfo_ismapped() or w.winfo_width() < w.winfo_reqwidth() - 2:
+        return False
+    p, x = w, 0
+    while p is not win:
+        x += p.winfo_x()
+        p = p.master
+        if x + w.winfo_width() > p.winfo_width() + 1:
+            return False
+    return True
+
+
+for SCALE[0] in SCALES:
+    tmp = tempfile.mkdtemp()
+    m.DATA_DIR, m.CONFIG_FILE = tmp, os.path.join(tmp, "config.json")
+    app = m.App()
+    app._save_config = lambda *a, **k: None
+    app.clog.enabled = False
+    sw, sh = app.winfo_screenwidth(), app.winfo_screenheight()
+    wait(app)
+    s = m.ui_scale(app)
+    ck(abs(s - SCALE[0]) < 0.02, ("the scale it sees", s, SCALE[0]))
+    # larger text gets a larger window, never larger than the screen
+    ck(abs(app.winfo_width() - min(1300 * SCALE[0], sw - 40)) < 3, ("main window", app.winfo_width(), SCALE[0], sw))
+    # every page's name in the menu, whole, also in a low window: none under the line above Settings
+    app.geometry(f"{app.winfo_width()}x{round(620 * SCALE[0])}")
+    wait(app)
+    line = app.tabs.groups["bottom"]["frame"].winfo_rooty()
+    for page in app.tabs._pages:
+        lbl = page["label"]
+        ck(page["hidden"] or on_it(app, lbl), ("in the menu", SCALE[0], page["text"]))
+        ck(page["hidden"] or page["text"] == "Settings" or lbl.winfo_rooty() + lbl.winfo_height() <= line,
+           ("cut off at the bottom of the menu", SCALE[0], page["text"]))
+    for bar in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):       # a list that fits had a white one
+        for state in ((), ("disabled",), ("active",)):
+            ck(m.ttk.Style(app).lookup(bar, "background", state) in (m.FIELD, m.CARD, m.BORDER), (bar, state))
+    fam = app.affixes.family("Bows", "Prefix", "LocalPhysicalDamagePercent")
+    for mode in ("chaos", "ta", "guide"):
+        app.set_targets("Bows", [m.AX.Target(fam, ("T1", "T2"))], "Fanatic Bow")
+        app.vars["ta_item_class"].set("Bows")
+        app.vars["g_class"].set("Bows")
+        w = m.StatPicker(app, mode)
+        sizes = [None]                                  # its own size, and on a 1366 x 768 screen at 100%
+        if SCALE[0] == 1.0:
+            sizes += [x for x in (1326, 1240) if x <= SCREEN[0]]
+        for wide in sizes:
+            if wide:
+                w.geometry(f"{wide}x728+0+0")
+            w.search_var.set("damage")                  # "Add all shown" is there while searching
+            settle(app, w)
+            at = (SCALE[0], mode, wide or w.winfo_width())
+            ck(on_it(w, w.tree_bar), ("the list's scroll bar", at))
+            cols = sum(w.tree.column(c, "width") for c in w.tree["columns"])
+            ck(cols <= w.tree.winfo_width() + 1, ("columns wider than the list", at, cols, w.tree.winfo_width()))
+            ck(w.tree.column("stat", "width") >= 150, ("room for the stat's name", at, w.tree.column("stat", "width")))
+            for name in ("ok_btn", "search_box", "paste_btn", "add_all_btn"):
+                ck(on_it(w, getattr(w, name)), (name, at))
+        w.destroy()
+    app.destroy()
+print("stats window ok:", n, "checks at", ", ".join(f"{x:.0%}" for x in SCALES))
