@@ -678,3 +678,33 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 - Found on the way (in released versions too): with the mouse in a screen corner pyautogui raises before anything it does,
   also before letting go of a key, so Ctrl or Alt stayed down in Windows after that emergency stop. `let_go` fixes it for
   every key the app holds.
+
+## One name, several tiers or stats (2026-12-23, a player's report; local until the owner says push)
+
+- A player picked T1 Projectile Skills (+2) on gloves with Kolr's Hunt; the run stopped at +1 and called it a match. Cause:
+  `target_hit` judged the tier by the affix name, and rune stats have one name for all tiers. In every version with rune
+  stats, up to 0.18.0. `analyze_item` had it too: Item check, the live helper, the odds window, Appraise and the Stash
+  scanner took such a mod for T1.
+- Now: with a name several stats share the item's lines tell which one it is (`AffixData.named`, filled with every tier, rune,
+  Well of Souls and Bloodmark mod by `learn`); with a name several tiers share the game's "(Tier: N)" tells, or without it the
+  rolled numbers (`Family.one_name`). A name only one stat has still counts by itself, whatever the lines say.
+- The same mistake elsewhere, fixed with it: Medved's 16 prefixes (one shared line was enough), T1 Life on belts ("Fecund" is
+  T3 flask charges too), every Well of Souls or Bloodmark pick in the Craft planner (any mod of that lord counted), text
+  without mod headers (only the first line of a two-line stat was read), and what a fractured Medved's prefix keeps out
+  (`poe2_regex._mod`: a run could start on an item that can never match, or refuse one that can; found by the numbers review).
+- The Well of Souls' own version of a stat counts for a pick when its numbers reach the lowest allowed tier. It can be better
+  than the orbs' T1, so the tier number doesn't decide there.
+- "Leech Life faster" and "... slower" are two stats in the list now (tools/build_rune_mods.py splits mods of one type and one
+  item level). Before, "faster" could only be had as T2 of "slower"; a saved "T1 or T2" of it loads as both
+  (`FAMILY_SPLITS`).
+- `template` reads "(-8--6)%" as "-#%", as on an item, and drops "— Unscalable Value".
+- Tests: tests/smoke_names.py puts every mod of the game on an item of its own (6,800) and holds it against every pick with the
+  same name or a line in common, then runs Chaos spam, Transmute & Augment and a planner route on the player's gloves. They
+  are in tests/real_items.txt too, where the tier read from every real item is compared with the game's.
+- Seen, not changed: for one stat on an item with empty slots the Craft planner fills those first. Every added mod lowers the
+  chance that a Chaos Orb swaps the right one: on the player's gloves (one mod to swap) its route costs about 4 times plain
+  Chaos Orbs. Owner's decision.
+- Not tried in the game yet. The player's second wish, keeping the orb on the cursor with Shift, is a design question for the
+  owner. By the app's own waits it takes 0.82 s per orb instead of 0.99 s. A skill bound to Shift makes the character walk away
+  from the stash (pathofexile.com/forum/view-thread/3963293). Not known: whether Ctrl+Alt+C works while Shift is down, and
+  whether the orb stays when Shift goes up.

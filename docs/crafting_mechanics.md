@@ -231,6 +231,18 @@ Checked 22 Dec 2026.
     Waystones found") is only in the totals at the top, not below the mod.
   - An item your character can't use has the line "You cannot use this item. Its stats will be ignored" above its name, with
     a separator after it. Exiled Exchange 2 takes it out as well (renderer/src/parser/Parser.ts, CANNOT_USE_ITEM).
+- **One name can be several tiers or several stats** (mods.json, game 1.0.0c; found through a player's gloves, 23 Dec 2026):
+  - A rune's stats have one name for all their tiers: "of the Hunt" (Kolr's Hunt) is +1 to Level of all Projectile Skills
+    (Tier: 2, on the player's gloves) and +2 (Tier: 1). 42 stats on boots, gloves and helmets, with two or three tiers each.
+    The "(Tier: N)" tells them apart, or the numbers.
+  - "Medved's" is 16 different prefixes (Medved's Tending, body armour; 6 on most bases). A Well of Souls mod has the name of
+    its lord ("Ulaman's", "of Ulaman"), a Bloodmark suffix is "of Blood". On belts "Fecund" is T1 Life and T3 flask charges.
+  - The Well of Souls has versions of some stats with other numbers than the orbs' tiers: (25-35)% chance for Spell Skills to
+    fire 2 additional Projectiles on a staff (orbs: 20% at most), +1 to Trap Limit (orbs: +2 at most). Two real items
+    with such mods ("of Ulaman", "of Kurgal") say "(Tier: 1)".
+  - "Leech Life (15-25)% faster" and "... slower" (Katla's Gloom, gloves) have one type and one item level in the game files.
+    They are two stats, not two tiers. NOT confirmed: which tier numbers the game shows for them.
+  - A rare can have two fractured mods: those gloves have two fractured suffixes.
 - **Mod tags** ("— Damage, Physical, Attack"): they are the mod's `implicit_tags` of the game files, in that order, without
   "defences", "resource", "bleed" and the ones that sum up others ("physical_damage", "cold_resistance",
   "caster_speed"). Seen on real items: a wand (22 Dec 2026: "Elemental, Fire, Caster, Gem", "Elemental, Fire, Ailment",

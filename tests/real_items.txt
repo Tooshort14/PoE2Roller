@@ -1231,3 +1231,28 @@ Map contains an additional Essence — Unscalable Value
 37(30-40)% increased Quantity of Waystones found in Map
 --------
 Can be used in a personal Map Device to add modifiers to a Map.
+=====
+Item Class: Gloves
+Rarity: Rare
+Pandemonium Nails
+Sirenscale Gloves
+--------
+Quality: +24% (augmented)
+Energy Shield: 67 (augmented)
+--------
+Requires: Level 80, 101 Int
+--------
+Sockets: S 
+--------
+Item Level: 82
+--------
+Can roll Marksman modifiers (rune)
+--------
+{ Fractured Suffix Modifier "of Archaeology" (Tier: 1) }
+15(15-18)% increased Rarity of Items found
+{ Fractured Suffix Modifier "of the Ice" (Tier: 2) — Elemental, Cold, Resistance }
++36(36-40)% to Cold Resistance
+{ Suffix Modifier "of the Hunt" (Tier: 2) }
++1 to Level of all Projectile Skills
+--------
+Fractured Item

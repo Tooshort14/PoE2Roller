@@ -34,7 +34,8 @@ _RANGE_RE = re.compile(r"\((%s)-(%s)\)" % (_NUM, _NUM))
 _VAL_THEN_RANGE_RE = re.compile(r"%s\(%s-%s\)" % (_UNUM, _NUM, _NUM))
 _PLAIN_NUM_RE = re.compile(_UNUM)
 _VAL_WITH_RANGE_RE = re.compile(r"(%s)(?:\(%s-%s\))?" % (_UNUM, _NUM, _NUM))
-_TAG_RE = re.compile(r"\s*\((fractured|crafted|desecrated|enchant|implicit|rune|augmented|unrevealed)\)\s*$", re.I)
+# what the game writes behind a line: "(fractured)", or behind one without a number "— Unscalable Value"
+_TAG_RE = re.compile(r"\s*(?:\((fractured|crafted|desecrated|enchant|implicit|rune|augmented|unrevealed)\)|[—–-]\s+Unscalable Value)\s*$", re.I)
 
 
 def template(line):
@@ -43,10 +44,15 @@ def template(line):
     '+207 to maximum Life' all become '+# to maximum life'."""
     s = _TAG_RE.sub("", line.strip())
     s = _VAL_THEN_RANGE_RE.sub("#", s)    # item text: 207(200-214)
-    s = _RANGE_RE.sub("#", s)             # data text: (200-214)
+    s = _RANGE_RE.sub(lambda m: "-#" if m.group(2)[0] == "-" else "#", s)    # data text: (200-214), (-8--6)
     s = _PLAIN_NUM_RE.sub("#", s)         # plain numbers: 207
     s = re.sub(r"\s+", " ", s)
     return s.lower()
+
+
+def words(stat):
+    """What a stat says, numbers left out, as one key: from the data text ('... / ...') or an item's lines."""
+    return frozenset(template(l) for l in (stat.split(" / ") if isinstance(stat, str) else stat))
 
 
 def data_slots(line):
@@ -102,14 +108,13 @@ class AffixData:
         # lists them (an orb can never roll them)
         self.essence = load_essence_families(os.path.join(os.path.dirname(self.path), ESSENCE_FILE), self.classes)
         self.desecr = {}                      # stats only the Well of Souls offers: add_des_families()
-        # names that more than one family of the same affix kind uses on an item class
-        self.shared = defaultdict(set)
+        # whose lines are whose under each name: {cls: {(affix, name): {words: {families}}}}. One name can be several stats':
+        # "Medved's" is 16 rune prefixes, "Fecund" is T1 Life on a belt and T3 flask charges. learn() adds what T1 and T2 lack
+        self.named, self.souls = defaultdict(dict), {}
         for cls, fams in self.classes.items():
-            seen = defaultdict(set)
             for (affix, family), fam in fams.items():
-                for n in fam.all_names():
-                    seen[(affix, n)].add(family)
-            self.shared[cls] = {k for k, v in seen.items() if len(v) > 1}
+                for r in fam.rows(TIERS):
+                    self._name(cls, affix, r["Affix name"], r["Mod"], family)
         # for items whose tier names the data doesn't know (renamed in a patch): every known name, and the
         # line patterns that more than one family of the same affix kind has (those can't tell families apart)
         self.known, self.ambiguous = {}, {}
@@ -120,6 +125,24 @@ class AffixData:
                 for t in fam.template_sets():
                     seen[(affix, t)].add(family)
             self.ambiguous[cls] = {k for k, v in seen.items() if len(v) > 1}
+
+    def _name(self, cls, affix, name, stat, family):
+        if name:
+            self.named[cls].setdefault((affix, name), {}).setdefault(words(stat), set()).add(family)
+
+    def learn(self, pool, extra):
+        """Adds every mod an item can show to `named`, not only T1 and T2 ones: the lower tiers, runes, Bloodmarks and the
+        Well of Souls, whose names go in `souls` as well."""
+        names, sides = {**extra.names, **pool.rune_names}, ("prefix", "suffix")
+        for cls, bases in pool.data.items():
+            souls = [(k, x) for p in extra.des_pools.get(cls, {}).values() for k in sides for x in p.get(k, [])]
+            others = {id(p): p for p in [*bases.values(), *pool.rune_pools.get(cls, {}).values()]}.values()
+            blood = [("suffix", x) for key in set(extra.blood_bases.get(cls, {}).values()) for x in extra.blood_pools.get(key, [])]
+            mods = {(k, x[0], x[1]) for k, x in souls + blood + [(k, x) for p in others for k in sides for x in p.get(k, [])]}
+            for k, family, mid in mods:
+                name, stat = (names.get(mid) or ["", ""])[:2]
+                self._name(cls, k.title(), name, stat, family)
+            self.souls[cls] = {(k.title(), names[x[1]][0]) for k, x in souls if x[1] in names}
 
     def class_names(self):
         return sorted(self.classes)
@@ -298,9 +321,14 @@ class Family:
     def all_names(self):
         return self.names(TIERS)
 
+    def one_name(self):
+        """The names that T1 and T2 share although their numbers differ (rune stats): they can't tell the tier."""
+        texts = [{(r["Affix name"], r["Mod"]) for r in self.rows((t,))} for t in TIERS]
+        return {n for n in self.names(("T1",)) & self.names(("T2",)) if len({frozenset(m for a, m in t if a == n) for t in texts}) > 1}
+
     def template_sets(self, tiers=TIERS):
         """The line patterns of each tier row: {frozenset({'+# to level of all spell skills'})}."""
-        return {frozenset(template(p) for p in r["Mod"].split(" / ")) for r in self.rows(tiers)}
+        return {words(r["Mod"]) for r in self.rows(tiers)}
 
     def rows(self, tiers):
         return [r for t in tiers for r in self.tiers.get(t, [])]
@@ -320,6 +348,8 @@ FAMILY_RENAMES = {                                                 # 1.0
     "FireDamageWeaponPrefix": ("DamageGainedAsFire",), "ColdDamageWeaponPrefix": ("DamageGainedAsCold",),
     "LightningDamageWeaponPrefix": ("DamageGainedAsLightning",),
 }
+# one stat that became two: what was its T2 (0.18.0 and before: "Leech Life faster" was T2 of "... slower")
+FAMILY_SPLITS = {"decay:LeechAndLeechSpeed": "decay:DecayInfluenceFasterLeech1"}
 _HEADER_RE = re.compile(r'\{\s*((?:[A-Za-z]+\s+)*?)(Prefix|Suffix)\s+Modifier\s+"([^"]*)"(?:\s*\(Tier:\s*(\d+)\))?', re.I)
 # Any "{ ... Modifier ... }" header: the game's Advanced Mod Descriptions are on, even with no tiers
 # (uniques: "{ Unique Modifier — Speed }", "{ Implicit Modifier }").
@@ -399,7 +429,7 @@ class Target:
 
     def to_json(self):
         return {"cls": self.family.cls, "affix": self.family.affix, "family": self.family.family,
-                "tiers": list(self.tiers)}
+                "tiers": [t for t in self.tiers if self.family.rows((t,))] or list(self.tiers)}
 
 
 def _templates(rows):
@@ -410,40 +440,64 @@ def _templates(rows):
     return out
 
 
-def target_hit(target, info, shared=frozenset(), known=None, ambiguous=frozenset()):
+def _fits(stat, lines, over=False):
+    """Do an item's lines have this stat, with every number inside the ranges of the data text (over: or above them)?"""
+    for part in stat.split(" / "):
+        slots = data_slots(part)
+        for l in lines:
+            vals = item_values(l) if template(l) == template(part) else ()
+            if len(vals) == len(slots) and all(lo - 1e-9 <= v and (over or v <= hi + 1e-9) for v, (lo, hi) in zip(vals, slots)):
+                break
+        else:
+            return False
+    return True
+
+
+def target_hit(target, info, data=None):
     """True if the parsed item has this target's mod at an allowed tier.
-    known: every (affix, name) the data has for this item class. A block whose name is not among them (a tier
-    renamed by a patch) still counts when the game's own tier number is allowed and its lines are exactly
-    this stat's lines (and no other stat of the class has the same lines)."""
-    fam = target.family
+    data: AffixData, which knows whose a name is: when several stats share it, the lines tell them apart. A name it
+    doesn't know (a tier renamed by a patch) still counts when the game's own tier number is allowed and the lines are
+    exactly this stat's (and no other stat of the class has the same lines)."""
+    fam, cls = target.family, target.family.cls
     rows = fam.rows(target.tiers)
     if not rows:
         return False
     if info["advanced"]:
-        names = fam.names(target.tiers)
-        temps = _templates(rows)
+        names, one_name = fam.names(target.tiers), fam.one_name()
         top = max(int(t[1:]) for t in target.tiers)
         for b in info["blocks"]:
             if b["affix"] != fam.affix:
                 continue
+            key, said, tier = (fam.affix, b["name"]), words(b["lines"]), int(b.get("game_tier") or 0)
             if b["name"] not in names:
-                if known is None or (fam.affix, b["name"]) in known or not b.get("game_tier"):
+                if not data or key in data.known.get(cls, ()) or said not in fam.template_sets() \
+                        or (fam.affix, said) in data.ambiguous.get(cls, ()):
                     continue
-                lines = frozenset(template(l) for l in b["lines"])
-                if (int(b["game_tier"]) <= top and lines in fam.template_sets()
-                        and (fam.affix, lines) not in ambiguous):
+                # the Well of Souls has its own version of some stats, better or worse than the tiers here: its numbers tell
+                if any(_fits(r["Mod"], b["lines"], over=True) for r in rows) if key in data.souls.get(cls, ()) else 0 < tier <= top:
                     return True
                 continue
-            if (fam.affix, b["name"]) not in shared:
-                return True
-            if any(template(l) in temps for l in b["lines"]):
-                return True
+            whose = data.named[cls].get(key, {}) if data else {}
+            if said in whose:
+                if fam.family not in whose[said]:
+                    continue
+            elif len(set().union(*whose.values())) > 1 and not said & _templates(rows):
+                continue                              # lines the data words differently: one in common will do
+            # rune stats have one name for all their tiers ("of the Hunt" is +1 and +2 to Projectile Skills): the game's tier
+            # number tells them apart, or without one the rolled numbers
+            if b["name"] in one_name and not (tier <= top if tier else any(_fits(r["Mod"], b["lines"]) for r in rows)):
+                continue
+            return True
         return False
-    # plain text: same wording and every number inside an allowed tier's range
+    # plain text: same wording and every number of the first line inside an allowed tier's range (the game adds equal
+    # lines of two mods up, so the other lines only have to be there)
+    said = words(info["lines"])
     for r in rows:
         parts = r["Mod"].split(" / ")
         first = template(parts[0])
         slots = data_slots(parts[0])
+        if not words(parts) <= said:
+            continue
         for l in info["lines"]:
             if template(l) != first:
                 continue
@@ -456,17 +510,7 @@ def target_hit(target, info, shared=frozenset(), known=None, ambiguous=frozenset
 def check_item(targets, text, data=None):
     """Returns (info, hits): hits is the list of targets that the item has."""
     info = parse_item(text)
-    hits = []
-    for t in targets:
-        cls = t.family.cls
-        if data:
-            hit = target_hit(t, info, data.shared.get(cls, set()), data.known.get(cls, set()),
-                             data.ambiguous.get(cls, set()))
-        else:
-            hit = target_hit(t, info)
-        if hit:
-            hits.append(t)
-    return info, hits
+    return info, [t for t in targets if target_hit(t, info, data)]
 
 
 # ---- roll cost estimate ----
@@ -709,8 +753,8 @@ class ModPool:
     def tiers_of(self, fam):
         """Every mod id of a stat on its item type, the highest item level first: all its tiers, not only T1 and T2."""
         side = fam.affix.lower()
-        level = {m[1]: m[2] for pool in {id(p): p for p in self.data.get(fam.cls, {}).values()}.values()
-                 for m in pool.get(side, []) if m[0] == fam.family}
+        pools = [*self.data.get(fam.cls, {}).values(), *self.rune_pools.get(fam.cls, {}).values()]
+        level = {m[1]: m[2] for pool in {id(p): p for p in pools}.values() for m in pool.get(side, []) if m[0] == fam.family}
         return sorted(level, key=lambda i: -level[i])
 
     def slots(self, cls, base=""):
@@ -1435,9 +1479,14 @@ def analyze_item(text, data, pool, extra):
         k = b["affix"].lower()
         cands = by_name.get((k, b["name"]), [])
         if len(cands) > 1:
-            temps = {template(l) for l in b["lines"]}
-            narrowed = [c for c in cands if template(((names.get(c[1]) or ["", ""])[1]).split(" / ")[0]) in temps]
-            cands = narrowed or cands
+            # one name for several stats, or for all tiers of one (rune stats): the lines tell the stat, then the game's
+            # tier number the tier, or without one the rolled numbers
+            said, stat = words(b["lines"]), {c[1]: (names.get(c[1]) or ["", ""])[1] for c in cands}
+            cands = ([c for c in cands if words(stat[c[1]]) == said]
+                     or [c for c in cands if template(stat[c[1]].split(" / ")[0]) in said] or cands)
+            tiers = [c for c in cands if c[0] == cands[0][0]]
+            cands = ([c for c in tiers if str(c[2].index(c[1]) + 1) == b.get("game_tier")]
+                     or [c for c in tiers if _fits(stat[c[1]], b["lines"])] or tiers)
         row = {"kind": b["affix"], "name": b["name"], "lines": b["lines"], "flags": b.get("flags", ""),
                "tier": None, "tiers": None, "family": None, "game_tier": b.get("game_tier"),
                "roll": roll_quality(b["lines"])}

@@ -860,8 +860,9 @@ class Recognized:
         """The mod of this header and lines: one of the base's, or for an essence, desecrated or other mod one that only has
         its groups; None when the app knows nothing about it."""
         temps = [AX.template(short(l)) for l in lines[1:]]
-        known = next((m for m in self.known.mods if m.side == side and m.name == name
-                      and set(temps) & {AX.template(l) for l in m.lines}), None)
+        # several mods can have the name and a line in common ("Medved's", "+# to maximum Mana"): the one with all lines first
+        named = [(m, {AX.template(l) for l in m.lines}) for m in self.known.mods if m.side == side and m.name == name]
+        known = next((m for m, has in named if has == set(temps)), None) or next((m for m, has in named if has & set(temps)), None)
         whole = self.known.others.get((side, frozenset(temps)))
         groups = [whole] if whole else [g for g in (self.known.others.get((side, t)) for t in temps) if g]
         if known or not groups:

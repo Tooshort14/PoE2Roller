@@ -1,5 +1,5 @@
 # What the game really copies (tests/real_items.txt: 50 items from the owner's character and stash, read with Ctrl+Alt+C on
-# 22 Dec 2026, patch 1.0.0c) against what the app expects: the line above each mod (name, tier, tags), the text of each
+# 22 Dec 2026, patch 1.0.0c, and a player's gloves with a rune in them, 23 Dec 2026) against what the app expects: the line above each mod (name, tier, tags), the text of each
 # mod, and the item's own lines. After a patch: read some items again and add them. Run: python tests/smoke_real_items.py
 import os, re, sys
 __file__ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smoke_chaos.py")
@@ -23,13 +23,13 @@ def check(cond, msg):
 with open(os.path.join(os.path.dirname(__file__), "real_items.txt"), encoding="utf-8") as f:
     ITEMS = f.read().strip("\n").split("\n=====\n")
 P, XTRA, DATA = AX.ModPool(), AX.ModExtra(), AX.AffixData()
-NAMES = XTRA.names
+NAMES = {**P.rune_names, **XTRA.names}
 
 
-def known(cls, base):
+def known(cls, base, rune=""):
     if cls in ("Waystones", "Tablet"):
         return RX.known_maps(XTRA.maps[cls], cls == "Waystones")
-    pools = [P.data[cls][base]] if base else list({id(p): p for p in P.data[cls].values()}.values())
+    pools = [P.with_rune(cls, base, rune)] if base else list({id(p): p for p in P.data[cls].values()}.values())
     return RX.known_union(pools, NAMES, own=P.own_lines(cls, base), implicits=P.implicits(base))
 
 
@@ -50,7 +50,7 @@ for text in ITEMS:
         continue
     base = "" if maps else AX.find_base(text, info, P)
     check(maps or base, ("the base is known", text[:120]))
-    K = known(cls, base)
+    K = known(cls, base, P.rune_named(AX.rune_kind_of(text)))
     for side, name, _frac, lines in RX.item_mods(text):
         head = re.sub(r" — \d+% Increased(?= \})", "", re.sub(r"^\{ (?:Fractured|Desecrated|Crafted) ", "{ ", lines[0]))
         real = sorted(re.sub(r" — Unscalable Value$", "", l) for l in lines[1:])
@@ -66,6 +66,11 @@ for text in ITEMS:
         check(made == head, ("the line above the mod", cls, head, made))
         seen["maps" if maps else "gear"] += 1
 check(seen["gear"] >= 75 and seen["maps"] >= 80, seen)
+# the tier Item check, the helper and the scanner read is the one the game shows (a rune's stats have one name for all tiers)
+rows = [(row, text) for text in ITEMS for row in AX.analyze_item(text, DATA, P, XTRA)["mods"] if row["game_tier"]]
+for row, text in rows:
+    check(row["tier"] == int(row["game_tier"]), ("the game's tier", row["name"], row["lines"], row["tier"], row["game_tier"], text[:80]))
+check(len(rows) >= 80, len(rows))
 
 # ---------------------------------------------------------------- the item's own lines
 PROPERTY = re.compile(r"^(?!Item |Rarity|Quality|Sockets|Currently|Lasts|Consumes|Recovers)([A-Z][A-Za-z ]+): ")

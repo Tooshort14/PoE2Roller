@@ -1561,6 +1561,7 @@ class App(tk.Tk):
         self.extra = AX.ModExtra()
         self.affixes.add_des_families(self.extra)
         self.affixes.add_blood_families(self.extra)
+        self.affixes.learn(self.pool, self.extra)
         for mid, nm in getattr(self.pool, "rune_names", {}).items():     # rune mods get names like the rest
             self.extra.names.setdefault(mid, nm)
         self.targets = []                 # Chaos spam stats: AX.Target, at most 3
@@ -1768,8 +1769,10 @@ class App(tk.Tk):
             try:
                 fam = self.affixes.family(t["cls"], t["affix"], t["family"])
                 tiers = tuple(x for x in t.get("tiers", ["T1"]) if x in AX.TIERS) or ("T1",)
-                if fam:
-                    out.append(AX.Target(fam, tiers))
+                if not fam:
+                    continue
+                twin = self.affixes.family(t["cls"], t["affix"], AX.FAMILY_SPLITS.get(t["family"], "")) if "T2" in tiers else None
+                out += [AX.Target(fam, ("T1",)), AX.Target(twin, ("T1",))] if twin else [AX.Target(fam, tiers)]
             except Exception:
                 pass
         return out[:MAX_TARGETS]

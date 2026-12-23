@@ -2118,7 +2118,7 @@ null
 null
 ],
 [
-"decay:LeechAndLeechSpeed",
+"decay:DecayInfluenceFasterLeech1",
 "DecayInfluenceFasterLeech1",
 45,
 1,
@@ -4515,24 +4515,11 @@ null
 "Applies to": "Rune: Katla's Gloom",
 "Affix": "Suffix",
 "Tier": "T1",
-"Mod": "Leech (8-12)% of Physical Attack Damage as Life / Leech Life (15-25)% slower",
-"Item level": 45,
-"Mod family": "decay:LeechAndLeechSpeed",
-"Affix name": "of Decay",
-"Tiers in family": 2,
-"Mod ID": "DecayInfluenceSlowerLeech1"
-},
-{
-"Category": "Armour",
-"Item class": "Gloves",
-"Applies to": "Rune: Katla's Gloom",
-"Affix": "Suffix",
-"Tier": "T2",
 "Mod": "Leech (8-12)% of Physical Attack Damage as Life / Leech Life (15-25)% faster",
 "Item level": 45,
-"Mod family": "decay:LeechAndLeechSpeed",
+"Mod family": "decay:DecayInfluenceFasterLeech1",
 "Affix name": "of Decay",
-"Tiers in family": 2,
+"Tiers in family": 1,
 "Mod ID": "DecayInfluenceFasterLeech1"
 },
 {
@@ -4612,6 +4599,19 @@ null
 "Affix name": "Katla's",
 "Tiers in family": 2,
 "Mod ID": "DecayInfluencePoisonMagnitude1"
+},
+{
+"Category": "Armour",
+"Item class": "Gloves",
+"Applies to": "Rune: Katla's Gloom",
+"Affix": "Suffix",
+"Tier": "T1",
+"Mod": "Leech (8-12)% of Physical Attack Damage as Life / Leech Life (15-25)% slower",
+"Item level": 45,
+"Mod family": "decay:LeechAndLeechSpeed",
+"Affix name": "of Decay",
+"Tiers in family": 1,
+"Mod ID": "DecayInfluenceSlowerLeech1"
 },
 {
 "Category": "Armour",

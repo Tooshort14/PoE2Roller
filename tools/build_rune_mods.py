@@ -78,6 +78,14 @@ for key, b in bases.items():
     runes[b["name"]] = {"tag": RUNE_TAG[rid], "kind": KIND[RUNE_TAG[rid]], "goes_in": where[0],
                         "item_tag": where[1], "classes": []}
 
+# the game files "Leech Life (15-25)% faster" and "... slower" as one type at one item level: two stats, not two tiers of one.
+# The last one keeps the type's name (it was T1 while they counted as tiers, so saved stats still load), the other gets its own
+twins = defaultdict(list)
+for mids in pool_tags.values():
+    for mid in mids:
+        twins[(mods[mid]["type"], mods[mid]["required_level"])].append(mid)
+FAMILY = {mid: mods[mid]["type"] if mid == max(mids) else mid for mids in twins.values() for mid in mids}
+
 # 2. per item class and rune: every rune mod the class's bases can roll
 pools, rows, names = {}, [], {}
 for cls in sorted(csv_classes):
@@ -101,7 +109,7 @@ for cls in sorted(csv_classes):
         fams = defaultdict(list)
         for mid, ok in sorted(per_mod.items()):
             m = mods[mid]
-            fam = f"{r['tag']}:{m['type']}"
+            fam = f"{r['tag']}:{FAMILY[mid]}"
             pool[m["generation_type"]].append([fam, mid, m["required_level"], 1, m.get("groups") or [fam],
                                                None if ok == all_bases else sorted(ok)])
             fams[(m["generation_type"], fam)].append(mid)

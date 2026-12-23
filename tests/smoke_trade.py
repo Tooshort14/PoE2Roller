@@ -32,6 +32,10 @@ idx = TR.StatIndex(TR.parse_stats(RAW))
 check(idx.find("93(92-100)% increased Energy Shield", local=True) == "explicit.stat_4015621042", "armour ES")
 check(idx.find("+40 to maximum Energy Shield", local=True) == "explicit.stat_4052037485", "flat ES (Local)")
 check(idx.find("+80 to maximum Life") == "explicit.stat_3299347043", "plus sign ignored")
+storm = TR.StatIndex({"entries": [{"id": "explicit.s", "text": "Enemies in your Storms have #% to all Elemental Resistances",
+                                   "type": "explicit"}]})        # (a sign further on in the line; the site writes none)
+check([storm.find(f"Enemies in your Storms have {n}% to all Elemental Resistances") for n in ("-20", "-20(-25--15)", "(-25--15)")]
+      == ["explicit.s"] * 3, "minus sign ignored, on an item and in our own data")
 check(idx.find("12% increased Attack Speed", local=True) == "explicit.stat_210067635", "weapon speed is local")
 check(idx.find("12% increased Attack Speed") == "explicit.stat_681332047", "glove speed is global")
 check(idx.find_all("25% increased Critical Hit Chance") == ["explicit.stat_587431675", "explicit.stat_2375316951"],

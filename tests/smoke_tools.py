@@ -244,8 +244,10 @@ assert not any("T2" in n for n in a._rx_entry_text({"mode": "Gear", "cls": "Bows
 assert "High T3 rolls are found too: Adds # to # Physical Damage." in a._rx_entry_text(
     {"mode": "Gear", "cls": "Bows", "sel": {key_: "T1 or T2"}, "any": "Any"})[1]
 quiet, loud, told = [], [], 0
+names = {**npool.rune_names, **names}
 for cls in gear:
-    level = {r[1]: (r[2], s_.title(), r[0]) for b_ in npool.variants(cls) for s_ in ("prefix", "suffix") for r in npool.data[cls][b_][s_]}
+    level = {r[1]: (r[2], s_.title(), r[0]) for p_ in [*npool.data[cls].values(), *npool.rune_pools.get(cls, {}).values()]
+             for s_ in ("prefix", "suffix") for r in p_[s_]}
     fams_ = a.affixes.families(cls)
     for fam in fams_:
         for pick, tiers in (("T1 only", ("T1",)), ("T1 or T2", ("T1", "T2"))):

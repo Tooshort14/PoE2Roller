@@ -29,7 +29,7 @@ def _norm(text):
     """Mod text without numbers, sign or "(Local)": the trade list writes "# to maximum Life" for "+12 to ..."."""
     t = AX.template(text)
     t = re.sub(r"\s*\(local\)$", "", t)
-    return re.sub(r"^[+-](?=#)", "", t)
+    return re.sub(r"[+-](?=#)", "", t)
 
 
 def load_stats(cache_path, fetch=True, now=None):
