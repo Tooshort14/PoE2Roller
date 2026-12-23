@@ -1581,6 +1581,7 @@ class App(tk.Tk):
         self.bn_stats = {"swaps": 0, "used": 0, "new": 0, "kept": 0}        # Forgemaster's Bench
         self.bn_things, self.bn_swaps, self.bn_left = [], [], []            # what was read, and what goes in of it
         self.bn_new = set()                                                 # cells that hold a new item from the bench
+        self.bn_stale = False                                               # the search changed while a run worked
         self._countdown_job = None
         self._build_style()
         self._load_config()
@@ -6824,6 +6825,9 @@ class App(tk.Tk):
         self._bn_finished(*result, alert=False)
 
     def _bn_finished(self, label, color, detail, alert=True):
+        if self.bn_stale:
+            self.bn_stale = False
+            self._bn_replan()
         self._bn_update_stats()
         self._set_status(label, color, detail, kind="bn")
         self._log(f"{label}: {detail}", GREEN if self.bn_stats["new"] else color, kind="bn")
@@ -13318,7 +13322,8 @@ class KeepSearch(SearchBox):
     def refresh(self):
         broken = bool(self.text()) and self.search() is None
         self._say(f"This search can't be used: {self.error}" if broken else "", RED)
-        if self.app.bn_things:
+        self.app.bn_stale = self.app._running()          # a run keeps its own list: this one follows when it's over
+        if self.app.bn_things and not self.app.bn_stale:
             self.app._bn_replan()
 
 

@@ -428,6 +428,22 @@ read(inv)
 check([t.cell for t, _w in a.bn_left] == [(2, 0)] and [t.cell for t in a.bn_swaps[0].things] == [(0, 0), (1, 0), (3, 0)], a.bn_left)
 a.bn_keep.set_text("")                                       # changed after reading: the list follows at once
 check(not any(w == "matches your search" for _t, w in a.bn_left), a.bn_left)
+# changed while a run works: that run's list stays, nothing that matches now goes in, and the list follows at the end
+read(col(*[tablet(3, n=i) for i in range(3)], *[way(3)] * 3))
+was, a._running = a._running, lambda: True
+a.bn_keep.set_text('"tier 3"')
+a._running = was
+check(len(a._bn_todo()) == 2, a.bn_swaps)
+log = run()
+check(GAME.forged == 1 and sum(t == way(3) for t in GAME.inv.values()) == 3 and any("matches your search" in l for l in log), (log, GAME.inv))
+check(not a._bn_todo() and all(x[2] not in [(3, 0), (4, 0), (0, 1)] for x in GAME.log), GAME.log)
+read(col(*[tablet(3, n=i) for i in range(3)], *[way(3)] * 3))        # the waystones are kept by the search
+check(len(a.bn_swaps) == 1, a.bn_swaps)
+was, a._running = a._running, lambda: True
+a.bn_keep.set_text("")
+a._running = was
+run()
+check([x.goes_in for x in a._bn_todo()] == ["3 × Waystone (Tier 3)"], ("the list follows the search after the run", a.bn_swaps))
 a.bn_keep.set_text('"(broken"')
 check(not a._bn_ready_check() and status()[0] == "BROKEN SEARCH", status())
 a.bn_keep.set_text("")
@@ -493,6 +509,17 @@ check(not a.bn_left_lbl.config.call_args[1]["text"], a.bn_left_lbl.config.call_a
 read(col(stack("Iron Rune", 5), stack("Lesser Iron Rune", 3)))        # 2 are left over, and the new one makes them 3
 run()
 check(GAME.forged == 3 and list(GAME.inv.values()) == [stack("Greater Iron Rune", 2)], (GAME.forged, GAME.inv))
+# new runes made a stack of a later row grow, so its stacks don't all fit any more: the last one waits for the next round
+iron = lambda n: stack("Iron Rune", n)
+for again, greater in ((True, 11), (False, 8)):              # 10 + 10 + 4 go in, 9 wait
+    a.vars["bn_again"].set(again)
+    read(col(stack("Lesser Iron Rune", 9), iron(10), iron(10), iron(1), iron(9)))
+    check([x.times for x in a.bn_swaps] == [3, 10], [vars(x) for x in a.bn_swaps])
+    run()
+    have = lambda name: [BN.look(t).stack for t in GAME.inv.values() if t.split("\n")[2] == name]
+    check(status()[0] == "DONE" and sum(have("Greater Iron Rune")) == greater, (again, status(), GAME.inv))
+    check(sum(have("Iron Rune")) == 33 - 3 * greater and not any(GAME.slots), (again, have("Iron Rune"), GAME.slots))
+a.vars["bn_again"].set(True)
 # ... but never when the player took the tick off that stack, or didn't mark it
 read(col(stack("Iron Rune", 4), stack("Lesser Iron Rune", 9)))
 a._bn_set(next(x for x in a.bn_swaps if x.things[0].cell == (0, 0)), False)

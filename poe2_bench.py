@@ -395,16 +395,20 @@ class Run:
         """One row of the list. Returns its state: done, skip (changed since it was read) or refused."""
         for t in s.things:
             text = self.hands.copy(self.cells[t.cell], sure=True)
-            if not self._same(t, text):
-                self.tell("log", f"Left out: {s.goes_in}. The item in row {t.cell[0] + 1}, column {t.cell[1] + 1} changed since "
-                                 "you read it.", "warn")
+            same = self._same(t, text)
+            if not same or self.keep and self.keep(self.hands.raw(text)):
+                self.tell("log", f"Left out: {s.goes_in}. The item in row {t.cell[0] + 1}, column {t.cell[1] + 1} "
+                                 + ("matches your search." if same else "changed since you read it."), "warn")
                 return "skip"
             t.stack = look(text).stack                  # a new one may have joined it
         total = 0
         for i, t in enumerate(s.things):
+            if t.stack and total + t.stack > SLOTS * t.most:        # new ones joined a stack since the list was made, so
+                self.stacks.add(t.cell)                             # this one doesn't fit any more: maybe next round
+                continue
             total += t.stack or 1
             self._put(t, i, total)
-        for n in range(s.times):
+        for n in range(min(s.times, total // SLOTS)):
             text = self._reforge()
             if not text:
                 self._clear(total)
