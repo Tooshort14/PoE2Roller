@@ -91,8 +91,8 @@ class CraftLog:
             return
         r, self.run = self.run, None
         r.update(ended=time.strftime("%Y-%m-%d %H:%M:%S"), result=result, hits=hits)
-        if not r["uses"] and not hits:
-            return                          # nothing happened: not worth a row
+        if not r["uses"]:
+            return                          # nothing was used: an item that had the stats already isn't a craft
         try:
             self._append(self.runs_path, RUN_FIELDS, r)
         except OSError:
@@ -121,11 +121,17 @@ class CraftLog:
 
 
 def summary(runs):
-    """Per tool + item type + goal: runs, hits, uses, real uses per hit and the average estimate. The real figure
-    only counts runs that ended (a run you stopped by hand still counts its uses: they were spent)."""
+    """Per tool + item type + goal (with its "Stop at"): runs, hits, uses, real uses per hit and the average estimate. A run
+    you stopped by hand still counts its uses: they were spent. Rows without one (older versions wrote them for items that
+    had the stats already) don't count."""
     groups = {}
     for r in runs:
-        key = (r.get("tool", ""), r.get("item_class", ""), r.get("goal", ""))
+        goal, need = r.get("goal", ""), r.get("need", "")
+        if str(r.get("uses") or "0") == "0":
+            continue
+        if need and " + " in goal:
+            goal += f" (stop at {need})"
+        key = (r.get("tool", ""), r.get("item_class", ""), goal)
         g = groups.setdefault(key, {"tool": key[0], "item_class": key[1], "goal": key[2], "runs": 0, "hits": 0,
                                     "uses": 0, "est": []})
         g["runs"] += 1

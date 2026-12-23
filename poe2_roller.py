@@ -90,9 +90,10 @@ COPY_HOLD = 0.05
 
 
 TAP = 0.1                     # seconds Shift stays down to make the game drop an orb
-GONE = "check the game before going on. If it hangs on your mouse, the game missed a click: try larger waits in Settings."
+GONE = ("check the game before going on. If it hangs on your mouse, the game missed a click: try larger waits in Settings. "
+        "The last orb isn't counted.")
 # The waits a player can set (Settings > Clicking and reading), and the numbers each box takes.
-WAITS = {"aim_ms": (10, 1000), "action_ms": (10, 2000), "action_max": (10, 5000), "hold_ms": (10, 1000), "copy_ms": (50, 2000),
+WAITS = {"aim_ms": (10, 1000), "action_ms": (10, 5000), "action_max": (10, 5000), "hold_ms": (10, 1000), "copy_ms": (50, 2000),
          "verify_ms": (300, 5000)}
 
 
@@ -144,6 +145,38 @@ def game_at(x, y):
         return title.value.strip().lower().startswith("path of exile 2")
     except Exception:
         return True
+
+
+def screen_part(x, y, half):
+    """The screen from half a side left of and above a spot to half a side right of and below it: 4 bytes a point (blue, green, red,
+    nothing), row by row. None where it can't be read (only Windows does it without more software)."""
+    if not IS_WIN:
+        return None
+    try:
+        import ctypes
+        import struct
+        P, N, U = ctypes.c_void_p, ctypes.c_int, ctypes.c_uint
+        u, g, n = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32"), 2 * half
+        for f, res, args in ((u.GetDC, P, [P]), (u.ReleaseDC, N, [P, P]), (g.CreateCompatibleDC, P, [P]),
+                             (g.CreateCompatibleBitmap, P, [P, N, N]), (g.SelectObject, P, [P, P]), (g.DeleteObject, N, [P]),
+                             (g.DeleteDC, N, [P]), (g.BitBlt, N, [P, N, N, N, N, P, N, N, U]), (g.GetDIBits, N, [P, P, U, U, P, P, U])):
+            f.restype, f.argtypes = res, args
+        dc = u.GetDC(None)
+        mem, bmp = g.CreateCompatibleDC(dc), g.CreateCompatibleBitmap(dc, n, n)
+        try:
+            old = g.SelectObject(mem, bmp)
+            done = g.BitBlt(mem, 0, 0, n, n, dc, int(x) - half, int(y) - half, 0x00CC0020)
+            g.SelectObject(mem, old)
+            head = ctypes.create_string_buffer(struct.pack("<IiiHHIIiiII", 40, n, -n, 1, 32, 0, 0, 0, 0, 0, 0), 60)
+            data = ctypes.create_string_buffer(n * n * 4)
+            lines = g.GetDIBits(dc, bmp, 0, n, data, head, 0)
+        finally:
+            g.DeleteObject(bmp)
+            g.DeleteDC(mem)
+            u.ReleaseDC(None, dc)
+        return data.raw if done and lines == n else None
+    except Exception:
+        return None
 
 
 def send_copy(hold=COPY_HOLD):
@@ -1986,7 +2019,7 @@ class App(tk.Tk):
         self._spin_row(f2, 3, "Stall limit", "stall_limit", 1, 20, 1,
                        "If this many tries in a row change nothing on the item, the run stops. "
                        "It usually means that the game misses the clicks.")
-        tipped(f2, ttk.Checkbutton, "Right-clicks the Chaos Orb once, then holds Shift as you would by hand: about a fifth less "
+        tipped(f2, ttk.Checkbutton, "Right-clicks the Chaos Orb once, then holds Shift as you would by hand: about a sixth less "
                                     "time per orb, and a missed click can't pick your item up. The item is still read after every "
                                     "orb. Leave it off if you have a skill on Shift: using it closes your stash.",
                text="Keep the orb in hand (hold Shift)",
@@ -6156,7 +6189,7 @@ class App(tk.Tk):
         v.update(self._status_card(right, 2, ("Items", "Done", "Chaos", "Alchemy")))
         v.update(self._log_card(right, 3))
         self.views["wr"] = v
-        self.wr_stats = {"items": 0, "good": 0, "chaos": 0, "alch": 0, "exalt": 0}
+        self.wr_stats = {"items": 0, "good": 0, "had": 0, "chaos": 0, "alch": 0, "exalt": 0}
         self._wr_mode_changed(first=True)
         self._wr_show_goal()
 
@@ -6282,7 +6315,7 @@ class App(tk.Tk):
                    goal=self.rxg["wr"].goal() or (want, avoid, want_all, mins if table == "Waystones" else {}))
         self.stop_event.clear()
         self.pause_event.clear()
-        self.wr_stats = {"items": 0, "good": 0, "chaos": 0, "alch": 0, "exalt": 0}
+        self.wr_stats = {"items": 0, "good": 0, "had": 0, "chaos": 0, "alch": 0, "exalt": 0}
         self.run_started = time.time()
         self.wr_grid.clear_states()
         self._view("wr")["progress"].config(value=0)
@@ -6310,7 +6343,7 @@ class App(tk.Tk):
     def _wr_run(self, cfg):
         q = self.q
         self._orb_left = {}
-        st = {"items": 0, "good": 0, "chaos": 0, "alch": 0, "exalt": 0}
+        st = {"items": 0, "good": 0, "had": 0, "chaos": 0, "alch": 0, "exalt": 0}      # had: good before the first orb
         result = ("IDLE", MUTED, "Stopped.")
         W = self.mapmods[cfg["table"]]
         rx = cfg["goal"] if isinstance(cfg["goal"], RX.Goal) else None
@@ -6363,7 +6396,7 @@ class App(tk.Tk):
                 if tries == 3:
                     raise _Stuck(f"{names[kind]}: the {cls_word} did not change 3 times in a row. The game missed the clicks (try "
                                  "larger waits in Settings), or " + (
-                        "it is full: a rare tablet holds 3 or 4 mods, depending on your Atlas passives."
+                        "it is full: a rare tablet holds 2, 3 or 4 mods, depending on your Atlas passives."
                         if kind == "exalt" and cls_word == "tablet" else "this orb can't be used on it."))
                 self._slower(cfg)
             return None
@@ -6373,6 +6406,18 @@ class App(tk.Tk):
 
         def nmods(info, rd):
             return len(info["blocks"]) if info and info.get("advanced") else rd["mods"]
+
+        def refused_for(info, rd):
+            """Why no orb can be used on this item, or None."""
+            if cls_word not in (info["item_class"] or "").lower():
+                return f"{info['item_class'] or 'that item'} is not a {cls_word}"
+            if rd["corrupted"]:
+                return "corrupted"
+            if rd["rarity"] == "magic":
+                return "magic (Chaos needs a rare one; Regal it first)"
+            if rd["rarity"] == "normal" and not cfg["use_alch"]:
+                return "normal (turn on \"Alchemy normal ones first\")"
+            return None
 
         try:
             for r, c, x, y in cfg["cells"]:
@@ -6388,16 +6433,7 @@ class App(tk.Tk):
                         result = ("ERROR", RED, "No item under the Item position.")
                         return
                     continue
-                ic = (info["item_class"] or "").lower()
-                why = None
-                if cls_word not in ic:
-                    why = f"{info['item_class'] or 'that item'} is not a {cls_word}"
-                elif rd["corrupted"]:
-                    why = "corrupted"
-                elif rd["rarity"] == "magic":
-                    why = "magic (Chaos needs a rare one; Regal it first)"
-                elif rd["rarity"] == "normal" and not cfg["use_alch"]:
-                    why = "normal (turn on \"Alchemy normal ones first\")"
+                why = refused_for(info, rd)
                 if why:
                     q.put(("wcell", r, c, "skip"))
                     if why not in warned:
@@ -6416,19 +6452,27 @@ class App(tk.Tk):
                         result = refused
                         return
                 st["items"] += 1
+                spent = st["chaos"] + st["alch"] + st["exalt"]
                 where = "the item" if single else f"row {r + 1}, column {c + 1}"
                 if rd["rarity"] == "normal":
                     got = use("alch", x, y, text)
                     if got is None:
                         result = ("STOPPED", ACCENT, "Out of Orbs of Alchemy. Check the Alchemy position(s).")
                         return
-                    st["alch"] += 1
+                    st["alch"] += not cfg["dry_run"]
                     text, info, rd = got
                 ok = False
                 here = 0
                 exalts = 0
                 while True:
-                    self._wait_if_paused()
+                    if self._wait_if_paused():        # something may have been done by hand: look again before the next orb
+                        text, info, rd = read(x, y)
+                        if not text:
+                            raise _Gone()
+                        why = refused_for(info, rd) or (rd["rarity"] != "rare" and not cfg["dry_run"] and "another one now")
+                        if why:
+                            result = ("SKIPPED", RED, f"The item under the position is {why}. Nothing more was used.")
+                            return
                     if good(text, rd):
                         ok = True
                         break
@@ -6437,7 +6481,7 @@ class App(tk.Tk):
                         if got is None:
                             result = ("STOPPED", ACCENT, "Out of Exalted Orbs. Check the Exalted Orb position(s).")
                             return
-                        st["exalt"] += 1
+                        st["exalt"] += not cfg["dry_run"]
                         exalts += 1
                         text, info, rd = got
                         push()
@@ -6448,7 +6492,7 @@ class App(tk.Tk):
                     if got is None:
                         result = ("STOPPED", ACCENT, "Out of Chaos Orbs. Check the Chaos position(s).")
                         return
-                    st["chaos"] += 1
+                    st["chaos"] += not cfg["dry_run"]
                     here += 1
                     exalts = 0
                     text, info, rd = got
@@ -6457,8 +6501,9 @@ class App(tk.Tk):
                         break
                 if ok:
                     st["good"] += 1
+                    st["had"] += st["chaos"] + st["alch"] + st["exalt"] == spent
                     q.put(("log", f"DONE at {where} after {here} Chaos.", GREEN))
-                else:
+                elif not cfg["dry_run"]:
                     q.put(("log", f"Gave up on {where} after {here} Chaos.", MUTED))
                 if not single:
                     q.put(("wcell", r, c, "hit" if ok else "miss"))
@@ -6466,7 +6511,7 @@ class App(tk.Tk):
                 if ok and (cfg["stop_on_hit"] or single):
                     result = ("DONE", ACCENT, f"{where.capitalize()} has your mods after {here} Chaos.")
                     return
-                if single:
+                if single and not cfg["dry_run"]:
                     result = ("GAVE UP", ACCENT, f"No match after {here} Chaos Orbs.")
                     return
             if cfg["dry_run"]:
@@ -6477,6 +6522,7 @@ class App(tk.Tk):
         except _Stopped:
             result = ("STOPPED", ACCENT, f"Stopped by you after {st['items']} item(s).")
         except _Stuck as e:
+            cfg["clicks"] = {}                        # maybe not missed clicks at all: no advice on the waits
             result = ("STOPPED", ACCENT, str(e))
         except _Gone:
             result = ("ERROR", RED, "The item is gone from its cell: " + GONE)
@@ -9222,18 +9268,25 @@ class App(tk.Tk):
         except Exception as e:
             self._log(f"Luck card: {e}", MUTED)
 
+    def _luck_goal(self):
+        """What the cost on the Chaos spam page is for."""
+        return dict({k: str(self.vars[k].get()) for k in ("need", "est_variant", "item_class", "est_ilvl", "est_fractured")},
+                    stats=[t.describe() for t in self.targets])
+
     def _luck_after_chaos(self, used, label):
         """Chaos spam hit: the luck card, from the run's orbs and the tries behind the cost on the page. A My regex run's
         cost starts from that very item; the one for picked stats from any rare, so it says nothing about an item that
         already had some of them."""
-        rx = self.__dict__.get("_run_rx")
-        res = rx.get("res") if rx else self.__dict__.get("_est_res")
+        rx, now = self.__dict__.get("_run_rx"), self._luck_goal()
+        goal = self.__dict__.get("_run_goal") or now
+        same = all(goal[k] == v for k, v in now.items())                     # else the player picked other stats during the run
+        res = rx.get("res") if rx else self.__dict__.get("_est_res") if same else goal["res"]
         if label != "MATCH FOUND" or self.vars["dry_run"].get() or not used:
             return
         had = 0 if rx else self.__dict__.get("_run_had", 0)
         mean = res["mean"] if res else None
         title = "  ·  ".join(x for x in ((rx["base"], rx["cls"]) if rx else
-                                         (self.vars["est_variant"].get(), self.vars["item_class"].get())) if x)
+                                         (goal["est_variant"], goal["item_class"])) if x)
         sub = f"Average: {AX.about(mean, res['hits']):,} Chaos Orbs (estimate)" if mean else ""
         if had and mean:
             sub += f" from scratch. This item had {had} of your stats already."
@@ -9432,7 +9485,7 @@ class App(tk.Tk):
         ttk.Label(opt, text="Most uses in one run", style="Muted.TLabel").pack(side="left", padx=(0, 6))
         sp = ttk.Spinbox(opt, textvariable=self.vars["pl_max_total"], from_=1, to=5000, increment=10, width=7)
         sp.pack(side="left")
-        Tooltip(sp, "The run stops after this many orbs, essences and omens in total.")
+        Tooltip(sp, "The run stops after this many orbs and essences in total. Omens aren't counted.")
         b = ttk.Button(opt, text="Test positions", command=self.pl_test_positions)
         b.pack(side="right")
         Tooltip(b, "Moves the mouse over every position of this route. No clicks.")
@@ -10596,9 +10649,9 @@ class App(tk.Tk):
         self._spin_row(f1, 5, "Wait for item text", "copy_ms", *WAITS["copy_ms"], 10,
                        f"How long to wait for the game to copy the item text after {COPY_NAME}.")
         self._spin_row(f1, 6, "Wait for a roll to show", "verify_ms", *WAITS["verify_ms"], 100,
-                       "After each orb the item is copied until it shows the new roll and two copies agree. "
-                       "If it hasn't changed after this long, the orb counts as not applied. Another orb is "
-                       "never used before the last roll was seen.")
+                       "After each orb the item is copied until it shows the new roll and two copies agree. If nothing changes for at "
+                       "least this long, the stack shows whether the orb was used or the game missed the click. Raise it if your "
+                       "connection is slow: a roll that comes much later can be rolled over.")
         b = ttk.Button(f1, text="Normal waits", command=self._normal_waits)
         b.grid(row=7, column=0, columnspan=7, sticky="w", pady=(6, 8))
         Tooltip(b, "Puts the waits above back to the app's own: 30, 120 to 360, 50, 150 and 1500 ms.")
@@ -11560,7 +11613,7 @@ class App(tk.Tk):
                         result = ("STOPPED", ACCENT, "Out of Orbs of Transmutation" + (f" (all {n} stacks)" if n > 1
                                  else "") + ". Check the Transmutation position(s).")
                         return
-                    st["trans"] += 1
+                    st["trans"] += not cfg["dry_run"]
                     text, info, hits = got
                 elif rarity == "magic" and single and len(info["blocks"]) <= 1:
                     augment_only = True
@@ -11590,7 +11643,7 @@ class App(tk.Tk):
                             result = ("STOPPED", ACCENT, "Out of Orbs of Augmentation" + (f" (all {n} stacks)" if n > 1
                                      else "") + ". Check the Augmentation position(s).")
                             return
-                        st["augs"] += 1
+                        st["augs"] += not cfg["dry_run"]
                         text, info, hits = got
                 ok = len(hits) >= need
                 where = "the base" if single else f"row {r + 1}, column {c + 1}"
@@ -11603,7 +11656,7 @@ class App(tk.Tk):
                 if ok and (cfg["stop_on_hit"] or single):
                     result = ("HIT", ACCENT, f"Hit at {where} after {st['bases']} base(s).")
                     return
-                if single:
+                if single and not cfg["dry_run"]:
                     result = ("MISS", ACCENT, "No hit on this base. PoE2 can't reroll a magic item: try the next base.")
                     return
             if cfg["dry_run"]:
@@ -11615,6 +11668,7 @@ class App(tk.Tk):
         except _Stopped:
             result = ("STOPPED", ACCENT, f"Stopped by you after {st['bases']} base(s).")
         except _Stuck as e:
+            cfg["clicks"] = {}                        # maybe not missed clicks at all: no advice on the waits
             result = ("STOPPED", ACCENT, str(e))
         except _Gone:
             result = ("ERROR", RED, "The base is gone from its cell: " + GONE)
@@ -11836,6 +11890,7 @@ class App(tk.Tk):
         cfg["orb_name"] = self.chaos_name() + " Orb"     # replaced by the stack's own name once it is read
         cfg["tier"] = self.vars["est_chaos_tier"].get()
         self._run_rx = None
+        self._run_goal = dict(self._luck_goal(), res=self.__dict__.get("_est_res"))        # for the luck card
         if card.on():
             targets, cfg["need"] = [card.goal()], 1
             self._rx_run_starts(card)
@@ -12037,10 +12092,16 @@ class App(tk.Tk):
         """_read_result_raw, then the craft log gets the roll (what self._use_ctx says was just used). Returns (text, whether the orb
         was used): False means that the game missed a click."""
         text, changed = self._read_result_raw(x, y, before, cfg)
+        if text and not changed and not cfg.get("dry_run"):
+            changed = self._same_roll(cfg)
+            text, late = self._read_result_raw(x, y, before, cfg, 200)        # once more, right before the next orb: the server can be slow
+            if text and late:
+                changed, self._orb_left = True, {}
+                cfg["verify_ms"] = min(WAITS["verify_ms"][1], 2 * cfg.get("verify_ms", 1500))      # the next answer may be later still
+                self.q.put(("log", "The server was slow: this roll came late. The app waits longer for each roll in this run now.", ACCENT))
         if not text:
             self._in_hand = False                     # the click picked the item up or the stash is closed: no more clicks there
         if text and not cfg.get("dry_run"):
-            changed = changed or self._same_roll(cfg)
             n = cfg.setdefault("clicks", {}).setdefault(cfg.get("action_ms", 0), [0, 0])     # orbs and misses with this wait
             n[0] += 1
             n[1] += not changed
@@ -12049,9 +12110,9 @@ class App(tk.Tk):
             self.clog.roll(ctx[0], ctx[1], before or "", text, changed)
         return text, changed
 
-    def _read_result_raw(self, x, y, before, cfg):
+    def _read_result_raw(self, x, y, before, cfg, limit=None):
         """Read the item after an orb. Waits until the copied text differs from `before` and two copies in a row
-        agree (the game can show the old item for a moment), for up to verify_ms. Returns (text, changed);
+        agree (the game can show the old item for a moment), for up to verify_ms (or limit). Returns (text, changed);
         text is '' when no item is there. Unchanged after the wait = the orb did nothing (or a click missed),
         so the caller never clicks again on an item it has not seen settle."""
         if SAFE:
@@ -12060,7 +12121,7 @@ class App(tk.Tk):
         if cfg.get("dry_run") or not text:
             return text, text != before
         waited, step = 0, 60
-        limit = cfg.get("verify_ms", 1500)
+        limit = cfg.get("verify_ms", 1500) if limit is None else limit
         while True:
             if text != before:
                 self._in_hand = False
@@ -12079,7 +12140,7 @@ class App(tk.Tk):
                 if not text:
                     return "", True
             waited += step + cfg["copy_ms"]
-            if waited >= limit * 2:                # never loop forever on a flickering item
+            if waited >= max(limit, 500) * 2:      # never loop forever on a flickering item
                 return text, text != before
 
     def _copy_item(self, cfg):
@@ -12196,8 +12257,11 @@ class App(tk.Tk):
         if self._run_rx:
             self._run_rx.update(mean=None, res=None)
             self._rx_log_run(self._run_rx)
-        elif self.clog.run is not None:
-            self.clog.run["estimate"] = ""
+        else:
+            if self.clog.run is not None:
+                self.clog.run["estimate"] = ""
+            if self.__dict__.get("_run_goal"):
+                self._run_goal["res"] = None
         self.update_estimate()
         self.rx_refresh("chaos")
         self._log(f"Your stack is {self.chaos_name()} Orbs: the cost goes by those now.", MUTED)
@@ -12368,6 +12432,10 @@ class App(tk.Tk):
                     if text and text != prev:
                         info, hits = self._check(targets, text)
                         q.put(("item", text, hits, info))
+                        if cls and info["item_class"] != cls:
+                            result = ("WRONG ITEM", RED, f"A different item ({info['item_class']}) is under the Item position now. "
+                                                         "Nothing more was used.")
+                            return
                         if len(hits) >= cfg["need"]:
                             result = ("MATCH FOUND", ACCENT, f"Hit after {used} Chaos Orb(s): "
                                       + "; ".join(h.describe() for h in hits))
@@ -12381,6 +12449,9 @@ class App(tk.Tk):
                 self._sleep(cfg["action_ms"])
                 text, changed = self._read_result(cfg["item_x"], cfg["item_y"], prev, cfg)
                 if not text:
+                    used -= 1                         # most likely the game missed the right-click on the stack: it still has it
+                    if not cfg["dry_run"]:
+                        q.put(("used", used))
                     result = ("ERROR", RED, "No item under the Item position any more: " + GONE)
                     return
                 info, hits = self._check(targets, text)
@@ -12398,6 +12469,7 @@ class App(tk.Tk):
                     q.put(("used", used))
                     stalls += 1
                     if stalls >= cfg["stall_limit"]:
+                        cfg["clicks"] = {}            # maybe not missed clicks at all: no advice on the waits
                         result = ("STOPPED", ACCENT, f"The item did not change {stalls} times in a row. The game missed the clicks "
                                                      "(try larger waits in Settings), or a Chaos Orb can't be used on this item.")
                         return
@@ -12471,7 +12543,7 @@ class App(tk.Tk):
             self.pl_grid.draw()
         self.stop_event.clear()
         self.pause_event.clear()
-        self.pl_stats = {"total": 0, "step": 0, "used": {}, "item": 0, "items": len(cells or []), "hits": 0}
+        self.pl_stats = {"total": 0, "step": 0, "used": {}, "item": 0, "items": len(cells or []), "hits": 0, "had": 0}
         if not cfg["dry_run"]:
             self._clog_start("Run route", getattr(self, "_pl_last_mean", "") or "")
         self.run_started = time.time()
@@ -12482,8 +12554,8 @@ class App(tk.Tk):
                   f", up to {cfg['max_total']} uses, stop when {cfg['need']} of {len(self.targets)} stat(s) are on "
                   "the item." + ("  DRY RUN: no clicks." if cfg["dry_run"] else ""), ACCENT, kind="pl")
         if any(TL.run_omen_slot(st) for st in steps):
-            self._log("Omens: keep them in your inventory and make sure none is already switched on (red border): "
-                      "a right-click on an active omen switches it off.", BLUE, kind="pl")
+            self._log("Omens: keep them in your inventory, all switched off (no red border). The app switches on the one a step needs, "
+                      "and off again afterwards.", BLUE, kind="pl")
         self.worker = threading.Thread(target=self._pl_run, args=(cfg, steps, list(self.targets), cells), daemon=True)
         self.worker.start()
 
@@ -12511,6 +12583,99 @@ class App(tk.Tk):
             release_modifiers()
             pyautogui.click(button=button)
         self._sleep(cfg["action_ms"])
+
+    # Omens of a route. A right-click switches one on, a second one off again, and when one of a stack was used the rest stays on (tried in
+    # the game, 23 Dec 2026): a right-click before every orb left every second one without its omen. So the app looks for the red border.
+    OMEN_VIEW = 110                                   # points around the spot: a cell is 53 wide on a 1080p screen, 105 on a 2160p one
+
+    def _omen_look(self, x, y):
+        """(is the omen at this spot switched on, the picture). None instead of yes or no where it can't be seen."""
+        part = None if self.__dict__.get("_omen_blind") else screen_part(x, y, self.OMEN_VIEW)
+        if not part or len(set(part)) < 10:           # one colour: the screen can't be read
+            return None, None
+        return TL.omen_on(part, 2 * self.OMEN_VIEW), part
+
+    def _omen_switch(self, name, on, cfg):
+        """Makes sure that this omen of the route is on, or off. Clicks only when it isn't yet. False when it can't be done."""
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
+        x, y = cfg["pos"][name]
+        pyautogui.moveTo(x, y)
+        self._sleep(max(60, cfg.get("aim_ms", 30)))
+        for n in range(4):
+            now, before = self._omen_look(x, y)
+            if (self._omens.get(name, False) if now is None else now) == on:
+                if n < 2 or now is None:
+                    break
+                self._sleep(300)                      # clicked twice: a late answer to the first click would switch it back
+                if self._omen_look(x, y)[0] == on:
+                    break
+            if n == 3:
+                return False
+            self._click_at(x, y, "right", cfg)
+            waited, (now, after) = 0, self._omen_look(x, y)
+            while now is not None and now != on and waited < cfg["verify_ms"]:
+                self._sleep(60)
+                waited += 60
+                now, after = self._omen_look(x, y)
+            if now is None or now != on and before and TL.points_changed(before, after, 2 * self.OMEN_VIEW) > 60:
+                self._omen_blind = True               # something changed, but not to the game's red: from here on the clicks count
+                break
+        self._omens[name] = on
+        return True
+
+    def _omens_only(self, want, cfg):
+        """Before an orb: this omen on (None: none), the route's others off. Returns the one that can't be switched, or None."""
+        for name in [n for n, on in self._omens.items() if on and n != want]:
+            if not self._omen_switch(name, False, cfg):
+                return name
+        return want if want and not self._omen_switch(want, True, cfg) else None
+
+    def _omens_seen(self, steps, cfg):
+        """At the start and after a pause: which omens of the route are on already?"""
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
+        for name in dict.fromkeys(TL.run_omen_slot(st) for st in steps):
+            if name and not cfg["dry_run"]:
+                x, y = cfg["pos"][name]
+                pyautogui.moveTo(x, y)
+                self._sleep(max(60, cfg.get("aim_ms", 30)))
+                now = self._omen_look(x, y)[0]
+                if now is not None:
+                    self._omens[name] = now
+
+    def _omens_off(self, result, cfg):
+        """At the end of a route its omens go off, or the player's next orb would use one up. result: (label, color, detail)."""
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
+        on = [n for n, x in self._omens.items() if x]
+        left = list(on) if result[0] in ("ABORTED", "ERROR") else []          # no more clicks: the corner, or the item hangs on the mouse
+        for name in on if not left else ():
+            try:
+                x, y = cfg["pos"][name]
+                now = True if game_at(x, y) else None
+                for _ in range(3):
+                    if not now:
+                        break
+                    pyautogui.moveTo(x, y)
+                    time.sleep(max(60, cfg.get("aim_ms", 30)) / 1000)
+                    now = self._omen_look(x, y)[0]
+                    if now is not False:
+                        release_modifiers()
+                        pyautogui.click(button="right")
+                        time.sleep(0.4)
+                        now = self._omen_look(x, y)[0] or False               # can't be seen: the click counts
+                if now is not False:
+                    left.append(name)
+            except Exception:                         # the mouse is in a screen corner now
+                left.append(name)
+        self._omens = {}
+        if left:
+            return result[:2] + (result[2] + f" Your {' and '.join(left)} {'is' if len(left) == 1 else 'are'} still switched on (red "
+                                 "border): right-click to switch it off, or your next orb uses it.",)
+        if on:
+            self.q.put(("log", f"Switched off again: {', '.join(on)}.", MUTED))
+        return result
 
     def _pl_one(self, cfg, steps, targets, ix, iy, used, cnt):
         """Walk the route on the item at (ix, iy). Every use is checked first (TL.can_use: a step that doesn't fit
@@ -12548,6 +12713,7 @@ class App(tk.Tk):
         if cls and want_cls and cls != want_cls:
             return ("wrong", "WRONG ITEM", RED, f"The item is {cls}, but your stats are for {want_cls}.")
         if len(hits) >= need:
+            cnt["had"] = cnt.get("had", 0) + 1
             return ("hit", "MATCH FOUND", ACCENT, "The item already has your stats. Nothing was used.")
         for i, st in enumerate(steps):
             k = st.get("kind")
@@ -12557,10 +12723,12 @@ class App(tk.Tk):
                 if cfg["dry_run"]:
                     q.put(("log", f"{label}: done by hand, skipped in a dry run.", MUTED))
                     continue
+                self._omens_only(None, cfg)                      # the player's own orbs must not use one up
                 self.pause_event.set()
                 q.put(("pl_hand", f"{label}: do this by hand now, then press Resume "
                                   f"({hk_show(HOTKEYS['pause'])}) to go on."))
                 self._wait_if_paused()
+                self._omens_seen(steps, cfg)
                 text = self._copy_at(ix, iy, cfg)
                 if not text:
                     return ("fatal", "ERROR", RED, f"After {label} there is no item under the Item position.")
@@ -12579,9 +12747,15 @@ class App(tk.Tk):
             while n < mx:
                 if cnt["total"] >= cfg["max_total"]:
                     return ("fatal", "STOPPED", ACCENT, f"Used the most allowed ({cnt['total']}) without your goal.")
+                if self.pause_event.is_set():
+                    self._omens_only(None, cfg)
                 if self._wait_if_paused():
+                    self._omens_seen(steps, cfg)
                     text = self._copy_at(ix, iy, cfg) or text      # paused: look again before clicking
                     info, hits = look(text)
+                    if cls and info["item_class"] != cls:
+                        return ("fatal", "WRONG ITEM", RED, f"A different item ({info['item_class']}) is under the Item position now. "
+                                                            "Nothing more was used.")
                     if len(hits) >= need:
                         return ("hit", "MATCH FOUND", ACCENT, f"Hit: {hit_text(hits)}")
                 ok, why = TL.can_use(st, TL.item_state(text))
@@ -12593,23 +12767,44 @@ class App(tk.Tk):
                 except _NoOrb:
                     return ("fatal", "STOPPED", ACCENT, f"{label}: no {slot} at its position (out of them, or the "
                             "position is wrong). The item was not clicked.")
+                had = 0
                 if omen:
                     # an empty omen stack would let the orb go through without it: read the stack first
                     held = self._copy_at(*pos[omen], cfg, quick=True)
                     if not cfg["dry_run"] and omen.lower() not in held.lower():
                         return ("fatal", "STOPPED", ACCENT, f"{label}: no {omen} at its position (out of them, or "
                                 "the position is wrong). Nothing was used for this step.")
-                    self._click_at(*pos[omen], "right", cfg)      # switches the omen on for the next use
-                    used[omen] = used.get(omen, 0) + 1
-                self._use_ctx = ("Run route", slot + (f" + {omen}" if omen else ""))
+                    had = orb_stack(held)[0]
+                if not cfg["dry_run"]:
+                    stuck = self._omens_only(omen, cfg)
+                    if stuck:
+                        return ("fatal", "STOPPED", ACCENT, f"{label}: the app couldn't switch your {stuck} {'on' if stuck == omen else 'off'} "
+                                f"(red border = on). Nothing was used for this step. Check it before going on.")
                 self._apply_orb(*pos[slot], ix, iy, cfg, checked=True)
-                used[slot] = used.get(slot, 0) + 1
-                cnt["total"] += 1
+                spent = [] if cfg["dry_run"] else [slot, omen] if omen else [slot]        # nothing is used in a dry run
+                for x in spent:
+                    used[x] = used.get(x, 0) + 1
+                cnt["total"] += bool(spent)
                 n += 1
                 push(i + 1)
                 new, changed = self._read_result(ix, iy, text, cfg)
+                gone = spent if not new or not changed else []                            # not used after all
+                if omen and new and changed and spent:
+                    # a real check, not only the border: is one of the stack gone?
+                    left = orb_stack(self._copy_at(*pos[omen], cfg, quick=had < 2))[0]
+                    self._omens[omen] = 0 < left < had
+                    gone = [omen] if left >= had else []
+                for x in gone:
+                    used[x] -= 1
+                    if not used[x]:
+                        del used[x]
+                cnt["total"] -= slot in gone
+                if gone:
+                    push(i + 1)
                 if not new:
-                    return ("fatal", "ERROR", RED, "No item under the Item position any more. Check the game.")
+                    return ("fatal", "ERROR", RED, "No item under the Item position any more: " + GONE)
+                if spent:
+                    self.clog.roll("Run route", " + ".join(x for x in spent if x not in gone or x == slot), text, new, changed)
                 info, hits = look(new)
                 if info["item_class"] and cls and info["item_class"] != cls:
                     return ("fatal", "ERROR", RED, f"A different item ({info['item_class']}) is under the Item "
@@ -12619,14 +12814,11 @@ class App(tk.Tk):
                 if cfg["dry_run"]:
                     break                                        # one look per step: nothing changes anyway
                 if not changed:
-                    for x in (slot, omen) if omen else (slot,):  # both are still there
-                        used[x] -= 1
-                        if not used[x]:
-                            del used[x]
-                    cnt["total"] -= 1
                     return ("fatal", "STOPPED", ACCENT, f"{label}: the item did not change. The {slot} position is wrong, or the game "
-                            "missed a click (try larger waits in Settings)." + (
-                                f" The {omen} may still be active: check it before going on." if omen else ""))
+                            "missed a click (try larger waits in Settings).")
+                if gone:
+                    return ("fatal", "STOPPED", ACCENT, f"{label}: this {slot} was used without your {omen}, none of them is gone. It was "
+                            "switched on before the run, or the game missed the click. Make sure it's off (no red border) and start again.")
                 text = new
                 if rep == "Until a stat lands" and len(hits) > before:
                     break
@@ -12640,11 +12832,12 @@ class App(tk.Tk):
         """Run the route on one item (cells None) or on every chosen cell [(row, col, x, y)] of the inventory or a
         stash tab: each base gets the whole route; empty cells and other item types are skipped."""
         q = self.q
-        self._orb_left = {}
+        self._orb_left, self._omens, self._omen_blind = {}, {}, False
         used = {}
-        cnt = {"total": 0, "item": 0, "items": len(cells or []), "hits": 0}
+        cnt = {"total": 0, "item": 0, "items": len(cells or []), "hits": 0, "had": 0}      # had: finished before the first orb
         result = ("STOPPED", ACCENT, "Stopped.")
         try:
+            self._omens_seen(steps, cfg)
             if not cells:
                 kind, label, color, detail = self._pl_one(cfg, steps, targets, *cfg["pos"]["Item"], used, cnt)
                 cnt["hits"] += kind == "hit"
@@ -12659,8 +12852,8 @@ class App(tk.Tk):
             else:
                 result = ("ERROR", RED, f"{type(e).__name__}: {e}")
         finally:
-            result = self._hand_free(result)
-            q.put(("pl_stats", {"total": cnt["total"], "used": dict(used), "hits": cnt["hits"],
+            result = self._omens_off(self._hand_free(result), cfg)
+            q.put(("pl_stats", {"total": cnt["total"], "used": dict(used), "hits": cnt["hits"], "had": cnt["had"],
                                 "item": cnt["item"], "items": cnt["items"]}))
             q.put(("pl_done",) + result)
 
@@ -13073,7 +13266,7 @@ class App(tk.Tk):
                               f"{st['alch']} Alchemy, {st['exalt']} Exalted, {secs // 60}m {secs % 60}s)",
                               GREEN if st["good"] else color)
                     self._alert("Waystone roller", label, detail, st["good"])
-                    self.clog.end_run(label, st["good"])
+                    self.clog.end_run(label, st["good"] - st.get("had", 0))
                     self._run_finished()
                 elif kind == "pl_stats":
                     self.pl_stats.update(msg[1])
@@ -13092,7 +13285,7 @@ class App(tk.Tk):
                     self._log(f"{label}: {detail}  (used {used}; {secs // 60}m {secs % 60}s)",
                               GREEN if label == "MATCH FOUND" else color, kind="pl")
                     self._alert("Run route", label, detail, self.pl_stats.get("hits", 0))
-                    self.clog.end_run(label, self.pl_stats.get("hits", 0))
+                    self.clog.end_run(label, self.pl_stats.get("hits", 0) - self.pl_stats.get("had", 0))
                     self._run_finished()
                 elif kind == "sc_row":
                     self._sc_add_row(msg[1])

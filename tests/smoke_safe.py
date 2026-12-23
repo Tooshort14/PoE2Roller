@@ -69,9 +69,12 @@ a.vars["rx_saved"].set('{"Mine": {"mode": "Own", "text": "\\"maximum life\\""}}'
 a._rx_saved_refresh(select="Mine"); a._rx_load_saved()
 note = a.rx_saved_note.config.call_args.kwargs["text"]
 check("own regex" in note and "roller" not in note, ("no word of the rollers here", note))
+a._omens = {"Omen": True}
 for name, args in (("_copy_at", (1, 2, {})), ("_click_at", (1, 2, "left", {})), ("_apply_orb", (1, 2, 3, 4, {})),
                    ("_use_chaos", ({},)), ("_hold_orb", ()), ("_drop_orb", (True,)), ("_send_chat", (["/hideout"],)),
-                   ("_read_result_raw", (1, 2, "", {})), ("_ctrl_click", (1, 2, {"dry_run": False}))):
+                   ("_read_result_raw", (1, 2, "", {})), ("_ctrl_click", (1, 2, {"dry_run": False})),
+                   ("_omen_switch", ("Omen", True, {"pos": {"Omen": (1, 2)}})), ("_omens_seen", ([], {})),
+                   ("_omens_off", (("DONE", "", ""), {"pos": {"Omen": (1, 2)}}))):
     try:
         getattr(a, name)(*args)
         check(False, f"{name} should refuse in Safe")

@@ -51,7 +51,8 @@ NAME={v:k for k,v in POS.items()}
 
 class Game:
     """A rough PoE2: the item under POS['Item']; right-click a stack picks it up, left-click on the item uses it.
-    Omens are toggled by right-click and used up by the next Exalted. adds: the mods new rolls bring, in order.
+    Omens are toggled by right-click, the next Exalted uses one up and the rest of the stack stays on (tried in the
+    game, 23 Dec 2026). adds: the mods new rolls bring, in order.
     broke: the game ignores every use (out of currency)."""
     def __init__(s, rarity="Normal", mods=(), adds=(), broke=False, frac=()):
         s.rarity=rarity; s.mods=list(mods); s.adds=list(adds); s.held=None; s.omen=None; s.uses=[]
@@ -84,7 +85,7 @@ class Game:
         elif cur=="Regal Orb": s.rarity="Rare"; s.mods.append(s.roll())
         elif cur=="Exalted Orb":
             side="Prefix" if s.omen=="Omen of Sinistral Exaltation" else None
-            s.omen=None; s.mods.append(s.roll(side))
+            s.omens-=bool(s.omen); s.omen=s.omen if s.omens>0 else None; s.mods.append(s.roll(side))
         elif cur=="Chaos Orb":
             s.mods.remove(free[-1]); s.mods.append(s.roll())
         elif cur=="Orb of Annulment": s.mods.remove(free[-1])
@@ -94,7 +95,7 @@ class Game:
         n=NAME.get(at)
         if n=="Item": clip["t"]=s.text()
         elif n and n.startswith("Omen") and s.omens>0:
-            clip["t"]="Item Class: Omen\nRarity: Currency\n"+n+"\n--------\nStack Size: 3/10\n"
+            clip["t"]="Item Class: Omen\nRarity: Currency\n"+n+"\n--------\nStack Size: %d/99\n"%s.omens
         elif n and not n.startswith("Omen") and s.orbs>0:
             clip["t"]="Item Class: Stackable Currency\nRarity: Currency\n"+n+"\n--------\nStack Size: 20/20\n"
 GAME=Game()
@@ -155,8 +156,9 @@ check(any(x[0]=="log" and "skipped" in x[1] for x in msgs), "the skip is logged"
 # 3. omen is activated right before the orb
 d,_=run(Game("Rare",[P1,S1,S2],adds=[S3,HIT]),[S("Exalted",omen="Sinistral Exaltation (prefix)")])
 clicks=[(x[1],NAME.get(x[2])) for x in actions if x[0]=="click"]
-check(d[1]=="MATCH FOUND" and clicks==[("right","Omen of Sinistral Exaltation"),("right","Exalted Orb"),("left","Item")],
-      "omen right-click, then orb, then item")
+check(d[1]=="MATCH FOUND" and clicks==[("right","Omen of Sinistral Exaltation"),("right","Exalted Orb"),("left","Item"),
+      ("right","Omen of Sinistral Exaltation")] and GAME.omen is None,
+      "omen right-click, then orb, then item, and the rest of the omens off again")
 # 3b. out of omens: stops before the orb
 g=Game("Rare",[P1,S1,S2],adds=[S3,HIT]); g.omens=0
 d,_=run(g,[S("Exalted",omen="Sinistral Exaltation (prefix)")])

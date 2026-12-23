@@ -455,6 +455,34 @@ def run_slots(steps):
     return out
 
 
+def omen_on(data, size):
+    """Does the game's red border lie around the middle of this picture, so is the omen there switched on? data: size x size points of 4
+    bytes (blue, green, red, nothing), row by row. Looks left, right, up and down for a red line; with a neighbour's border only one of
+    them is there. Measured in the game (docs/crafting_mechanics.md, "Omens")."""
+    mid, near = size // 2, 8
+
+    def red(x, y):
+        i = (y * size + x) * 4
+        return data[i + 2] > 95 and data[i + 2] - data[i + 1] > 50 and data[i + 2] - data[i] > 60      # orange above, dark red below
+
+    def line(dx, dy):
+        for d in range(4, mid):
+            if sum(red(mid + dx * d + k * abs(dy), mid + dy * d + k * abs(dx)) for k in range(-near, near + 1)) >= 12:
+                return d
+        return 0
+
+    left, right, up, down = line(-1, 0), line(1, 0), line(0, -1), line(0, 1)
+    if not (left and right and down):
+        return False
+    wide = left + right                              # a cell is a square; the item's own text box can hide the upper line
+    return abs(up + down - wide) <= wide * 0.15 if up else down <= wide
+
+
+def points_changed(a, b, size):
+    """How many points of the lower half are different in two pictures of the same spot (the item's text box is above it)."""
+    return sum(abs(a[i] - b[i]) > 60 for i in range(size // 2 * size * 4 + 2, min(len(a), len(b)), 4))
+
+
 def item_state(text):
     """What a step needs to know about the copied item: rarity, prefixes/suffixes, how many of each can be
     removed (not fractured), how many a rare of it can hold, corrupted."""

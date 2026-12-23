@@ -3,7 +3,8 @@
 # there; a right-click on an item takes it off the mouse as well, and does nothing without one; a left-click on an item uses it;
 # without an orb that click picks the item up; when Shift goes up the orb is dropped; a skill on Shift closes the stash.
 # "deaf" are the left-clicks it misses (1 = the first), "slow" is how long an orb must be in hand before a click counts, "late" how
-# much later it gets to a click, at the place where the mouse is by then.
+# much later it gets to a click, at the place where the mouse is by then. "lag" is how long the server takes to answer a click: the orb
+# is off the mouse, the item and the stack change later ({left-click: ms}). "events" are things the player does: [(ms, function)].
 # Every run goes through the page's own start, so with the waits from Settings. Run: python tests/smoke_waits.py
 import json, os, queue
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -55,8 +56,9 @@ class Unknown:
     def take(s, orb): s.done = orb == "Scroll of Wisdom"; return s.done
     def text(s): return "Item Class: Rings\nRarity: Magic\nSapphire Ring\n--------\n" + ("Item Level: 80\n" if s.done else "Unidentified\n")
 class Game:
-    def __init__(s, item, deaf=(), slow=0, stop_at=0, then=None, skill=False, deaf_right=(), late=0, deaf_orb=()):
+    def __init__(s, item, deaf=(), slow=0, stop_at=0, then=None, skill=False, deaf_right=(), late=0, deaf_orb=(), lag=None, events=()):
         s.item, s.deaf, s.slow, s.stop_at, s.then = item, set(deaf), slow, stop_at, then     # then: what happens right after a right-click
+        s.lag, s.answers, s.events = lag or {}, [], sorted(events, key=lambda e: e[0])
         s.skill, s.closed, s.shifted, s.stray = skill, False, False, 0                       # skill: one on Shift. stray: clicks in the world
         s.rights, s.deaf_right = 0, set(deaf_right)                                          # right-clicks on the item, and the missed ones
         s.late, s.waiting, s.places = late, [], set()                                        # places: where it was clicked, stacks aside
@@ -69,6 +71,10 @@ class Game:
         s.ms += ms
         while s.waiting and s.waiting[0][0] <= s.ms:
             s.take(s.waiting.pop(0)[1])
+        while s.answers and s.answers[0][0] <= s.ms:
+            s.use(s.answers.pop(0)[1])
+        while s.events and s.events[0][0] <= s.ms:
+            s.events.pop(0)[1]()
     def click(s, b):
         s.rests.append(s.ms - s.moved)
         s.waiting.append((s.ms + s.late, b))
@@ -99,10 +105,18 @@ class Game:
             return
         if not s.hand:
             s.lifted |= "shift" not in s.keys
-        elif s.item.take(s.stacks[s.hand][0]):
-            s.used.append(s.stacks[s.hand][0]); s.stacks[s.hand][1] -= 1
-            if "shift" not in s.keys:
-                s.hand = None
+            return
+        due = max([s.ms + s.lag.get(s.lefts, 0)] + [t for t, _at in s.answers])          # the server answers one click after the other
+        if due > s.ms:
+            s.answers.append((due, s.hand))
+        elif not s.use(s.hand):
+            return                                                      # an orb that can't be used on it stays on the mouse
+        if "shift" not in s.keys:
+            s.hand = None
+    def use(s, at):
+        if s.item.take(s.stacks[at][0]):
+            s.used.append(s.stacks[at][0]); s.stacks[at][1] -= 1
+            return True
     def down(s, k):
         s.keys.add(k)
         if k == "shift":
@@ -148,8 +162,9 @@ for k, (x, y) in dict(orb=CHAOS, item=SPOT, ta_trans=TRANS, ta_trans2=TRANS2, ta
     a.vars[k + "_x"].set(x); a.vars[k + "_y"].set(y)
 a.vars["ta_mode"].set("single"); a.vars["wr_mode"].set("single"); a.vars["wr_table"].set("Waystones"); a.vars["wr_use_alch"].set(False)
 a.vars["wr_goal"].set("regex"); a.rxg["wr"].mode_changed(); a.rxg["wr"].set_text('"extra cold"')
-def run(start, game, **settings):
-    """start: the page's start. Returns (label, detail, the run's log, the numbers the page shows)."""
+def run(start, game, lifted=False, **settings):
+    """start: the page's start. lifted: the game picks the item up in this one. Returns (label, detail, the run's log, the numbers the
+    page shows)."""
     global GAME
     GAME = game
     for k, v in settings.items():
@@ -163,7 +178,7 @@ def run(start, game, **settings):
     done = next(x for x in out if x[0] in ("done", "ta_done", "wr_done", "pl_done"))
     shown = [x[1] for x in out if x[0] in ("used", "ta_stats", "wr_stats", "pl_stats")]
     label, detail = (done[2], done[4]) if done[0] == "done" else (done[1], done[3])
-    check(not game.lifted, ("the item stays where it is", label, detail))
+    check(game.lifted == lifted, ("the item stays where it is", label, detail))
     check(game.hand is None and not game.keys, ("nothing left on the mouse, no key down", label, detail, game.hand, game.keys))
     check(not game.stray, ("no click after the stash closed", label, detail, game.stray))
     check(len(game.places) < 2, ("only the stacks and the run's item are clicked", label, detail, game.places))
@@ -196,6 +211,26 @@ end, text, log, used = run(a._launch, game)
 check((end, used) == ("OUT OF ORBS", 1), ("the last orb of the stack", end, text, used))
 end, text, log, st = run(a._wr_launch, Game(Stone(same=2)))
 check((end, st["chaos"], len(GAME.used), log[0][:4]) == ("DONE", 5, 5, "DONE"), (end, text, st, GAME.used, log))
+# ---- the server answers late: the click counted all the same, so a hit is never rolled over and no orb is left out of the count ----
+PAGES = ((a._launch, lambda: Bow(3), 3, {"keep_orb": False}), (a._launch, lambda: Bow(3), 3, {"keep_orb": True}),
+         (a._ta_launch, lambda: Bow(white=True), 2, {"keep_orb": False}), (a._wr_launch, Stone, 3, {}))
+for start, thing, hit, sets in PAGES:
+    for wait in (1500, 2900, 3100, 3300, 3500) + (() if sets.get("keep_orb") else (3700, 3900, 4100)):
+        for nth in range(1, hit + 1):
+            end, text, log, st = run(start, Game(thing(), lag={nth: wait}), **sets)
+            used = st if start == a._launch else st["trans"] + st["augs"] if start == a._ta_launch else st["chaos"]
+            check((end in ("MATCH FOUND", "HIT", "DONE"), len(GAME.used), used) == (True, hit, hit),
+                  ("late, not missed", start.__name__, sets, wait, nth, end, text, used, GAME.used))
+            check(not any("missed" in x.lower() for x in log), ("nothing was missed", log))
+# once an answer came that late, the app waits longer for each roll of that run: the next one may be later still
+end, text, log, used = run(a._launch, Game(Bow(3), lag={1: 3300, 3: 5000}), keep_orb=False)
+check((end, used, len(GAME.used)) == ("MATCH FOUND", 3, 3) and sum("late" in x for x in log) == 1, (end, used, GAME.used, log))
+end, text, log, used = run(a._launch, Game(Bow(3), lag={3: 3300}), max_chaos=3)
+check((end, used) == ("MATCH FOUND", 3), ("the player's maximum holds", end, used))
+end, text, log, used = run(a._launch, Game(Bow(9), lag={3: 3300}), max_chaos=3)
+check((end, used, len(GAME.used)) == ("STOPPED", 3, 3) and "maximum" in text, ("and never one orb more", end, used, GAME.used))
+check(a.vars["verify_ms"].get() == 1500, "the player's setting stays as it is")
+a.vars["max_chaos"].set(100)
 # the player presses Stop between the two clicks: the orb doesn't stay on the mouse, where the next click would use it
 for start in (a._launch, a._ta_launch, a._wr_launch):
     end, text, log, st = run(start, Game(Stone() if start == a._wr_launch else Bow(white=start == a._ta_launch), then=a.stop_event.set))
@@ -257,6 +292,16 @@ GAME = game = Game(Bow(5), deaf_orb={1})
 a._launch()
 done = [x for x in iter(lambda: a.q.get_nowait() if not a.q.empty() else None, None) if x[0] == "done"][0]
 check(done[2] == "ERROR" and game.lifted and (game.rights, game.lefts) == (0, 1), (done, game.rights, game.lefts))
+# no orb was used by that click, so it isn't counted: not on the page, not in the text (found 23 Dec 2026)
+steps = [{"kind": "Chaos", "tier": "Orb", "omen": "None", "repeat": "Until a stat lands", "max": 9}]
+def route():
+    a._pl_run(dict(a._waits(), max_total=50, need=1, dry_run=False, pos={"Item": SPOT, "Chaos Orb": CHAOS}), steps, [phys])
+for start, thing in ((a._launch, lambda: Bow(9)), (route, lambda: Bow(9)), (a._wr_launch, Stone), (a._ta_launch, lambda: Bow(white=True))):
+    for nth in (1, 2):
+        end, text, log, st = run(start, Game(thing(), deaf_orb={nth}), lifted=True)
+        shown = st if start == a._launch else st["trans"] + st["augs"] if start == a._ta_launch else st["total"] if start == route else st["chaos"]
+        check((end, shown, len(GAME.used)) == ("ERROR", nth - 1, nth - 1) and "isn't counted" in text, (start.__name__, nth, end, text, st))
+        check(start != route or st["used"] == ({"Chaos Orb": 1} if nth == 2 else {}), st)
 # Stop while the app takes the orb off, with the longest wait a player can set: the run ends at once
 class Halt(Game):
     def take(s, b):
@@ -340,9 +385,6 @@ end, text, log, st = run(a._ta_launch, Game(Bow(white=True), {1, 2, 3}), ta_mode
 check((end, st["trans"]) == ("STOPPED", 0) and "3 times in a row" in text and not any("stack" in x for x in log), (end, text, log, st))
 
 # ---- a planner route stops, as before, and the bench's scroll too: with nothing on the mouse ----
-steps = [{"kind": "Chaos", "tier": "Orb", "omen": "None", "repeat": "Until a stat lands", "max": 9}]
-def route():
-    a._pl_run(dict(a._waits(), max_total=50, need=1, dry_run=False, pos={"Item": SPOT, "Chaos Orb": CHAOS}), steps, [phys])
 end, text, log, st = run(route, Game(Bow(3)))
 check(end == "MATCH FOUND" and len(GAME.used) == 3, (end, text))
 end, text, log, st = run(route, Game(Bow(3), {2}))
@@ -368,6 +410,63 @@ try:
 except m.BN.Stop:
     check(GAME.lifted and not GAME.rights and not a._in_hand, ("no more clicks where the item was", GAME.rights))
 
+# ---- a tablet that can't hold more mods isn't a missed click: no advice on the waits (found 23 Dec 2026) ----
+class Slab(Stone):
+    """A rare tablet with room for so many mods."""
+    def __init__(s, room): s.room, s.mods, s.n = room, 1, 0
+    def take(s, orb):
+        s.n += orb == "Chaos Orb"
+        if orb == "Exalted Orb" and s.mods < s.room:
+            s.mods += 1
+            return True
+        return orb == "Chaos Orb"
+    def text(s):
+        return ("Item Class: Tablet\nRarity: Rare\nLegendary Rite\nIrradiated Tablet\n--------\nItem Level: 66\n--------\n"
+                + "".join(mod("Prefix", "Challenger's", 1, f"{10 + s.n + k}% increased Gold found in Map") for k in range(s.mods)))
+EXALT = (90, 20)
+class Slabs(Game):
+    def __init__(s, *x, **k): super().__init__(*x, **k); s.stacks[EXALT] = ["Exalted Orb", 20]
+a.vars["wr_exalt_x"].set(EXALT[0]); a.vars["wr_exalt_y"].set(EXALT[1])
+a.vars["wr_table"].set("Tablet"); a.vars["wr_goal"].set("stats"); a.rxg["wr"].mode_changed()
+a.rx_sel["Tablet"] = {a.mapmods["Tablet"].fams[0]["key"]: "want"}
+end, text, log, st = run(a._wr_launch, Slabs(Slab(2)), wr_use_exalt=True)
+check((end, st["exalt"], GAME.used) == ("STOPPED", 1, ["Exalted Orb"]) and "2, 3 or 4 mods" in text, (end, text, st))
+check(not any("Missed clicks" in x for x in log), ("the tablet is full: the waits are fine", log))
+a.vars["wr_use_exalt"].set(False); a.vars["wr_table"].set("Waystones"); a.vars["wr_goal"].set("regex"); a.rxg["wr"].mode_changed()
+
+# ---- paused: the item is looked at again before the next orb, on every page (waystones didn't; found 23 Dec 2026) ----
+def by_hand(what, n):
+    """After n orbs the player pauses the run, does something by hand and presses Resume."""
+    did = []
+    def f():
+        if len(GAME.used) >= n and not did:
+            did.append(GAME.ms); a.pause_event.set()
+        elif did and did[-1] and GAME.ms - did[-1] > 6000:
+            what(); did.append(0); a.pause_event.clear()
+    return [(k * 200, f) for k in range(1, 400)]
+def own_orb(): GAME.item.take("Chaos Orb")
+for deaf in ((), {3}):
+    end, text, log, st = run(a._wr_launch, Game(Stone(), deaf, events=by_hand(own_orb, 2)))       # the third roll is the hit
+    check((end, st["chaos"], len(GAME.used), GAME.item.n) == ("DONE", 2, 2, 3), ("the player's own orb brought the hit", deaf, end, text, st, GAME.item.n))
+    end, text, log, used = run(a._launch, Game(Bow(3), deaf, events=by_hand(own_orb, 2)))
+    check((end, used, GAME.item.n) == ("MATCH FOUND", 2, 3), ("Chaos spam, as before", end, text, used))
+class Other(Bow):
+    def text(s): return super().text().replace("Item Class: Bows", "Item Class: Rings")
+def swap(): GAME.item = Other(99)
+for start, thing in ((a._launch, lambda: Bow(9)), (a._wr_launch, Stone), (route, lambda: Bow(9))):
+    end, text, log, st = run(start, Game(thing(), events=by_hand(swap, 1)))
+    check(end in ("ERROR", "SKIPPED", "WRONG ITEM") and GAME.item.n == 0, ("another item lies there now: no orb on it", start.__name__, end, text, GAME.item.n))
+
+# ---- a dry run uses nothing, so it counts nothing ----
+a.vars["dry_run"].set(True)
+end, text, log, st = run(a._wr_launch, Game(Stone()))
+check((end, st["chaos"], st["alch"], GAME.lefts) == ("DRY RUN DONE", 0, 0, 0) and not any("Chaos" in x and "Gave up" in x for x in log), (end, text, st, log))
+end, text, log, st = run(a._ta_launch, Game(Bow(white=True)), ta_mode="single")
+check((end, st["trans"], st["augs"], GAME.lefts) == ("DRY RUN DONE", 0, 0, 0), (end, text, st))
+end, text, log, used = run(a._launch, Game(Bow(9)))
+check((end, used, GAME.lefts) == ("DRY RUN DONE", None, 0), (end, text, used))
+a.vars["dry_run"].set(False)
+
 # ---- the craft log counts orbs that were used ----
 import tempfile
 log = m.CL.CraftLog(tempfile.mkdtemp())
@@ -391,6 +490,44 @@ check(logged(a._launch, Game(Bow(5))) == ("Chaos spam", "Bows", "Warmonger Bow",
 a.targets, a.ta_targets = spam
 a.vars["ta_need"].set("1"); a.vars["est_variant"].set("")
 
+# items that had the mods before the first orb aren't crafts, for the average per finished item (a grid with finished ones in it)
+a.vars["wr_mode"].set("stash"); a.wr_cells["stash"] = {(0, 0), (0, 1)}; a.vars["wr_on_hit"].set("Continue")
+class Two(Game):
+    """A finished waystone in the first cell, one to roll in the second."""
+    def __init__(s): super().__init__(Stone()); s.done = Stone(); s.done.n = 3; s.todo = s.item
+    def click(s, b): s.item = s.done if s.at == (300, 400) else s.todo; super().click(b)
+    def down(s, k): s.item = s.done if s.at == (300, 400) else s.todo; super().down(k)
+end, text, log, st = run(a._wr_launch, Two())
+check((st["good"], st["had"], st["chaos"]) == (2, 1, 3), (end, text, st))
+ended = []
+real_after, a.clog.end_run = a.after, lambda label, hits=0: ended.append(hits)
+a.q.put(("wr_stats", st)); a.q.put(("wr_done", "DONE", m.ACCENT, "")); a.after = lambda *x: None; a._poll()
+check(ended == [1], ("one was crafted", ended))
+a.pl_stats = {}; a.q.put(("pl_stats", {"hits": 3, "had": 2})); a.q.put(("pl_done", "DONE", m.ACCENT, "")); a._poll()
+check(ended == [1, 1], ("a route over a tab, too", ended))
+del a.clog.end_run
+a.after = real_after
+a.vars["wr_mode"].set("single")
+# the luck card goes by the stats the run was for, also when the player picks others while it runs
+a.vars["need"].set("1"); cards = []; a._luck_show = cards.append
+tries = lambda mean: {"mean": mean, "median": mean, "p90": mean * 2, "floor": None, "hits": 100, "capped": 0, "runs": [mean / 2] * 50 + [mean * 2] * 50,
+                      "cut": [], "own": False}
+a._est_res, a.vars["item_class"], other = tries(80), type(a.vars["item_class"])(value="Bows"), AX.Target(phys.family, ("T1", "T2"))
+def pick_another(): a.targets, a._est_res = [other], tries(4000)
+for change in (False, True):
+    a.targets, a._est_res = [phys], tries(80)
+    end, text, log, used = run(a._launch, Game(Bow(5), events=[(4000, pick_another)] if change else ()))
+    a._luck_after_chaos(used, end)
+    check("Average: 80 " in cards[-1]["sub"] and cards[-1]["share"] == 1.0, ("the run's own goal", change, cards[-1]))
+a.targets, a._est_res = [phys], None                    # not worked out yet at the start: the result for the same stats counts
+end, text, log, used = run(a._launch, Game(Bow(5), events=[(4000, lambda: setattr(a, "_est_res", tries(80)))]))
+a._luck_after_chaos(used, end)
+check("Average: 80 " in cards[-1]["sub"], cards[-1])
+run(a._launch, Game(Bow(5), events=[(4000, pick_another)]))
+a._chaos_tier("Greater"); a._luck_after_chaos(5, "MATCH FOUND")
+check(cards[-1]["share"] is None and "Average" not in cards[-1]["sub"], ("another orb and other stats: unknown, no guess", cards[-1]))
+a.vars["est_chaos_tier"].set("Orb"); a.targets = [phys]
+
 # ---- the player's own waits ----
 D = m.DEFAULTS
 check((D["aim_ms"], D[A], D["action_max"], D["hold_ms"], D["copy_ms"], D["verify_ms"]) == (30, 120, 360, 50, 150, 1500), "the normal ones")
@@ -410,6 +547,8 @@ a.check_hovered()
 check(GAME.held_for == [200], ("F6 too", GAME.held_for))
 GAME = Game(Bow()); a._ctrl_click(*SPOT, dict(a._waits(), dry_run=False))
 check(GAME.rests == [290] and not GAME.keys, ("Ctrl+click: the wait before the click, and Ctrl as long as the copy keys", GAME.rests))
+# the log advises a number for the first box, so that one takes what the second one does
+check(m.WAITS[A][1] == m.WAITS["action_max"][1], m.WAITS)
 # numbers no run can use
 for k, v, want in (("aim_ms", -5, 10), (A, 0, 10), ("hold_ms", -1, 10), ("verify_ms", 10 ** 9, 5000), ("copy_ms", "", 150)):
     old = a.vars[k].get(); a.vars[k].set(v)
@@ -425,6 +564,7 @@ def saved(**data):
 check(saved(action_ms=300) == (300, 900), "a slower PC keeps room to go up")
 check(saved(action_ms=120) == (120, 360) and saved(action_ms=60) == (60, 360), "the normal one is enough")
 check(saved(action_ms=2000) == (2000, 5000), "never more than the box takes")
+check(saved(action_ms=3000) == (3000, 5000), "a number the log can advise")
 check(saved(action_ms=300, action_max=300) == (300, 300), "chosen by the player: kept")
 m.time.sleep, m.threading.Thread = real_nap, real_thread
 print(ok, "checks passed")

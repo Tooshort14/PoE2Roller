@@ -36,6 +36,15 @@ mc = CL.mod_counts(rolls)
 check(mc[("Bows", "Prefix", "Merciless", "1")] == 1 and mc[("Bows", "Suffix", "of Renown", "2")] == 3, "mod counts")
 check(CL.mods_of('{ Fractured Prefix Modifier "Merciless" (Tier: 1) — x }') == [("Prefix", "Merciless", 1)],
       "fractured headers read")
+# the averages (found 23 Dec 2026): an item that had the stats already is no craft of 0 orbs, and "Stop at" is part of the goal
+log.start_run("Chaos spam", "Bows", "", "T1 phys", 1, 50)
+log.end_run("MATCH FOUND", 1)
+check(len(log.runs()) == 2, "a finished item under the position: nothing was crafted, so no row")
+old_row = dict(runs[0], uses="0", hits="1")
+check(CL.summary(runs + [old_row])[0]["per_hit"] == 4.0, "rows like that from older versions don't count either")
+two = [dict(runs[0], goal="T1 phys + T1 speed", need="1", uses="20", hits="1")] * 5 + [dict(runs[0], goal="T1 phys + T1 speed", need="2", uses="300", hits="0")]
+rows = {g["goal"]: (g["runs"], g["per_hit"]) for g in CL.summary(two)}
+check(rows == {"T1 phys + T1 speed (stop at 1)": (5, 20.0), "T1 phys + T1 speed (stop at 2)": (1, None)}, rows)
 log.enabled = False
 log.roll("x", "y", B, B)
 check(len(log.rolls()) == 5, "logging off writes nothing")
