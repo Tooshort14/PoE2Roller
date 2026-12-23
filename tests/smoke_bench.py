@@ -117,6 +117,25 @@ check({(s.goes_in, s.comes_out) for s in swaps} == {("3 × Emerald, rare", "a ne
                                                     ("3 × Emerald, rare", "a new one, item level 55")}, [vars(s) for s in swaps])
 swaps, left = plan(CHARM, CHARM.replace("Examiner's", "Sapper's"), CHARM)
 check(len(swaps) == 1 and swaps[0].goes_in == "3 × Thawing Charm, magic", swaps)
+# a Wombgift has an item level and doesn't stack: 79 + 80 + 80 made a level 79 one of another type (tried in the game)
+gift = lambda name, level, blood, item: f"""Item Class: Wombgifts
+Rarity: Currency
+{name} Wombgift
+--------
+Item Level: {level}
+Requires {blood} Hiveblood
+--------
+Can grow into a {item} on the Genesis Tree
+--------
+Place this item into the {item.lower()} womb on the Genesis Tree. Right click to retrieve from the Genesis Tree."""
+BANDED, SIGNET, LOW = gift("Banded", 79, 846, "Belt"), gift("Signet", 80, 1023, "Ring"), gift("Signet", 79, 952, "Ring")
+check(BN.look(SIGNET).stack is None and BN.look(SIGNET).ilvl == 80 and not BN.look(SIGNET).why, vars(BN.look(SIGNET)))
+swaps, left = plan(LOW, SIGNET, SIGNET, BANDED)
+check(len(swaps) == 1 and (swaps[0].goes_in, swaps[0].comes_out, swaps[0].times) == (
+      "3 × Signet Wombgift", "a random Wombgift, item level 79", 1), [vars(s) for s in swaps])
+check([(t.name, w) for t, w in left] == [("Banded Wombgift", "no three of them")], left)
+swaps, left = plan(LOW, SIGNET, SIGNET, SIGNET)
+check(swaps[0].comes_out == "a random Wombgift, item level 80" and [t.ilvl for t, _w in left] == [79], "the lowest one stays")
 # uniques: three of the same one, and the player ticks them himself
 UNI = real("Arakaali's Gift")
 swaps, left = plan(UNI, UNI, UNI.replace("Arakaali's Gift", "Beira's Anguish"), UNI)

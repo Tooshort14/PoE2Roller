@@ -48,9 +48,10 @@ class Bench:
     still show the old state after something moved there. dead: base types whose button stays dark."""
 
     def __init__(s, inv, is_open=True, lag=0, dead=(), make=None, slots=(None, None, None), out=None, deaf=(), drop=None,
-                 blink=False, tail=False):
+                 blink=False, tail=False, hide=False):
         s.inv, s.slots, s.out, s.open, s.lag, s.dead = dict(inv), list(slots), out, is_open, lag, dead
         s.make, s.deaf = make or [], deaf                    # deaf: which clicks the game misses (0 = the first)
+        s.looks, s.hide = 0, hide                            # hide: what's left in the slots after a Reforge can't be read
         s.tail = tail                                        # which slot Reforge takes a stackable from first: nobody knows
         s.found, s.blink, s.clicked = False, blink, False    # blink: the first look after a click shows nothing
         s.drop = drop                                        # something else that lands in the inventory during the run
@@ -164,8 +165,11 @@ class Bench:
             if len(inside) < 3:
                 return
             s.slots = [None] * 3
-            out = way(t.tier + 1) if t.tier else ring(n=s.forged, seen=False) if t.cls == "Rings" else tablet(min(10, sum(x.uses for x in inside)), t.base.split()[0], seen=False,
-                                                        n=s.forged % 9)
+            if t.cls == "Wombgifts":
+                out = min((x.text for x in inside), key=lambda x: BN.look(x).ilvl).replace("Signet", "Banded")
+            else:
+                out = way(t.tier + 1) if t.tier else ring(n=s.forged, seen=False) if t.cls == "Rings" else \
+                    tablet(min(10, sum(x.uses for x in inside)), t.base.split()[0], seen=False, n=s.forged % 9)
         s.out, s.forged = out, s.forged + 1
         s.moved(OUT)
         if s.drop:
@@ -174,6 +178,9 @@ class Bench:
 
     def copy(s):
         s.seen.add(s.what()[1])
+        s.looks += 1
+        if s.hide and s.forged and s.what()[0] == "slot":
+            return
         blind, s.clicked = s.blink and s.clicked, False
         if blind:
             return
@@ -288,6 +295,22 @@ for tail in (False, True):
         want = [stack("Iron Rune", forged)] + [stack("Lesser Iron Rune", rest)] * bool(rest)
         check(GAME.forged == forged and sorted(GAME.inv.values()) == want and not any(GAME.slots), (sizes, tail, GAME.inv, GAME.slots))
         check(status()[0] == "DONE" and a.bn_stats["used"] == 3 * forged, (sizes, status(), a.bn_stats))
+
+# nothing goes in (tried in the game with the bench closed): it says so after a few looks, not after half a minute
+read({(0, 0): stack("Lesser Iron Rune", 3)}, deaf=range(99))
+GAME.looks = 0
+run()
+check(status()[0] == "STOPPED" and "stay in your inventory" in status()[1] and len(GAME.log) == 2, (status(), GAME.log))
+check(GAME.looks <= 22, ("looks before it stops", GAME.looks))
+# what's left of a stack can't be found in the slots: never "done" with something still in there
+read({(0, 0): stack("Lesser Iron Rune", 4)}, hide=True)
+run()
+check(GAME.forged == 1 and any(GAME.slots) and status()[0] == "STOPPED" and "still in the bench" in status()[1], (GAME.slots, status()))
+# Wombgifts: single items, though the game calls them currency
+gift = lambda n: f"Item Class: Wombgifts\nRarity: Currency\nSignet Wombgift\n--------\nItem Level: {n}\nRequires 952 Hiveblood"
+read(col(gift(79), gift(80), gift(80), gift(80)))
+run()
+check(GAME.forged == 1 and GAME.inv == {(0, 0): gift(79), (1, 0): gift(80).replace("Signet", "Banded")}, GAME.inv)
 
 # a slow game: the item shows in the slot a moment later, and so does the new one
 read(THREE, lag=2)

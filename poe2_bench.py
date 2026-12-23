@@ -102,9 +102,11 @@ def look(text, cell=None, raw=None):
     t.tier = int(m.group(1)) if m else None
 
     if t.rarity not in _RARITIES:
-        t.key = ("stack", t.name)
         t.why = "" if _made(t.name) else "no recipe the app knows"
-        t.stack, t.most = t.stack or 1, t.most or 1
+        if t.ilvl and not t.stack:                             # a Wombgift: a single item with an item level
+            t.key = (t.cls, t.name)
+        else:
+            t.key, t.stack, t.most = ("stack", t.name), t.stack or 1, t.most or 1
         return t
     marks = {l.lower() for l in lines}
     t.stack = t.most = None
@@ -155,6 +157,8 @@ def _swap(things):
     t = things[0]
     if t.cls == "Waystones":
         return Swap(things, f"{SLOTS} × Waystone (Tier {t.tier})", f"a Tier {t.tier + 1} waystone")
+    if t.rarity not in _RARITIES:
+        return Swap(things, f"{SLOTS} × {t.name}", f"{_made(t.name)}, item level {min(x.ilvl for x in things)}")
     unique = t.rarity == "Unique"
     goes = f"{SLOTS} × {t.name if unique else t.base}, {t.rarity.lower()}"
     if t.cls == "Tablet":
@@ -291,7 +295,7 @@ class Run:
         doesn't fit goes to an empty slot (tried in the game), so there the amounts have to add up."""
         if t.stack is None:
             return self._same(t, self._until(self.slots[i], lambda text: self._same(t, text)))
-        for _ in range(self.LOOKS):
+        for _ in range(2):                              # each time all three slots, so that's enough for a slow game
             if self._amount(t.name, total) >= total:
                 return True
             self.hands.wait(80)
@@ -341,6 +345,8 @@ class Run:
                 if cell and self._until(self.cells[cell], bool, 2):
                     self.taken[cell] = True
                     self.stacks.add(cell)
+        if n > 0:
+            raise Stop("STOPPED", "Something is still in the bench. Take it out by hand, then read your items again.")
 
     def _reforge(self):
         """Clicks Reforge and reads the new item. '' when the button did nothing."""
