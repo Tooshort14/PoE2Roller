@@ -37,7 +37,7 @@ m.CONFIG_FILE = os.path.join(tempfile.mkdtemp(), "config.json")           # noth
 a = m.App()
 a.clog.enabled = False
 a._sleep = lambda ms: None                    # the fake games answer at once
-m.send_copy = lambda: pg.hotkey("ctrl", "alt", "c")
+m.send_copy = lambda *hold: pg.hotkey("ctrl", "alt", "c")
 m.COST_ORBS = 400_000                         # the cost of the goals here needs far fewer
 
 # ---------------------------------------------------------------- the switch and the card

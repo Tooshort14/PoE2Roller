@@ -1,0 +1,318 @@
+# When the game misses a click, and the waits players set for it (Settings > Clicking and reading; 23 Dec 2026).
+# The fake game does what the real one did that day: a right-click on a stack takes an orb in hand, or puts back the one that is
+# there; a left-click on an item uses it; without an orb that click picks the item up; when Shift goes up the orb is dropped.
+# "deaf" are the left-clicks it misses (1 = the first), "slow" is how long an orb must be in hand before a click counts.
+# Every run goes through the page's own start, so with the waits from Settings. Run: python tests/smoke_waits.py
+import json, os, queue
+HERE = os.path.dirname(os.path.abspath(__file__))
+__file__ = os.path.join(HERE, "smoke_chaos.py")
+exec(open(__file__).read().split("a=m.App()")[0])
+_tools = open(os.path.join(HERE, "smoke_tools.py"), encoding="utf-8").read()
+exec(_tools[_tools.index("FIRE ="):_tools.index("ORBS =")])               # waystone mods and what each Chaos Orb brings
+AX = m.AX
+ok = 0
+def check(c, msg):
+    global ok
+    if not c:
+        print("FAIL", msg); raise SystemExit(1)
+    ok += 1
+
+CHAOS, TRANS, TRANS2, AUG, SCROLL, SPOT, OMEN = (10, 20), (30, 20), (40, 20), (50, 20), (60, 20), (300, 400), (70, 20)
+def mod(affix, name, tier, line): return '{ %s Modifier "%s" (Tier: %d) }\n%s\n' % (affix, name, tier, line)
+class Bow:
+    """A rare bow (Chaos Orbs, a hit after `hit` of them) or a white one (Transmutation, then Augmentation brings the hit)."""
+    def __init__(s, hit=5, white=False, same=()): s.hit, s.n, s.rarity, s.same = hit, 0, "Normal" if white else "Rare", same
+    def take(s, orb):
+        fits = {"Chaos Orb": s.rarity == "Rare", "Orb of Transmutation": s.rarity == "Normal",
+                "Orb of Augmentation": s.rarity == "Magic" and s.n == 1}[orb]
+        s.n += fits
+        s.rarity = "Magic" if fits and orb == "Orb of Transmutation" else s.rarity
+        return fits
+    def text(s):
+        good = mod("Prefix", "Merciless", 1, "175(170-179)% increased Physical Damage")
+        speed = mod("Suffix", "of Renown", 2, "15(14-16)% increased Attack Speed")
+        if s.rarity == "Rare":
+            now = s.n - sum(x <= s.n for x in s.same)                   # same: the orbs (1 = the first) that bring the same roll again
+            mods = good if s.n >= s.hit else mod("Prefix", "Heavy", 6, f"{75 + now % 15}(75-89)% increased Physical Damage")
+        else:
+            mods = ["", speed, speed + good][s.n]
+        name = "Doom Song\nWarmonger Bow" if s.rarity == "Rare" else "Warmonger Bow"
+        return f"Item Class: Bows\nRarity: {s.rarity}\n{name}\n--------\nItem Level: 82\n--------\n{mods}"
+class Stone:
+    def __init__(s, same=0): s.n, s.same = 0, same                      # same: so many Chaos Orbs bring the same mods again first
+    def take(s, orb):
+        s.same -= 1
+        s.n += s.same < 0
+        return True
+    def text(s):
+        return ("Item Class: Waystones\nRarity: Rare\nWaystone (Tier 15)\n--------\nWaystone Tier: 15\n--------\nItem Level: 79\n--------\n"
+                + "".join(f'{{ Prefix Modifier "X" }}\n{l}\n' for l in ROLLS[s.n % len(ROLLS)]))
+class Unknown:
+    done = False
+    def take(s, orb): s.done = orb == "Scroll of Wisdom"; return s.done
+    def text(s): return "Item Class: Rings\nRarity: Magic\nSapphire Ring\n--------\n" + ("Item Level: 80\n" if s.done else "Unidentified\n")
+class Game:
+    def __init__(s, item, deaf=(), slow=0, stop_at=0, then=None):
+        s.item, s.deaf, s.slow, s.stop_at, s.then = item, set(deaf), slow, stop_at, then     # then: what happens right after a right-click
+        s.stacks = {CHAOS: ["Chaos Orb", 20], TRANS: ["Orb of Transmutation", 20], TRANS2: ["Orb of Transmutation", 20],
+                    AUG: ["Orb of Augmentation", 20], SCROLL: ["Scroll of Wisdom", 20], OMEN: ["Omen of Whittling", 20]}
+        s.at, s.keys, s.hand, s.lifted, s.ms, s.since, s.lefts, s.used = (0, 0), set(), None, False, 0, 0, 0, []
+        s.rests, s.held_for, s.moved, s.c_down = [], [], 0, 0
+    def click(s, b):
+        s.rests.append(s.ms - s.moved)
+        if b == "right":
+            s.hand, s.since = None if s.hand else s.at if s.stacks[s.at][1] else None, s.ms
+            if s.then:
+                s.then()
+            return
+        s.lefts += 1
+        if s.lefts == s.stop_at:
+            a.stop_event.set()
+        if s.lefts in s.deaf or s.hand and s.ms - s.since < s.slow:
+            return
+        if not s.hand:
+            s.lifted |= "shift" not in s.keys
+        elif s.item.take(s.stacks[s.hand][0]):
+            s.used.append(s.stacks[s.hand][0]); s.stacks[s.hand][1] -= 1
+            if "shift" not in s.keys:
+                s.hand = None
+    def down(s, k):
+        s.keys.add(k)
+        if k == "c":
+            s.c_down = s.ms
+            if s.at in s.stacks:
+                if s.stacks[s.at][1]:                                   # an empty cell copies nothing
+                    clip["t"] = "Item Class: Stackable Currency\nRarity: Currency\n%s\n--------\nStack Size: %d/20\n" % tuple(s.stacks[s.at])
+            elif not s.lifted:
+                clip["t"] = s.item.text()
+    def up(s, k):
+        if k == "c" and k in s.keys:
+            s.held_for.append(round(s.ms - s.c_down))
+        if k == "shift" and k in s.keys:                                # an "up" without a "down" before it does nothing
+            s.hand = None
+        s.keys.discard(k)
+def go_to(x, y, **k): GAME.at, GAME.moved = (x, y), GAME.ms
+def nap(ms):
+    GAME.ms += ms
+    if a.stop_event.is_set():
+        raise m._Stopped()
+pg.moveTo, pg.click = go_to, lambda button="left": GAME.click(button)
+pg.keyDown, pg.keyUp = lambda k: GAME.down(k), lambda k: GAME.up(k)
+class Now:
+    """A run in the test's own thread."""
+    def __init__(s, target=None, args=(), daemon=None): s.go = lambda: target(*args)
+    def start(s): s.go()
+    def is_alive(s): return False
+a = m.App()
+a._sleep = nap
+real_nap, real_thread = m.time.sleep, m.threading.Thread
+m.time.sleep, m.threading.Thread = lambda s: setattr(GAME, "ms", GAME.ms + s * 1000), Now
+phys = AX.Target(a.affixes.family("Bows", "Prefix", "LocalPhysicalDamagePercent"), ("T1",))
+a.targets, a.ta_targets = [phys], [phys]
+for k, (x, y) in dict(orb=CHAOS, item=SPOT, ta_trans=TRANS, ta_trans2=TRANS2, ta_aug=AUG, ta_item=SPOT, wr_chaos=CHAOS, wr_item=SPOT).items():
+    a.vars[k + "_x"].set(x); a.vars[k + "_y"].set(y)
+a.vars["ta_mode"].set("single"); a.vars["wr_mode"].set("single"); a.vars["wr_table"].set("Waystones"); a.vars["wr_use_alch"].set(False)
+a.vars["wr_goal"].set("regex"); a.rxg["wr"].mode_changed(); a.rxg["wr"].set_text('"extra cold"')
+def run(start, game, **settings):
+    """start: the page's start. Returns (label, detail, the run's log, the numbers the page shows)."""
+    global GAME
+    GAME = game
+    for k, v in settings.items():
+        a.vars[k].set(v)
+    while not a.q.empty():
+        a.q.get_nowait()
+    start()
+    out = []
+    while not a.q.empty():
+        out.append(a.q.get_nowait())
+    done = next(x for x in out if x[0] in ("done", "ta_done", "wr_done", "pl_done"))
+    shown = [x[1] for x in out if x[0] in ("used", "ta_stats", "wr_stats", "pl_stats")]
+    label, detail = (done[2], done[4]) if done[0] == "done" else (done[1], done[3])
+    check(not game.lifted, ("the item stays where it is", label, detail))
+    check(game.hand is None and not game.keys, ("nothing left on the mouse, no key down", label, detail, game.hand, game.keys))
+    return label, detail, [x[1] for x in out if x[0] == "log"], shown[-1] if shown else None
+
+# ---- Chaos spam: the game misses one click (in 0.18.0 the retry put the orb back and picked the item up) ----
+for keep in (False, True):
+    for deaf in ({1}, {3}, {2, 3}, {1, 4, 5}):
+        end, text, log, used = run(a._launch, Game(Bow(5), deaf), keep_orb=keep)
+        check((end, len(GAME.used), used) == ("MATCH FOUND", 5, 5) and "after 5 Chaos" in text,
+              ("goes on, and counts only orbs that were used", keep, deaf, end, text, GAME.used, used))
+end, text, log, used = run(a._launch, Game(Bow(5)), keep_orb=False)
+check(end == "MATCH FOUND" and not log, ("nothing to say when nothing was missed", log))
+end, text, log, used = run(a._launch, Game(Bow(5), {2}, stop_at=4))
+check((end, used, len(GAME.used)) == ("STOPPED", 3, 3), ("stopped right after the third orb was used: it counts", end, used, GAME.used))
+
+# an orb that brings the same roll again is used all the same: it counts, for the player's maximum too, and nothing was missed
+for keep in (False, True):
+    end, text, log, used = run(a._launch, Game(Bow(6, same=(2, 3))), keep_orb=keep)
+    check((end, used, len(GAME.used), log) == ("MATCH FOUND", 6, 6, []), (keep, end, text, used, log))
+    end, text, log, used = run(a._launch, Game(Bow(99, same=range(1, 50))), max_chaos=4)
+    check((end, used, len(GAME.used)) == ("STOPPED", 4, 4) and "maximum" in text, (keep, end, text, used, GAME.used))
+    end, text, log, used = run(a._launch, Game(Bow(6, same=(2,)), {2, 4}), max_chaos=100)
+    check((end, used, len(GAME.used)) == ("MATCH FOUND", 6, 6), ("both at once", keep, end, text, used))
+a.vars["keep_orb"].set(False)
+game = Game(Bow(9, same=(1,))); game.stacks[CHAOS][1] = 1
+end, text, log, used = run(a._launch, game)
+check((end, used) == ("OUT OF ORBS", 1), ("the last orb of the stack", end, text, used))
+end, text, log, st = run(a._wr_launch, Game(Stone(same=2)))
+check((end, st["chaos"], len(GAME.used), log[0][:4]) == ("DONE", 5, 5, "DONE"), (end, text, st, GAME.used, log))
+# the player presses Stop between the two clicks: the orb doesn't stay on the mouse, where the next click would use it
+for start in (a._launch, a._ta_launch, a._wr_launch):
+    end, text, log, st = run(start, Game(Stone() if start == a._wr_launch else Bow(white=start == a._ta_launch), then=a.stop_event.set))
+    check(end == "STOPPED" and not GAME.used and "right-click its stack" in text, (start.__name__, end, text))
+end, text, log, used = run(a._launch, Game(Bow(5), stop_at=2))
+check(end == "STOPPED" and "right-click" not in text, ("nothing was in hand", text))
+# the game missed the click, and the player stops because nothing happens: the orb is still there (run() checks the mouse)
+for start in (a._launch, a._ta_launch, a._wr_launch):
+    run(start, Game(Stone() if start == a._wr_launch else Bow(white=start == a._ta_launch), {1}, stop_at=1))
+# the same with the mouse in a screen corner (the emergency stop): no click and no move after it, but the orb goes
+def corner():
+    def refuse(*x, **k):
+        if pg.FAILSAFE:
+            raise FailSafeException()
+    pg.click = pg.moveTo = lambda *x, **k: (_ for _ in ()).throw(FailSafeException())
+    pg.keyDown, pg.keyUp = lambda k: (refuse(), GAME.down(k)), lambda k: (refuse(), GAME.up(k))
+end, text, log, used = run(a._launch, Game(Bow(5), then=corner))
+check(end == "ABORTED" and not GAME.used and pg.FAILSAFE, (end, text))
+pg.moveTo, pg.click = go_to, lambda button="left": GAME.click(button)
+pg.keyDown, pg.keyUp = lambda k: GAME.down(k), lambda k: GAME.up(k)
+
+# ---- F8 is also the game's screenshot key, and the game misses keys while it saves one: a run keeps F8 to itself ----
+class Kept(Exception): pass
+class Listener:
+    def suppress_event(s): raise Kept()
+class Data:
+    def __init__(s, vk): s.vkCode = vk
+DOWN, UP, F8, F10 = 0x100, 0x101, 0x77, 0x79
+def key(msg, vk):
+    """True when the key goes on to the game and the other programs."""
+    try:
+        a._key_filter(msg, Data(vk))
+        return True
+    except Kept:
+        return False
+a.hotkeys, running = Listener(), [False]
+a._running = lambda: running[0]
+a.stop_event.clear()
+check(key(DOWN, F8) and key(UP, F8) and not a.stop_event.is_set(), "no run: F8 is the game's own key")
+running[0] = True
+check(key(DOWN, F10) and key(DOWN, 0x41) and key(UP, F10), "other keys go through")
+check(not key(DOWN, F8) and a.stop_event.is_set(), "a run: the app stops, the game doesn't see the key")
+running[0] = False
+a.stop_event.clear()
+check(not key(DOWN, F8) and not key(UP, F8) and not a.stop_event.is_set(), "nor the rest of the same press, when the run is over already")
+check(key(DOWN, F8) and key(UP, F8), "the next press is the game's again")
+a._running = lambda: 1 / 0
+check(key(DOWN, F8), "whatever goes wrong here, the keys go on working")
+del a._running
+
+# ---- the wait after each click goes from the first number to the second ----
+A = "action_ms"
+end, text, log, used = run(a._launch, Game(Bow(5), slow=200))
+check((end, len(GAME.used)) == ("MATCH FOUND", 5) and any("240 ms" in x and "120 ms" in x for x in log[:1]), (end, log))
+check("1 of 1 at 120 ms" in log[-1] and "0 of 5 at 240 ms" in log[-1] and "first number" in log[-1], ("which wait worked", log[-1]))
+check(a.vars[A].get() == 120, "the player's setting stays as it is")
+end, text, log, used = run(a._launch, Game(Bow(5), slow=330))
+check((end, len(GAME.used)) == ("MATCH FOUND", 5) and "360 ms" in log[1] and "0 of 5 at 360 ms" in log[-1], (end, log))
+end, text, log, used = run(a._launch, Game(Bow(5), slow=9999))
+check((end, GAME.lefts, used) == ("STOPPED", 3, 0) and "3 times in a row" in text, ("the stall limit, as before", end, text, used))
+check(not any("Missed clicks" in x for x in log), ("nothing worked, so it isn't the wait: no advice on it", log))
+game = Game(Bow(40), {5, 9, 14, 20}); game.stacks[CHAOS][1] = 40
+end, text, log, used = run(a._launch, game, max_chaos=30)
+check((end, used, len(GAME.used)) == ("STOPPED", 30, 30), (end, used, len(GAME.used)))
+check("larger" in log[-1] and "360 ms" in log[-1], ("missed even at the second number", log[-1]))
+end, text, log, used = run(a._launch, Game(Bow(5), slow=200), action_max=120)
+check((end, GAME.lefts) == ("STOPPED", 3) and not any("240" in x for x in log), ("both numbers the same: a fixed wait", end, log))
+end, text, log, used = run(a._launch, Game(Bow(5), {2}), action_ms=500, action_max=360)
+check(end == "MATCH FOUND" and not any("360" in x for x in log), ("a second number below the first counts for nothing", log))
+a.vars[A].set(120); a.vars["action_max"].set(360)
+
+# ---- Transmute & Augment and the Waystone roller: a missed click is tried again on the same stack ----
+for deaf in ({1}, {2}, {1, 3}, {1, 2}):
+    end, text, log, st = run(a._ta_launch, Game(Bow(white=True), deaf), ta_mode="single")
+    check((end, st["trans"], st["augs"]) == ("HIT", 1, 1) and GAME.used == ["Orb of Transmutation", "Orb of Augmentation"], (deaf, end, text, st, GAME.used))
+    check(not any("empty" in x for x in log), ("the stack isn't empty", log))
+end, text, log, st = run(a._ta_launch, Game(Bow(white=True), slow=9999))
+check((end, GAME.lefts, st["trans"]) == ("STOPPED", 3, 0) and "missed" in text, (end, text, GAME.lefts))
+for deaf in ({1}, {2, 3}):
+    end, text, log, st = run(a._wr_launch, Game(Stone(), deaf))
+    check((end, st["chaos"]) == ("DONE", len(GAME.used)) and COLD in GAME.item.text(), (deaf, end, text, st, GAME.used))
+end, text, log, st = run(a._wr_launch, Game(Stone(), slow=9999))
+check((end, GAME.lefts, st["chaos"]) == ("STOPPED", 3, 0), (end, text))
+# several stacks: the next one is for when a stack is empty, not for missed clicks
+a.vars["stash_x1"].set(300); a.vars["stash_y1"].set(400); a.vars["stash_x2"].set(1100); a.vars["stash_y2"].set(1200)
+a.ta_cells["stash"] = {(0, 0)}
+game = Game(Bow(white=True), {1}); game.stacks[TRANS][1] = 0
+end, text, log, st = run(a._ta_launch, game, ta_mode="stash")
+check((end, st["trans"], game.stacks[TRANS2][1]) == ("HIT", 1, 19) and sum("using stack 2" in x for x in log) == 1, (end, text, log, st))
+end, text, log, st = run(a._ta_launch, Game(Bow(white=True), {1, 2, 3}), ta_mode="stash")
+check((end, st["trans"]) == ("STOPPED", 0) and "3 times in a row" in text and not any("stack" in x for x in log), (end, text, log, st))
+
+# ---- a planner route stops, as before, and the bench's scroll too: with nothing on the mouse ----
+steps = [{"kind": "Chaos", "tier": "Orb", "omen": "None", "repeat": "Until a stat lands", "max": 9}]
+def route():
+    a._pl_run(dict(a._waits(), max_total=50, need=1, dry_run=False, pos={"Item": SPOT, "Chaos Orb": CHAOS}), steps, [phys])
+end, text, log, st = run(route, Game(Bow(3)))
+check(end == "MATCH FOUND" and len(GAME.used) == 3, (end, text))
+end, text, log, st = run(route, Game(Bow(3), {2}))
+check((end, len(GAME.used), st["total"], st["used"]) == ("STOPPED", 1, 1, {"Chaos Orb": 1}) and "did not change" in text and "Settings" in text,
+      (end, text, st))
+end, text, log, st = run(route, Game(Bow(3), {1}))
+check((end, st["total"], st["used"]) == ("STOPPED", 0, {}), ("used nothing, not 0 Chaos Orbs", end, st))
+end, text, log, st = run(route, Game(Bow(3), then=a.stop_event.set))
+check(end == "STOPPED" and not GAME.used, (end, text))
+a.stop_event.clear()
+check(not any("Waiting" in x for x in log), ("no longer wait: this run is over", log))
+GAME = Game(Unknown(), {1})
+hands = m._BenchHands(a, dict(a._waits(), dry_run=False, scroll=SCROLL))
+try:
+    hands.identify(SPOT, GAME.item.text())
+    check(False, "a missed scroll stops the bench")
+except m.BN.Stop:
+    check(GAME.hand is None and not GAME.keys and not GAME.lifted, "nothing on the mouse")
+
+# ---- the craft log counts orbs that were used ----
+import tempfile
+log = m.CL.CraftLog(tempfile.mkdtemp())
+log.start_run("Chaos spam")
+b, c = Bow(9).text(), Bow(1).text()
+for changed in (True, False, True):
+    log.roll("Chaos spam", "Chaos Orb", b, c if changed else b, changed)
+check(log.run["uses"] == 2 and [r["changed"] for r in log.rolls()] == ["1", "0", "1"], (log.run, log.rolls()))
+
+# ---- the player's own waits ----
+D = m.DEFAULTS
+check((D["aim_ms"], D[A], D["action_max"], D["hold_ms"], D["copy_ms"], D["verify_ms"]) == (30, 120, 360, 50, 150, 1500), "the normal ones")
+check(a._waits() == {k: D[k] for k in ("aim_ms", A, "action_max", "hold_ms", "copy_ms", "verify_ms")}, a._waits())
+end, text, log, used = run(a._launch, Game(Bow(5)))
+check(set(GAME.rests) == {30} and set(GAME.held_for) == {50}, ("as before", GAME.rests, set(GAME.held_for)))
+end, text, log, used = run(a._launch, Game(Bow(5)), aim_ms=90, hold_ms=200)
+check(end == "MATCH FOUND" and set(GAME.rests) == {90} and set(GAME.held_for) == {200}, (GAME.rests, GAME.held_for))
+run(a._ta_launch, Game(Bow(white=True)), ta_mode="single")
+check(set(GAME.rests) == {90} and set(GAME.held_for) == {200}, ("Transmute & Augment too", GAME.rests, GAME.held_for))
+run(a._wr_launch, Game(Stone()))
+check(set(GAME.rests) == {90} and set(GAME.held_for) == {200}, ("waystones too", GAME.rests, GAME.held_for))
+GAME = Game(Bow()); GAME.at = SPOT
+a.check_hovered()
+check(GAME.held_for == [200], ("F6 too", GAME.held_for))
+GAME = Game(Bow()); a._ctrl_click(*SPOT, dict(a._waits(), dry_run=False))
+check(GAME.rests == [290] and not GAME.keys, ("Ctrl+click: the wait before the click, and Ctrl as long as the copy keys", GAME.rests))
+# numbers no run can use
+for k, v, want in (("aim_ms", -5, 10), (A, 0, 10), ("hold_ms", -1, 10), ("verify_ms", 10 ** 9, 5000), ("copy_ms", "", 150)):
+    old = a.vars[k].get(); a.vars[k].set(v)
+    check(a._waits()[k] == want, (k, v, a._waits()[k])); a.vars[k].set(old)
+a._normal_waits()
+check(a._waits() == {k: D[k] for k in a._waits()}, "back to the normal ones")
+# settings from before: the second number is three times the player's own wait
+def saved(**data):
+    with open(m.CONFIG_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    b = m.App()
+    return b.vars[A].get(), b.vars["action_max"].get()
+check(saved(action_ms=300) == (300, 900), "a slower PC keeps room to go up")
+check(saved(action_ms=120) == (120, 360) and saved(action_ms=60) == (60, 360), "the normal one is enough")
+check(saved(action_ms=2000) == (2000, 5000), "never more than the box takes")
+check(saved(action_ms=300, action_max=300) == (300, 300), "chosen by the player: kept")
+m.time.sleep, m.threading.Thread = real_nap, real_thread
+print(ok, "checks passed")

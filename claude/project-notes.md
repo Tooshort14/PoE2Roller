@@ -14,7 +14,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   - **Chaos spam**: right-clicks the Chaos Orb stack, left-clicks the item, copies it with Ctrl+Alt+C and repeats
     until 1-3 chosen stats (T1, or T1 or T2) are on the item, or a limit is hit. F9 start, F10 pause, F8 stop,
     mouse to a screen corner aborts. Stops on: match, max orbs, the item not changing (stall limit), wrong item
-    type, non-rare item, no item text, no Chaos Orb under the orb spot (read before any click). Dry run moves the mouse without clicking. Fixed waits, no randomisation.
+    type, non-rare item, no item text, no Chaos Orb under the orb spot (read before any click). Dry run moves the mouse without clicking. The waits are the player's (Settings).
     "Regex: choose stats..." opens `StatPicker`: item types in a collapsible side menu (open by default), the
     T1/T2 list with odds per Chaos Orb, up to 10 chosen stats (MAX_TARGETS), and a ROLL COST panel (simulated average, median,
     90% Chaos Orbs; Divine and Exalted cost from poe.ninja prices or typed ones). The main tab shows the estimate.
@@ -719,3 +719,29 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   time, 0.70 s with Shift held (about 0.99 and 0.82 s with the app's own waits). With the finished switch: F10 and F8 while
   Shift is down, and Shift tapped 0.03 s before a click. The item stayed in place and Shift was up afterwards.
 - Tests: tests/smoke_shift.py. Not there for the other pages (Transmute & Augment, waystones, Custom route), not tried on a Mac.
+
+## Missed clicks and the player's own waits (2026-12-23, owner's wish; local until the owner says push)
+
+- **Bug in every version up to 0.18.0:** when the game missed one left-click, the orb stayed on the mouse. The retry's right-click put
+  it back and the left-click after it picked the item up: "No item under the Item position any more". Shown in the game with the
+  app's own steps (claude_test\ingame_miss.py). Transmute & Augment and waystones went on to the next stack and did the same.
+- Now `_drop_orb` takes the orb off the mouse (Shift down for `TAP` = 0.1 s) after a missed click, at the end of every run and when the
+  app closes. `_in_hand` says whether one can be there: True after the right-click, "maybe" after the left-click until the item
+  shows a new roll. If a run ended between the two clicks, its message says how to put the orb back.
+- An item that looks the same isn't always a missed click: a Chaos Orb can bring the same roll again. `_same_roll` reads the stack:
+  one less = used. So "Chaos used", the luck card, the craft log's uses and the player's maximum go by orbs really used.
+- After a miss the same stack is tried again: Chaos spam up to the stall limit, Transmute & Augment and waystones 3 times
+  (`_Stuck`). A planner route stops at once, as before: its orbs are dear, and an omen may be on.
+- Settings > Clicking and reading (`WAITS`, read by `_waits()` for every run and look): wait before each click 30 ms, after each click
+  120 to 360 ms, copy keys held 50 ms, item text 150 ms, new roll 1500 ms, and a button for the normal ones. A run starts with 120;
+  after a miss `_slower` goes halfway to the second number, then all the way. `_waits_note` logs which wait worked. Settings from
+  before get a second number of three times the first. The wait is never picked at random: Claude declined that part, because it
+  can't fix a missed click and only makes the clicks look human to the game.
+- Stop (F8) no longer reaches the game while a run is on (`_key_filter`, Windows only): the game saves a screenshot on F8 and
+  misses keys meanwhile, so the orb stayed on the mouse. Without a run F8 is the game's as usual.
+- Tried in the game, about 7 Chaos Orbs (claude_test\ingame_waits.py, ingame_drop.py, ingame_stop.py): two missed clicks in a row of
+  runs, F8 between the two clicks, F8 with Shift down. The item stayed in place, the count was right, nothing stayed on the mouse.
+  Not tried in the game: a missed click on Transmute & Augment and waystones, a PC that really is slow, the corner, a Mac.
+- Seen, not changed: stopped in the middle of an orb, Transmute & Augment, waystones and routes leave that orb out of their count.
+- Tests: tests/smoke_waits.py. 8,000 random runs with missed clicks, same rolls, stops and small stacks were compared with what
+  the fake game used (not in the repo).

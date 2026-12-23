@@ -134,6 +134,10 @@ Hotkeys
   craft odds key works in both editions.
 
 Settings
+  Clicking and reading: every wait of a run, in milliseconds. If the game misses clicks or items can't
+  be read, try larger numbers. A run starts with the first number of "Wait after each click"; when the
+  game misses a click it tries again and waits longer, up to the second number, and the log says which
+  wait worked. "Normal waits" puts them all back.
   Craft log: every orb a run uses goes into craft_rolls.csv / craft_runs.csv in the program's data
   folder; the table shows what your crafts really cost per finished item next to the estimate.
   Alerts: a sound, a Windows notification and/or a Discord message (paste a webhook URL) when a roll

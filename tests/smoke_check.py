@@ -129,7 +129,7 @@ for press in (m.send_copy, m.ctrl_click):
         pass
 m.pyautogui, m.time.sleep, m.SAFE = _old_pg, _old_sleep, _old_safe
 src_all = _insp.getsource(m)
-assert "pyautogui.hotkey(*COPY_KEYS)" not in src_all and src_all.count("send_copy()") >= 3, "every copy uses send_copy"
+assert "pyautogui.hotkey(*COPY_KEYS)" not in src_all and len(__import__("re").findall(r"^\s+send_copy\(", src_all, 8)) == 3, "every copy uses send_copy"
 print("copy keys OK")
 
 # errors.log (2026-12-21): a click or a thread that raises is written down, not lost (pythonw has no console)

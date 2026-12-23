@@ -59,11 +59,17 @@ A mod type whose best tier for this item level is below the floor still rolls at
 ### Using an orb with the mouse (tried in the game, 1.0.0c, 23 Dec 2026)
 - Right-click picks an orb up for use, left-click on an item uses it. With Shift down it stays on the cursor and every
   left-click uses one, until the stack is empty or Shift goes up: then it is dropped.
+- A second right-click on the stack puts the orb back (0.28 and 0.76 s after the first).
+- Shift down and up takes an orb off the cursor without a click, also when Shift wasn't down at the right-click and 0.01 s after
+  it. A Shift "up" without a "down" before it does nothing.
 - Shift+left-click on an item with nothing on the cursor does nothing. Without Shift the click picks the item up.
+- An orb on the cursor still counts in its stack, and the stack can be copied meanwhile. After a missed click the number is
+  the same as before.
 - Ctrl+Alt+C copies the item under the mouse also while Shift is down and an orb is on the cursor. A new roll was in the copied
   text 0.4 s after the click.
 - A skill on Shift is used as well, and the character walks away from the stash (players: pathofexile.com/forum/view-thread/3963293).
-- F8, the app's Stop key, is also the game's own screenshot key ("Screenshot saved").
+- F8, the app's Stop key, is also the game's own screenshot key ("Screenshot saved"). For at least 0.5 s after it the game misses a
+  key that goes down and up; mouse clicks still count.
 
 ## Omens (game text: "your next ... will ...")
 | Currency | Omen | Effect |

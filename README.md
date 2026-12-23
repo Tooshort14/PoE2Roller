@@ -79,7 +79,8 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
 - **Report a problem** (Settings): copies a report with the version, settings and log and opens a GitHub issue.
 
 Hotkeys: F9 start, F10 pause, F8 stop, F6 item check, F7 price check. Moving the mouse into a screen corner stops a run.
-Try **Dry run** on the Settings tab first: the mouse moves but nothing is clicked.
+Try **Dry run** on the Settings tab first: the mouse moves but nothing is clicked. If the game misses clicks on your PC,
+every wait of a run can be changed there too.
 The planner's simulation, search regex, stash scanner, item check and price check never click in the game.
 
 ## Please note

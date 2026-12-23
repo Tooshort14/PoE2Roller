@@ -25,12 +25,12 @@ log.end_run("STOPPED", 0)
 log.start_run("Chaos spam", "Bows", "", "T1 phys", 1, 50)
 log.end_run("STOPPED", 0)                       # nothing used: no row
 runs = log.runs()
-check(len(runs) == 2 and runs[0]["uses"] == "2" and runs[1]["uses"] == "3", "runs logged with their uses")
+check(len(runs) == 2 and runs[0]["uses"] == "1" and runs[1]["uses"] == "3", "runs logged with their uses: not the click the game missed")
 rolls = log.rolls()
 check(len(rolls) == 5 and rolls[0]["added"] == "P|Merciless|1" and rolls[1]["changed"] == "0",
       "rolls: added mods and unchanged rolls")
 sm = CL.summary(runs)
-check(len(sm) == 1 and sm[0]["runs"] == 2 and sm[0]["hits"] == 1 and sm[0]["uses"] == 5 and sm[0]["per_hit"] == 5.0
+check(len(sm) == 1 and sm[0]["runs"] == 2 and sm[0]["hits"] == 1 and sm[0]["uses"] == 4 and sm[0]["per_hit"] == 4.0
       and sm[0]["estimate"] == 110.0, "summary: real uses per hit vs average estimate")
 mc = CL.mod_counts(rolls)
 check(mc[("Bows", "Prefix", "Merciless", "1")] == 1 and mc[("Bows", "Suffix", "of Renown", "2")] == 3, "mod counts")

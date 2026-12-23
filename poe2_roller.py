@@ -89,6 +89,13 @@ COPY_NAME = "Cmd+Option+C" if IS_MAC else "Ctrl+Alt+C"
 COPY_HOLD = 0.05
 
 
+TAP = 0.1                     # seconds Shift stays down to make the game drop an orb
+GONE = "check the game before going on. If it hangs on your mouse, the game missed a click: try larger waits in Settings."
+# The waits a player can set (Settings > Clicking and reading), and the numbers each box takes.
+WAITS = {"aim_ms": (10, 1000), "action_ms": (10, 2000), "action_max": (10, 5000), "hold_ms": (10, 1000), "copy_ms": (50, 2000),
+         "verify_ms": (300, 5000)}
+
+
 def release_modifiers():
     """Let go of Ctrl, Alt and Shift before a click on an item. If the game still thinks Alt is down (it missed a
     key going up), a click is an Alt-click: the orb isn't used, and the next click picks the item up (a player's video,
@@ -97,6 +104,18 @@ def release_modifiers():
         raise RuntimeError("The Safe edition never presses keys.")
     for k in (("command",) if IS_MAC else ()) + ("ctrl", "alt", "shift"):
         pyautogui.keyUp(k)
+
+
+def shift_down(corner=False):
+    """corner: also with the mouse in a screen corner (the emergency stop), where pyautogui refuses: see let_go."""
+    if SAFE or pyautogui is None:
+        raise RuntimeError("The Safe edition never presses keys.")
+    old = getattr(pyautogui, "FAILSAFE", True)
+    pyautogui.FAILSAFE = old and not corner
+    try:
+        pyautogui.keyDown("shift")
+    finally:
+        pyautogui.FAILSAFE = old
 
 
 def let_go(key):
@@ -109,7 +128,7 @@ def let_go(key):
         pyautogui.FAILSAFE = corner
 
 
-def send_copy():
+def send_copy(hold=COPY_HOLD):
     """Press the game's advanced item copy: each key down, a short hold, then each key up, last first. The keys always
     go up, even after an error. Never in the Safe edition."""
     if SAFE or pyautogui is None:
@@ -119,20 +138,20 @@ def send_copy():
         for k in COPY_KEYS:
             pyautogui.keyDown(k)
             down.append(k)
-        time.sleep(COPY_HOLD)
+        time.sleep(hold)
     finally:
         for k in reversed(down):
             let_go(k)
             time.sleep(0.01)                  # about 0.08 s in all: a stash scan stays quick
 
 
-def ctrl_click():
+def ctrl_click(hold=COPY_HOLD):
     """Ctrl + left click where the mouse is."""
     if SAFE or pyautogui is None:
         raise RuntimeError("The Safe edition never presses keys.")
     pyautogui.keyDown("ctrl")
     try:
-        time.sleep(COPY_HOLD)
+        time.sleep(hold)
         pyautogui.click(button="left")
         time.sleep(0.03)
     finally:
@@ -241,7 +260,10 @@ DEFAULTS = {
     "max_chaos": 100,                # most Chaos Orbs one run may use
     "stall_limit": 3,                # stop after this many uses in a row change nothing
     "keep_orb": False,               # Chaos spam: one right-click, then hold Shift so that the orb stays on the cursor
-    "action_ms": 120,                # wait after each click
+    "aim_ms": 30,                    # wait before each click: the mouse has to rest on the orb or item
+    "action_ms": 120,                # wait after each click ...
+    "action_max": 360,               # ... and the longest it gets when the game misses clicks
+    "hold_ms": 50,                   # how long the copy keys stay down
     "copy_ms": 150,                  # wait for the game to copy the item text
     "trade_pct": 90,                 # price check: each stat at least this % of the item's roll
     "verify_ms": 1500,               # after an orb, how long to wait for the item to show the new roll
@@ -430,6 +452,7 @@ def stack_keys(kind, i):
     return f"ta_{kind}{n}_x", f"ta_{kind}{n}_y"
 TA_MODES = (("single", "One item"), ("inventory", "Inventory"), ("stash", "Stash tab"), ("quad", "Quad stash tab"))
 HOTKEYS = {"start": "f9", "pause": "f10", "stop": "f8", "check": "f6", "price": "f7"}
+STOP_VK = 0x6F + int(HOTKEYS["stop"][1:])                     # Windows' number for that key
 
 # ---- colors (see claude/ui-style.md) ----
 BG = "#14161a"
@@ -1614,7 +1637,8 @@ class App(tk.Tk):
             for k in self.views:
                 self._set_status("NOT READY", RED, "Start the program with Start_RollsOfExile.bat.", kind=k)
         else:
-            self.hotkeys = keyboard.Listener(on_press=self._on_key)
+            self._stop_kept = False
+            self.hotkeys = keyboard.Listener(on_press=self._on_key, win32_event_filter=self._key_filter)
             self.hotkeys.daemon = True
             self.hotkeys.start()
         self.after(100, self._poll)
@@ -1715,6 +1739,8 @@ class App(tk.Tk):
                 saved = json.load(f)
             if isinstance(saved, dict):
                 data.update(saved)
+                if "action_max" not in saved:              # saved before 0.19: a longer wait of the player's own keeps room to go up
+                    data["action_max"] = min(WAITS["action_max"][1], max(DEFAULTS["action_max"], 3 * int(data["action_ms"])))
         except Exception:
             pass
         for k, v in list(data.items()):                    # item types a patch renamed or split (1.0: Shields)
@@ -1788,6 +1814,15 @@ class App(tk.Tk):
         if hi is not None:
             v = min(hi, v)
         return v
+
+    def _waits(self):
+        """The player's waits, for a run or a look at one item."""
+        return {k: self._num(k, *span) for k, span in WAITS.items()}
+
+    def _normal_waits(self):
+        for k in WAITS:
+            self.vars[k].set(DEFAULTS[k])
+        self._save_config(quiet=True)
 
     def _save_config(self, quiet=False):
         try:
@@ -1931,11 +1966,12 @@ class App(tk.Tk):
         self._spin_row(f2, 1, "Max Chaos Orbs", "max_chaos", 1, 100000, 10,
                        "The run stops after using this many Chaos Orbs.")
         self._spin_row(f2, 3, "Stall limit", "stall_limit", 1, 20, 1,
-                       "If this many Chaos Orbs in a row change nothing on the item, the run stops. "
-                       "It usually means you are out of orbs or a click is missing.")
+                       "If this many tries in a row change nothing on the item, the run stops. "
+                       "It usually means that the game misses the clicks.")
         tipped(f2, ttk.Checkbutton, "Right-clicks the Chaos Orb once, then holds Shift as you would by hand: about a fifth less "
-                                    "time per orb. The item is still read after every orb. Leave it off if you have a skill on "
-                                    "Shift: the game can use that skill, and your character walks away from the stash.",
+                                    "time per orb, and a missed click can't pick your item up. The item is still read after every "
+                                    "orb. Leave it off if you have a skill on Shift: the game can use that skill, and your "
+                                    "character walks away from the stash.",
                text="Keep the orb in hand (hold Shift)",
                variable=self.vars["keep_orb"]).grid(row=5, column=0, columnspan=7, sticky="w", pady=(6, 0))
 
@@ -2198,7 +2234,7 @@ class App(tk.Tk):
         return True
 
     def _sc_launch(self):
-        cfg = {k: self._num(k) for k in ("copy_ms",)}
+        cfg = self._waits()
         cfg["dry_run"] = False
         cfg["min_t1"] = self._num("sc_min_t1", 0, 6)
         cls = self.vars["sc_cls"].get()
@@ -3601,7 +3637,7 @@ class App(tk.Tk):
 
     # ---------- Automation: shared runner ----------
     def _auto_cfg(self):
-        cfg = {k: self._num(k) for k in ("action_ms", "copy_ms", "verify_ms")}
+        cfg = self._waits()
         cfg["dry_run"] = bool(self.vars["dry_run"].get())
         return cfg
 
@@ -4243,7 +4279,7 @@ class App(tk.Tk):
                     self.q.put(("log", f"Dry run: the mouse is on {r['title']}. Nothing was clicked.", BLUE))
                     return
                 time.sleep(0.08)
-                ctrl_click()
+                ctrl_click(cfg["hold_ms"] / 1000)
                 time.sleep(0.4)
                 pyperclip.copy(price)
                 pyautogui.hotkey("ctrl", "a")
@@ -4834,6 +4870,7 @@ class App(tk.Tk):
         if SAFE:                        # the player copied the item themselves: read what they copied
             self.q.put(("check_price" if price else "check", self._tr(self._clipboard_item())))
             return
+        hold = self._waits()["hold_ms"] / 1000
 
         def work():
             try:
@@ -4841,7 +4878,7 @@ class App(tk.Tk):
                     pyperclip.copy("")
                 except Exception:
                     pass
-                send_copy()
+                send_copy(hold)
                 text = ""
                 for _ in range(30):
                     time.sleep(0.03)
@@ -4872,6 +4909,7 @@ class App(tk.Tk):
         if SAFE:
             self.q.put(("odds", self._tr(self._clipboard_item())))
             return
+        hold = self._waits()["hold_ms"] / 1000
 
         def work():
             try:
@@ -4879,7 +4917,7 @@ class App(tk.Tk):
                     pyperclip.copy("")
                 except Exception:
                     pass
-                send_copy()
+                send_copy(hold)
                 text = ""
                 for _ in range(30):
                     time.sleep(0.03)
@@ -6219,7 +6257,7 @@ class App(tk.Tk):
     def _wr_launch(self):
         table = self.vars["wr_table"].get()
         want, avoid, want_all, mins = self.rx_goal(table)
-        cfg = {k: self._num(k) for k in ("wr_max_chaos", "wr_max_total", "action_ms", "copy_ms", "verify_ms")}
+        cfg = dict(self._waits(), **{k: self._num(k) for k in ("wr_max_chaos", "wr_max_total")})
         cfg.update(mode=self.vars["wr_mode"].get(), cells=self._wr_cells_xy(), table=table,
                    stacks={k: self._wr_stacks(k) for k in self._wr_used_orbs()},
                    use_alch=bool(self.vars["wr_use_alch"].get()), use_exalt=bool(self.vars["wr_use_exalt"].get()),
@@ -6269,10 +6307,14 @@ class App(tk.Tk):
         names = dict(self.WR_ORBS)
         warned = set()
         limit_items = 3 if cfg["dry_run"] else 10 ** 6
+        took = True                                       # the last orb was used, not missed by the game
 
         def read(x, y, quick=False, before=None):
-            text = (self._read_result(x, y, before, cfg)[0] if before is not None
-                    else self._copy_at(x, y, cfg, quick))
+            nonlocal took
+            if before is None:
+                text = self._copy_at(x, y, cfg, quick)
+            else:
+                text, took = self._read_result(x, y, before, cfg)
             if not text:
                 return "", None, None
             info = AX.parse_item(text)
@@ -6281,6 +6323,8 @@ class App(tk.Tk):
             return text, info, rd
 
         def use(kind, x, y, before):
+            """As in _ta_run: a missed click is tried again, _Stuck after 3. None when every stack is used up."""
+            tries = 0
             while idx[kind] < len(stacks[kind]):
                 ox, oy = stacks[kind][idx[kind]]
                 self._use_ctx = ("Waystone roller", names[kind])
@@ -6296,12 +6340,15 @@ class App(tk.Tk):
                 text, info, rd = read(x, y, before=before)
                 if not text:
                     raise _Gone()
-                if cfg["dry_run"] or text != before:
+                if cfg["dry_run"] or took:
                     return text, info, rd
-                idx[kind] += 1
-                if idx[kind] < len(stacks[kind]):
-                    q.put(("log", f"{names[kind]} stack {idx[kind]} looks empty, using stack {idx[kind] + 1}.",
-                           ACCENT))
+                tries += 1
+                if tries == 3:
+                    raise _Stuck(f"{names[kind]}: the {cls_word} did not change 3 times in a row. The game missed the clicks (try "
+                                 "larger waits in Settings), or " + (
+                        "it is full: a rare tablet holds 3 or 4 mods, depending on your Atlas passives."
+                        if kind == "exalt" and cls_word == "tablet" else "this orb can't be used on it."))
+                self._slower(cfg)
             return None
 
         def push():
@@ -6356,8 +6403,7 @@ class App(tk.Tk):
                 if rd["rarity"] == "normal":
                     got = use("alch", x, y, text)
                     if got is None:
-                        result = ("STOPPED", ACCENT, "Out of Orbs of Alchemy, or the click missed. Check the "
-                                                     "Alchemy position(s).")
+                        result = ("STOPPED", ACCENT, "Out of Orbs of Alchemy. Check the Alchemy position(s).")
                         return
                     st["alch"] += 1
                     text, info, rd = got
@@ -6372,9 +6418,7 @@ class App(tk.Tk):
                     if cfg["use_exalt"] and exalts < full and nmods(info, rd) < full:
                         got = use("exalt", x, y, text)
                         if got is None:
-                            result = ("STOPPED", ACCENT, "Out of Exalted Orbs, or the click missed." + (
-                                "" if cls_word == "waystone" else " Or the tablet is full: a rare one holds 3 or 4 mods, "
-                                "depending on your Atlas passives."))
+                            result = ("STOPPED", ACCENT, "Out of Exalted Orbs. Check the Exalted Orb position(s).")
                             return
                         st["exalt"] += 1
                         exalts += 1
@@ -6385,8 +6429,7 @@ class App(tk.Tk):
                         break
                     got = use("chaos", x, y, text)
                     if got is None:
-                        result = ("STOPPED", ACCENT, "Out of Chaos Orbs, or the click missed. Check the Chaos "
-                                                     "position(s).")
+                        result = ("STOPPED", ACCENT, "Out of Chaos Orbs. Check the Chaos position(s).")
                         return
                     st["chaos"] += 1
                     here += 1
@@ -6416,14 +6459,18 @@ class App(tk.Tk):
                                           f"({st['chaos']} Chaos used).")
         except _Stopped:
             result = ("STOPPED", ACCENT, f"Stopped by you after {st['items']} item(s).")
+        except _Stuck as e:
+            result = ("STOPPED", ACCENT, str(e))
         except _Gone:
-            result = ("ERROR", RED, "The item is gone from its cell: check the game before going on.")
+            result = ("ERROR", RED, "The item is gone from its cell: " + GONE)
         except Exception as e:
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
                 result = ("ERROR", RED, f"{type(e).__name__}: {e}")
         finally:
+            result = self._hand_free(result)
+            self._waits_note(cfg)
             q.put(("wr_stats", dict(st)))
             q.put(("wr_done",) + result)
 
@@ -6466,7 +6513,7 @@ class App(tk.Tk):
         if not cells or self._not_picked(self._corners(cells, "wr"), "wr"):
             return
         x, y = cells[0][2], cells[0][3]
-        cfg = {"copy_ms": self._num("copy_ms")}
+        cfg = self._waits()
         table = self.vars["wr_table"].get()
         W = self.mapmods[table]
         want, avoid, want_all, mins = self.rx_goal(table)
@@ -6732,7 +6779,7 @@ class App(tk.Tk):
         cols, rows = TA_GRIDS["inventory"]
         left, right = spot("slot1"), spot("slot3")
         search = self.bn_keep.search() if self.bn_keep.text() else None
-        cfg = {k: self._num(k) for k in ("action_ms", "copy_ms", "verify_ms")}
+        cfg = self._waits()
         cfg.update(dry_run=bool(self.vars["dry_run"].get()), again=bool(self.vars["bn_again"].get()),
                    spare=[t for t, why in self.bn_left if why == BN.NO_THIRD],
                    slots=[left, ((left[0] + right[0]) // 2, (left[1] + right[1]) // 2), right], btn=spot("btn"),
@@ -6860,10 +6907,10 @@ class App(tk.Tk):
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
         pyautogui.moveTo(x, y)
-        self._sleep(40)
+        self._sleep(max(40, cfg.get("aim_ms", 30)))
         if not cfg["dry_run"]:
             release_modifiers()
-            ctrl_click()
+            ctrl_click(cfg.get("hold_ms", 50) / 1000)
 
     def _run_error(self, e):
         """(label, color, detail) for an exception that ended a run."""
@@ -6899,6 +6946,7 @@ class App(tk.Tk):
         except Exception as e:
             result = self._run_error(e)
         finally:
+            result = self._hand_free(result)
             q.put(("bn_stats", dict(run.stats)))
             q.put(("bn_done",) + result)
 
@@ -10512,27 +10560,45 @@ class App(tk.Tk):
 
         c1, f1 = self._card(sl, "CLICKING AND READING")
         c1.pack(fill="x", pady=(0, 12))
-        self._spin_row(f1, 1, "Wait after each click (ms)", "action_ms", 30, 2000, 10,
-                       "How long to wait after each click. Raise it if the game misses clicks.")
-        self._spin_row(f1, 2, "Wait for item text (ms)", "copy_ms", 50, 2000, 10,
+        ttk.Label(f1, text="In milliseconds (1000 = 1 second). Try larger numbers when a run misses clicks or can't read your item.",
+                  style="Muted.TLabel", wraplength=410, justify="left").grid(row=1, column=0, columnspan=7, sticky="w", pady=(0, 6))
+        self._spin_row(f1, 2, "Wait before each click", "aim_ms", *WAITS["aim_ms"], 10,
+                       "How long the mouse rests on an orb or item before it clicks. Raise it if a run picks your item up.")
+        ttk.Label(f1, text="Wait after each click").grid(row=3, column=0, sticky="w", pady=3)
+        InfoIcon(f1, "A run starts with the first number. When the game misses a click, the app tries again and waits longer: first "
+                     "halfway to the second number, then all of it. The log says which wait worked. For one fixed wait, set both the "
+                     "same.").grid(row=3, column=1, padx=(6, 0))
+        two = ttk.Frame(f1, style="Card.TFrame")
+        two.grid(row=3, column=2, columnspan=5, sticky="e", padx=(20, 0))
+        for key in ("action_ms", "action_max"):
+            if key == "action_max":
+                ttk.Label(two, text="to", style="Muted.TLabel").pack(side="left", padx=4)
+            ttk.Spinbox(two, textvariable=self.vars[key], from_=WAITS[key][0], to=WAITS[key][1], increment=10, width=4).pack(side="left")
+        self._spin_row(f1, 4, "Hold the copy keys", "hold_ms", *WAITS["hold_ms"], 10,
+                       f"How long {COPY_NAME} stays down. Raise it if items can't be read, or an item's box stays open in the game.")
+        self._spin_row(f1, 5, "Wait for item text", "copy_ms", *WAITS["copy_ms"], 10,
                        f"How long to wait for the game to copy the item text after {COPY_NAME}.")
-        self._spin_row(f1, 3, "Wait for a roll to show (ms)", "verify_ms", 300, 5000, 100,
+        self._spin_row(f1, 6, "Wait for a roll to show", "verify_ms", *WAITS["verify_ms"], 100,
                        "After each orb the item is copied until it shows the new roll and two copies agree. "
                        "If it hasn't changed after this long, the orb counts as not applied. Another orb is "
                        "never used before the last roll was seen.")
-        self._spin_row(f1, 4, "Start countdown (s)", "start_delay", 0, 10, 1,
+        b = ttk.Button(f1, text="Normal waits", command=self._normal_waits)
+        b.grid(row=7, column=0, columnspan=7, sticky="w", pady=(6, 8))
+        Tooltip(b, "Puts the waits above back to the app's own: 30, 120 to 360, 50, 150 and 1500 ms.")
+        self._spin_row(f1, 8, "Start countdown (s)", "start_delay", 0, 10, 1,
                        "Seconds you get after pressing Start to click into the game window. "
                        f"Starting with {hk_show(HOTKEYS['start'])} in the game needs no countdown.")
         tipped(f1, ttk.Checkbutton, "The run moves the mouse and reads the item but never clicks, and stops "
                                     "after 5 rounds. Use it to check a setup.", text="Dry run (never click)",
-               variable=self.vars["dry_run"]).grid(row=5, column=0, columnspan=7, sticky="w", pady=(6, 0))
+               variable=self.vars["dry_run"]).grid(row=9, column=0, columnspan=7, sticky="w", pady=(6, 0))
         amd = ttk.Frame(f1, style="Card.TFrame")
-        amd.grid(row=6, column=0, columnspan=7, sticky="w", pady=(8, 0))
-        ttk.Label(amd, style="Muted.TLabel", text="Tip: turn on Advanced Mod Descriptions in the game.").pack(side="left")
+        amd.grid(row=10, column=0, columnspan=7, sticky="w", pady=(8, 0))
+        ttk.Label(amd, style="Muted.TLabel", text="Tip: turn on Advanced Mod Descriptions in the game.", wraplength=380,
+                  justify="left").pack(side="left")
         InfoIcon(amd, "Options > UI. The copied item text then shows each mod's tier name. Without it the program "
                       "checks the numbers instead, which works for most stats.").pack(side="left", padx=(6, 0))
         tipped(f1, ttk.Button, "Saves your options now. They are also saved when you close the program.",
-               text="Save settings", command=self._save_config).grid(row=7, column=0, sticky="w", pady=(10, 0))
+               text="Save settings", command=self._save_config).grid(row=11, column=0, sticky="w", pady=(10, 0))
         if SAFE:                        # no clicking: only the reading tip stays
             c1.pack_forget()
             cr, fr_ = self._card(sl, "READING ITEMS")
@@ -11332,8 +11398,7 @@ class App(tk.Tk):
         return True
 
     def _ta_launch(self):
-        cfg = {k: self._num(k) for k in ("ta_trans_x", "ta_trans_y", "ta_aug_x", "ta_aug_y", "ta_max_bases",
-                                          "action_ms", "copy_ms", "verify_ms")}
+        cfg = dict(self._waits(), **{k: self._num(k) for k in ("ta_trans_x", "ta_trans_y", "ta_aug_x", "ta_aug_y", "ta_max_bases")})
         cfg["mode"] = self.vars["ta_mode"].get()
         cfg["cells"] = self._ta_cells_xy()
         cfg["trans_stacks"] = self._ta_stacks("trans")
@@ -11393,8 +11458,9 @@ class App(tk.Tk):
         names = {"trans": "Transmutation", "aug": "Augmentation"}
 
         def use(kind, x, y, before, check):
-            """Apply an orb from the current stack; on a miss move to the next stack and try again.
+            """Apply an orb from the current stack, or the next one that isn't empty. A missed click is tried again, _Stuck after 3.
             Returns (text, info, hits) after it applied, or None when every stack is used up."""
+            tries = 0
             while idx[kind] < len(stacks[kind]):
                 ox, oy = stacks[kind][idx[kind]]
                 self._use_ctx = ("Transmute & Augment", names[kind])
@@ -11412,9 +11478,11 @@ class App(tk.Tk):
                     raise _Gone()
                 if cfg["dry_run"] or check(text, info):
                     return text, info, hits
-                idx[kind] += 1
-                if idx[kind] < len(stacks[kind]):
-                    q.put(("log", f"{names[kind]} stack {idx[kind]} looks empty, using stack {idx[kind] + 1}.", ACCENT))
+                tries += 1
+                if tries == 3:
+                    raise _Stuck(f"{names[kind]}: the base did not change 3 times in a row. The game missed the clicks (try larger waits "
+                                 "in Settings), or this orb can't be used on it.")
+                self._slower(cfg)
             return None
 
         def push():
@@ -11473,7 +11541,7 @@ class App(tk.Tk):
                     if got is None:
                         n = len(stacks["trans"])
                         result = ("STOPPED", ACCENT, "Out of Orbs of Transmutation" + (f" (all {n} stacks)" if n > 1
-                                 else "") + ", or the click missed. Check the Transmutation position(s).")
+                                 else "") + ". Check the Transmutation position(s).")
                         return
                     st["trans"] += 1
                     text, info, hits = got
@@ -11503,7 +11571,7 @@ class App(tk.Tk):
                         if got is None:
                             n = len(stacks["aug"])
                             result = ("STOPPED", ACCENT, "Out of Orbs of Augmentation" + (f" (all {n} stacks)" if n > 1
-                                     else "") + ", or the click missed. Check the Augmentation position(s).")
+                                     else "") + ". Check the Augmentation position(s).")
                             return
                         st["augs"] += 1
                         text, info, hits = got
@@ -11529,14 +11597,18 @@ class App(tk.Tk):
                 result = ("DONE", ACCENT, f"No hit in {st['bases']} base(s).")
         except _Stopped:
             result = ("STOPPED", ACCENT, f"Stopped by you after {st['bases']} base(s).")
+        except _Stuck as e:
+            result = ("STOPPED", ACCENT, str(e))
         except _Gone:
-            result = ("ERROR", RED, "The base is gone from its cell: check the game before going on.")
+            result = ("ERROR", RED, "The base is gone from its cell: " + GONE)
         except Exception as e:
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
                 result = ("ERROR", RED, f"{type(e).__name__}: {e}")
         finally:
+            result = self._hand_free(result)
+            self._waits_note(cfg)
             q.put(("ta_stats", dict(st)))
             q.put(("ta_done",) + result)
 
@@ -11579,7 +11651,7 @@ class App(tk.Tk):
         if not cells or self._not_picked(self._corners(cells, "ta"), "ta"):
             return
         x, y = cells[0][2], cells[0][3]
-        cfg = {"copy_ms": self._num("copy_ms")}
+        cfg = self._waits()
         targets, goal = list(self.ta_targets), self.rxg["ta"].goal()
 
         def go():
@@ -11733,8 +11805,7 @@ class App(tk.Tk):
             self.run_kind = None
 
     def _launch(self):
-        cfg = {k: self._num(k) for k in ("orb_x", "orb_y", "item_x", "item_y", "max_chaos", "stall_limit",
-                                          "action_ms", "copy_ms", "verify_ms")}
+        cfg = dict(self._waits(), **{k: self._num(k) for k in ("orb_x", "orb_y", "item_x", "item_y", "max_chaos", "stall_limit")})
         cfg["need"] = self._num("need", 1, self.need_max())
         cfg["dry_run"] = bool(self.vars["dry_run"].get())
         cfg["keep_orb"] = bool(self.vars["keep_orb"].get())
@@ -11787,6 +11858,27 @@ class App(tk.Tk):
             self._set_status("PAUSED", PURPLE, f"Paused. Press Resume ({hk_show(HOTKEYS['pause'])}) to go on.")
             self._log("Paused.", MUTED)
 
+    def _stop_pressed(self):
+        self.stop_event.set()
+        self.pause_event.clear()
+        self.q.put(("hotkey", "stop"))
+
+    def _key_filter(self, msg, data):
+        """Windows: every key before any program gets it. While a run is on, the Stop key is the app's alone. F8 is also the game's
+        screenshot key, and the game misses keys while it saves one: the orb stayed on the mouse (seen in the game, 23 Dec 2026)."""
+        keep = False
+        try:
+            if data.vkCode == STOP_VK:
+                down = msg in (0x100, 0x104)          # WM_KEYDOWN, WM_SYSKEYDOWN
+                keep = self._stop_kept or down and self._running()        # one press to its end, also when the run is over by then
+                if keep and not self._stop_kept:
+                    self._stop_pressed()
+                self._stop_kept = keep and down
+        except Exception:
+            keep = False                              # whatever went wrong here, the keys go on working
+        if keep:
+            self.hotkeys.suppress_event()
+
     def _on_key(self, key):
         """Global hotkeys, from any window (runs on the listener's thread)."""
         name = getattr(key, "name", None) or getattr(key, "char", None)
@@ -11802,9 +11894,7 @@ class App(tk.Tk):
                 self.q.put(("chat_key", "odds"))
             return
         if name == HOTKEYS["stop"]:
-            self.stop_event.set()
-            self.pause_event.clear()
-            self.q.put(("hotkey", "stop"))
+            self._stop_pressed()
         elif name == HOTKEYS["pause"]:
             self.q.put(("hotkey", "pause"))
         elif name == HOTKEYS["start"]:
@@ -11827,18 +11917,65 @@ class App(tk.Tk):
     def _hold_orb(self):
         """Hold Shift after the right-click on an orb: the game keeps it on the cursor, every left-click on the item uses one, the
         item can still be copied, and a click without an orb leaves the item alone (tried in the game, 23 Dec 2026)."""
-        if SAFE or pyautogui is None:
-            raise RuntimeError("The Safe edition never clicks or presses keys.")
-        self._orb_held = True
-        pyautogui.keyDown("shift")
+        shift_down()
+        self._orb_held = time.time()
         if self.stop_event.is_set():                  # stopped or closed at this very moment
             self._drop_orb()
             raise _Stopped()
 
-    def _drop_orb(self):
-        """Let go of Shift, if it is held: the game drops the orb from the cursor."""
-        if self.__dict__.pop("_orb_held", False):
+    def _drop_orb(self, missed=False):
+        """Nothing on the mouse after this: when Shift goes up the game drops the orb. If it isn't held, it goes down for a moment, but
+        only when an orb can be in hand: the run ended between the two clicks, or the game missed the second one (missed: for sure).
+        Left there, the next right-click would only put the orb back, and the click after it pick the item up (seen in the game,
+        23 Dec 2026)."""
+        held, hand = self.__dict__.pop("_orb_held", False), self.__dict__.pop("_in_hand", False)
+        if not held and (hand or missed):
+            shift_down(corner=True)
+            held = time.time()
+        if held:
+            time.sleep(min(TAP, max(0, held + TAP - time.time())))    # too short, and the game misses it (as with the copy keys)
             let_go("shift")
+
+    def _hand_free(self, result):
+        """At the end of every run: nothing stays on the mouse, where the player's next click would use it. result: (label, color,
+        detail). When the run ended between the two clicks the detail says what to do if the game didn't notice (it isn't in front
+        after a click on the app's Stop button)."""
+        hand = self.__dict__.get("_in_hand") is True
+        self._drop_orb()
+        return result[:2] + (result[2] + " If an orb hangs on your mouse now, right-click its stack to put it back.",) if hand else result
+
+    def _same_roll(self, cfg):
+        """The item is as it was. True: the orb was used and brought the same roll again (its stack has one less). False: the game missed
+        the click, and the orb is off the mouse now."""
+        left = self._orb_left.get(self._orb_at, 0)
+        n = orb_stack(self._copy_at(*self._orb_at, cfg))[0]
+        self._orb_left[self._orb_at] = n
+        if n <= left and (n or not left):
+            self._in_hand = False
+            return True
+        self._drop_orb(missed=True)
+        return False
+
+    def _slower(self, cfg):
+        """The game missed a click and the run goes on: wait longer after each click, halfway to the second number in Settings and then
+        all the way."""
+        now, most = cfg["action_ms"], cfg.get("action_max", 0)
+        low = cfg.setdefault("action_low", now)
+        if now < most:
+            cfg["action_ms"] = min(most, now + (most - low + 1) // 2)
+            self.q.put(("log", f"The game missed a click. Waiting {cfg['action_ms']} ms after each click now, not {now} ms.", ACCENT))
+        else:
+            self.q.put(("log", f"The game missed a click, even with {now} ms after each click.", ACCENT))
+
+    def _waits_note(self, cfg):
+        """After a run with missed clicks: which wait worked, for the player's settings."""
+        seen = cfg.get("clicks", {})
+        if not any(bad for _n, bad in seen.values()) or all(n == bad for n, bad in seen.values()):
+            return                                    # nothing missed, or nothing worked: then it isn't the wait
+        last = max(seen)
+        self.q.put(("log", "Missed clicks: " + ", ".join(f"{bad} of {n} at {ms} ms" for ms, (n, bad) in sorted(seen.items())) + ". "
+                    + ("Try larger numbers for Wait after each click in Settings." if seen[last][1] else
+                       f"To start with {last} ms, make it the first number of Wait after each click in Settings."), BLUE))
 
     def destroy(self):
         self._drop_orb()                              # closed in the middle of a run: Shift would stay down in Windows
@@ -11861,8 +11998,14 @@ class App(tk.Tk):
         return paused
 
     def _read_result(self, x, y, before, cfg):
-        """_read_result_raw, then the craft log gets the roll (what self._use_ctx says was just used)."""
+        """_read_result_raw, then the craft log gets the roll (what self._use_ctx says was just used). Returns (text, whether the orb
+        was used): False means that the game missed a click."""
         text, changed = self._read_result_raw(x, y, before, cfg)
+        if text and not cfg.get("dry_run"):
+            changed = changed or self._same_roll(cfg)
+            n = cfg.setdefault("clicks", {}).setdefault(cfg.get("action_ms", 0), [0, 0])     # orbs and misses with this wait
+            n[0] += 1
+            n[1] += not changed
         ctx, self._use_ctx = self._use_ctx, None
         if ctx and text and not cfg.get("dry_run"):
             self.clog.roll(ctx[0], ctx[1], before or "", text, changed)
@@ -11882,6 +12025,7 @@ class App(tk.Tk):
         limit = cfg.get("verify_ms", 1500)
         while True:
             if text != before:
+                self._in_hand = False
                 self._sleep(step)
                 again = self._copy_at(x, y, cfg)
                 if again == text:
@@ -11909,6 +12053,7 @@ class App(tk.Tk):
         down, so a full stack costs one extra copy; at zero it is read again. Raises _NoOrb when nothing is there, or
         (English text, when `want` is given) a different currency. Returns the orb's name when it read the stack."""
         left = self.__dict__.setdefault("_orb_left", {})
+        self._orb_at = ox, oy
         if left.get((ox, oy), 0) > 0:
             left[(ox, oy)] -= 1
             return None
@@ -11930,15 +12075,17 @@ class App(tk.Tk):
         if not checked:
             self._orb_ready(ox, oy, cfg)
         pyautogui.moveTo(ox, oy)
-        self._sleep(30)
+        self._sleep(cfg.get("aim_ms", 30))
         if not cfg["dry_run"]:
             release_modifiers()
+            self._in_hand = True
             pyautogui.click(button="right")
         self._sleep(cfg["action_ms"])
         pyautogui.moveTo(ix, iy)
-        self._sleep(30)
+        self._sleep(cfg.get("aim_ms", 30))
         if not cfg["dry_run"]:
             pyautogui.click(button="left")
+            self._in_hand = "maybe"                   # until the item shows a new roll: the game can miss the click
         self._sleep(cfg["action_ms"])
 
     def _copy_at(self, x, y, cfg, quick=False):
@@ -11947,14 +12094,14 @@ class App(tk.Tk):
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
         pyautogui.moveTo(x, y)
-        self._sleep(40)
+        self._sleep(max(40, cfg.get("aim_ms", 30)))
         for attempt in range(1 if quick else 3):
             marker = f"poe2roller-wait-{time.time_ns()}"
             try:
                 pyperclip.copy(marker)
             except Exception:
                 return ""                          # can't clear the clipboard: never risk reading an old item
-            send_copy()
+            send_copy(cfg.get("hold_ms", 50) / 1000)
             waited = 0
             while waited < cfg["copy_ms"] + (150 if quick else 400):
                 self._sleep(25)
@@ -12114,20 +12261,21 @@ class App(tk.Tk):
                 self._use_ctx = (self._use_ctx[0], name)
         if not self.__dict__.get("_orb_held"):
             pyautogui.moveTo(cfg["orb_x"], cfg["orb_y"])
-            self._sleep(30)
+            self._sleep(cfg.get("aim_ms", 30))
             if not cfg["dry_run"]:
                 release_modifiers()
+                self._in_hand = True
                 pyautogui.click(button="right")
             self._sleep(cfg["action_ms"])
             if cfg.get("keep_orb") and not cfg["dry_run"]:
                 self._hold_orb()
         pyautogui.moveTo(cfg["item_x"], cfg["item_y"])
-        self._sleep(30)
+        self._sleep(cfg.get("aim_ms", 30))
         if not cfg["dry_run"]:
             if self.__dict__.get("_orb_held"):
                 self._hold_orb()                      # again: had the player tapped Shift, this click would pick the item up
             pyautogui.click(button="left")
-        self._sleep(cfg["action_ms"])
+            self._in_hand = "maybe"                   # until the item shows a new roll: the game can miss the click
 
     def _run(self, cfg, targets):
         q = self.q
@@ -12185,10 +12333,10 @@ class App(tk.Tk):
                 used += 1
                 if not cfg["dry_run"]:
                     q.put(("used", used))
+                self._sleep(cfg["action_ms"])
                 text, changed = self._read_result(cfg["item_x"], cfg["item_y"], prev, cfg)
                 if not text:
-                    result = ("ERROR", RED, "No item under the Item position any more. It may have been "
-                                            "picked up or moved: check the game before going on.")
+                    result = ("ERROR", RED, "No item under the Item position any more: " + GONE)
                     return
                 info, hits = self._check(targets, text)
                 q.put(("item", text, hits, info))
@@ -12201,13 +12349,14 @@ class App(tk.Tk):
                               + "; ".join(h.describe() for h in hits))
                     return
                 if not changed and not cfg["dry_run"]:
-                    self._drop_orb()                  # maybe it isn't on the cursor any more: right-click it again
+                    used -= 1                         # the stack still has it
+                    q.put(("used", used))
                     stalls += 1
                     if stalls >= cfg["stall_limit"]:
-                        result = ("STOPPED", ACCENT, f"The item did not change {stalls} times in a row: out of "
-                                                     "Chaos Orbs, or a click is missing. Check the Chaos Orb "
-                                                     "position.")
+                        result = ("STOPPED", ACCENT, f"The item did not change {stalls} times in a row. The game missed the clicks "
+                                                     "(try larger waits in Settings), or a Chaos Orb can't be used on this item.")
                         return
+                    self._slower(cfg)
                 else:
                     stalls = 0
                 prev = text
@@ -12230,7 +12379,8 @@ class App(tk.Tk):
             else:
                 result = ("ERROR", RED, f"{type(e).__name__}: {e}")
         finally:
-            self._drop_orb()
+            result = self._hand_free(result)
+            self._waits_note(cfg)
             q.put(("done", 0 if cfg.get("dry_run") else used) + result)
 
     # ---------- Craft planner: run the route in the game ----------
@@ -12260,7 +12410,7 @@ class App(tk.Tk):
         return True
 
     def _pl_launch(self):
-        cfg = {k: self._num(k) for k in ("action_ms", "copy_ms", "verify_ms")}
+        cfg = self._waits()
         cfg["max_total"] = self._num("pl_max_total", 1, 5000)
         cfg["need"] = self._num("need", 1, self.need_max())
         cfg["dry_run"] = bool(self.vars["dry_run"].get())
@@ -12307,7 +12457,7 @@ class App(tk.Tk):
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
         pyautogui.moveTo(x, y)
-        self._sleep(30)
+        self._sleep(cfg.get("aim_ms", 30))
         if not cfg["dry_run"]:
             release_modifiers()
             pyautogui.click(button=button)
@@ -12420,9 +12570,14 @@ class App(tk.Tk):
                 if cfg["dry_run"]:
                     break                                        # one look per step: nothing changes anyway
                 if not changed:
-                    return ("fatal", "STOPPED", ACCENT, f"{label}: the item did not change. Out of {slot}, or its "
-                            "position is wrong." + (f" The {omen} may still be active: check it before going on."
-                                                   if omen else ""))
+                    for x in (slot, omen) if omen else (slot,):  # both are still there
+                        used[x] -= 1
+                        if not used[x]:
+                            del used[x]
+                    cnt["total"] -= 1
+                    return ("fatal", "STOPPED", ACCENT, f"{label}: the item did not change. The {slot} position is wrong, or the game "
+                            "missed a click (try larger waits in Settings)." + (
+                                f" The {omen} may still be active: check it before going on." if omen else ""))
                 text = new
                 if rep == "Until a stat lands" and len(hits) > before:
                     break
@@ -12455,6 +12610,7 @@ class App(tk.Tk):
             else:
                 result = ("ERROR", RED, f"{type(e).__name__}: {e}")
         finally:
+            result = self._hand_free(result)
             q.put(("pl_stats", {"total": cnt["total"], "used": dict(used), "hits": cnt["hits"],
                                 "item": cnt["item"], "items": cnt["items"]}))
             q.put(("pl_done",) + result)
@@ -12588,7 +12744,7 @@ class App(tk.Tk):
             return
         if INPUT_ERROR or self._running() or self._countdown_job:
             return
-        cfg = {k: self._num(k) for k in ("item_x", "item_y", "copy_ms")}
+        cfg = dict(self._waits(), item_x=self._num("item_x"), item_y=self._num("item_y"))
         if self._not_picked((("Item", cfg["item_x"], cfg["item_y"]),), "chaos"):
             return
         targets, goal = list(self.targets), self.rxg["chaos"].goal()
@@ -13347,8 +13503,8 @@ class _BenchHands:
         self.app._apply_orb(*scroll, *spot, self.cfg, checked=True)
         text, changed = self.app._read_result_raw(*spot, text, self.cfg)
         if not changed or not text:
-            raise BN.Stop("STOPPED", "The scroll didn't identify the new item. Check the Scroll of Wisdom position. If a scroll hangs "
-                                     "on your mouse, right-click to let go of it.")
+            self.app._drop_orb(missed=True)
+            raise BN.Stop("STOPPED", "The scroll didn't identify the new item. Check the Scroll of Wisdom position.")
         return text
 
 
@@ -13877,6 +14033,10 @@ class _Stopped(Exception):
 
 class _Gone(Exception):
     """The item under the cursor disappeared mid-craft."""
+
+
+class _Stuck(Exception):
+    """An orb changed nothing on the item, three times in a row."""
 
 
 class _NoOrb(Exception):

@@ -69,13 +69,14 @@ class CraftLog:
         return rid
 
     def roll(self, tool, currency, before, after, changed=True):
-        """One orb (or essence...) used: what the item looks like after it, and the mods it gained."""
+        """One orb (or essence...) used: what the item looks like after it, and the mods it gained. changed: False when the game missed
+        the click: the orb is still there and doesn't count as used."""
         if not self.enabled:
             return
         try:
             b, a = mods_of(before), mods_of(after)
             added = [m for m in a if m not in b]
-            if self.run is not None:
+            if self.run is not None and changed:
                 self.run["uses"] += 1
             self._append(self.rolls_path, ROLL_FIELDS, {
                 "time": time.strftime("%Y-%m-%d %H:%M:%S"), "run": (self.run or {}).get("run", ""), "tool": tool,

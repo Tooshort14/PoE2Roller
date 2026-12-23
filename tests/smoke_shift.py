@@ -23,7 +23,7 @@ class Shifty:
     """after: {click on the item: what happens right after it} for a player who does something in the middle of a run."""
     def __init__(s, stack=20, hit=99, after=None):
         s.stack, s.hit, s.after, s.at, s.keys, s.held, s.used, s.clicks = stack, hit, after or {}, (0, 0), set(), False, 0, []
-        s.lifted = s.gone = s.corner = s.busy = s.shifted = False
+        s.lifted = s.gone = s.corner = s.shifted = False
     def click(s, b):
         if s.corner:
             raise FailSafeException()
@@ -42,7 +42,6 @@ class Shifty:
         s.keys.add(k)
         s.shifted |= k == "shift"
         if k == "c" and {"ctrl", "alt"} <= s.keys:
-            s.busy |= s.at == ORB and "shift" in s.keys                 # the stack is read with a free hand
             if s.at == ORB and s.stack > 0 and not s.gone:
                 clip["t"] = f"Item Class: Stackable Currency\nRarity: Currency\nChaos Orb\n--------\nStack Size: {s.stack}/20\n"
             elif s.at == ITEM and not s.lifted and not s.gone:
@@ -52,9 +51,9 @@ class Shifty:
     def up(s, k):
         if s.corner and pg.FAILSAFE:
             raise FailSafeException()                                   # pyautogui does this before it does anything
-        s.keys.discard(k)
-        if k == "shift":
+        if k == "shift" and k in s.keys:                                # an "up" without a "down" before it does nothing
             s.held = False
+        s.keys.discard(k)
 pg.moveTo = lambda x, y, **k: setattr(GAME, "at", (x, y))
 pg.click = lambda button="left": GAME.click(button)
 pg.keyDown, pg.keyUp = lambda k: GAME.down(k), lambda k: GAME.up(k)
@@ -73,7 +72,7 @@ def run(game, keep=True, **more):
         out.append(a.q.get_nowait())
     done = next(x for x in out if x[0] == "done")
     check(not GAME.keys and not GAME.lifted and pg.FAILSAFE, ("every key is up and the item is in place", done, GAME.keys, GAME.lifted))
-    check(not GAME.held and not GAME.busy, ("nothing left on the cursor, and no Shift while the stack was read", done))
+    check(not GAME.held, ("nothing left on the cursor", done))
     return done[2], GAME.used, [c for c in GAME.clicks if c[0] == "right"], [c for c in GAME.clicks if c[0] == "left"]
 
 # as before without the switch: a right-click for every orb, no Shift
@@ -87,6 +86,8 @@ check((end, used, GAME.clicks) == ("MATCH FOUND", 0, []), "the item has it alrea
 # the stack runs out: found before a click, as before
 end, used, right, left = run(Shifty(stack=3))
 check((end, used, len(left)) == ("OUT OF ORBS", 3, 3), (end, used, GAME.clicks))
+end, used, right, left = run(Shifty(stack=3, hit=6, after={3: lambda: setattr(GAME, "stack", 9)}))
+check((end, used, len(right), len(left)) == ("MATCH FOUND", 6, 2, 6), ("a new stack in its place: a right-click on it, no try wasted", end, used, GAME.clicks))
 end, used, right, left = run(Shifty(stack=45, hit=44))
 check((end, used, len(right)) == ("MATCH FOUND", 44, 1), ("one right-click for the whole stack", end, used, len(right)))
 end, used, right, left = run(Shifty(stack=30), max_chaos=7)
