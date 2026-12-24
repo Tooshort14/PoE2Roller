@@ -90,6 +90,12 @@ def facts(safe):
 AGAIN = f"Delete this copy and download it again from github.com/{UP.home()}."
 
 
+def doubt(platform=sys.platform, packed=None):
+    """What to do when in doubt. Only the files in the main project get a virus scan (it's Windows' own)."""
+    scan = " and the result of a virus scan" if UP.home(platform, packed) == UP.GITHUB_REPO else ""
+    return f"A fake copy could lie here. If you doubt yours, download the app again from GitHub: every file there has a SHA-256 number next to it (its fingerprint){scan}."
+
+
 def _url(version, name, repo=UP.GITHUB_REPO):
     return f"https://github.com/{repo}/releases/download/v{version}/{name}"
 

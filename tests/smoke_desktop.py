@@ -246,6 +246,7 @@ def answer(url, timeout=12):
 check(TU.check_exe(f_, "9.9.9", "safe", answer, "linux")[0] == "real" and asked[-1].endswith(f"/{THEIRS}/releases/download/v9.9.9/{X_}.sha256"), asked)
 check(TU.check_exe(put(tmp, "S", text="another"), "9.9.9", "safe", answer, "linux")[0] == "changed", "a changed file is found")
 check(TU.check_exe(f_, "9.9.9", "safe", answer, "win32")[0] == "real" and asked[-1].endswith(f"/{OURS}/releases/download/v9.9.9/RollsOfExile-Safe.exe.sha256"), "Windows: as before")
+check("virus scan" in TU.doubt("win32") and not any("virus" in TU.doubt(p, True) for p in ("linux", "darwin")) and all("SHA-256" in TU.doubt(p, True) for p in ("linux", "darwin")), "only Windows' files get a virus scan: the others don't claim one")
 check(TU.check_exe(mac, "9.9.9", "safe", answer, "darwin")[0] == "unknown", "Mac: an app is a folder, says that it can't")
 
 # ---- the real thing, on a screen of its own

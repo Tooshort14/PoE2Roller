@@ -5021,8 +5021,7 @@ class App(tk.Tk):
         self.tu_note = tk.Label(f2, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 10), justify="left", anchor="w", wraplength=700)
         self.tu_note.grid(row=2, column=0, sticky="ew", pady=(8, 0))
         self._fit_wrap(self.tu_note)
-        lb = ttk.Label(f2, text="A fake copy could lie here. If you doubt yours, download the app again from GitHub: every file there has a "
-                                "SHA-256 number next to it (its fingerprint) and the result of a virus scan.",
+        lb = ttk.Label(f2, text=TU.doubt(),
                        style="Muted.TLabel", justify="left", wraplength=700)
         lb.grid(row=3, column=0, sticky="w", pady=(6, 0))
         self._fit_wrap(lb)

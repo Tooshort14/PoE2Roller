@@ -43,7 +43,7 @@ def main():
                "--workpath", os.path.join(work, "tmp"), "--specpath", work, "--add-data", os.path.join(src, "data") + ":data",
                "--add-data", os.path.join(src, "fonts") + ":fonts",
                "--hidden-import", f"pynput.keyboard._{system}", "--hidden-import", f"pynput.mouse._{system}"]
-        cmd += [x for m in CLICKS for x in ("--exclude-module", m)]
+        cmd += [x for m in CLICKS + ("PIL",) for x in ("--exclude-module", m)]           # PIL: only here for a Mac's icon
         if MAC:
             cmd += ["--windowed", "--name", "Rolls of Exile Safe", "--icon", os.path.join(src, "data", "RollsOfExile.png"),
                     "--osx-bundle-identifier", "io.github.tooshort14.rollsofexile.safe"]
