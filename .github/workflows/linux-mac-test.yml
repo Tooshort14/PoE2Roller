@@ -30,7 +30,8 @@ jobs:
       matrix:
         include:
           - {os: ubuntu-22.04, name: linux}   # an old one on purpose: a program made here also runs on newer systems
-          - {os: macos-15, name: mac}
+          - {os: macos-15, name: mac15}
+          - {os: macos-26, name: mac26}         # the newest one: it asks before an app may read what was copied
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
