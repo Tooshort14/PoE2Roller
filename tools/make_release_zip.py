@@ -5,8 +5,8 @@ the rename (0.15.0 and older) only look for those.
 Run from the repo: python tools/make_release_zip.py. Attach them to a GitHub release tagged v<version> so the
 in-app updater finds them; each edition only downloads its own zip.
 
-The Safe zip differs in four files: poe2_edition.py says EDITION = "safe" (nothing can switch it back), and
-requirements.txt and the two launchers leave out pyautogui, the library that presses keys and clicks."""
+The Safe zip differs in five files: poe2_edition.py says EDITION = "safe" (nothing can switch it back), and
+requirements.txt and the launchers leave out pyautogui, the library that presses keys and clicks."""
 import hashlib
 import os
 import shutil
@@ -19,8 +19,8 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OLD_NAME = "PoE2Roller"           # release file name before the rename
 FILES = ["poe2_roller.py", "poe2_affixes.py", "poe2_tools.py", "poe2_update.py", "poe2_trade.py", "poe2_alerts.py",
-         "poe2_craftlog.py", "poe2_market.py", "poe2_prices.py", "poe2_clientlog.py", "poe2_calib.py", "poe2_filter.py", "poe2_build.py", "poe2_lang.py", "poe2_shop.py", "poe2_overlay.py", "poe2_vaal.py", "poe2_guide.py", "poe2_luck.py", "poe2_pobcraft.py", "poe2_appraise.py", "poe2_regex.py", "poe2_bench.py", "poe2_voice.py", "poe2_trust.py", "poe2_keys.py",
-         "poe2_edition.py", "Start_RollsOfExile.bat", "Start-RollsOfExile.ps1", "Start_RollsOfExile.command", "README_FIRST.txt", "README.md",
+         "poe2_craftlog.py", "poe2_market.py", "poe2_prices.py", "poe2_clientlog.py", "poe2_calib.py", "poe2_filter.py", "poe2_build.py", "poe2_lang.py", "poe2_shop.py", "poe2_overlay.py", "poe2_vaal.py", "poe2_guide.py", "poe2_luck.py", "poe2_pobcraft.py", "poe2_appraise.py", "poe2_regex.py", "poe2_bench.py", "poe2_voice.py", "poe2_trust.py", "poe2_keys.py", "poe2_desktop.py", "poe2_ears.py",
+         "poe2_edition.py", "Start_RollsOfExile.bat", "Start-RollsOfExile.ps1", "Start_RollsOfExile.command", "Start_RollsOfExile.sh", "README_FIRST.txt", "README.md",
          "LICENSE", "requirements.txt"]
 
 
@@ -32,7 +32,7 @@ def safe_file(name, blob):
     """The Safe edition's version of a file (unchanged for most)."""
     if name == "poe2_edition.py":
         return SAFE_EDITION.encode()
-    if name not in ("requirements.txt", "Start-RollsOfExile.ps1", "Start_RollsOfExile.command"):
+    if name not in ("requirements.txt", "Start-RollsOfExile.ps1", "Start_RollsOfExile.command", "Start_RollsOfExile.sh"):
         return blob                                     # unchanged, and pictures aren't text
     text = blob.decode("utf-8")
     if name == "requirements.txt":
@@ -41,7 +41,7 @@ def safe_file(name, blob):
         text = text.replace('@("pyautogui", "pyperclip", "pynput")', '@("pyperclip", "pynput")')
         text = text.replace("import pyautogui, pyperclip, pynput", "import pyperclip, pynput")
         text = text.replace("pypi.org/simple/pyautogui/", "pypi.org/simple/pyperclip/")
-    elif name == "Start_RollsOfExile.command":
+    elif name in ("Start_RollsOfExile.command", "Start_RollsOfExile.sh"):
         text = text.replace('PACKAGES="pyautogui pyperclip pynput"', 'PACKAGES="pyperclip pynput"')
         text = text.replace("import pyautogui, pyperclip, pynput", "import pyperclip, pynput")
     if "pyautogui" in text:
@@ -53,7 +53,7 @@ def main(out_dir=None):
     src = open(os.path.join(ROOT, "poe2_roller.py"), encoding="utf-8").read()
     version = re.search(r'APP_VERSION = "([^"]+)"', src).group(1)
     tracked = subprocess.run(["git", "-C", ROOT, "ls-files"], capture_output=True, text=True).stdout.split()
-    files = [f for f in FILES if f in tracked] + sorted(f for f in tracked if f.startswith("data/"))
+    files = [f for f in FILES if f in tracked] + sorted(f for f in tracked if f.startswith(("data/", "fonts/")))
     missing = [f for f in FILES if f not in tracked]
     if missing:
         sys.exit(f"Not committed: {missing}")
@@ -68,7 +68,7 @@ def main(out_dir=None):
             for f in files:
                 info = zipfile.ZipInfo(f"{top}/{f}", date_time=time.localtime()[:6])
                 info.compress_type = zipfile.ZIP_DEFLATED
-                info.external_attr = (0o755 if f.endswith(".command") else 0o644) << 16   # Mac launcher runnable
+                info.external_attr = (0o755 if f.endswith((".command", ".sh")) else 0o644) << 16   # launchers runnable
                 z.writestr(info, convert(f, blobs[f]))
         sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
         with open(path + ".sha256", "w") as fh:

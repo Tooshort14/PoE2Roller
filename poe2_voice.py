@@ -3,14 +3,16 @@ The Safe edition's ears and voice (no GUI): what the live helper says out loud, 
 
 - item_words(): the player copied the item: what changed since the last copy, and what comes next.
 - orb_words(): the player copied the orb or omen they are about to use: is it the right one for this step?
-- Voice: speaks through what the system already has (Windows' own speech, `say` on a Mac). Nothing is downloaded.
-- key_down(), game_in_front(), clip_count(): what the window needs to hear the player's own Ctrl+Alt+C (Windows only).
+- Voice: speaks through what the system already has (Windows' own speech, `say` on a Mac, spd-say or espeak-ng on Linux). Nothing is
+  downloaded.
+- key_down(), game_in_front(), clip_count(): what the window needs to hear the player's own Ctrl+Alt+C (Windows; the others: poe2_ears.py).
 
 Nothing here presses a key, clicks or moves the mouse. The clipboard is read once per key press of the player:
 Grinding Gear Games allows no more (pathofexile.com/developer/docs, "overlay rules").
 """
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -225,8 +227,35 @@ class _MacSpeech:
         self.p = subprocess.Popen(["say", "-r", "210", f"[[volm {max(0, min(100, int(volume))) / 100:.2f}]] {text}"])
 
 
+class _LinuxSpeech:
+    """What the desktop has: speech-dispatcher (spd-say, part of most) or espeak-ng. The first one that works stays."""
+
+    def __init__(self, run=subprocess.run, start=subprocess.Popen, which=shutil.which):
+        self.run, self.start, self.which = run, start, which
+        self.p, self.broken = None, set()
+
+    def __call__(self, text, volume):
+        volume = max(0, min(100, int(volume)))
+        if self.p is not None and self.p.poll() is None:
+            self.p.terminate()
+        self.p = None
+        if self.which("spd-say") and "spd-say" not in self.broken:
+            self.run(["spd-say", "-C"], timeout=5, capture_output=True)                       # the sentence before
+            r = self.run(["spd-say", "-N", "Rolls of Exile", "-l", "en", "-r", "20", "-i", str(volume * 2 - 100), "--", text],
+                         timeout=10, capture_output=True)
+            if r.returncode == 0:
+                return
+            self.broken.add("spd-say")
+        for name in ("espeak-ng", "espeak"):
+            if self.which(name):
+                self.p = self.start([name, "-v", "en", "-s", "190", "-a", str(volume), "--", text],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return
+        raise OSError("there is no voice on this computer. Install speech-dispatcher or espeak-ng with your package manager.")
+
+
 def system_speech():
-    return _WindowsSpeech() if IS_WIN else _MacSpeech() if IS_MAC else None
+    return _WindowsSpeech() if IS_WIN else _MacSpeech() if IS_MAC else _LinuxSpeech() if sys.platform.startswith("linux") else None
 
 
 class Voice:

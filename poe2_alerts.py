@@ -1,14 +1,24 @@
-"""Alerts when a run ends: a sound, a Windows (or Mac) notification, a Discord message. No extra packages.
+"""Alerts when a run ends: a sound, a notification of the system (Windows, Mac, Linux), a Discord message. No extra packages.
 Every function runs in the background and never raises: an alert must not stop the program."""
 import base64
+import html
 import json
+import math
+import os
+import shutil
+import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import urllib.request
+import wave
+
+import poe2_desktop as DK
 
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
+IS_LINUX = sys.platform.startswith("linux")
 # Notifications go out under the program's own name. Windows learns that name from one registry key
 # in the user's own part of the registry (no admin, nothing installed), so the notification shows as
 # "Rolls of Exile" with its own switch in Windows Settings > System > Notifications.
@@ -69,6 +79,40 @@ def _sound(event):
     elif IS_MAC:
         subprocess.run(["afplay", "/System/Library/Sounds/" + ("Glass.aiff" if event == "hit" else "Basso.aiff")],
                        timeout=5)
+    elif IS_LINUX:
+        return linux_sound(event)
+
+
+def tone_file(event):
+    """Linux has no sound every computer has: two short tones, up for a hit and down for a stop, made here once."""
+    path = os.path.join(tempfile.gettempdir(), f"rolls_of_exile_{getattr(os, 'getuid', lambda: 0)()}_{event}.wav")
+    rate, notes = 22050, (660, 990) if event == "hit" else (440, 294)
+    n = int(rate * 0.16)
+    data = b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * f * i / rate) * min(1, i / 200, (n - i) / 1500)))
+                    for f in notes for i in range(n))
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(data)
+    return path
+
+
+def linux_sound(event, run=subprocess.run, which=shutil.which):
+    path = tone_file(event)
+    for cmd in (["pw-play"], ["paplay"], ["aplay", "-q"]):
+        if which(cmd[0]) and run(cmd + [path], timeout=10, capture_output=True).returncode == 0:
+            return ""
+    return "The sound couldn't be played: none of pw-play, paplay and aplay works on this computer."
+
+
+def linux_note(title, text, run=subprocess.run, which=shutil.which):
+    if not which("notify-send"):
+        return "Notifications need notify-send. Install libnotify (on Ubuntu: libnotify-bin) with your package manager."
+    r = run(["notify-send", "-a", APP_NAME, "--", str(title), html.escape(str(text), quote=False)], timeout=10, capture_output=True, text=True)
+    if r.returncode != 0:
+        return "The desktop didn't take the notification: " + ((r.stderr or "").strip().splitlines() or [f"exit code {r.returncode}"])[0][:200]
+    return ""
 
 
 def _ps_quote(text):
@@ -133,6 +177,8 @@ def _toast(title, text):
         t = str(text).replace('"', "'")
         h = str(title).replace('"', "'")
         subprocess.run(["osascript", "-e", f'display notification "{t}" with title "{h}"'], timeout=10)
+    elif IS_LINUX:
+        return linux_note(title, text)
     return ""
 
 
@@ -153,7 +199,7 @@ def _discord(url, title, text):
 
 
 _sound.label = "Sound"
-_toast.label = "Windows notification"
+_toast.label = DK.words()["note"]
 _discord.label = "Discord"
 
 

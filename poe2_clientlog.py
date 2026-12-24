@@ -15,11 +15,12 @@ import os
 import re
 import time
 
+import poe2_desktop as DK
+
 LOG_PATHS = (r"C:\Program Files (x86)\Steam\steamapps\common\Path of Exile 2\logs\Client.txt",
              r"C:\Program Files (x86)\Grinding Gear Games\Path of Exile 2\logs\Client.txt",
              r"C:\Program Files\Steam\steamapps\common\Path of Exile 2\logs\Client.txt",
-             r"C:\Program Files\Grinding Gear Games\Path of Exile 2\logs\Client.txt",
-             os.path.expanduser("~/Library/Application Support/Path of Exile 2/logs/Client.txt"))
+             r"C:\Program Files\Grinding Gear Games\Path of Exile 2\logs\Client.txt")
 
 _STAMP = re.compile(r"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d)\s+\d+\s+\S+\s+\[\w+ Client \d+\]\s?(.*)$")
 _AREA = re.compile(r'^Generating level (\d+) area "([^"]+)" with seed (\d+)')
@@ -34,7 +35,7 @@ _BULK = re.compile(r"(?:Hi, )?I'd like to buy your ([\d.,]+) (.+?) for my ([\d.,
 
 
 def find_log(custom=""):
-    for p in ((custom,) if custom else ()) + LOG_PATHS:
+    for p in ((custom,) if custom else ()) + LOG_PATHS + tuple(DK.game_logs()):
         if p and os.path.isfile(p):
             return p
     return ""

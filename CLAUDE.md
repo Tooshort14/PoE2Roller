@@ -122,6 +122,7 @@ Read these when the task needs them:
 | Roll weights | `claude/project-notes.md`: search "Roll weights" |
 | Releases, updater, the PC test setup | `claude/project-notes.md`: search "Releases", "Updater", "claude_test" |
 | A Discord announcement | `claude/discord-post.md`: the fixed text, and where the patch notes go |
+| Linux and Mac (Safe only) | the top of `poe2_desktop.py`; `claude/project-notes.md`: search "Linux and Mac" |
 | Finding orbs on screen, lessons from the PoE1 app | `claude/roller-handoff.md` |
 
 ## Keeping this file useful

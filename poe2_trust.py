@@ -9,6 +9,7 @@
 import hashlib
 import os
 import re
+import sys
 import tempfile
 import threading
 import urllib.error
@@ -116,9 +117,11 @@ def file_sha(path):
     return h.hexdigest()
 
 
-def check_exe(path, version, edition="full", get=None):
+def check_exe(path, version, edition="full", get=None, platform=sys.platform):
     """("real" | "changed" | "unknown", sentence) for the single-file version."""
-    name = "RollsOfExile-Safe.exe" if edition == "safe" else "RollsOfExile.exe"
+    name = UP.exe_name(edition, platform)
+    if platform == "darwin" or not name:              # an app on a Mac is a folder: there is no one checksum for it
+        return "unknown", f"The app can't check itself on this system. The checksums are on github.com/{UP.GITHUB_REPO}, under Releases."
     try:
         want = _checksum(version, name, get or UP._get)
         mine = file_sha(path)

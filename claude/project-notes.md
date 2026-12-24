@@ -857,3 +857,25 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   a PC from the real app with a simulated game; nothing in them is the owner's.
 - Stash scanner: the list's scroll bar lay over "Open in Item check" and "Price check" (both in row 3). Home: the banner's lines lay over each
   other when Windows shows text at 125% or more. Both fixed after 0.20.1, tested in tests/smoke_window.py. Not released yet.
+
+## Linux and Mac, Safe edition only (2026-12-23, owner: "I don't want steam deck. Just do Linux and Mac."; local until the owner says push)
+
+- **What differs is in `poe2_desktop.py`** (folders, clipboard, keys held, window in front, wheel, fonts, signs, certificates) and `poe2_ears.py`
+  (hears the player's own Ctrl+Alt+C). Windows keeps its old code. Voice: `_LinuxSpeech` in poe2_voice (spd-say, then espeak-ng). Alerts:
+  `linux_sound`, `linux_note` in poe2_alerts. There is no Full version for them: the updater never offers another edition's file.
+- **Clipboard on Linux** without xclip (most computers don't have it): own reader and writer over the screen's connection (python-xlib, which
+  pynput needs anyway). XFixes counts each new owner, so the same item copied again counts too. Reading only after a press.
+- **Ears** look at C, Ctrl and Alt 50 times a second, only with the live helper open. The count is taken *before* the press: the game can be
+  quicker than the look. C is found by what the keyboard types; without a Latin C the key in its place (54).
+- **Which window**: Steam's class `steam_app_2694490`, or the exact title (a browser's "Path of Exile 2 trade" doesn't count).
+- **Folders**: Steam's libraries from libraryfolders.vdf (other drives), Flatpak and Snap; the game's settings under compatdata/2694490.
+- **Fonts**: Selawik (Microsoft's free font, as wide as Segoe UI) and DejaVu in `fonts/`, by a font list of the app's own. Our names have to come before
+  the include of the system's list, or its rules win. No colour emoji (older Tk crashes). Four signs aren't in them: `DK.sign`.
+- **Packed file**: `tools/build_safe.py` (Linux: one file; Mac: an app in a zip). The build puts LD_LIBRARY_PATH back for programs it starts and looks
+  for the web certificates where other systems keep them (without that nothing online would load on Fedora or a Mac).
+- **Tests**: `tests/smoke_desktop.py`; with Xvfb and python-xlib also on a real screen with a stand-in for the game. Seen here: the packed Linux
+  file starts in 1.2 s, finds the log, shows a buyer, hears a copy, says the wrong orb, updates its own running file, 150% text.
+- **NOT tried**: the real game on Linux (Wine/Proton), Wayland, a real Mac (all Mac code is written blind: where the log is, which keys copy an item,
+  whether the key question works without a permission), how it sounds. The helper can be hidden behind a full-screen game: the voice still helps.
+- `.github/workflows/linux-mac-test.yml` runs only for the branch linux-mac-test: builds both, tries them on GitHub's machines, puts pictures on the
+  branch linux-mac-results and the files on a pre-release (the updater ignores those). Text for testers: `docs/linux-mac-test.md`.

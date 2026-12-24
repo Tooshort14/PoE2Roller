@@ -50,11 +50,11 @@ for f in sorted(os.listdir(ROOT)):
         for i, line in enumerate(open(os.path.join(ROOT, f), encoding="utf-8"), 1):
             code = line.split("#")[0]
             if re.search(r'["\'][^"\']*PoE2 ?Roller', code) and "FORMERLY" not in code and "OLD_" not in code \
-                    and 'os.path.join(base, "PoE2Roller")' not in code:       # the hidden settings folder (below)
+                    and 'os.path.join(DK.data_base(), "PoE2Roller")' not in code:       # the hidden settings folder (below)
                 left.append(f"{f}:{i}: {line.strip()[:90]}")
 check(not left, left)
 # the hidden settings folder keeps its name, so nobody's settings move
-check(re.search(r'folder = os\.path\.join\(base, "PoE2Roller"\)', src), "settings folder unchanged")
+check(re.search(r'folder = os\.path\.join\(DK\.data_base\(\), "PoE2Roller"\)', src), "settings folder unchanged")
 
 # ---- launchers: new names in the repo; the old ones are still recognised (installs that haven't updated)
 for n in ("Start_RollsOfExile.bat", "Start-RollsOfExile.ps1", "Start_RollsOfExile.command"):
@@ -112,26 +112,26 @@ def fake_get(rel, missing=()):
 
 
 with mock.patch.object(UP, "_get", fake_get(release(NEW + OLD))):
-    full, safe = UP.fetch_latest_release(), UP.fetch_latest_release(edition="safe")
+    full, safe = UP.fetch_latest_release(platform="win32"), UP.fetch_latest_release(edition="safe", platform="win32")
 check(full["exe_url"].endswith("/RollsOfExile.exe") and full["zip_url"].endswith("/RollsOfExile-9.9.9.zip")
       and full["zip_sha"].endswith("/RollsOfExile-9.9.9.zip.sha256"), full)
 check(safe["exe_url"].endswith("/RollsOfExile-Safe.exe") and safe["zip_url"].endswith("/RollsOfExile-Safe-9.9.9.zip"),
       safe)
 check("/repos/Tooshort14/RollsOfExile/" in asked[0], asked)
 with mock.patch.object(UP, "_get", fake_get(release(OLD))):
-    full, safe = UP.fetch_latest_release(), UP.fetch_latest_release(edition="safe")
+    full, safe = UP.fetch_latest_release(platform="win32"), UP.fetch_latest_release(edition="safe", platform="win32")
 check(full["exe_url"].endswith("/PoE2Roller.exe") and safe["zip_url"].endswith("/PoE2Roller-Safe-9.9.9.zip"),
       "an old-named release still works")
 with mock.patch.object(UP, "_get", fake_get(release(NEW[:2] + OLD[:2]))):
-    safe = UP.fetch_latest_release(edition="safe")
+    safe = UP.fetch_latest_release(edition="safe", platform="win32")
 check(safe["exe_url"] is None and safe["zip_url"] is None, "Safe never takes the full files, old or new name")
 asked.clear()
 with mock.patch.object(UP, "_get", fake_get(release(OLD), missing=("Tooshort14/RollsOfExile",))):
-    full = UP.fetch_latest_release()
+    full = UP.fetch_latest_release(platform="win32")
 check(full and full["version"] == "9.9.9" and any("/repos/Tooshort14/PoE2Roller/" in u for u in asked),
       ("before the repository is renamed the old one answers", asked))
 with mock.patch.object(UP, "_get", fake_get(release(OLD), missing=("Tooshort14/RollsOfExile", "Tooshort14/PoE2Roller"))):
-    check(UP.fetch_latest_release() is None, "no release anywhere: quiet")
+    check(UP.fetch_latest_release(platform="win32") is None, "no release anywhere: quiet")
 # what the OLD updater (v0.15.0 and before) looks for: it must still match the bridge copies
 OLD_ZIP_RE = re.compile(r"^PoE2Roller-[\d.]+\.zip$", re.I)
 OLD_SAFE_RE = re.compile(r"^PoE2Roller-Safe-[\d.]+\.zip$", re.I)

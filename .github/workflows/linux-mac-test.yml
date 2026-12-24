@@ -1,0 +1,83 @@
+name: Linux and Mac test
+
+# Builds the Safe edition for Linux and Mac and tries it on GitHub's own machines. Runs only for the branch linux-mac-test, never for main.
+# The files go on one page of their own, marked as a test ("pre-release"): the app's updater never looks at those, so no player gets them
+# by himself. The pictures and what the tests said go on the branch linux-mac-results.
+on:
+  push:
+    branches: [linux-mac-test]
+
+concurrency:
+  group: linux-mac-test
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:                                    # the same code runs there: nothing may have changed for it
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r requirements.txt
+      - run: python tests/run_all.py
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-22.04, name: linux}   # an old one on purpose: a program made here also runs on newer systems
+          - {os: macos-15, name: mac}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - if: matrix.name == 'linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb openbox xclip x11-xkb-utils x11-xserver-utils imagemagick xdotool dbus-x11
+      - run: pip install pyperclip pynput pyinstaller pillow fonttools
+      - name: Tests
+        run: |
+          mkdir -p results
+          python tests/smoke_desktop.py 2>&1 | tee results/smoke_desktop.txt
+          python tests/run_all.py 2>&1 | tee results/all_tests.txt || true
+      - name: Build
+        run: python tools/build_safe.py
+      - name: Try it
+        run: bash tools/try_build.sh results 2>&1 | tee results/try.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.name }}
+          path: results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: files-${{ matrix.name }}
+          path: dist/RollsOfExile-Safe-*
+
+  results:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: results-*, path: out}
+      - name: Pictures and test output on their own branch
+        run: |
+          cd out && git init -q -b linux-mac-results && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@github.com commit -qm "Results of ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" linux-mac-results
+      - uses: actions/download-artifact@v4
+        with: {pattern: files-*, path: files, merge-multiple: true}
+      - name: The files on the test page
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          ls -la files
+          gh release view linux-mac-test > /dev/null 2>&1 || gh release create linux-mac-test --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Linux and Mac test version (Safe edition)" --notes-file docs/linux-mac-test.md
+          gh release edit linux-mac-test --prerelease --notes-file docs/linux-mac-test.md
+          gh release upload linux-mac-test files/* --clobber

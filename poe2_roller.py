@@ -43,6 +43,8 @@ import poe2_bench as BN
 import poe2_voice as VO
 import poe2_trust as TU
 import poe2_keys as KY
+import poe2_desktop as DK
+import poe2_ears as EA
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -74,9 +76,10 @@ try:
         if sys.platform == "win32":
             KY.fill_keys(getattr(getattr(pyautogui, "platformModule", None), "keyboardMapping", None))    # a keyboard without Latin letters
     import pyperclip
+    DK.use_clipboard(pyperclip)
     from pynput import keyboard  # only its Listener is used: it hears the player's own key presses
 except Exception as _e:          # pragma: no cover - depends on the PC
-    INPUT_ERROR = (f"Missing library ({_e}). Start the program with Start_RollsOfExile.bat, which installs "
+    INPUT_ERROR = (f"Missing library ({_e}). Start the program with {DK.words()['start']}, which installs "
                    "pyautogui, pyperclip and pynput.")
     pyautogui = pyperclip = keyboard = None
 
@@ -280,14 +283,12 @@ def _data_dir():
     """Packaged as an .exe the program runs from a temporary folder, so files go in %APPDATA%.
     As a plain script they stay next to the script."""
     if getattr(sys, "frozen", False):
-        base = (os.path.expanduser("~/Library/Application Support") if sys.platform == "darwin"
-                else os.environ.get("APPDATA") or os.path.expanduser("~"))
-        folder = os.path.join(base, "PoE2Roller")
+        folder = os.path.join(DK.data_base(), "PoE2Roller")
         try:
             os.makedirs(folder, exist_ok=True)
             return folder
         except Exception:
-            return os.path.dirname(sys.executable)
+            return os.path.dirname(DK.own_file())
     return os.path.dirname(os.path.abspath(__file__))
 
 
@@ -781,9 +782,9 @@ def tipped(parent, cls, tip, **kw):
 NAV_SECTIONS = (("craft", "CRAFT", ACCENT), ("items", "ITEMS", BLUE), ("market", "MARKET", GREEN),
                 ("trade", "TRADE & MAPS", SUFFIX_C))
 NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "Waystone roller": "⬢", "Forgemaster's Bench": "⚒",
-             "Craft planner": "⎔", "Custom route": "✎", "Item check": "◎", "Appraise": "⚖", "Vaal": "Ψ", "Stash scanner": "▦", "Search regex": "⌕",
+             "Craft planner": "⎔", "Custom route": "✎", "Item check": "◎", "Appraise": "⚖", "Vaal": "Ψ", "Stash scanner": "▦", "Search regex": DK.sign("⌕"),
              "Build": "⚔", "Prices": "◆", "Net worth": "◔", "Sales": "✉", "My shop": "¤",
-             "Map tracker": "⌖", "Hotkeys": "⌨", "Is it safe?": "✓", "Settings": "⚙"}
+             "Map tracker": DK.sign("⌖"), "Hotkeys": "⌨", "Is it safe?": "✓", "Settings": "⚙"}
 NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
              "Forgemaster's Bench": "craft", "Craft planner": "craft", "Custom route": "craft",
              "Item check": "items", "Appraise": "items", "Vaal": "items", "Stash scanner": "items", "Search regex": "items", "Build": "items",
@@ -994,7 +995,8 @@ class ScrollFrame(tk.Frame):
         self.box.bind("<Configure>", self._fit)
         self.box.bind("<Unmap>", self._fit)        # shorter content, scrolled out of view: the page goes back up to it
         self.canvas.bind("<Configure>", self._fit)
-        self.bind_all("<MouseWheel>", self._wheel, add="+")
+        for ev in DK.wheel_events():
+            self.bind_all(ev, self._wheel, add="+")
 
     def _fit(self, event=None):
         w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
@@ -1026,7 +1028,7 @@ class ScrollFrame(tk.Frame):
         while node is not None and node is not self:
             node = getattr(node, "master", None)
         if node is self:
-            self.canvas.yview_scroll(int(-event.delta / 120), "units")
+            self.canvas.yview_scroll(DK.wheel_steps(event), "units")
 
 
 def hk_show(name):
@@ -1037,7 +1039,7 @@ def hk_show(name):
 # Craft odds overlay: the program's own window over the game
 # ---------------------------------------------------------------------------------------------------------------
 OV_RARE, OV_MAGIC, OV_FRAC, OV_UNIQUE = "#f0d98a", "#9aa6ff", "#d4b06a", "#d9894a"
-OV_FONT = "Segoe UI" if IS_WIN else "Helvetica"
+OV_FONT = "Segoe UI"
 OV_ORB_COLORS = {"Transmutation": ("#dbe8ff", "#6f8fc9"), "Augmentation": ("#d6f0ff", "#4f9fc9"),
                  "Regal": ("#e2ecff", "#4f78c9"), "Exalted": ("#fff6da", "#c9a04a"), "Chaos": ("#ffe1b0", "#d9772a"),
                  "Annulment": ("#ffffff", "#9aa8bb"), "Fracturing": ("#e8fbff", "#5fa7c6"),
@@ -1092,7 +1094,8 @@ class CraftOverlay:
         self.scroll.configure(yscrollcommand=self.sbar.set)
         self.sides = tk.Frame(self.scroll, bg=BG)
         self._sides_win = self.scroll.create_window(0, 0, window=self.sides, anchor="nw")
-        w.bind("<MouseWheel>", lambda e: self.scroll.yview_scroll(int(-e.delta / 120), "units"))
+        for ev in DK.wheel_events():
+            w.bind(ev, lambda e: self.scroll.yview_scroll(DK.wheel_steps(e), "units"))
         self.result = tk.Frame(self.body, bg=BG)
         self.result.pack(fill="x", padx=16, pady=(12, 14))
         self.redraw()
@@ -1143,8 +1146,9 @@ class CraftOverlay:
                  wraplength=560, justify="left").pack(anchor="w")
         tools = tk.Frame(h, bg=BG)
         tools.pack(side="right", anchor="n")
-        for txt, tip, cmd in (("✕", "Close (Esc)", self.close), ("📌", "Keep on top", self.toggle_pin)) + (
-                () if SAFE else (("＋", "Add this step to the Custom route", self.to_planner),)):
+        pin = DK.sign("📌")
+        for txt, tip, cmd in (("✕", "Close (Esc)", self.close), (pin, "Keep on top", self.toggle_pin)) + (
+                () if SAFE else ((DK.sign("＋"), "Add this step to the Custom route", self.to_planner),)):
             b = tk.Label(tools, text=txt, bg=CARD, fg=MUTED, font=("Segoe UI Symbol", 10), width=3, pady=3,
                          cursor="hand2")
             b.pack(side="right", padx=(6, 0))
@@ -1152,7 +1156,7 @@ class CraftOverlay:
             b.bind("<Enter>", lambda e, b=b: b.config(fg=TEXT))
             b.bind("<Leave>", lambda e, b=b: self._pin_look() if b is getattr(self, "pin_btn", None) else b.config(fg=MUTED))
             Tooltip(b, tip)
-            if txt == "📌":
+            if txt == pin:
                 self.pin_btn = b
         self._pin_look()
         for wdg in [h, left, brand] + list(left.winfo_children()):
@@ -1624,6 +1628,12 @@ class App(tk.Tk):
         except Exception:
             pass
 
+    def _text_size(self):
+        """Linux: larger text, when the player set that for the desktop. (Windows does it by itself.)"""
+        dpi = DK.text_dpi() if DK.IS_LINUX else None
+        if dpi and 100 <= dpi <= 288:
+            self.tk.call("tk", "scaling", dpi / 72)
+
     @staticmethod
     def _icon_path(name):
         """A picture of the program's icon (data/RollsOfExile*.png), or None when it isn't there (an install the old
@@ -1644,6 +1654,7 @@ class App(tk.Tk):
 
     def __init__(self):
         super().__init__()
+        self._text_size()
         self.title(f"{APP_NAME} {APP_VERSION}")
         self.configure(bg=BG)
         self._set_icon()
@@ -1707,12 +1718,16 @@ class App(tk.Tk):
         if INPUT_ERROR:
             self._log(INPUT_ERROR, RED, kind="all")
             for k in self.views:
-                self._set_status("NOT READY", RED, "Start the program with Start_RollsOfExile.bat.", kind=k)
+                self._set_status("NOT READY", RED, f"Start the program with {DK.words()['start']}.", kind=k)
         else:
             self._stop_kept = False
             self.hotkeys = keyboard.Listener(on_press=self._on_key, win32_event_filter=self._key_filter)
             self.hotkeys.daemon = True
             self.hotkeys.start()
+            if SAFE and not IS_WIN:           # there the key listener hears the player's own copy key, too: _key_filter
+                self.ears = EA.Ears(lambda: self.__dict__.get("_ears"), pyperclip.paste, lambda t: self.q.put(("copied", self._tr(t))),
+                                    lambda e: self.q.put(("log", f"The copied item couldn't be read: {e}", RED)))
+                self.ears.start()
         self.after(100, self._poll)
         if self.targets:
             self.after(400, self.update_estimate)
@@ -1725,10 +1740,11 @@ class App(tk.Tk):
         s.theme_use("clam")
         # scrolling the page with the wheel must not change numbers or dropdowns under the cursor
         for cls_ in ("TSpinbox", "TCombobox"):
-            try:
-                self.unbind_class(cls_, "<MouseWheel>")
-            except Exception:
-                pass
+            for ev in DK.wheel_events():
+                try:
+                    self.unbind_class(cls_, ev)
+                except Exception:
+                    pass
         s.configure(".", background=BG, foreground=TEXT, fieldbackground=FIELD,
                     bordercolor=BORDER, lightcolor=BORDER, darkcolor=BORDER,
                     font=("Segoe UI", 10))
@@ -3857,7 +3873,7 @@ class App(tk.Tk):
         c2, f2 = self._card(root, "SETTINGS")
         c2.grid(row=2, column=0, sticky="ew")
         f2.columnconfigure(1, weight=1)
-        tipped(f2, ttk.Checkbutton, "Uses the alert options in Settings (sound, Windows notification, Discord), so "
+        tipped(f2, ttk.Checkbutton, "Uses the alert options in Settings (sound, notification, Discord), so "
                                     "a buyer can reach you on your phone.", text="Alert me when someone wants to buy",
                variable=self.vars["sale_alert"], command=lambda: self._save_config(quiet=True)
                ).grid(row=1, column=0, columnspan=3, sticky="w")
@@ -4097,7 +4113,7 @@ class App(tk.Tk):
                text="Something sold", variable=self.vars["shop_alert_sold"],
                command=lambda: self._save_config(quiet=True)).grid(row=3, column=0, columnspan=3, sticky="w",
                                                                    pady=(4, 0))
-        ttk.Label(f2, text="Sent the way Settings > Alerts says (sound, Windows notification, Discord). With a "
+        ttk.Label(f2, text="Sent the way Settings > Alerts says (sound, notification, Discord). With a "
                            "Discord webhook they reach your phone. Your PC and this program must stay on.",
                   style="Muted.TLabel", wraplength=380, justify="left").grid(row=4, column=0, columnspan=3,
                                                                              sticky="w", pady=(10, 0))
@@ -5054,7 +5070,7 @@ class App(tk.Tk):
         def work():
             try:
                 if getattr(sys, "frozen", False):
-                    out = TU.check_exe(sys.executable, APP_VERSION, EDITION)
+                    out = TU.check_exe(DK.own_file(), APP_VERSION, EDITION)
                 else:
                     out = TU.check_folder(os.path.dirname(os.path.abspath(__file__)), APP_VERSION, EDITION)
             except Exception as e:
@@ -10504,7 +10520,11 @@ class App(tk.Tk):
         if kind == "upd_found":
             info = self.update_info = args[0]
             frozen = getattr(sys, "frozen", False)
-            can = info["exe_url"] if frozen else info["zip_url"]
+            can = self._can_update(info)
+            if frozen and not info["exe_url"] and not IS_WIN:         # the other systems' files come a little later than Windows'
+                if lbl:
+                    lbl.config(text=f"Version {info['version']} is out. Its file for {DK.words()['os']} isn't there yet.")
+                return
             self.upd_bar_lbl.config(text=f"Update available: version {info['version']}  (you have {APP_VERSION})")
             self.upd_btn.config(state="normal", text="Update" if can else "Open download page")
             self.update_bar.pack(fill="x", padx=12, pady=(8, 0), before=self.tabs)
@@ -10545,6 +10565,13 @@ class App(tk.Tk):
         box.insert("1.0", info.get("notes") or "No notes for this release.")
         box.config(state="disabled")
 
+    @staticmethod
+    def _can_update(info):
+        """Can the app put the new version in place itself? Otherwise the button opens the download page."""
+        if not getattr(sys, "frozen", False):
+            return bool(info["zip_url"])
+        return bool(info["exe_url"]) and (IS_WIN or UP.can_replace(DK.own_file()))
+
     def do_update(self):
         info = self.update_info
         if not info:
@@ -10554,7 +10581,7 @@ class App(tk.Tk):
             return
         frozen = getattr(sys, "frozen", False)
         url, sha = (info["exe_url"], info["exe_sha"]) if frozen else (info["zip_url"], info["zip_sha"])
-        if not url:
+        if not self._can_update(info):
             import webbrowser
             webbrowser.open(info.get("page") or UP.RELEASES_PAGE)
             return
@@ -10572,8 +10599,9 @@ class App(tk.Tk):
                     self.q.put(("upd_progress", pct))
             try:
                 if frozen:
-                    old_exe = sys.executable
-                    new_exe = os.path.join(os.path.dirname(old_exe), "RollsOfExile.update.exe")
+                    old_exe = DK.own_file()
+                    new_exe = (os.path.join(tempfile.gettempdir(), "RollsOfExile.update.zip") if IS_MAC else
+                               os.path.join(os.path.dirname(old_exe), "RollsOfExile.update" + (".exe" if IS_WIN else "")))
                     UP.download(url, new_exe, sha, prog, min_size=1_000_000)
                     self._upd_exe = (new_exe, old_exe)
                     self.q.put(("upd_ready", 1, os.path.dirname(old_exe)))
@@ -10593,7 +10621,7 @@ class App(tk.Tk):
     def _restart_after_update(self):
         try:
             if getattr(sys, "frozen", False):
-                UP.swap_exe(*self._upd_exe)
+                (UP.swap_exe if IS_WIN else UP.swap_app if IS_MAC else UP.swap_file)(*self._upd_exe)
             else:
                 UP.restart_script(os.path.join(APP_DIR, "poe2_roller.py"))
         except Exception as e:
@@ -10710,7 +10738,10 @@ class App(tk.Tk):
         self._no_save = True
         try:
             if getattr(sys, "frozen", False):
-                subprocess.Popen([sys.executable], close_fds=True, creationflags=0x00000008 if IS_WIN else 0)
+                if IS_WIN:
+                    subprocess.Popen([sys.executable], close_fds=True, creationflags=0x00000008)
+                else:
+                    subprocess.Popen(["open", "-n", DK.own_file()] if IS_MAC else [DK.own_file()], env=UP.fresh_env(), close_fds=True, start_new_session=True)
             else:
                 UP.restart_script(os.path.join(APP_DIR, "poe2_roller.py"))
         except Exception as e:
@@ -10921,7 +10952,7 @@ class App(tk.Tk):
             ttk.Label(fv, text="Volume (0 to 100)", style="TLabel").grid(row=2, column=0, sticky="w", pady=(8, 0))
             ttk.Spinbox(fv, from_=0, to=100, increment=10, width=6, textvariable=self.vars["voice_volume"]).grid(
                 row=2, column=1, sticky="w", padx=(12, 0), pady=(8, 0))
-            tipped(fv, ttk.Button, "Says one sentence. It's the voice Windows already has: nothing is downloaded.", text="Test voice",
+            tipped(fv, ttk.Button, f"Says one sentence. It's the voice {DK.words()['os']} already has: nothing is downloaded.", text="Test voice",
                    command=self._voice_test).grid(row=2, column=2, sticky="w", padx=(12, 0), pady=(8, 0))
             self.voice_note = ttk.Label(fv, text="", style="Muted.TLabel", wraplength=330, justify="left")
             self.voice_note.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
@@ -10938,12 +10969,13 @@ class App(tk.Tk):
             cb.grid_remove()
         Tooltip(cb, "Hits only: a roll or route hit, or a scan found keepers. Hits and stops: also when a run stops "
                     "by itself (out of currency, an error, the limit). Never when you stop it.")
-        tipped(fa, ttk.Checkbutton, "A short Windows sound.", text="Sound",
+        tipped(fa, ttk.Checkbutton, "A short sound.", text="Sound",
                variable=self.vars["alert_sound"]).grid(row=2, column=0, sticky="w", pady=(6, 0))
         tipped(fa, ttk.Checkbutton, "A Windows notification in the corner of the screen. While a full-screen "
                                     "game runs, Windows' Do not disturb may keep it out of sight: it still waits "
-                                    "in the notification centre (Windows key + N).",
-               text="Windows notification", variable=self.vars["alert_toast"]).grid(row=2, column=1, sticky="w",
+                                    "in the notification centre (Windows key + N)." if IS_WIN else
+                                    "A notification in the corner of the screen. While a full-screen game runs it can stay out of sight.",
+               text=DK.words()["note"], variable=self.vars["alert_toast"]).grid(row=2, column=1, sticky="w",
                                                                                    padx=(12, 0), pady=(6, 0))
         ttk.Label(fa, text="Discord webhook", style="TLabel").grid(row=3, column=0, sticky="w", pady=(8, 0))
         de = ttk.Entry(fa, textvariable=self.vars["alert_discord"], width=34, show="•")
@@ -13401,7 +13433,7 @@ class App(tk.Tk):
             AL.send(event, f"{APP_NAME}: {label}" if not test else f"{APP_NAME}: test alert", detail,
                     sound=sound, toast=toast, webhook=hook, report=lambda m: self._alert_problem(m, test))
             if test:
-                ways = [w for w, on in (("sound", sound), ("Windows notification", toast), ("Discord", hook)) if on]
+                ways = [w for w, on in (("sound", sound), (DK.words()["note"], toast), ("Discord", hook)) if on]
                 msg = "Test alert sent: " + (", ".join(ways) if ways else "nothing is switched on") + "."
                 self._log(msg, GREEN if ways else ACCENT)
                 self._alert_note(msg, GREEN if ways else ACCENT)
@@ -14994,10 +15026,9 @@ class GuideHelper(tk.Toplevel):
     @staticmethod
     def how_to():
         key = HOTKEYS["check"].upper()
-        if SAFE and IS_WIN:
-            return f"Press {COPY_NAME} on your item in the game. On an orb or omen, it tells you if that's the right one."
         if SAFE:
-            return f"Copy your item in the game ({COPY_NAME}), then press {key} or click Read my item."
+            return (f"Press {COPY_NAME} on your item in the game. On an orb or omen, it tells you if that's the right one."
+                    + (f" Nothing happens? Copy your item, then press {key} or click Read my item." if IS_MAC else ""))
         return f"Hover your item in the game and press {key} (or copy it and click Read my item)."
 
     def set_route(self, res):
@@ -16292,10 +16323,18 @@ def run_shots(app, folder, sizes=((1300, 940), (1240, 800))):
 
 
 if __name__ == "__main__":
+    DK.clean_env()
+    if not IS_WIN:
+        DK.use_certificates()
+    _fonts_back = DK.use_fonts(os.path.join(APP_DIR, "fonts"), DATA_DIR)
+    if IS_MAC:
+        DK.mac_fonts(os.path.join(APP_DIR, "fonts"), tk, ttk)
     if "--shots" in sys.argv:
         _app = App()
         _app.protocol("WM_DELETE_WINDOW", _app.destroy)
         run_shots(_app, sys.argv[sys.argv.index("--shots") + 1])
         _app.mainloop()
     else:
-        App().mainloop()
+        _app = App()
+        _fonts_back()
+        _app.mainloop()

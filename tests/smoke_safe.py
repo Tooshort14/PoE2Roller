@@ -139,13 +139,13 @@ class R:
     def __exit__(s, *a): pass
     def read(s): return json.dumps(rel).encode()
 with mock.patch.object(UP, "_get", lambda url, timeout=12: R()):
-    full, safe = UP.fetch_latest_release(), UP.fetch_latest_release(edition="safe")
+    full, safe = UP.fetch_latest_release(platform="win32"), UP.fetch_latest_release(edition="safe", platform="win32")
 check(full["exe_url"].endswith("/PoE2Roller.exe") and full["zip_url"].endswith("/PoE2Roller-9.9.9.zip"), full)
 check(safe["exe_url"].endswith("/PoE2Roller-Safe.exe") and safe["zip_url"].endswith("/PoE2Roller-Safe-9.9.9.zip")
       and safe["zip_sha"].endswith("Safe-9.9.9.zip.sha256"), safe)
 rel["assets"] = rel["assets"][:4]                     # an older release with only the full files
 with mock.patch.object(UP, "_get", lambda url, timeout=12: R()):
-    old = UP.fetch_latest_release(edition="safe")
+    old = UP.fetch_latest_release(edition="safe", platform="win32")
 check(old["exe_url"] is None and old["zip_url"] is None, "Safe never falls back to the full files")
 
 # the Safe release zip (from the committed files)

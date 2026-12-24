@@ -282,8 +282,8 @@ a.vars["voice_volume"].set(35); check(copied(rare) and spoken[0][1] == 35, spoke
 a.vars["voice_on"].set(False); check(copied(white) == [], "voice off"); a.vars["voice_on"].set(True)
 # other languages: a name the app can't read is never called wrong
 check(copied("Gegenstandsklasse: Stapelbar\nSeltenheit: Währung\nErhabene Sphäre\n--------\nStapelgröße: 3/20\n") == [], spoken)
-m.IS_WIN = True
+m.IS_MAC = False
 check("Ctrl+Alt+C" in m.GuideHelper.how_to() and "F6" not in m.GuideHelper.how_to(), ("one key is enough", m.GuideHelper.how_to()))
-m.IS_WIN = False
-check("F6" in m.GuideHelper.how_to(), "where the app can't hear the copy key, F6 is still needed")
+m.IS_MAC = True
+check("F6" in m.GuideHelper.how_to() and "Read my item" in m.GuideHelper.how_to(), "Mac: not tried on a real one yet, so the other ways are named, too")
 print(ok, "checks passed")

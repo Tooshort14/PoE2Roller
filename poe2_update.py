@@ -5,6 +5,7 @@ A release is tagged like v0.6.3 and has these files attached:
 - RollsOfExile.exe             the single-file version
 - RollsOfExile-Safe-<version>.zip and RollsOfExile-Safe.exe: the same for the Safe edition (no automation). Each
   edition only ever downloads its own files, so an update never turns one into the other.
+- RollsOfExile-Safe-Linux and RollsOfExile-Safe-Mac.zip: the Safe edition for Linux and Mac (there is no Full one)
 - <file>.sha256                checksum next to each file; checked when present
 The rename bridge (from 0.16.0): each release also carries byte-identical copies under the old names
 (PoE2Roller-<version>.zip, PoE2Roller.exe, PoE2Roller-Safe...), because apps that still have the old updater only
@@ -26,6 +27,8 @@ import urllib.error
 import urllib.request
 import zipfile
 
+import poe2_desktop as DK
+
 GITHUB_REPO = "Tooshort14/RollsOfExile"
 OLD_REPO = "Tooshort14/PoE2Roller"            # before the rename; GitHub forwards it once the repository is renamed
 RELEASES_PAGE = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -37,10 +40,12 @@ ASSETS = {"full": ((EXE_ASSET, ZIP_RE),
                    (OLD_NAME + ".exe", re.compile(r"^" + OLD_NAME + r"-[\d.]+\.zip$", re.I))),
           "safe": (("RollsOfExile-Safe.exe", re.compile(r"^RollsOfExile-Safe-[\d.]+\.zip$", re.I)),
                    (OLD_NAME + "-Safe.exe", re.compile(r"^" + OLD_NAME + r"-Safe-[\d.]+\.zip$", re.I)))}
+# the single-file version on the other systems: only their own file, never an .exe
+OTHERS = {("linux", "safe"): "RollsOfExile-Safe-Linux", ("darwin", "safe"): "RollsOfExile-Safe-Mac.zip"}
 LAUNCHERS = ("Start_RollsOfExile", "Start_" + OLD_NAME)    # .bat / .command, new name first
 # files and folders an update may write in the program folder; anything else in the zip is ignored
 UPDATABLE = re.compile(r"^(poe2_[a-z_]+\.py|data/[A-Za-z0-9_.-]+\.(json|csv|png)|"
-                       r"Start_(RollsOfExile|" + OLD_NAME + r")\.(bat|command)|Start-(RollsOfExile|" + OLD_NAME + r")\.ps1|"
+                       r"Start_(RollsOfExile|" + OLD_NAME + r")\.(bat|command|sh)|fonts/[A-Za-z0-9_.-]+\.(ttf|txt)|Start-(RollsOfExile|" + OLD_NAME + r")\.ps1|"
                        r"README_FIRST\.txt|README\.md|LICENSE|requirements\.txt)$")
 NEVER = {"poe2_roller_config.json"}
 
@@ -61,7 +66,14 @@ def is_newer(remote, local):
     return parse_version(remote) > parse_version(local)
 
 
-def fetch_latest_release(repo=None, edition="full"):
+def exe_name(edition="full", platform=sys.platform):
+    """The single-file version's name on this system, None when there is none."""
+    if platform.startswith("win"):
+        return ASSETS.get(edition, ASSETS["full"])[0][0]
+    return OTHERS.get(("linux" if platform.startswith("linux") else platform, edition))
+
+
+def fetch_latest_release(repo=None, edition="full", platform=sys.platform):
     """{version, zip_url, zip_sha, exe_url, exe_sha, notes, page} for the newest release, or None if there is
     no release yet. The urls are the given edition's files (None when the release doesn't have them), new names
     first. Without a repo: the new repository, then the old one (before it is renamed the new one answers 404).
@@ -79,7 +91,10 @@ def fetch_latest_release(repo=None, edition="full"):
     if data is None:
         return None
     assets = {a.get("name", ""): a.get("browser_download_url") for a in data.get("assets", []) or []}
-    exe_asset = next((x for x, _z in choices if x in assets), choices[0][0])
+    if platform.startswith("win"):
+        exe_asset = next((x for x, _z in choices if x in assets), choices[0][0])
+    else:
+        exe_asset = exe_name(edition, platform) or ""
     zip_name = next((n for _x, zre in choices for n in assets if zre.match(n)), None)
     return {"version": str(data.get("tag_name", "")).lstrip("vV"),
             "zip_url": assets.get(zip_name) if zip_name else None,
@@ -188,6 +203,10 @@ def restart_script(script):
             pass
         subprocess.Popen(["/bin/bash", mac], cwd=os.path.dirname(script), close_fds=True, start_new_session=True)
         return
+    if sys.platform.startswith("linux"):
+        sh = os.path.join(here, "Start_RollsOfExile.sh")
+        subprocess.Popen(["/bin/bash", sh] if os.path.exists(sh) else [sys.executable, script], cwd=here, close_fds=True, start_new_session=True)
+        return
     exe = sys.executable
     if os.name == "nt" and exe.lower().endswith("python.exe"):
         w = exe[:-len("python.exe")] + "pythonw.exe"
@@ -216,3 +235,43 @@ del "%~f0"
 ''')
     env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI"))}
     subprocess.Popen(["cmd", "/c", bat], env=env, creationflags=0x08000000 | 0x00000008, close_fds=True)
+
+
+def fresh_env():
+    """The surroundings for starting the packed app again: without what belongs to the copy that is running."""
+    return {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI"))}
+
+
+def swap_file(new, old, start=subprocess.Popen):
+    """Linux: the new file takes the old one's place, also while the old one runs, and starts."""
+    os.chmod(new, 0o755)
+    os.replace(new, old)
+    start([old], env=fresh_env(), cwd=os.path.dirname(old), close_fds=True, start_new_session=True)
+
+
+def can_replace(path):
+    """May the app put a new version in its own place? A Mac runs a freshly downloaded app from a hidden read-only copy, and a player
+    can have it in a folder only the administrator may change."""
+    return "/AppTranslocation/" not in path and os.access(os.path.dirname(path), os.W_OK) and os.access(path, os.W_OK)
+
+
+def swap_app(zip_path, app, start=subprocess.Popen, run=subprocess.run):
+    """Mac: unpacks the new app beside the old one and swaps the two. The old one is still running, so it is deleted a moment later, by
+    the line that starts the new one."""
+    stage = tempfile.mkdtemp(prefix=".rolls_update_", dir=os.path.dirname(app))
+    old = os.path.join(stage, "old")
+    try:
+        run(["ditto", "-x", "-k", zip_path, stage], check=True, timeout=300)
+        new = next((os.path.join(stage, n) for n in os.listdir(stage) if n.endswith(".app")), None)
+        if not new:
+            raise RuntimeError("The download has no app in it.")
+        os.rename(app, old)
+        try:
+            os.rename(new, app)
+        except OSError:
+            os.rename(old, app)
+            raise
+    except Exception:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    start(["/bin/sh", "-c", 'sleep 3; rm -rf "$1"; open -n "$2"', "update", stage, app], env=fresh_env(), close_fds=True, start_new_session=True)

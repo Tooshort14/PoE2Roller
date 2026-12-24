@@ -5,7 +5,11 @@ game under Options > Game > Item Filter.
 """
 import os
 
-FOLDERS = (os.path.join(os.path.expanduser("~"), "Documents", "My Games", "Path of Exile 2"),
+import poe2_desktop as DK
+
+# Linux and Mac: what is there, then Windows' own two
+FOLDERS = tuple(DK.game_settings()) + (
+           os.path.join(os.path.expanduser("~"), "Documents", "My Games", "Path of Exile 2"),
            os.path.join(os.path.expanduser("~"), "OneDrive", "Documents", "My Games", "Path of Exile 2"))
 MARK_START = "# ---- Rolls of Exile: bases to craft (made by the program, rewritten each time) ----"
 MARK_END = "# ---- end of Rolls of Exile ----"
