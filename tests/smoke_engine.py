@@ -14,6 +14,7 @@ def check(ok, what):
         print("FAILED:", what); sys.exit(1)
 read = lambda n: open(os.path.join(ROOT, "tests", "builds", n), encoding="utf-8").read()
 OLD, NEW = read("spark_026.xml"), read("spark_027.xml")
+check(BD.Build(OLD).cls == "Ranger", ("no ascendancy yet: the class", BD.Build(OLD).cls))
 
 # ---- words
 check(EN.percent(None) == "unknown" and EN.percent(0.01) == "no change" and EN.percent(4.21) == "+4.2%" and EN.percent(-1.06) == "-1.1%" and EN.percent(1234.4) == "+1,234%", "percent")

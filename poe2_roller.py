@@ -94,7 +94,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
 APP_NAME = "Rolls of Exile Safe" if SAFE else "Rolls of Exile"
 TAGLINE = "Your crafting buddy for PoE2."
 FORMERLY = "Formerly PoE2 Roller"           # shown for a few releases after the rename (2026-12-20)
-APP_VERSION = "0.20.1"
+APP_VERSION = "0.21.0"
 IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform.startswith("win")
 COPY_KEYS = ("command", "alt", "c") if IS_MAC else ("ctrl", "alt", "c")   # PoE2's advanced item copy
@@ -3644,7 +3644,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         for j, h in enumerate(head):
             tk.Label(box, text=h, bg=CARD, fg=MUTED, font=("Segoe UI", 8)).grid(row=0, column=j + 1, sticky="e", padx=(14, 0))
         for i, (text, col, cells) in enumerate(rows, 1):
-            lb = tk.Label(box, text=text, bg=CARD, fg=col, font=("Segoe UI", 9), justify="left", anchor="w", wraplength=grown(330))
+            lb = tk.Label(box, text=text, bg=CARD, fg=col, font=("Segoe UI", 9), justify="left", anchor="w", wraplength=grown(305))
             lb.grid(row=i, column=0, sticky="ew", pady=(4, 0))
             for j, (v, c) in enumerate(cells):
                 tk.Label(box, text=v, bg=CARD, fg=c, font=("Segoe UI Semibold", 9)).grid(row=i, column=j + 1, sticky="ne", padx=(14, 0), pady=(4, 0))

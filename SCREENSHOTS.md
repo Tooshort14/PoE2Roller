@@ -1,6 +1,6 @@
 # Rolls of Exile in pictures
 
-Your crafting buddy for Path of Exile 2, version 0.20.1. The items and prices in the pictures are examples. All odds and costs are estimates.
+Your crafting buddy for Path of Exile 2, version 0.21. The items and prices in the pictures are examples. All odds and costs are estimates.
 
 [Download the newest version](https://github.com/Tooshort14/RollsOfExile/releases/latest) · Free to download and free to use
 
@@ -17,6 +17,14 @@ Your crafting buddy for Path of Exile 2, version 0.20.1. The items and prices in
 **Item check.** Every mod's tier, and what can still roll.
 
 ![Item check of a rare ring with tiers and open mods](docs/screenshots/safe_check.png)
+
+**Build.** Paste your Path of Building 2 code and copy an item: how much damage and survivability you would gain or lose, what each line on your gear gives you, and what to look for next.
+
+![Build page: a copied ring against the two rings of the build, and the worth of each line on the boots](docs/screenshots/safe_build.png)
+
+**Stash sweep.** Copy the items of a tab one by one. One search then lights up the ones worth keeping, and the best ones to craft on are listed.
+
+![Stash sweep with seven items, four of them keepers](docs/screenshots/safe_sweep.png)
 
 **Is it safe?** What the app does, what it never does, and every website it contacts.
 

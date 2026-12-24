@@ -54,7 +54,8 @@ class Build:
         root = ET.fromstring(decode(code))
         b = root.find("Build")
         self.level = int((b.get("level") if b is not None else 0) or 0)
-        self.cls = (b.get("ascendClassName") or b.get("className") or "") if b is not None else ""
+        names = [b.get("ascendClassName"), b.get("className")] if b is not None else []
+        self.cls = next((n for n in names if n and n not in ("None", "nil")), "")       # "None": no ascendancy yet
         self.stats = {}
         if b is not None:
             for ps in b.findall("PlayerStat"):
