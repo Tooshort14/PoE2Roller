@@ -2242,7 +2242,7 @@ class App(tk.Tk):
             b.pack(side="right", padx=(8, 0))
             Tooltip(b, tip)
         low = ttk.Frame(f3, style="Card.TFrame")
-        low.grid(row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        low.grid(row=4, column=0, columnspan=2, sticky="w", pady=(8, 0))
         ttk.Label(low, text="Chosen item", style="Muted.TLabel").pack(side="left", padx=(0, 10))
         for text, tip, cmd in (("Open in Item check", "Shows the chosen item's mods on the Item check tab.",
                                 self._sc_open),
@@ -2799,7 +2799,7 @@ class App(tk.Tk):
         self._sec = "top"
         root = self._tab("Home")
         root.columnconfigure(0, weight=1)
-        hero = tk.Canvas(root, height=168, bg=BG, highlightthickness=0)
+        hero = tk.Canvas(root, height=round(168 * ui_scale(self)), bg=BG, highlightthickness=0)
         hero.grid(row=0, column=0, sticky="ew", pady=(0, 18))
         hero.bind("<Configure>", lambda e: self._home_hero())
         self.home_hero = hero
@@ -2832,13 +2832,14 @@ class App(tk.Tk):
         c = self.home_hero
         c.delete("all")
         w, h = max(c.winfo_width(), 400), int(c.cget("height"))
+        s = ui_scale(self)           # the letters grow with Windows' text size, so the places have to as well
         # warm gold glow fading into the background, rounded like the cards
         top, bot = (58, 44, 20), (20, 22, 26)
         for x in range(0, w, 4):
             t = min(1.0, x / (w * 0.85))
             col = "#%02x%02x%02x" % tuple(int(a + (b - a) * t) for a, b in zip(top, bot))
             c.create_rectangle(x, 0, x + 4, h, fill=col, outline=col)
-        r = 16                       # rounded corners: paint the page colour outside the curve
+        r = 16 * s                       # rounded corners: paint the page colour outside the curve
         for x0, y0, sx, sy in ((0, 0, 1, 1), (w, 0, -1, 1), (0, h, 1, -1), (w, h, -1, -1)):
             pts = [x0, y0]
             for k in range(180, 271, 10):
@@ -2846,7 +2847,7 @@ class App(tk.Tk):
                 pts += [x0 + sx * (r + r * math.cos(t)), y0 + sy * (r + r * math.sin(t))]
             c.create_polygon(pts, fill=BG, outline=BG)
         # logo: the icon (a gold die with an orb); a drawn gold diamond if the picture isn't there
-        cx, cy = 70, h // 2
+        cx, cy = 70 * s, h // 2
         img = None
         p = self._icon_path("RollsOfExile_64.png")
         if p:
@@ -2862,9 +2863,9 @@ class App(tk.Tk):
             c.create_polygon(cx, cy - 34, cx + 30, cy, cx, cy + 34, cx - 30, cy, fill=ACCENT, outline="")
             c.create_polygon(cx, cy - 20, cx + 17, cy, cx, cy + 20, cx - 17, cy, fill="#7a5f2c", outline="")
             c.create_polygon(cx, cy - 34, cx + 30, cy, cx, cy, fill="#e2c27c", outline="")
-        c.create_text(124, cy - 22, text=APP_NAME, anchor="w", fill=TEXT, font=("Segoe UI Semibold", 26))
-        c.create_text(126, cy + 16, text=TAGLINE, anchor="w", fill="#d9c9a3", font=("Segoe UI", 12))
-        c.create_text(126, cy + 40, text=f"v{APP_VERSION}  ·  {FORMERLY}", anchor="w", fill=MUTED,
+        c.create_text(124 * s, cy - 22 * s, text=APP_NAME, anchor="w", fill=TEXT, font=("Segoe UI Semibold", 26))
+        c.create_text(126 * s, cy + 16 * s, text=TAGLINE, anchor="w", fill="#d9c9a3", font=("Segoe UI", 12))
+        c.create_text(126 * s, cy + 40 * s, text=f"v{APP_VERSION}  ·  {FORMERLY}", anchor="w", fill=MUTED,
                       font=("Segoe UI", 9))
         # right: price chips
         cpd, epc = self._rates()
@@ -2873,13 +2874,13 @@ class App(tk.Tk):
             chips.append(("1 Divine", f"{cpd * epc:,.0f} Ex" if epc else f"{cpd:,.0f} Chaos"))
         if self.book.league:
             chips.append(("League", self.book.league))
-        x = w - 24
+        x = w - 24 * s
         for title, val in reversed(chips):
-            tw = max(len(val), len(title)) * 8 + 34
-            c.create_rectangle(x - tw, cy - 30, x, cy + 30, fill="#1d1b17", outline="#4a3d22")
-            c.create_text(x - tw + 16, cy - 10, text=title, anchor="w", fill=MUTED, font=("Segoe UI", 9))
-            c.create_text(x - tw + 16, cy + 10, text=val, anchor="w", fill=ACCENT, font=("Segoe UI Semibold", 13))
-            x -= tw + 12
+            tw = (max(len(val), len(title)) * 8 + 34) * s
+            c.create_rectangle(x - tw, cy - 30 * s, x, cy + 30 * s, fill="#1d1b17", outline="#4a3d22")
+            c.create_text(x - tw + 16 * s, cy - 10 * s, text=title, anchor="w", fill=MUTED, font=("Segoe UI", 9))
+            c.create_text(x - tw + 16 * s, cy + 10 * s, text=val, anchor="w", fill=ACCENT, font=("Segoe UI Semibold", 13))
+            x -= tw + 12 * s
 
     def _home_tile(self, parent, r, col, name, desc):
         sec = NAV_PAGES.get(name, "craft")

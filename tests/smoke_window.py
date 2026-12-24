@@ -129,6 +129,27 @@ for SCALE[0] in SCALES:
             for name in ("ok_btn", "search_box", "paste_btn", "add_all_btn"):
                 ck(on_it(w, getattr(w, name)), (name, at))
         w.destroy()
+    # Home: the lines of the banner don't lie over each other, and its price fits its box (they did at 150% and more)
+    app.vars["chaos_per_div"].set("25"); app.vars["ex_per_chaos"].set("10")
+    app.tabs.select(next(i for i, p in enumerate(app.tabs._pages) if p["text"] == "Home"))
+    settle(app, app)
+    app._home_hero()
+    hero = app.home_hero
+    words = {hero.itemcget(i, "text"): hero.bbox(i) for i in hero.find_all() if hero.type(i) == "text"}
+    ck(len(words) >= 5, words)
+    for a, box in words.items():
+        ck(box[0] >= 0 and box[1] >= 0 and box[2] <= hero.winfo_width() and box[3] <= hero.winfo_height(), ("off the banner", SCALE[0], a, box))
+        for b, other in words.items():
+            across = min(box[2], other[2]) - max(box[0], other[0]) > 1
+            ck(a == b or not across or min(box[3], other[3]) - max(box[1], other[1]) <= 1, ("two lines over each other", SCALE[0], a, b))
+    # Stash scanner: nothing lies over the buttons under the list (the scroll bar did)
+    app.tabs.select(next(i for i, p in enumerate(app.tabs._pages) if p["text"] == "Stash scanner"))
+    settle(app, app)
+    box = app.sc_tree.master
+    spots = [(w, w.winfo_y(), w.winfo_y() + w.winfo_height()) for w in box.winfo_children() if w.winfo_ismapped() and w.winfo_x() < 40 * s]
+    for w, top, end in spots:
+        for w2, top2, end2 in spots:
+            ck(w is w2 or end <= top2 + 1 or end2 <= top + 1, ("over each other on the Stash scanner", SCALE[0], w, w2))
     # the Forgemaster's Bench page at the window's own size: nothing in its list, legend and buttons is cut off
     app.geometry(f"{min(round(1300 * SCALE[0]), sw - 40)}x{min(round(940 * SCALE[0]), sh - 80)}+0+0")
     app.tabs.select(next(i for i, p in enumerate(app.tabs._pages) if p["text"] == "Forgemaster's Bench"))
