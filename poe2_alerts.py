@@ -115,8 +115,15 @@ def linux_note(title, text, run=subprocess.run, which=shutil.which):
     return ""
 
 
-def _ps_quote(text):
-    return "'" + str(text).replace("'", "''") + "'"
+def ps_text(text):
+    """A text for a PowerShell program, as base64: letters, digits and + / = only. The words can come from other players (a whisper), and PowerShell ends a
+    text at curly quotes too: written into the program as they are, they could become a part of it."""
+    return "[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + base64.b64encode(str(text).encode("utf-8", "replace")).decode("ascii") + "'))"
+
+
+def mac_note(title, text, run=subprocess.run):
+    """The words go beside the little program, not into it."""
+    run(["osascript", "-e", "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run", str(title), str(text)], timeout=10)
 
 
 def toast_script(title, text, app_id=PS_APP_ID):
@@ -126,10 +133,10 @@ def toast_script(title, text, app_id=PS_APP_ID):
             "$t = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent("
             "[Windows.UI.Notifications.ToastTemplateType]::ToastText02)\n"
             "$x = $t.GetElementsByTagName('text')\n"
-            f"$x.Item(0).AppendChild($t.CreateTextNode({_ps_quote(title)})) > $null\n"
-            f"$x.Item(1).AppendChild($t.CreateTextNode({_ps_quote(text)})) > $null\n"
+            f"$x.Item(0).AppendChild($t.CreateTextNode({ps_text(title)})) > $null\n"
+            f"$x.Item(1).AppendChild($t.CreateTextNode({ps_text(text)})) > $null\n"
             "$n = [Windows.UI.Notifications.ToastNotification]::new($t)\n"
-            f"$notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier({_ps_quote(app_id)})\n"
+            f"$notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier({ps_text(app_id)})\n"
             "'SETTING=' + $notifier.Setting\n"
             "$notifier.Show($n)\n")
 
@@ -174,9 +181,7 @@ def _toast(title, text):
             err = (r.stderr or "").strip().splitlines()
             return "Windows notification failed: " + (err[0][:200] if err else f"exit code {r.returncode}")
     elif IS_MAC:
-        t = str(text).replace('"', "'")
-        h = str(title).replace('"', "'")
-        subprocess.run(["osascript", "-e", f'display notification "{t}" with title "{h}"'], timeout=10)
+        mac_note(title, text)
     elif IS_LINUX:
         return linux_note(title, text)
     return ""
@@ -191,7 +196,7 @@ def valid_webhook(url):
 def _discord(url, title, text):
     if not valid_webhook(url):
         return
-    body = json.dumps({"username": APP_NAME, "content": f"**{title}**\n{text}"[:1900]}).encode("utf-8")
+    body = json.dumps({"username": APP_NAME, "content": f"**{title}**\n{text}"[:1900], "allowed_mentions": {"parse": []}}).encode("utf-8")
     req = urllib.request.Request(url.strip(), data=body, method="POST",
                                  headers={"Content-Type": "application/json", "User-Agent": "RollsOfExile-alerts"})
     urllib.request.urlopen(req, timeout=15).close()

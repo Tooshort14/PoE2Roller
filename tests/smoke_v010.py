@@ -60,10 +60,27 @@ check(AL.wanted("hit", "Hits only") and not AL.wanted("end", "Hits only") and AL
       "alert setting")
 check(AL.valid_webhook("https://discord.com/api/webhooks/1/abc") and not AL.valid_webhook("https://evil.com/x"),
       "only Discord webhooks")
-ps = AL.toast_script("It's done", "a 'b' c")
-check("'It''s done'" in ps and "'a ''b'' c'" in ps, "notification text quoted safely")
+# text from other players (the item in a whisper) is only ever data: PowerShell also takes the curly quotes as the end of a text
+import base64, re
+NASTY = "Ring\u2019 + (6*7) + \u2018x ' \u201a \u201b \u201c \u201d \" ` $(6*7) \r\n; 6*7 #"
+code = AL.toast_script("Buyer: " + NASTY, NASTY, AL.APP_ID)
+check(code.isascii() and "6*7" not in code and not re.search("[\u2018-\u201f]", code), ("a stranger's words never stand in the program", code))
+check(base64.b64encode(("Buyer: " + NASTY).encode()).decode() in code and base64.b64encode(NASTY.encode()).decode() in code, "the note still says all of it")
+if sys.platform.startswith("win"):                                     # the release build runs this on Windows, with the real PowerShell
+    import subprocess
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.b64encode((
+        "[Console]::OutputEncoding = [Text.Encoding]::ASCII\n[Console]::Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(" + AL.ps_text(NASTY) + ")))"
+        ).encode("utf-16-le")).decode()], capture_output=True, text=True, timeout=60)
+    check(base64.b64decode(r.stdout.strip()).decode() == NASTY, ("PowerShell reads it back word for word and runs none of it", r.stdout, r.stderr[-300:]))
+ran = []
+AL.mac_note("Buyer: x\\", '" & (do shell script "date") & "', run=lambda cmd, **k: ran.append(cmd))
+check(ran and "date" not in ran[0][2] and ran[0][-2:] == ["Buyer: x\\", '" & (do shell script "date") & "'], ("a Mac gets the words beside the program too", ran))
+sent = []
+AL.urllib.request.urlopen, keep = (lambda req, **k: sent.append(json.loads(req.data)) or __import__("io").BytesIO()), AL.urllib.request.urlopen
+AL._discord("https://discord.com/api/webhooks/1/a", "Buyer: @everyone", "hi"); AL.urllib.request.urlopen = keep
+check(sent and sent[0].get("allowed_mentions") == {"parse": []}, ("a stranger's words can't ping your Discord", sent))
 ps2 = AL.toast_script("t", "x", AL.APP_ID)
-check("CreateToastNotifier('RollsOfExile.Alerts')" in ps2 and "'SETTING=' + $notifier.Setting" in ps2,
+check(f"CreateToastNotifier({AL.ps_text('RollsOfExile.Alerts')})" in ps2 and "'SETTING=' + $notifier.Setting" in ps2,
       "notification sent under the program's own name, and Windows' setting printed")
 check(AL.toast_problem("SETTING=Enabled\n") == "" and AL.toast_problem("") == "", "no problem when Windows takes it")
 check("switched off for Rolls of Exile" in AL.toast_problem("SETTING=DisabledForApplication"),

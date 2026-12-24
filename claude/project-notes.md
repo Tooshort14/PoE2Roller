@@ -973,3 +973,8 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 - Off by default, with "Higher ban risk" under it. Full only, Windows only.
 - Not tried in the game: a stop on a hit at full speed in the finished app (its last run had none), runs of hundreds of orbs, other resolutions, HDR, full screen
   without borders off, a slow server.
+
+## Words from other players (24 Dec 2026, 0.21.1)
+Whispers, seller names and item titles come from strangers. They are data, never part of a program: `poe2_alerts.ps_text` hands them to PowerShell as base64
+(it also ends a text at curly quotes, so doubling ' wasn't enough: 0.10.0 to 0.21.0), `mac_note` gives them to osascript as arguments, and Discord messages go
+out with `allowed_mentions` empty. `tests/smoke_v010.py` checks it, with the real PowerShell when it runs on Windows (the release build does).
