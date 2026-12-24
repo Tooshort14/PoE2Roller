@@ -283,7 +283,8 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   without pyautogui). The updater takes only its own edition's files (`UP.ASSETS`). Same data folder and config.
 - Discord posts (owner): the top with both editions and all links stay as they are, only the patch notes change, under 2,000
   characters. Credit every player whose idea or report is in the version, as @name (23 Dec 2026). So far: silverion (Appraise,
-  My regex, Forgemaster's Bench), Tromboli (stuck Alt video, up to 10 stats), Hoody (T1 of rune stats, orb held with Shift).
+  My regex, Forgemaster's Bench), Tromboli (stuck Alt video, up to 10 stats), Hoody (T1 of rune stats, orb held with Shift),
+  a player (keys that get in the way of Shift; not released yet).
 - PC test windows: the owner works on the MAIN monitor. Test/screenshot windows must open on the LEFT side of the
   second monitor (above the main one: work area x -828..4292, y -1440..0). claude_test\mon.py prints the spot
   (-798,-1410); run_shots.bat sets POE2ROLLER_SHOTS_AT from it (run_shots and the shot scripts use R.SHOTS_AT) and
@@ -725,13 +726,23 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   nothing (the next try starts with a fresh right-click) and when the app closes. `let_go` works in a screen corner too.
 - It is pressed again right before every click: had the player tapped Shift, the orb is gone and a plain click would pick the
   item up. With Shift down that click does nothing.
-- What the game does is in docs/crafting_mechanics.md. With a skill on Shift the switch can't work: pressing Shift closes the stash.
-  The run copies the item once after Shift first goes down, and stops before the first left-click when nothing comes
-  (`_ShiftSkill`, "SKILL ON SHIFT", nothing used). The tooltip says it, too.
+- What the game does is in docs/crafting_mechanics.md. With a skill or the dodge on Shift or Shift + Ctrl the switch can't work: it
+  closes the stash. **Until 0.20.0** the app always said "SKILL ON SHIFT" then. A player (23 Dec 2026) got that with nothing
+  but the two defaults on Shift; resetting his keys fixed it, and he can't say which key it was. Made to happen on the owner's PC with a
+  skill on Shift + Control and with the dodge on Shift.
+- **Now** (`poe2_keys.py`, only reads the game's settings file): `in_the_way(True)` before the run. A key in the way: the run
+  right-clicks every orb instead and logs "In the game, Dodge/Sprint is on Shift...". The player's switch stays on. An empty skill slot on
+  Shift can't be told from a full one: that player gets the slower way and the reason, too.
+- When the file doesn't tell: the item is copied once after Shift first goes down. Nothing comes: `_without_shift` lets go of Shift and
+  copies again. There it is: the run goes on with a right-click for every orb. Not there: "SHIFT IN THE WAY", nothing used.
+- An item that can't be read at all (`cant_read`): the message names a skill or the dodge on Ctrl, the first key of every copy.
+- Tried in the game, 1.0.1, 9 Chaos Orbs (claude_test\ingame_s2.py): all of these ways, and the copy key swallowed while Shift is down.
+  Not tried: a PC where the copy fails with the stash still open (only that test), a player who walks with the mouse, a Mac.
 - Tried in the game with 13 Chaos Orbs (claude_test\ingame_shift.py and ingame_keep.py): 0.87 s per orb with a right-click each
   time, 0.70 s with Shift held (about 0.99 and 0.82 s with the app's own waits). With the finished switch: F10 and F8 while
   Shift is down, and Shift tapped 0.03 s before a click. The item stayed in place and Shift was up afterwards.
-- Tests: tests/smoke_shift.py. Not there for the other pages (Transmute & Augment, waystones, Custom route), not tried on a Mac.
+- Tests: tests/smoke_shift.py, tests/smoke_keys.py. Not there for the other pages (Transmute & Augment, waystones, Custom route), not
+  tried on a Mac.
 
 ## Omens in Run in game (2026-12-23; in 0.19.0)
 

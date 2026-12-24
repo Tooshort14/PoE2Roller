@@ -78,7 +78,8 @@ def facts(safe):
         (True, "It has no login. It never asks for a password, a login cookie or your email."),
         (True, "It sends nobody your settings, logs or files. They stay on this PC, unless you post a problem report yourself."),
         (True, "It reads the game's log file, for Sales and the Map tracker. Your loot filter is only read, and a new one written next to "
-               "it, when you press that button in the Craft planner."),
+               "it, when you press that button in the Craft planner."
+               + ("" if safe else " It also looks up your keys in the game's settings, to tell you when one gets in the way of a run.")),
         (True, "The whole code is public, so anyone can check this.")]
 
 

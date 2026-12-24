@@ -70,7 +70,17 @@ A mod type whose best tier for this item level is below the floor still rolls at
 - Ctrl+Alt+C copies the item under the mouse also while Shift is down and an orb is on the cursor. A new roll was in the copied
   text 0.4 s after the click.
 - A skill on Shift: one press of 0.1 s closes the stash and the inventory at once (Bone Cage, in the hideout). Players say the
-  character walks away from the stash (pathofexile.com/forum/view-thread/3963293).
+  character walks away from the stash (pathofexile.com/forum/view-thread/3963293). An inventory that was open before the stash stays open.
+- Which keys do that when an item is copied (Ctrl down, Alt down, C; 1.0.1, 23 Dec 2026, Bone Cage or the dodge on the key):
+  - **Shift held:** a skill or the dodge on Shift, or on "Shift + Control" (the game takes our Ctrl for it). Not on Shift + Alt.
+  - **No Shift:** the dodge on Control. Not on Alt.
+  - C copies when the mouse is on an item, whatever is on it: Character Screen or a skill on C or Shift + C did nothing.
+  - Empty skill slots do nothing. "Character Screen" on Shift + Control didn't stop the copying.
+- The game keeps one extra key per setting, Shift before Control before Alt: press Ctrl+Shift+C there and it notes "Shift + C", press
+  Shift+Ctrl and it notes "Shift + Control". A key that is taken goes to the new setting, the old one gets its default back or
+  "Not Set". File: Documents\My Games\Path of Exile 2\poe2_production_Config.ini, written at once by Save, lists [ACTION_KEYS] (walking
+  with the mouse) and [WASD_ACTION_KEYS], `user_input_mode=wasd` in [GENERAL]. A key is "17 1": Windows number, then 1 Shift, 2 Control.
+- Holding Shift and copying works in 1.0.1 as in 1.0.0c: 18 of 18, with either Shift key, with and without Alt, Shift first or last.
 - Windows shows another mouse pointer while an orb or an item is on the cursor (GetCursorInfo): it changes 6 to 17 ms after the
   right-click, and back when the cursor is free again.
 - F8, the app's Stop key, is also the game's own screenshot key ("Screenshot saved"). For at least 0.5 s after it the game misses a
