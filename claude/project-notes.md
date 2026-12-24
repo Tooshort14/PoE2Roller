@@ -850,3 +850,10 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   languages, a Mac.
 - Tests: tests/smoke_ears.py (every stat of every item type against every other mod), tests/smoke_trust.py (both editions).
 - Known, not changed: the luck card doesn't count the price of Hinekora's Lock.
+
+## Pictures of the app, and two layout flaws they showed (2026-12-23)
+
+- `SCREENSHOTS.md` with `docs/screenshots/` (4 Safe, 4 Full, 1300x940, example items and prices): the address to give players. Taken without
+  a PC from the real app with a simulated game; nothing in them is the owner's.
+- Stash scanner: the list's scroll bar lay over "Open in Item check" and "Price check" (both in row 3). Home: the banner's lines lay over each
+  other when Windows shows text at 125% or more. Both fixed after 0.20.1, tested in tests/smoke_window.py. Not released yet.

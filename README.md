@@ -9,6 +9,8 @@ settings.*
 
 **[Download the latest version](https://github.com/Tooshort14/RollsOfExile/releases/latest)**
 
+[Pictures of both editions](SCREENSHOTS.md)
+
 There are two editions. Pick one:
 
 - **RollsOfExile** has everything, including the pages that click in the game for you (Chaos spam, Transmute &

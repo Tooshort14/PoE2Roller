@@ -1,8 +1,10 @@
 # Discord announcements
 
-The owner's fixed text for every announcement (23 Dec 2026). Only the part between "Full" and "PoE1 roller" changes: the patch notes.
+The owner's fixed text for every announcement (23 Dec 2026; the line for Linux and Mac testers at the very top is his wish, too). Only the part between "Full" and "PoE1 roller" changes: the patch notes.
 
 ```
+:penguin: :apple: **On Linux or Mac? Please DM me!** I'm looking for testers for a Linux and Mac version.
+
 :game_die: Rolls of Exile (formerly PoE2 Roller) – your crafting buddy for PoE2. Same app, new name: just click Update.
 :free: **Free to download and free to use, the whole time.**
 

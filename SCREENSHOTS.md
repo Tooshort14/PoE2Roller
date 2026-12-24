@@ -1,0 +1,45 @@
+# Rolls of Exile in pictures
+
+Your crafting buddy for Path of Exile 2, version 0.20.1. The items and prices in the pictures are examples. All odds and costs are estimates.
+
+[Download the newest version](https://github.com/Tooshort14/RollsOfExile/releases/latest) · Free to download and free to use
+
+## Safe: never clicks, presses keys or moves your mouse
+
+**Craft planner.** Pick your stats and get the craft step by step, with a shopping list and what it costs.
+
+![Craft planner with the steps, the shopping list and the average cost](docs/screenshots/safe_plan.png)
+
+**Live helper.** Copy your item with Ctrl+Alt+C and it tells you what to use next, out loud if you like. Copy an orb and it says if it's the right one.
+
+![Live helper: "Right orb", the next step and the whole route](docs/screenshots/safe_helper.png)
+
+**Item check.** Every mod's tier, and what can still roll.
+
+![Item check of a rare ring with tiers and open mods](docs/screenshots/safe_check.png)
+
+**Is it safe?** What the app does, what it never does, and every website it contacts.
+
+![The page "Is it safe?"](docs/screenshots/safe_trust.png)
+
+## Full: everything in Safe, plus pages that click for you
+
+Using those pages goes against Grinding Gear Games' rules and can get an account banned. It's at your own risk.
+
+**Home.**
+
+![Home page with all tools](docs/screenshots/full_home.png)
+
+**Chaos spam.** Uses Chaos Orbs on a rare, reads the item after every orb and stops when it has your stats.
+
+![Chaos spam after a hit with 36 Chaos Orbs](docs/screenshots/full_chaos.png)
+
+**Forgemaster's Bench.** Finds every three of a kind in your inventory and puts them in the bench.
+
+![Forgemaster's Bench with a list of eight threes](docs/screenshots/full_bench.png)
+
+**Stash scanner.** Reads a whole stash tab and shows the items worth keeping. It clicks nothing, but it moves your mouse and presses the copy keys.
+
+![Stash scanner with five keepers in one tab](docs/screenshots/full_scan.png)
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
