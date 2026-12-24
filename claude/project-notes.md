@@ -899,7 +899,9 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   itself say which way is right. Checked with three players' builds: 0.26 gave all 345 saved numbers exactly.
 - Screens: Build page ("What a new item does to your build", "Your gear, line by line" with "What to look for"), Item check and the F6 popup.
 - lupa is optional: the launchers install it once, never blocking the start. An updater up to 0.20.1 leaves `data/*.zip` out, so the Build page has
-  "Get the missing file" (`_en_fetch`). `tools/try_engine.py PROGRAM` asks a packed program.
+  "Get the missing file" (`_en_fetch`). `tools/try_engine.py PROGRAM` asks a packed program. It also checks that the program ends by itself and takes its folder with it
+  (24 Dec 2026): a packed app unpacks 42 MB into the temporary files at every start and only removes them when it isn't killed, so `Engine._stop` closes its
+  input and gives it 15 s (`PATIENCE`). When the window closes first, the engine ends quietly (`Gone`): an error nobody caught shows a window in a packed app.
 - Tests: tests/smoke_engine.py (more checks with lupa; a real window under Xvfb), tests/window_engine.py, tests/builds/.
 - **Not tried:** a packed Windows exe, a Mac.
 

@@ -119,7 +119,7 @@ jobs:
             python tools/try_engine.py "try/$n/$n.exe"
             if ($LASTEXITCODE -ne 0) { Write-Host "$n.exe: the damage check doesn't work"; exit 1 }
           }
-          Remove-Item -Recurse -Force try
+          Remove-Item -Recurse -Force try -ErrorAction SilentlyContinue      # Windows may hold an exe for a moment after it ends
       - name: Checksum
         if: steps.ver.outputs.new == 'true'
         shell: pwsh

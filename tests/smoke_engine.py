@@ -107,6 +107,27 @@ a, err = ask(e.load, "<PathOfBuilding2>", ); check(a is None and err, ("a broken
 loaded(OLD); e.IDLE = 0.3; ask(e.ask, "skills", {}); time.sleep(1.2); check(e.p is None, "nobody asks: the memory is free again")
 a, err = ask(e.ask, "lines", {"slot": "Ring 1"}); check(not err and len(a["lines"]) == 3, "and it comes back by itself")
 e.close(); time.sleep(0.3); check(e.p is None, "closed with the app")
+# a packed app unpacks itself into a folder and removes it when it ends by itself: it gets the time for that, and one that hangs is ended
+slow = """import sys, time, json, os
+print(json.dumps({"id": 0, "version": "t"}), flush=True)
+for line in sys.stdin: print(json.dumps({"id": json.loads(line)["id"], "answer": {}}), flush=True)
+time.sleep(float(sys.argv[2])); open(sys.argv[1], "w").close()"""
+import tempfile
+tidy = os.path.join(tempfile.mkdtemp(), "tidy")
+s = EN.Engine([sys.executable, "-c", slow, tidy, "0.7"]); a, err = ask(s.ask, "skills", {}); check(not err, err); p = s.p; s.close()
+for _ in range(60):
+    if s.p is None and p.poll() is not None: break
+    time.sleep(0.05)
+time.sleep(0.2); check(os.path.exists(tidy) and p.returncode == 0, ("it may tidy up after itself", p.returncode))
+os.remove(tidy); s = EN.Engine([sys.executable, "-c", slow, tidy, "60"]); s.PATIENCE = 0.4; a, err = ask(s.ask, "skills", {}); p = s.p; s.close(); time.sleep(1.5)
+check(p.poll() is not None and not os.path.exists(tidy), "one that hangs is ended")
+# the app closes while it's still starting, or while it works on an answer: it ends quietly (a packed app shows a window for an error nobody caught)
+import subprocess
+for when, q in (("starting", b""), ("working", json.dumps({"id": 1, "do": "load", "with": {"xml": OLD}}).encode() + b"\n")):
+    r = subprocess.Popen([sys.executable, os.path.join(ROOT, "poe2_engine.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if q: r.stdout.readline(); r.stdin.write(q); r.stdin.flush()
+    r.stdout.close(); r.stdin.close(); said = r.stderr.read().decode(); code = r.wait(60)
+    check(code == 0 and "Error" not in said, (f"closed while {when}", code, said[-300:]))
 bad = EN.Engine([sys.executable, "-c", "import sys; sys.exit(3)"]); a, err = ask(bad.ask, "skills", {}); check(a is None and "stopped" in err, ("an engine that can't start says so", err))
 
 # ---- the real window, on a screen of its own (Linux with Xvfb)

@@ -231,14 +231,27 @@ def start_engine(path=FILE):
     return lambda what, q: _plain(call(what.encode(), table(q)), lj.lua_type), about["version"]
 
 
-def serve(inp=None, out=None):
-    """The engine's process: one question per line, one answer per line."""
-    inp = inp or os.fdopen(os.dup(0), "rb")
-    out = out or os.fdopen(os.dup(1), "wb")
+class Gone(Exception):
+    """The window closed: nobody is there for the answer."""
 
+
+def serve(inp=None, out=None):
+    """The engine's process: one question per line, one answer per line. It ends when the window does, quietly, whatever it was doing."""
+    try:
+        _serve(inp or os.fdopen(os.dup(0), "rb"), out or os.fdopen(os.dup(1), "wb", 0))
+    except Gone:
+        pass
+
+
+def _serve(inp, out):
     def say(d):
-        out.write(json.dumps(d).encode() + b"\n")
-        out.flush()
+        line = memoryview(json.dumps(d).encode() + b"\n")
+        try:
+            while line:
+                line = line[out.write(line) or 0:]
+            out.flush()
+        except (OSError, ValueError):
+            raise Gone from None
     try:
         ask, version = start_engine()
     except Exception as e:
@@ -251,6 +264,8 @@ def serve(inp=None, out=None):
             q = json.loads(line)
             t = time.time()
             say({"id": q["id"], "answer": ask(q["do"], q.get("with") or {}), "seconds": round(time.time() - t, 3)})
+        except Gone:
+            raise
         except Exception as e:
             say({"id": q.get("id"), "error": re.sub(r"\^(x[0-9A-Fa-f]{6}|\d)", "", f"{e}").strip()[:400]})
 
@@ -276,6 +291,8 @@ class Engine:
     """Starts the engine's process for the first question and stops it when nobody asked for a while. Every answer comes to then(answer, error) on
     a thread of its own: the window passes it on to itself. The build is given once and again after a new start."""
     IDLE = 300                            # seconds without a question, then the memory is free again
+    PATIENCE = 15                         # seconds it gets to end by itself. A packed app unpacks itself into a folder of 42 MB in the
+                                          # temporary files and removes it at its end: killed, it leaves the folder behind, every time
 
     def __init__(self, cmd=None):
         self.cmd = cmd or command()
@@ -302,11 +319,13 @@ class Engine:
         p, self.p = self.p, None
         if p is not None:
             try:
-                p.stdin.close()
-                p.kill()
-                p.wait(5)
+                p.stdin.close()                   # no more questions: it ends by itself
             except Exception:
                 pass
+            try:
+                p.wait(self.PATIENCE)
+            except Exception:
+                p.kill()
 
     def _start(self):
         flags = {"creationflags": 0x08000000 | 0x00004000} if sys.platform.startswith("win") else {}      # no window, below normal priority
