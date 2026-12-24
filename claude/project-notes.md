@@ -253,6 +253,8 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   pushed 2026-12-22 on the owner's go, after the runs with real orbs.
   0.19.0 (Forgemaster's Bench; orb held with Shift; own click delays; T1 of rune stats, missed clicks, omens in Run in game,
   late server answers, counts) pushed 2026-12-23 on the owner's go, after the runs with real orbs and omens.
+  0.20.1 (non-Latin keyboards; keys on Shift or Shift + Ctrl; clearer messages) pushed 2026-12-23 on the owner's go, after runs with 10
+  Chaos Orbs.
   0.14.0 (step-by-step Craft planner: desecration, Forgemarks, Bloodmarks, Arcane Flux, upgrades, live base prices,
   faster Find routes) released 2026-12-19 on the owner's go.
 - 2026-12-17 evening, after v0.11.0 (not pushed): **My shop** page (Trade & Maps, `poe2_shop.py`, test
@@ -284,7 +286,7 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
 - Discord posts (owner): the top with both editions and all links stay as they are, only the patch notes change, under 2,000
   characters. Credit every player whose idea or report is in the version, as @name (23 Dec 2026). So far: silverion (Appraise,
   My regex, Forgemaster's Bench), Tromboli (stuck Alt video, up to 10 stats), Hoody (T1 of rune stats, orb held with Shift),
-  BeardMaps (keys that get in the way of Shift) and Criket4sv (Russian keyboard): both not released yet.
+  BeardMaps (keys that get in the way of Shift, 0.20.1), Criket4sv (Russian keyboard, 0.20.1).
 - PC test windows: the owner works on the MAIN monitor. Test/screenshot windows must open on the LEFT side of the
   second monitor (above the main one: work area x -828..4292, y -1440..0). claude_test\mon.py prints the spot
   (-798,-1410); run_shots.bat sets POE2ROLLER_SHOTS_AT from it (run_shots and the shot scripts use R.SHOTS_AT) and
