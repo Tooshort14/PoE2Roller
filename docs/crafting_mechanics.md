@@ -244,6 +244,9 @@ Checked 22 Dec 2026.
   item that starts or stops matching lights up or goes grey as soon as the roll shows, without typing again, also while the mouse is on
   it, in a normal tab and in the crafting slot of the Currency tab. The search stays on when you change tabs, and orbs that don't
   match look grey too, but still work. "Rarity: Rare" is searched as well: `rarity` alone finds every item.
+  - Measured there on 24 Dec 2026: a match draws a line one pixel thin around the item's cell (224, 175, 115), also on currency. **Items in the
+    inventory never light up or go grey.** The line changes in the same frame as the item's text, 55 to 121 ms after the click. While an orb is in
+    hand the cell's edge pulses, match or not. The names of the mods are searched with Advanced Mod Descriptions on, apostrophes too ("Overseer's").
 - Parts split at spaces outside quotes must all match; `|` means or, also between quoted parts; `!` in front of a part
   means must not match. Capitals don't matter. Each line is matched by itself: `^` and `$` are its ends
   (poewiki.net "Guide:Regex", poe.re issues 539 and 559).

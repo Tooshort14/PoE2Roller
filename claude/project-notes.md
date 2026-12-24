@@ -918,11 +918,13 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 - **Upgrade paths**: `PC.upgrade_map` (same base, rare, not corrupted, at least half its stats stay; one item becomes one other; latest stage first),
   `PC.upgrade_cost` (the item itself is paid in its own stage; when it goes wrong another one is needed). "Starting here" shows the total without the
   earlier items.
-  - The start is a dozen earlier items, each stat at its lowest planned tier, with none to every other slot full of random mods (`GD.as_made`). On a cap
-    with three stats the extra work came to 19 Divine Orbs that way, 17 from the items its craft really made, 14 from a clean one, 23 from full ones.
+  - The start is 240 earlier items, each stat at its lowest planned tier, with none to every other slot full of random mods (`GD.as_made`). On a cap
+    with three stats the extra work came to 18 Divine Orbs that way, 17 from the items its craft really made, 14 from a clean one, 23 from full ones.
   - Another one costs `_pb_worth`: from nothing, even when the earlier item was itself only kept or crafted on. Unknown stays unknown.
   - The earlier item is planned, priced and named at the item level the latest one needs (`_pb_targets`, "later").
-  - A planner search that starts from the player's own item isn't stored as the build item's price (`R["own"]`).
+  - A planner search is stored as the build item's price only when it began from a white base (`R["own"]`) with exactly that item's stats and level
+    (`_pb_planned`, `R["plan"]`). With a later item in the chain the planner never offers bases below its level, however cheap.
+  - `PC.COUNTING` is part of every saved price: change it when prices are worked out another way, and old ones are asked for again.
 - **Route search** (older problem, found in this review): from a rare, routes that differ only in their magic-item orbs are the same route, and three
   copies took the three places of round 1. `GD._different` leaves copies out: an example at 40 Divine Orbs a base went from 87 to 60.
 - Tests: smoke_bench, smoke_sweep, smoke_upgrade. **Not tried in the game.**
@@ -945,3 +947,27 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 
 - Texts wrapped at a width meant for 100%. `grown(n)` widens them with the letters, but only as far as the window grew (`grow_with`): on a small screen wider
   texts pushed the boxes beside them out of sight. Checked at 100, 125 and 150% on three screen sizes (tests/smoke_window.py; on Linux with the app's fonts).
+
+## Fast mode for Chaos spam (24 Dec 2026, owner's idea "can the app spam the chaos super fast?"; "Once this is working and implemented please push")
+
+- **How:** `poe2_fast.py` (no GUI) and `_fast_ready`, `_fast_box`, `_fast_orbs`, `_fast_true`, `_type_search` in the app. The app types a search for the picked
+  stats (by the mods' own names, `stat_search`; My regex goes in as it is), holds the orb with Shift, clicks, and looks at two parts of the screen: the gold line
+  around the item (does it match?) and the item's box (is the new roll there?). It copies the item only when the line lights up, every 25 orbs
+  (`FM.EVERY`), and when anything isn't clear.
+- **It finds everything by itself:** a search for a mod the item has now, one for nonsense: what changed is the line. Mouse on and off the item: what changed is
+  its box; parts that move by themselves are left out. No setting, any resolution. Not found: the log says why and the run goes on the normal way.
+- **Measured in the game** (owner's PC, 3440 x 1440, 58 Chaos Orbs): 0.13 s an orb with the real app (5 in 0.65 s) against 1.05 s with a right-click each time and
+  the app's own waits. The new roll shows 55 to 121 ms after the click. In 20 checked orbs line and copy agreed 20 times. A run stopped by itself on "+3 to Level
+  of all Minion Skills" after 7 orbs (0.93 s; my measuring script, same method). Small cell in a normal tab, 2 x 3 cell and the Currency tab's slot: line and
+  box found. An item in the inventory: refused, nothing used.
+- **Traps found there:** while an orb is in hand the edge of an item pulses (red 83 to 153 of 255; the light is 200 and more), so the limit has to be close to
+  the light. With the orb in hand the item's box is in another place, and the equipped item's box shows beside it. A new roll makes the box vanish for one frame.
+- **Never a click before the new roll is on the screen:** then an orb could go on an item that hit. After 1.5 s without one the normal reading takes over.
+- A search can light up for items that aren't done (two stats of three): those are read and go on. The other way round must not happen: tests/smoke_fast.py
+  checks every stat and tier of every item type against the search engine.
+- **Skill slot on Shift:** the game's file tells the key, not whether the slot is empty. New switch "My skill slot on Shift is empty" (`shift_empty`), shown only
+  to players who have one there. The owner took Bone Cage off his Shift slot for this.
+- Craft log: orbs that weren't read count as used (`clog.unread`), but not as rolls: only the hits are read, and the odds seen would come out too good.
+- Off by default, with "Higher ban risk" under it. Full only, Windows only.
+- Not tried in the game: a stop on a hit at full speed in the finished app (its last run had none), runs of hundreds of orbs, other resolutions, HDR, full screen
+  without borders off, a slow server.
