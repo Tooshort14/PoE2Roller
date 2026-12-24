@@ -174,10 +174,16 @@ def for_windows(text):
     return f'<lang langid="409">{safe}</lang>'
 
 
+def speech_form(text, english):
+    """(text, flags) for ISpVoice::Speak: goes on at once (1) and cuts off what is being said (2). On an English Windows plain text
+    (16); on another one XML (8), to ask for an English voice. Windows' XML reader raises an error inside for every sentence and
+    deals with it itself (seen on the owner's PC, 23 Dec 2026): harmless, but not needed on an English Windows."""
+    return (text, 1 | 2 | 16) if english else (for_windows(text), 1 | 2 | 8)
+
+
 class _WindowsSpeech:
     """Windows' own speech (SAPI, part of every Windows). Used from one thread only: the first call sets it up."""
     SPEAK, SET_RATE, SET_VOLUME = 20, 28, 30          # places in the ISpVoice table (sapi.h)
-    NOW = 1 | 2 | 8                                   # go on at once, cut off what is being said, the text is XML
 
     def __init__(self):
         self.voice = None
@@ -202,9 +208,11 @@ class _WindowsSpeech:
             if hr < 0 or not out.value:
                 raise OSError(f"Windows' speech isn't there (0x{hr & 0xFFFFFFFF:08X})")
             self.voice = out
+            self.english = ctypes.WinDLL("kernel32").GetUserDefaultUILanguage() & 0x3FF == 9
             self._call(self.SET_RATE, (ctypes.c_long,), 2)                   # a bit faster than normal: the next click waits for it
         self._call(self.SET_VOLUME, (ctypes.c_ushort,), max(0, min(100, int(volume))))
-        self._call(self.SPEAK, (ctypes.c_wchar_p, ctypes.c_ulong, ctypes.c_void_p), for_windows(text), self.NOW, None)
+        words, flags = speech_form(text, self.english)
+        self._call(self.SPEAK, (ctypes.c_wchar_p, ctypes.c_ulong, ctypes.c_void_p), words, flags, None)
 
 
 class _MacSpeech:

@@ -175,6 +175,9 @@ v = V.Voice(engine=None)
 check(v.say("No.", 80) is False, "no speech on this system")
 check("<" not in V.for_windows("a < b & c").replace('<lang langid="409">', "").replace("</lang>", "") and "&lt;" in V.for_windows("a < b"), V.for_windows("a < b & c"))
 
+check(V.speech_form("a < b", True) == ("a < b", 1 | 2 | 16), "English Windows: plain text")
+check(V.speech_form("a < b", False) == (V.for_windows("a < b"), 1 | 2 | 8), "other Windows: asks for an English voice")
+
 # ---- hearing Ctrl+Alt+C
 a = m.App()
 a.clog.enabled = False
