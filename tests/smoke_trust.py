@@ -23,9 +23,6 @@ for f in sorted(glob.glob(os.path.join(ROOT, "poe2_*.py"))):
     text = open(f, encoding="utf-8").read()
     for h in re.findall(r"https?://([A-Za-z0-9.-]+\.[a-z]{2,})", text):
         hosts.setdefault(h.lower(), os.path.basename(f))
-import poe2_lang as LN
-for h in LN.HOSTS.values():
-    hosts.setdefault(h, "poe2_lang.py")
 check(len(hosts) >= 8, hosts)
 for h, f in hosts.items():
     check(TU.site_of(h) or h in TU.BROWSER_ONLY, (h, f, "contacts a website the page doesn't list"))

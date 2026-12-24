@@ -45,7 +45,7 @@ a._sale_pick = lambda: a.sales[0]
 check(a._chat_lines("thanks") == ["@Buyer_One Thanks!"], "Thanks is one whisper (GGG: one action per key press)")
 for key in ("queue_jobs", "st_from", "hk_quicksell", "hk_thanks"):
     check(key in m.DEFAULTS, f"saved setting {key} kept as it is")
-check(set(m.SAFE_HIDDEN) >= set(m.AUTO_PAGES) | {"Custom route", "Net worth"}, "Safe hides Net worth and Custom route")
+check(set(m.SAFE_HIDDEN) == set(m.AUTO_PAGES) - {"Stash scanner"} | {"Custom route", "Net worth"}, "Safe hides Net worth and Custom route, and has the Stash sweep in place of the scanner")
 # the loot filter moved from the Craft queue to the Craft planner (both editions) and uses the planner's base
 import tempfile, poe2_filter as FL
 d = tempfile.mkdtemp()
@@ -116,7 +116,7 @@ a._sale_pick = lambda: a.sales[0]
 check(a._chat_lines("thanks") == ["@Buyer_One Thanks!"], "Thanks is one whisper (GGG: one action per key press)")
 for key in ("queue_jobs", "st_from", "hk_quicksell", "hk_thanks"):
     check(key in m.DEFAULTS, f"saved setting {key} kept as it is")
-check(set(m.SAFE_HIDDEN) >= set(m.AUTO_PAGES) | {"Custom route", "Net worth"}, "Safe hides Net worth and Custom route")
+check(set(m.SAFE_HIDDEN) == set(m.AUTO_PAGES) - {"Stash scanner"} | {"Custom route", "Net worth"}, "Safe hides Net worth and Custom route, and has the Stash sweep in place of the scanner")
 # the loot filter moved from the Craft queue to the Craft planner (both editions) and uses the planner's base
 import tempfile, poe2_filter as FL
 d = tempfile.mkdtemp()

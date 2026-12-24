@@ -887,3 +887,49 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   first one was exported without the Mac line in the recipe and with "The Mac file isn't here yet" on the page.
 - **Mac: not built yet.** GitHub had no free Mac (capacity, that evening): a job gives up after 15 minutes and shows as cancelled. Look at
   `test-results/results-mac15` on the branch linux-mac-test first (picture, mac_probe answers), then export the next version with both.
+
+## Damage and survivability check (24 Dec 2026, owner: "I want to add that to ours someway"; local until the owner says push)
+
+- What an item, or one line on it, does to the player's own build: Path of Building 2's engine itself (MIT, v0.27.0), not our own maths. It is packed as
+  `data/pob_engine.zip` (tools/build_engine.py NEW_FOLDER OLD_FOLDER) and runs in LuaJIT (`lupa.luajit21`) in a process of its own: `poe2_engine.serve`
+  answers JSON lines, `Engine` starts and stops it (5 minutes without a question). About 3 s to start, 15 ms an item, 400 MB while it runs.
+- 0.27 moved the campaign's rewards from Config to the tree, so older codes lose them: `carry_over` adds them back, and the numbers saved in the code
+  itself say which way is right. Checked with three players' builds: 0.26 gave all 345 saved numbers exactly.
+- Screens: Build page ("What a new item does to your build", "Your gear, line by line" with "What to look for"), Item check and the F6 popup.
+- lupa is optional: the launchers install it once, never blocking the start. An updater up to 0.20.1 leaves `data/*.zip` out, so the Build page has
+  "Get the missing file" (`_en_fetch`). `tools/try_engine.py PROGRAM` asks a packed program.
+- Tests: tests/smoke_engine.py (more checks with lupa; a real window under Xvfb), tests/window_engine.py, tests/builds/.
+- **Not tried:** a packed Windows exe, a Mac.
+
+## 3-to-1 that pays, stash sweep, best to craft on, upgrade paths (24 Dec 2026, owner: "Do it all except hinekora lock"; local)
+
+- **Prices page, "3-to-1 that pays today"**: `BN.pays(prices, volumes)`. A recipe without both prices is left out. A random result counts as the plain
+  average of all that have a price (at least 3; the game doesn't say the chances) and shows how many of them lose. "little traded": under 5 Divine
+  on poe.ninja (`volumePrimaryValue`, when the site sends it; not seen with real data yet).
+- **Stash sweep** (Safe's page in place of the Stash scanner): `_build_sw_tab`, `_sw_read`. It hears the same key as the live helper, one read per press; F6
+  works too. The answer is a tag at the mouse and "Keeper." out loud. `TL.keeper_searches` splits the search when it's longer than the box holds.
+- **Best to craft on** (both editions): Appraise's instant lists pick (`TL.craft_picks`); the button appraises the best 3 one after the other (up to 5
+  searches each, only on a click; stops when the site is busy).
+- **Upgrade paths**: `PC.upgrade_map` (same base, rare, not corrupted, at least half its stats stay; one item becomes one other; latest stage first),
+  `PC.upgrade_cost` (the item itself is paid in its own stage; when it goes wrong another one is needed). The start is the earlier item with each stat at
+  its lowest planned tier and nothing else on it. "Starting here" shows the total without the earlier items.
+- Tests: smoke_bench, smoke_sweep, smoke_upgrade. **Not tried in the game.**
+
+## The game in other languages (24 Dec 2026; local)
+
+- **Bug up to 0.20.1:** with "Game language" set, a run would have rolled over a hit: the old lists couldn't read a number with its range ("+130(120-139)"),
+  and that is what Ctrl+Alt+C copies. Without the setting it stopped with "choose English".
+- Now nothing has to be set and no website is asked: `data/PoE2_game_words.json` (1.6 MB, from Exiled Exchange 2's files, MIT; `tools/build_lang.py FOLDER`, do
+  it again after a patch that adds stats or items) has every stat line, item name and label for all nine other languages. `poe2_lang.Words.read` gives the item in
+  English and the lines it doesn't know; `AX.english_names` finds each mod's English name by the ranges on its lines.
+- A run for picked stats stops at an unknown line (`App._known`): it could be the stat. My regex goes by the game's own words, so it works anyway.
+- Of 311 gear stats 0 to 2 per language aren't in the lists. Seven waystone lines aren't in any ("15% more Effectiveness"): pick My regex there. Some languages
+  have one name for two bases (22 in Spanish): the item type is read, the base is asked once.
+- Tests: tests/smoke_lang.py writes 28 real items and every gear stat in each language and reads them back; a whole run in a "German game".
+  **Not tried with a real game in another language** (the lists' own program does the same with real ones).
+- Still English only: the stash search texts for stats (live helper's light, Search regex page).
+
+## Larger Windows text (24 Dec 2026; local)
+
+- Texts wrapped at a width meant for 100%. `grown(n)` widens them with the letters, but only as far as the window grew (`grow_with`): on a small screen wider
+  texts pushed the boxes beside them out of sight. Checked at 100, 125 and 150% on three screen sizes (tests/smoke_window.py; on Linux with the app's fonts).

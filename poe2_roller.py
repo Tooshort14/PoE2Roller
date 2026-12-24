@@ -212,12 +212,21 @@ def send_copy(hold=COPY_HOLD):
             time.sleep(0.01)                  # about 0.08 s in all: a stash scan stays quick
 
 
+class NotRead(Exception):
+    """A run has to stop: it can't tell what is on the item. The text is for the player."""
+
+
+def went_wrong(e):
+    """What ended a run, for its status line."""
+    return str(e) if isinstance(e, NotRead) else f"{type(e).__name__}: {e}"
+
+
 def cant_read(language=""):
     """What to tell the player when his item can't be read: also his own key setting, when it's in the way of copying. language: his game's,
-    when an item was copied but isn't in English."""
+    when an item was copied but the word lists for that language aren't there."""
     if language:
-        return (f"Your game's language is {language}. To know when to stop, the app needs your items in English: choose English at the top left "
-                "of the game's login screen. Nothing was used.")
+        return (f"Your game's language is {language}, and the app's file with its words is missing ({LN.FILE}): download the app again. In "
+                "English it works without: choose it at the top left of the game's login screen. Nothing was used.")
     busy = KY.in_the_way(False)
     return "Could not read the item. Check the Item position and that the game window is in front." + (
         f" In the game, {KY.words(busy)}: the app copies items with Ctrl+Alt+C, and that sets it off and closes your stash. Give it "
@@ -360,7 +369,7 @@ DEFAULTS = {
     "pb_floors": "{}",               # My build: {item key: {"side|family": tier floor}} the player chose
     "pb_prices": "{}",               # My build: {item key: craft and buy estimates, with the time they were made}
     "g_box_view": "low",             # Craft planner stats box: low / best / range / build
-    "game_lang": "English",          # the game client's language: copied items are translated to English
+    "game_lang": "English",          # the game's language, as the last copied item had it
     "lang_learned": "{}",            # item types / bases the user named once (localized -> English, JSON)
     "queue_jobs": "[]",              # Craft queue (removed 2026-12-20): kept so saved settings stay as they are
     "st_from": "stash",              # Stash tools (removed 2026-12-20): kept so saved settings stay as they are
@@ -1721,7 +1730,7 @@ class App(tk.Tk):
         self._load_config()
         self.clog = CL.CraftLog(DATA_DIR, enabled=bool(self.vars["craft_log"].get()))
         self.book = PR.PriceBook(os.path.join(DATA_DIR, "prices_cache.json"))
-        self.translator = None            # set when the game runs in another language (poe2_lang)
+        self._game_lang, self._learned = self.vars["game_lang"].get(), self._lang_learned()      # poe2_lang
         self.trade_client, self._trade_index = None, None
         self.shop_state = SH.ShopState(DATA_DIR)
         self.odds_win, self.icons = None, OV.IconCache(DATA_DIR)
@@ -2566,6 +2575,9 @@ class App(tk.Tk):
             log_error("scan", type(e), e, e.__traceback__)
             hint = {}
         row = TL.scan_row(res, rule["min_t1"], rule["cls"])
+        raw = self._raw(text)
+        if raw is not text:                          # the stash search in the game needs the name it has there
+            row["name"] = next((ln.strip() for ln in raw.splitlines()[2:] if ln.strip()), row["name"])
         row.update(text=text, res=res, level=hint.get("level", ""), why=hint.get("text", ""), wants=[t for _l, _x, t in hint.get("wanted", ())],
                    room=sum(AP.rare_room(res).values()))
         row["keep"] = row["keep"] or bool(rule.get("craft") and row["level"] == "look" and rule["cls"] in ("", row["cls"]))
@@ -2684,7 +2696,7 @@ class App(tk.Tk):
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: scan aborted.")
             else:
-                result = ("ERROR", RED, f"{type(e).__name__}: {e}")
+                result = ("ERROR", RED, went_wrong(e))
         finally:
             q.put(("sc_done",) + result)
 
@@ -7172,7 +7184,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         W = self.mapmods[cfg["table"]]
         rx = cfg["goal"] if isinstance(cfg["goal"], RX.Goal) else None
         want, avoid, want_all, mins = ((), (), False, {}) if rx else cfg["goal"]
-        good = lambda text, rd: bool(rx.hits(self._raw(text))) if rx else W.good(rd, want, avoid, want_all, mins)
+        good = lambda text, rd: bool(rx.hits(self._raw(text))) if rx else self._known(text) or W.good(rd, want, avoid, want_all, mins)
         single, looked = cfg["mode"] == "single", False
         cls_word = "waystone" if cfg["table"] == "Waystones" else "tablet"
         full = sum(AX.mod_slots(cfg["table"]))             # 6 mods on a waystone, 4 on a tablet
@@ -7354,7 +7366,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
-                result = ("ERROR", RED, f"{type(e).__name__}: {e}")
+                result = ("ERROR", RED, went_wrong(e))
         finally:
             result = self._hand_free(result)
             self._waits_note(cfg)
@@ -7806,7 +7818,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         """(label, color, detail) for an exception that ended a run."""
         if pyautogui and isinstance(e, pyautogui.FailSafeException):
             return "ABORTED", RED, "Mouse moved into a screen corner: run aborted."
-        return "ERROR", RED, f"{type(e).__name__}: {e}"
+        return "ERROR", RED, went_wrong(e)
 
     def _bn_run(self, cfg, swaps):
         """Works off the ticked rows (poe2_bench.Run decides, _BenchHands clicks)."""
@@ -10812,16 +10824,37 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return ""
 
     def _tr(self, text):
-        """Copied item text as the app reads it: in English (non-English game clients, see poe2_lang), and without the
-        sentence above the name of an item your character can't use."""
+        """Copied item text as the app reads it: in English (whatever the game's language is, see poe2_lang), and without the
+        sentence above the name of an item your character can't use. Any thread."""
         text = AX.plain_copy(text)
-        t = getattr(self, "translator", None)
-        if t is None or not text:
+        lang = LN.item_language(text)
+        if lang and lang != self.__dict__.get("_game_lang"):
+            self._game_lang = lang
+            self.q.put(("language", lang))
+        if lang in ("", "English"):
             return text
         try:
-            return t.translate(text)
-        except Exception:
+            words = LN.words(os.path.join(APP_DIR, "data"), lang, self.__dict__.setdefault("_learned", {}))
+            if words is None:
+                return text
+            english, missed = words.read(text)
+            english, strange = AX.english_names(english, self.pool, self.extra)
+        except Exception as e:
+            log_error("language", type(e), e, e.__traceback__)
             return text
+        if len(self.__dict__.setdefault("_raws", {})) > 60:
+            self._raws, self._missed = {}, {}
+        self._raws[english] = text                         # My regex and the stash search go by the game's own words
+        self.__dict__.setdefault("_missed", {})[english] = missed + strange
+        return english
+
+    def _known(self, text):
+        """A run for picked stats: is every mod on the item one the app can read? In English always. In another language a line that isn't in
+        the word lists could be the very stat: the run stops there, and doesn't roll over it."""
+        missed = self.__dict__.get("_missed", {}).get(text)
+        if missed:
+            raise NotRead(f"Your game is in {self._game_lang}, and the app doesn't know this line: \"{missed[0][:90]}\". It could be what you "
+                          "are rolling for, so it stopped. My regex works in every language, or choose English on the game's login screen.")
 
     def _pl_copy_code(self):
         if not self.pl_steps:
@@ -11443,26 +11476,6 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             return {}
 
-    def _lang_start(self):
-        lang = self.vars["game_lang"].get()
-        if lang in ("", "English"):
-            self.translator = None
-            if hasattr(self, "lang_note"):
-                self.lang_note.config(text="")
-            return
-        self.lang_note.config(text=f"Getting the {lang} word lists...", foreground=MUTED)
-        learned = self._lang_learned()
-
-        def work():
-            try:
-                t = LN.load(DATA_DIR, lang, TR.TRADE_UA.format(ver=APP_VERSION), learned=learned)
-                msg, col = f"{lang}: {len(t.m.get('stats', {})):,} mod texts ready.", GREEN
-            except Exception as e:
-                t, msg, col = None, f"Couldn't get the {lang} word lists: {e}", RED
-            self.translator = t
-            self.after(0, lambda: self.lang_note.config(text=msg, foreground=col))
-        threading.Thread(target=work, daemon=True).start()
-
     def _lang_ask(self, text, res):
         """Non-English client: ask once for an item type or base name the program doesn't know yet."""
         box = getattr(self, "chk_teach", None)
@@ -11470,7 +11483,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return
         for w in box.winfo_children():
             w.destroy()
-        if getattr(self, "translator", None) is None or "Rarity:" not in (text or ""):
+        if self.vars["game_lang"].get() == "English" or "Rarity:" not in (text or ""):
             return
         cls = res.get("item_class") or ""
         if cls and cls not in self.affixes.classes:
@@ -11497,8 +11510,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         d = self._lang_learned()
         d[localized] = english
         self.vars["lang_learned"].set(json.dumps(d, ensure_ascii=False))
-        if getattr(self, "translator", None):
-            self.translator.learned[localized] = english
+        self.__dict__.setdefault("_learned", {})[localized] = english
         self._save_config(quiet=True)
         if getattr(self, "chk_text", ""):
             self.check_text(self.chk_text.replace(localized, english))
@@ -11589,16 +11601,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         lr = ttk.Frame(f, style="Card.TFrame")
         lr.grid(row=2, column=0, sticky="w", pady=(8, 0))
         ttk.Label(lr, text="Game language", style="TLabel").pack(side="left")
-        lb = ttk.Combobox(lr, textvariable=self.vars["game_lang"], values=list(LN.HOSTS), state="readonly", width=12)
-        lb.pack(side="left", padx=(12, 0))
-        lb.bind("<<ComboboxSelected>>", lambda e: (self._save_config(quiet=True), self._lang_start()))
-        InfoIcon(lr, "Your Path of Exile 2 client's language. Copied items are translated to English with the trade "
-                     "site's word lists (downloaded once). Item Check asks you once for each item type and base "
-                     "name it doesn't know yet. Experimental: tiers come from the numbers, since the game's tier "
-                     "headers aren't translated.").pack(side="left", padx=(6, 0))
-        self.lang_note = ttk.Label(f, text="", style="Muted.TLabel")
-        self.lang_note.grid(row=3, column=0, sticky="w")
-        self.after(1200, self._lang_start)
+        self.lang_note = tk.Label(lr, text=self.vars["game_lang"].get(), bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10))
+        self.lang_note.pack(side="left", padx=(12, 0))
+        InfoIcon(lr, "Seen from the items you copy: nothing to choose. When it isn't English, the app reads your items with the game's own words "
+                     f"for {len(LN.RARITY) - 1} other languages. A run stops when an item has a line it doesn't know.").pack(side="left", padx=(6, 0))
 
         c1, f1 = self._card(sl, "CLICKING AND READING")
         c1.pack(fill="x", pady=(0, 12))
@@ -12664,7 +12670,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
-                result = ("ERROR", RED, f"{type(e).__name__}: {e}")
+                result = ("ERROR", RED, went_wrong(e))
         finally:
             result = self._hand_free(result)
             self._waits_note(cfg)
@@ -12724,7 +12730,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     if goal:
                         self._rx_tested(goal, text)
                         return
-                    info, hits = AX.check_item(targets, text, self.affixes)
+                    info, hits = self._check(targets, text)
                     self.q.put(("item", text, hits, info))
                     self.q.put(("status", "IDLE", MUTED, f"Read {info['item_class'] or 'item'} "
                                 f"({info['rarity'] or '?'}): {len(hits)} of {len(targets)} of your stats on it."))
@@ -13271,19 +13277,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     text = pyperclip.paste() or ""
                 except Exception:
                     text = ""
-                if text != marker and "Rarity:" in text:
+                if text != marker and ("Rarity:" in text or LN.item_language(text)):
                     if waited < cfg["copy_ms"]:
                         continue
-                    text = AX.plain_copy(text)
                     english = self._tr(text)
-                    if english != text:            # My regex matches the game's own words
-                        raws = self.__dict__.setdefault("_raws", {})
-                        if len(raws) > 20:
-                            raws.clear()
-                        raws[english] = text
-                    return english
-                if text != marker and LN.item_language(text) not in ("", "English"):
-                    self._item_lang = LN.item_language(text)       # copied fine, but its stats aren't in English: see cant_read
+                    if "Rarity:" in english:
+                        return english
+                    self._item_lang = LN.item_language(text)       # copied fine, but there is no word list to read it with: see cant_read
                     return ""
         return ""
 
@@ -13295,6 +13295,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         does."""
         if targets and isinstance(targets[0], RX.Goal):
             return AX.parse_item(text), targets[0].hits(self._raw(text))
+        self._known(text)
         return AX.check_item(targets, text, self.affixes)
 
     def _raw(self, text):
@@ -13577,7 +13578,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
-                result = ("ERROR", RED, f"{type(e).__name__}: {e}")
+                result = ("ERROR", RED, went_wrong(e))
         finally:
             result = self._hand_free(result)
             self._waits_note(cfg)
@@ -13810,7 +13811,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                 "items": cnt.get("items", 0), "hits": cnt.get("hits", 0)}))
 
         def look(text):
-            info, hits = AX.check_item(targets, text, self.affixes)
+            info, hits = self._check(targets, text)
             q.put(("item", text, hits, info))
             return info, hits
 
@@ -13970,7 +13971,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
-                result = ("ERROR", RED, f"{type(e).__name__}: {e}")
+                result = ("ERROR", RED, went_wrong(e))
         finally:
             result = self._omens_off(self._hand_free(result), cfg)
             q.put(("pl_stats", {"total": cnt["total"], "used": dict(used), "hits": cnt["hits"], "had": cnt["had"],
@@ -14122,7 +14123,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     if goal:
                         self._rx_tested(goal, text)
                         return
-                    info, hits = AX.check_item(targets, text, self.affixes)
+                    info, hits = self._check(targets, text)
                     self.q.put(("item", text, hits, info))
                     have = f"{len(hits)} of {len(targets)}" if targets else "no stats chosen"
                     self.q.put(("status", "IDLE", MUTED, f"Read {info['item_class'] or 'item'} "
@@ -14466,6 +14467,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     else:
                         self.tabs.select(self.check_tab_index)
                         self.check_text(msg[1], popup=True)
+                elif kind == "language":
+                    self.vars["game_lang"].set(msg[1])
+                    self.lang_note.config(text=msg[1])
+                    self._save_config(quiet=True)
                 elif kind == "copied":
                     if self.__dict__.get("sw_on"):
                         self._sw_read(msg[1])

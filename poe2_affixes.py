@@ -1447,6 +1447,63 @@ def ladders(pool_one):
     return out
 
 
+_ROLLED = re.compile(r"([+-]?)\d+(?:\.\d+)?\((?=[+-]?\d)")
+_SPAN = re.compile(r"\(([+-]?\d+(?:\.\d+)?)-([+-]?\d+(?:\.\d+)?)\)")
+
+
+def _ranges(line):
+    """A mod line as the data text has it: '+35(33-41) to maximum Life' -> '+(33-41) to maximum life'. The lower number first: the game turns
+    the range of a "reduced" stat around."""
+    line = _ROLLED.sub(lambda k: k.group(1) + "(", _TAG_RE.sub("", line.strip()).strip()).lower()
+    return _SPAN.sub(lambda k: "(%s-%s)" % tuple(sorted(k.groups(), key=float)), line)
+
+
+def english_names(text, pool, extra):
+    """(text, [lines]) for a copied item from a game in another language that is already in English but for its mods' names ("Kraftvoll"): puts
+    the English names in. The ranges on a mod's lines say which one it is; a name that isn't sure stays. The lines: mods that say something no
+    mod in the app's data does, so what they are isn't known at all."""
+    info = parse_item(text)
+    cls, base = info["item_class"], find_base(text, info, pool)
+    if not info["blocks"] or cls not in pool.data:
+        return text, []
+    bare = lambda lines: frozenset(_ranges(x).lstrip("+") for x in lines)
+    if not hasattr(extra, "all_lines"):
+        every = [n[1] for src in (extra.names, getattr(pool, "rune_names", {})) for n in src.values()]
+        extra.all_lines, extra.all_words = {bare(x.split(" / ")) for x in every}, {words(x) for x in every}
+    rune = pool.rune_named(rune_kind_of(text)) if hasattr(pool, "rune_named") else ""
+    if rune and base and rune in pool.rune_pools.get(cls, {}):
+        ones = [pool.with_rune(cls, base, rune)]
+    else:
+        ones = [pool.data[cls][base]] if base in pool.data[cls] else list({id(p): p for p in pool.data[cls].values()}.values())
+    known, strange = {}, []                          # known: {(from the Well of Souls, side, its lines without a +): {name: its lines}}
+    for well, src in [(False, one) for one in ones] + [(True, extra.desecrated_pool(cls, base) if base else {})]:
+        for side in ("prefix", "suffix"):
+            for r in src.get(side, []):
+                name, stat = ((extra.names.get(r[1]) or getattr(pool, "rune_names", {}).get(r[1]) or ["", ""]) + [""])[:2]
+                said = [_ranges(x) for x in stat.split(" / ")]
+                known.setdefault((well, side, bare(stat.split(" / "))), {})[name] = said
+    out, lines = [], text.split("\n")
+    for i, ln in enumerate(lines):
+        m = _HEADER_RE.search(ln)
+        if m:
+            end = next((k for k in range(i + 1, len(lines)) if lines[k].startswith(("{", "--------"))), len(lines))
+            mine = [k for k in range(i + 1, end) if lines[k].strip() and not (lines[k].startswith("(") and lines[k].endswith(")"))]
+            which = (m.group(2).lower(), bare(lines[k] for k in mine))
+            well = "desecrated" in m.group(1).lower()        # it also gives the base's own mods
+            names = known.get((well,) + which) or known.get((not well,) + which) or {}
+            if len(names) == 1:
+                name, said = next(iter(names.items()))
+                ln = ln[:m.start(3)] + name + ln[m.end(3):]
+                for k in mine:                       # some languages have a + where English has none
+                    line = lines[k].strip().lstrip("+")
+                    lines[k] = ("+" if "+" + _ranges(line) in said else "") + line
+            elif not names and mine and which[1] not in extra.all_lines and (
+                    words([lines[k] for k in mine]) not in extra.all_words or not any("(" in _ranges(lines[k]) for k in mine)):
+                strange.append(lines[mine[0]].strip())       # a known stat with another range is only a patch that changed the numbers
+        out.append(ln)
+    return "\n".join(out), strange
+
+
 def analyze_item(text, data, pool, extra):
     """Read copied item text. Returns a dict with item class, base, rarity, item level and for each mod:
     kind, name, lines, tier (1 = best), tiers in its family, flags (fractured, desecrated...), and the open slots

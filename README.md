@@ -53,6 +53,8 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
   right one. **Copy search text** gives you a text for your stash's search box: the item then lights up in the game when
   a stat you need lands, so you can roll without copying (game in English). When the craft is
   done it shows a **luck card** you can copy to Discord. **Loot filter** makes your base stand out on the ground.
+  With your build loaded it plans every item of every stage. An item you wore earlier can be crafted on for a later
+  stage: then only the extra work counts in what to save up.
 - **Custom route** (full edition): build your own route of orbs, essences and omens; **Run route** clicks
   through it on your item, stopping the moment your stats land.
 - **Search regex**: stash search text for waystones, tablets and gear stats, with saved searches.
@@ -66,16 +68,22 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
   their odds and what the roll should cost (an estimate).
 - **Stash scanner**: hovers every cell of your inventory or a stash tab and lists each item's tiers, marking
   keepers, with price check (one item or all keepers), a stash search text that lights the keepers up in the
-  game, and copy-to-spreadsheet. It only moves the mouse: nothing is clicked.
+  game, and copy-to-spreadsheet. It only moves the mouse: nothing is clicked. It also names the few items most worth
+  crafting on, and one click asks the trade site what finishing the best three costs and what they sell for (estimates).
+- **Stash sweep** (Safe edition): the same by hand. Copy the items of a tab one by one, and one search lights up the
+  ones worth keeping.
 - **Item check**: press F6 on an item to see every mod's tier (on uniques: how well each mod rolled), or F7 to also open its trade search (**Price check**).
   **What can still roll** lists every mod that can land in the open slots, each orb's chance to finish your
   planner stats, and the best next orb. On a waystone or tablet, **Waystone check** marks your no-go mods
   (from Search regex) and says run it or reroll it.
 - **Vaal**: what a Vaal Orb can do to an item, with every corruption enchantment it can add and the chance of each.
-- **Build**: paste your Path of Building 2 code, and Item check compares items with the gear your build wears.
+- **Build**: paste your Path of Building 2 code. Copy an item, and it says how much damage and survivability you would
+  gain or lose with it (worked out by Path of Building's own engine, which comes with the app). It also shows what
+  each line on your gear is worth to you, and which stats to look for on a new one.
 - **Prices**: what anything is worth: currency, omens, essences and runes from poe.ninja, uniques and rares from
   the trade site (with how many different sellers the price comes from, rough under 3, and a warning when the
-  cheapest look price-fixed), shown at the mouse.
+  cheapest look price-fixed), shown at the mouse. **3-to-1 that pays today** lists which swaps on the Forgemaster's Bench
+  are worth more than the three that go in (estimates).
 - **Net worth** (full edition): add your Stash scanner scans and track your wealth over the league.
 - **Sales**: everyone who whispers to buy from you, with replies (Safe edition: copied for you to paste).
 - **My shop**: watches what you sell with Ange: undercut, not selling, sold. It only reads the trade site.
@@ -87,6 +95,9 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
   cost with the estimate.
 - **Alerts**: a sound, a Windows notification or a Discord message when a roll hits (or a run stops).
 - **Report a problem** (Settings): copies a report with the version, settings and log and opens a GitHub issue.
+
+The game can be in any of its ten languages: the app reads your items with the game's own words. A run stops when an
+item has a line it doesn't know. (The stash search texts for stats need the game in English.)
 
 Hotkeys: F9 start, F10 pause, F8 stop, F6 item check, F7 price check. Moving the mouse into a screen corner stops a run.
 Try **Dry run** on the Settings tab first: the mouse moves but nothing is clicked. If the game misses clicks on your PC,
@@ -104,6 +115,12 @@ This product isn't affiliated with or endorsed by Grinding Gear Games in any way
 
 Found a bug? Open an [issue](https://github.com/Tooshort14/RollsOfExile/issues) with what you did, what you
 expected, and the text from the **Copy log** button.
+
+## Thanks to
+
+- [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (MIT): its engine does the damage and survivability numbers.
+- [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2) (MIT): the game's words in its other languages.
+- [Craft of Exile](https://www.craftofexile.com) and its community: the roll weights. [poe.ninja](https://poe.ninja): the exchange prices.
 
 ## Developers
 

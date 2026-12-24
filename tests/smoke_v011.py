@@ -167,24 +167,13 @@ BOOT = "Item Class: Boots\r\nRarity: Rare\r\nX\r\nLuxurious Slippers\r\n--------
 a.check_text(BOOT)
 vt = a.vs_title.config.call_args_list[-1][1]["text"]
 check("Against your Boots" in vt and "1 better" in vt, vt)
-# languages (word lists from the real French/German trade data, 2026-12-17)
-import json as _j, poe2_lang as LN
-FX = _j.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "lang_fixture.json"), encoding="utf-8"))
-tr = LN.Translator(FX["fr"]["maps"])
-FR = "Classe d'objet: Bottes\nRareté: Rare\nPas Sombres\nSouliers luxueux\n--------\nNiveau de l'objet: 80\n--------\n+60 de Vie maximale\n+30% à la Résistance au feu\n25% d'Augmentation de la Vitesse de déplacement"
-out = tr.translate(FR)
-check("Rarity: Rare" in out and "Item Level: 80" in out and "+60 to maximum Life" in out and "+30% to Fire Resistance" in out
-      and "25% increased Movement Speed" in out and "Pas Sombres" in out, out)
-check(tr.translate("Item Class: Boots\nRarity: Rare") == "Item Class: Boots\nRarity: Rare", "English unchanged")
-de = LN.Translator(FX["de"]["maps"], {"Stiefel": "Boots"})
-check(de.translate("Gegenstandsklasse: Stiefel\nSeltenheit: Magisch\nX\n--------\nFügt Angriffen 5 bis 10 physischen Schaden hinzu")
-      .endswith("Adds 5 to 10 Physical Damage to Attacks") and "Item Class: Boots" in de.translate("Gegenstandsklasse: Stiefel\nSeltenheit: Selten"), "german + learned type")
-a.translator = tr
+# languages: the reading itself is in tests/smoke_lang.py
+import poe2_lang as LN
+FR = "Classe d'objet: Bottes\nRareté: Rare\nPas Sombres\nSouliers inconnus\n--------\nNiveau de l'objet: 80\n--------\n+60 de Vie maximale\n+30% à la Résistance au feu"
 a.check_text(a._tr(FR))
-q = [c for c in a.chk_teach.winfo_children.return_value] if hasattr(a.chk_teach.winfo_children, "return_value") else []
-a._lang_teach("Bottes", "Boots")
-check(a._lang_learned() == {"Bottes": "Boots"} and "Item Class: Boots" in a.chk_text, a.chk_text[:40])
-a.translator = None
+check("Rarity: Rare" in a.chk_text and "Item Level: 80" in a.chk_text and "+60 to maximum Life" in a.chk_text and "+30% to Fire Resistance" in a.chk_text and "Pas Sombres" in a.chk_text, a.chk_text)
+a._lang_teach("Bottes", "Boots")                   # an item type the lists don't have: the player says it once
+check(a._lang_learned() == {"Bottes": "Boots"} and "Item Class: Boots" in a.chk_text and "Item Class: Boots" in a._tr(FR), a.chk_text[:40])
 # which language is a copied item in? The words are the game's (the same in every copied item: second line)
 for lang, first, second in (("English", "Item Class: Boots", "Rarity: Rare"), ("Русский", "Класс предмета: Сапоги", "Редкость: Редкий"),
                             ("Français", "Classe d'objet: Bottes", "Rareté: Rare"), ("Deutsch", "Gegenstandsklasse: Stiefel", "Seltenheit: Selten"),
@@ -204,7 +193,8 @@ copied = {}
 _paste, _copy, _send = _m.pyperclip.paste, _m.pyperclip.copy, _m.send_copy
 _m.pyperclip.paste, _m.pyperclip.copy = lambda: copied["t"], lambda t: copied.update(t=t)
 try:
-    for item, words in (("Класс предмета: Амулеты\r\nРедкость: Редкий\r\nX\r\nY\r\n--------\r\n+3", ("Русский", "in English")), ("", ("Check the Item position",))):
+    LN._made["Русский"] = None                      # its word list isn't there: it says so
+    for item, words in (("Класс предмета: Амулеты\r\nРедкость: Редкий\r\nX\r\nY\r\n--------\r\n+3", ("Русский", "missing")), ("", ("Check the Item position",))):
         _m.send_copy = lambda *h: item and copied.update(t=item)
         cfg = dict(item_x=1, item_y=2, copy_ms=0, action_ms=0, verify_ms=0, need=1, dry_run=False)
         check(a._copy_item(cfg) == "" and all(w in a._cant_read() for w in words), (item[:20], a._cant_read()))

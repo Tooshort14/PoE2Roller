@@ -1,147 +1,196 @@
 """
-Non-English game clients: copied item text is translated to English before the program reads it.
+The game in another language: what it writes on a copied item, in English, before the app reads it (no GUI, no website).
 
-The trade site publishes its data in every client language with the same ids (checked 2026-12-17: English,
-French and German stat lists have the same 9,376 ids; base names line up by position inside each category):
-  stats   (api/trade2/data/stats)   localized mod text -> stat id -> English mod text
-  items   (api/trade2/data/items)   localized base name -> English base name (category lists of equal length)
-  filters (api/trade2/data/filters) rarity words and the "Item Level" label
-The item's name line stays as it is (stash searches in the game use the client's language).
-Advanced Mod Descriptions headers aren't translated: tiers are found from the numbers instead.
+The words of all nine other languages are in data/PoE2_game_words.json (tools/build_lang.py; from Exiled Exchange 2, MIT): every stat line,
+the item names, the labels ("Gegenstandsstufe:") and the line above each mod ("{ Präfix-Modifikator "..." (Level: 1) }"). A rare's own name
+stays as it is: the stash search in the game needs it that way.
+
+A line the lists don't know stays in the game's language, and Words.read says which: a run has to stop there. It could be the stat it is
+rolling for.
 """
+import base64
+import itertools
 import json
 import os
 import re
-import urllib.request
+import zlib
 
-HOSTS = {"English": "www.pathofexile.com", "Français": "fr.pathofexile.com", "Deutsch": "de.pathofexile.com",
-         "Português": "br.pathofexile.com", "Русский": "ru.pathofexile.com", "Español": "es.pathofexile.com",
-         "日本語": "jp.pathofexile.com", "ไทย": "th.pathofexile.com"}
-_NUM = re.compile(r"[+-]?\d+(?:[.,]\d+)?")
+FILE = "PoE2_game_words.json"
 SEP = "--------"
 # how the second line of a copied item starts in each language of the game
 RARITY = {"English": "Rarity:", "Русский": "Редкость:", "Français": "Rareté:", "Deutsch": "Seltenheit:", "Español": "Rareza:",
           "Português": "Raridade:", "日本語": "レアリティ:", "한국어": "아이템 희귀도:", "繁體中文": "稀有度:", "ไทย": "ความหายาก:"}
+WEAPONS = ("Bows", "Claws", "Crossbows", "Daggers", "Flails", "One Hand Axes", "One Hand Maces", "One Hand Swords", "Quarterstaves", "Spears",
+           "Talismans", "Two Hand Axes", "Two Hand Maces", "Two Hand Swords")
+_VALUE = r"[+-]?\d+(?:[.,]\d+)?"
+_NUM = re.compile(rf"{_VALUE}(?:\(\s*{_VALUE}\s*(?:[-–]\s*{_VALUE}\s*)?\))?|\({_VALUE}\s*[-–]\s*{_VALUE}\)")     # 130, 130(120-139), (120-139)
+_TAIL = re.compile(r"\s*\((?:implicit|enchant|rune|added rune|crafted|fractured|desecrated|augmented|scourge|unmet)\)$")
 
 
 def item_language(text):
     """The game's language in a copied item's text, by the name it has there. "" when the text is no item (or a language not listed)."""
     if SEP not in (text or ""):
         return ""
-    top = [ln.strip() for ln in text.splitlines() if ln.strip()][:5]
+    top = [_spaces(ln) for ln in text.splitlines() if ln.strip()][:5]
     return next((lang for lang, word in RARITY.items() if any(ln.startswith(word) for ln in top)), "")
 
 
-def _template(line):
-    return _NUM.sub("#", line.strip()).replace("+#", "#")
+def _spaces(s):
+    """One kind of space (French has narrow ones before its colons), and none around the text."""
+    return re.sub(r"[\s\u00a0\u202f\u2009]+", " ", s).replace(" :", ":").strip()
 
 
-def fetch(host, what, ua):
-    req = urllib.request.Request(f"https://{host}/api/trade2/data/{what}", headers={"User-Agent": ua,
-                                                                                    "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.loads(r.read().decode("utf-8"))
+def key(line):
+    """A line without its numbers, to look it up: "+130(120-139) to maximum Life" -> "# to maximum life"."""
+    return _tidy(_NUM.sub("#", line))
 
 
-def build_maps(en, xx):
-    """en / xx: {"stats", "items", "filters"} trade data in English and in the client's language -> maps."""
-    def stat_ids(d):
-        out = {}
-        for g in d["result"]:
-            for e in g["entries"]:
-                out.setdefault(e["id"].split(".", 1)[-1], e["text"])
-        return out
-    es, xs = stat_ids(en["stats"]), stat_ids(xx["stats"])
-    stats = {}
-    for sid, xt in xs.items():
-        if sid in es:
-            stats.setdefault(_template(xt), _template(es[sid]))
-    # Base names can't be paired: each language sorts its lists differently (checked 2026-12-17), so item
-    # types and bases are learned from the user once each (Translator.learned).
-    bases = {}
-    def filt(d):
-        out = {}
-        for grp in d["result"]:
-            for f in grp.get("filters", []):
-                out[f["id"]] = f
-        return out
-    ef, xf = filt(en["filters"]), filt(xx["filters"])
-    rar = {}
-    for a, b in zip((ef.get("rarity", {}).get("option") or {}).get("options", []),
-                    (xf.get("rarity", {}).get("option") or {}).get("options", [])):
-        if a.get("id") and a["id"] == b.get("id"):
-            rar[b["text"]] = a["text"]
-    ilvl = (xf.get("ilvl") or {}).get("text") or ""
-    return {"stats": stats, "bases": bases, "rarity": rar, "ilvl": ilvl}
+def _tidy(s):
+    return _spaces(s).replace("+#", "#").casefold()
 
 
-class Translator:
-    def __init__(self, maps, learned=None):
-        self.m = maps or {}
-        self.learned = learned if learned is not None else {}   # localized item type / base -> English
+class Words:
+    """One language. learned: item types and bases the player named himself, for those that aren't in the lists."""
 
-    def stat(self, line):
-        """A localized mod line in English (its numbers kept, in order), or None if unknown."""
-        nums = _NUM.findall(line)
-        en = self.m.get("stats", {}).get(_template(line))
-        if en is None:
-            return None
-        parts = en.split("#")
-        if len(parts) - 1 != len(nums):
-            return None
-        out = parts[0]
-        for n, p in zip(nums, parts[1:]):
-            out += n.replace(",", ".") + p
-        return out
+    def __init__(self, data, classes, learned=None):
+        self.d, self.classes, self.learned = data, classes, learned if learned is not None else {}
+        self.stats = {_tidy(k): v for k, v in data["stats"].items()}
+        self.weapon = {_tidy(k): v for k, v in data["weapon"].items()}
+        self.items = {_spaces(k).casefold(): v for k, v in data["items"].items()}
+        self.longest = sorted(self.items, key=len, reverse=True)
+        self.tier = re.compile(r"\(" + data["tier"].replace(" ", r"\s*") + r"\s*(\d+)\)")
+        first = lambda d: sorted(((_spaces(k), v) for k, v in d.items() if k), key=lambda x: -len(x[0]))
+        self.top, self.labels = first(data["top"]), first(data["labels"])      # apart: "Rarity:" and a waystone's "Item Rarity:" can be the same
+        self.kinds, self.flags = first(data["kinds"]), first(data["flags"])
+        self.lines = {_spaces(k).casefold(): v for k, v in data["lines"].items()}
+        self.rarity = {_spaces(k).casefold(): v for k, v in data["rarity"].items()}
 
-    def translate(self, text):
-        """Localized copied item text -> English item text. English text comes back unchanged."""
-        if not text or text.lstrip().startswith("Item Class:") or not self.m:
-            return text
-        lines = (text or "").replace("\r\n", "\n").split("\n")
-        out, section = [], 0
-        ilvl = self.m.get("ilvl", "")
-        for i, l in enumerate(lines):
-            s = l.strip()
-            if s == SEP:
-                section += 1
-                out.append(SEP)
-                continue
-            if section == 0:
-                if i == 0 and ":" in s:
-                    v = s.split(":", 1)[1].strip()
-                    out.append("Item Class: " + self.learned.get(v, v))
-                elif i == 1 and ":" in s:
-                    word = s.split(":", 1)[1].strip()
-                    out.append("Rarity: " + self.m.get("rarity", {}).get(word, word))
-                else:
-                    out.append(self.learned.get(s) or self.m.get("bases", {}).get(s, s))
-                continue
-            if ilvl and s.startswith(ilvl):
-                out.append("Item Level:" + s[len(ilvl):].split(":", 1)[-1])
-                continue
-            if s.startswith("{"):
-                continue
-            t = self.stat(s)
-            out.append(t if t is not None else s)
-        return "\n".join(out)
-
-
-def load(folder, language, ua, fetch_fn=fetch, learned=None):
-    """The translator for a client language, cached as lang_<host>.json in folder (fetched once)."""
-    if language in ("", "English") or language not in HOSTS:
+    def stat(self, line, cls=""):
+        """A stat line in English with this item's numbers (and their ranges), or None when the lists don't have it. cls: the item type: a few
+        stats of weapons have the same words as another one elsewhere."""
+        s = _spaces(line)
+        tail = _TAIL.search(s)
+        s, tail = (s[:tail.start()], tail.group(0)) if tail else (s, "")
+        if self.d.get("fixed") and s.endswith(_spaces(self.d["fixed"])):
+            s, tail = s[:-len(_spaces(self.d["fixed"]))].strip(), " — Unscalable Value" + tail
+        nums = list(_NUM.finditer(s))
+        # some numbers are part of the words ("2 additional Projectiles"): first all of them as numbers, then fewer
+        for n in range(len(nums), -1, -1):
+            for pick in itertools.combinations(range(len(nums)), n):
+                out, at = "", 0
+                for i, m in enumerate(nums):
+                    out += s[at:m.start()] + ("#" if i in pick else m.group(0))
+                    at = m.end()
+                k = _tidy(out + s[at:])
+                eng = (self.weapon.get(k) if cls in WEAPONS else None) or self.stats.get(k)
+                if eng is None or eng.count("#") != len(pick):
+                    continue
+                parts = eng.split("#")
+                got = parts[0]
+                for i, rest in zip(pick, parts[1:]):
+                    num = re.sub(r"(?<=\d),(?=\d)", ".", nums[i].group(0))
+                    got += (num[1:] if got.endswith("+") and num.startswith("+") else num) + rest
+                return got + tail
+            if len(nums) > 6:
+                break
         return None
-    host = HOSTS[language]
-    path = os.path.join(folder, f"lang_{host.split('.')[0]}.json")
-    if os.path.exists(path):
+
+    def base(self, name, whole=False):
+        """The English name of an item, or of the base inside a longer name ("Viriler Topasring des Eises"), or "". whole: only the whole name: a
+        rare has its base on a line of its own, and part of an unknown one can be the name of another."""
+        s = _spaces(name)
+        if s in self.learned:
+            return self.learned[s]
+        low = s.casefold()
+        if low in self.items:
+            return self.items[low]
+        return "" if whole else next((self.items[k] for k in self.longest if k in low), "")
+
+    def header(self, line):
+        """The line above a mod: '{ Fractured Prefix Modifier "..." (Tier: 1) }'."""
+        head = _spaces(line.strip("{} ").split("—")[0])
+        name = re.search(r'["«“]\s*([^"»”]*?)\s*["»”]', head)
+        words = (head[:name.start()] + " " + head[name.end():] if name else head).casefold()
+        kind = next((v for k, v in self.kinds if k.casefold() in words), "")
+        if not kind:
+            return line
+        flags = [v for k, v in self.flags if k.casefold() in words and v.casefold() not in kind.casefold()]
+        tier = self.tier.search(head)
+        return "{ " + " ".join(flags + [kind]) + (f' "{name.group(1)}"' if name else "") + (f" (Tier: {tier.group(1)})" if tier else "") + " }"
+
+    def read(self, text):
+        """(the copied item's text in English, [prefix and suffix lines the lists don't know])."""
+        lines = [ln.rstrip() for ln in (text or "").replace("\r\n", "\n").split("\n")]
+        out, missed, section, kind, names, cls, plain = [], [], 0, "", [], 0, SEP not in text
+        described = any(ln.startswith("{") for ln in lines)
+        for ln in lines:
+            s = _spaces(ln)
+            if s == SEP:
+                if not section:
+                    self._top(out, names, cls)
+                section, kind = section + 1, ""
+                out.append(SEP)
+            elif s.startswith("{"):
+                kind = self.header(s)
+                out.append(kind)
+            elif not s:
+                out.append(ln)
+            else:
+                label = next(((k, v) for k, v in (self.labels if section else self.top) if s.startswith(k)), None)
+                if label and label[1] == "Rarity:":
+                    word = s[len(label[0]):].strip()
+                    out.append("Rarity: " + self.rarity.get(word.casefold(), word))
+                elif label and label[1] == "Item Class:":
+                    cls = len(out)
+                    out.append("Item Class: " + s[len(label[0]):].strip())
+                elif not section:
+                    names.append(len(out))
+                    out.append(s)
+                elif label and not kind:
+                    out.append(f"{label[1]} {s[len(label[0]):].strip()}")
+                elif s.casefold() in self.lines:
+                    out.append(self.lines[s.casefold()])
+                elif self.d.get("unidentified") and s.startswith(self.d["unidentified"]):
+                    out.append("Unidentified")
+                else:
+                    got = self.stat(s, out[cls].split(": ", 1)[-1] if section else "")
+                    if got is None and (("Prefix" in kind or "Suffix" in kind) if described else re.search(r"\d", s)) and not (
+                            s.startswith("(") and s.endswith(")")):
+                        missed.append(s)
+                    out.append(got or s)
+        return "\n".join(out), missed
+
+    def _top(self, out, names, cls):
+        """The lines above the first ----: the item's base, a unique's name and the item type. A rare keeps its own name."""
+        rarity = next((ln.split(":", 1)[1].strip() for ln in out if ln.startswith("Rarity:")), "")
+        own = len(names) > 1 and rarity in ("Rare", "Unique")
+        base = self.base(out[names[-1]], whole=own) if names else ""
+        if base:
+            if own and rarity == "Unique":
+                out[names[0]] = self.base(out[names[0]], whole=True) or out[names[0]]
+            out[names[-1]] = base
+        if out and out[cls].startswith("Item Class:"):
+            word = out[cls].split(":", 1)[1].strip()
+            twin = self.d["twins"].get(out[names[-1]], "") if names else ""        # one name for two bases: the item type is sure
+            out[cls] = "Item Class: " + (self.learned.get(word) or self.classes.get(base) or twin or word)
+
+
+_file, _made = {}, {}
+
+
+def words(folder, language, learned=None):
+    """The Words of a language (kept, so asking again is free), or None: English, not listed, or the file isn't there."""
+    if language in _made:
+        return _made[language]
+    if folder not in _file:
         try:
-            with open(path, encoding="utf-8") as f:
-                return Translator(json.load(f), learned)
-        except Exception:
-            pass
-    en = {w: fetch_fn(HOSTS["English"], w, ua) for w in ("stats", "items", "filters")}
-    xx = {w: fetch_fn(host, w, ua) for w in ("stats", "items", "filters")}
-    maps = build_maps(en, xx)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(maps, f, ensure_ascii=False)
-    return Translator(maps, learned)
+            with open(os.path.join(folder, FILE), encoding="utf-8") as f:
+                _file[folder] = json.load(f)
+        except (OSError, ValueError):
+            _file[folder] = {}
+    packed = _file[folder]
+    if language not in RARITY or language not in packed:
+        return None
+    get = lambda name: json.loads(zlib.decompress(base64.b64decode(packed[name])).decode("utf-8"))
+    _made[language] = Words(get(language), get("classes"), learned)
+    return _made[language]

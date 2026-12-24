@@ -312,16 +312,18 @@ check(GAME.n == 1, ("the sentence isn't a stat", done))
 done, _ = chaos('"doom song"', [LOW, TOP], head=LOCKED)
 check(done[2] == "MATCH FOUND" and GAME.n == 0, ("and the name is found", done))
 # the item is matched as copied, not in the English translation of another client
-class Tr:
-    def translate(s, text): return text.replace("Zustand", "increased Physical Damage")
-old_tr, a.translator = a.translator if "translator" in a.__dict__ else None, Tr()
+old_tr = a._tr
+def in_english(text):
+    english = text.replace("Zustand", "increased Physical Damage"); a.__dict__.setdefault("_raws", {})[english] = text
+    return english
+a._tr = in_english
 done, _ = chaos('"17\\d\\(.*zustand"', [LOW.replace("increased Physical Damage", "Zustand"),
                                        TOP.replace("increased Physical Damage", "Zustand")])
 check(done[2] == "CHECK THE REGEX", ("a German stat isn't in the app's list", done))
 done, _ = chaos('"17\\d\\(.*zustand"', [LOW.replace("increased Physical Damage", "Zustand"),
                                        TOP.replace("increased Physical Damage", "Zustand")])
 check(done[2] == "MATCH FOUND" and GAME.n == 1, ("but the game's own text matches", done))
-a.translator = old_tr
+a._tr = old_tr
 
 # Start: the run gets the regex, the log and the craft log say what it is, and the picked stats' estimate stays out
 cap = {}
