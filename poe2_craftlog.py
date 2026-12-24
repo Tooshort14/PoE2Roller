@@ -86,6 +86,12 @@ class CraftLog:
         except OSError:
             pass
 
+    def unread(self, n):
+        """Orbs whose rolls weren't read (Fast mode). They count as used, but not as rolls: of those only the hits are read, and the odds seen
+        would come out far too good."""
+        if self.enabled and self.run is not None:
+            self.run["uses"] += n
+
     def end_run(self, result, hits=0):
         if not self.enabled or self.run is None:
             return

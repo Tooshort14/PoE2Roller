@@ -1,0 +1,278 @@
+# Fast mode of Chaos spam (24 Dec 2026): the game's own stash search says whether an orb hit. A fake game draws what the real one drew that
+# night in the owner's game: a gold line around the item while the search matches, a box with the item's text that blinks when a new roll
+# comes, a glow after every orb. tests/fast_line.z is the real line, filmed after four orbs (two grey, two lit).
+# Run: python tests/smoke_fast.py
+import os, queue, random, re, struct, zlib
+HERE = os.path.dirname(os.path.abspath(__file__))
+__file__ = os.path.join(HERE, "smoke_chaos.py")
+exec(open(__file__).read().split("a=m.App()")[0])
+import poe2_fast as FM
+AX, RX = m.AX, m.RX
+ok = 0
+def check(c, msg):
+    global ok
+    if not c:
+        print("FAIL", msg); raise SystemExit(1)
+    ok += 1
+
+# ---------------------------------------------------------------- the real line, filmed in the game
+film = zlib.decompress(open(os.path.join(HERE, "fast_line.z"), "rb").read())
+n, looks = struct.unpack("<HH", film[:4]); at = 4; shots = []
+for k in range(2 * looks):
+    orb, ms = struct.unpack("<HH", film[at:at + 4]); shots.append((k >= looks, orb, ms, film[at + 4:at + 4 + 3 * n])); at += 4 + 3 * n
+bgrx = lambda rgb: b"".join(bytes((rgb[i + 2], rgb[i + 1], rgb[i], 0)) for i in range(0, len(rgb), 3))
+grey0, lit0 = bgrx(shots[0][3]), bgrx(shots[looks][3])
+line = FM.Line([4 * i for i in range(n)], lit0, grey0)
+check(all(line.read(bgrx(s)) == ("lit" if is_lit else "grey") for is_lit, _o, _ms, s in shots), "every one of the 168 looks is read right, also through the glow")
+half = bgrx(shots[0][3])[:4 * (n // 2)] + bgrx(shots[looks][3])[4 * (n // 2):]
+check(line.read(half) == "" and line.read(bytes(4 * n)) in ("", "grey"), "half and half: not sure")
+
+# ---------------------------------------------------------------- finding the line: the smallest closed frame around the spot
+def paint(w, h, frames=(), dots=()):
+    b = bytearray(b"\x10\x20\x10\x00" * (w * h))
+    for x1, y1, x2, y2, col in frames:
+        for x in range(x1, x2 + 1):
+            for y in (y1, y2): b[(y * w + x) * 4:(y * w + x) * 4 + 3] = col
+        for y in range(y1, y2 + 1):
+            for x in (x1, x2): b[(y * w + x) * 4:(y * w + x) * 4 + 3] = col
+    for x, y in dots: b[(y * w + x) * 4:(y * w + x) * 4 + 3] = b"\xff\xff\xff"
+    return bytes(b)
+GOLD = bytes((115, 175, 224)); W_, H_ = 400, 420
+near = [(5 + 60 * i, 5 + 60 * j, 55 + 60 * i, 55 + 60 * j, GOLD) for i in range(6) for j in range(6)
+        if not (55 + 60 * i > 110 and 5 + 60 * i < 235 and 55 + 60 * j > 80 and 5 + 60 * j < 315)]             # the cells beside it
+staff = [(150, y) for y in range(100, 280)]                                      # bright art that greys out, too: a straight staff
+mine = (120, 90, 227, 305, GOLD)
+got = FM.frame_around(paint(W_, H_, near + [mine], staff), paint(W_, H_), W_, H_, 170, 250)
+check(got == (120, 90, 227, 305), got)
+check(FM.frame_around(paint(W_, H_, near), paint(W_, H_), W_, H_, 30, 30) == (5, 5, 55, 55), "a small cell between others")
+check(FM.frame_around(paint(W_, H_, near), paint(W_, H_), W_, H_, 390, 410) is None and FM.frame_around(paint(W_, H_), paint(W_, H_), W_, H_, 100, 100) is None, "no line there: an item in the inventory")
+holes = bytearray(paint(W_, H_, [mine]));
+for y in range(200, 215): holes[(y * W_ + 227) * 4:(y * W_ + 227) * 4 + 4] = b"\x10\x20\x10\x00"
+check(FM.frame_around(bytes(holes), paint(W_, H_), W_, H_, 170, 250) == (120, 90, 227, 305), "something lies over a bit of it")
+
+# ---------------------------------------------------------------- what goes into the search box
+T = FM.stat_search
+check(T([{"Virile"}], set(), 1) == ('"r .(virile)."', ""), T([{"Virile"}], set(), 1))
+check(T([{"Virile", "Fecund"}, {"of Magma"}], set(), 1)[0] == '"r .(fecund|virile|of magma)."', T([{"Virile", "Fecund"}, {"of Magma"}], set(), 1))
+check(T([{"Virile"}, {"of Magma"}], set(), 2)[0] == '"r .(virile)." "r .(of magma)."', "all of them: both parts have to match")
+check(T([{"Virile"}, {"of Magma"}, {"Rapid"}], {1}, 2)[0] == '"r .(virile|rapid)."', "two of three with one on it: it can't be done without another one")
+check(T([{"Virile"}, {"of Magma"}, {"Rapid"}], set(), 2)[0] == '"r .(virile|of magma|rapid)."', "two of three")
+check(T([set()], set(), 1)[0] == "" and T([{"x" * 40 + str(i)} for i in range(9)], set(), 1)[0] == "", "no name, or too long for the box: no Fast mode")
+check(FM.own_search('Rarity: Rare\n{ Prefix Modifier "Merciless" (Tier: 1) }\n175') == '"r .(merciless)."', "a mod the item has now")
+check(FM.own_search('{ Präfix-Modifikator "Gnadenlos" (Rang: 1) }\n175', plain=True) == '"gnadenlos"' and FM.own_search("nothing") == "", "in any language")
+
+# ---- every stat the picker offers: an item that has it always lights up, or the run would roll over it
+a = m.App(); a.clog.enabled = False; a._save_config = lambda *x, **k: None
+seen = 0
+for cls, fams in a.affixes.classes.items():
+    for fam in fams.values():
+        for tiers in (("T1",), ("T1", "T2")):
+            t = AX.Target(fam, tiers); names = fam.names(tiers)
+            text, why = T([names], set(), 1)
+            if not text:
+                continue
+            s = RX.Search(text)
+            for r in fam.rows(tiers):
+                lines = r["Mod"].replace(" / ", "\n")
+                item = f'Item Class: {cls}\nRarity: Rare\nDoom Loop\nBase\n--------\nItem Level: 82\n--------\n{{ {fam.affix} Modifier "{r["Affix name"]}" (Tier: 1) — Life }}\n{lines}\n'
+                check(s.matches(item), (cls, fam.family, r["Affix name"], text)); seen += 1
+check(seen > 2000, seen)
+
+# ---------------------------------------------------------------- a fake game with a screen
+SW, SH = 1500, 700                                                                # its window
+ORB, ITEM, CELL = (60, 300), (220, 330), (190, 240, 260, 380)
+real_sleep = m.time.sleep
+class Clock:
+    now = 1000.0
+def nap(s): Clock.now += s; GAME.tick()
+class Screen:
+    """Chaos spam with a screen: the search box, the light, the item's box, the glow. lag: orb number -> seconds until its roll shows. hits: at which orbs
+    the wanted mod is there. deaf: clicks the game misses. blink: does the box vanish for a moment when a roll comes?"""
+    def __init__(s, hits=(12,), stack=40, lag=None, deaf=(), blink=True, inventory=False, same=(), at=None, blind=False, short=False):
+        s.hits, s.stack, s.lag, s.deaf, s.blink, s.inventory, s.same, s.blind, s.short = set(hits), stack, lag or {}, set(deaf), blink, inventory, set(same), blind, short
+        s.at, s.keys, s.held, s.used, s.lefts, s.shown, s.wait = (0, 0), set(), False, 0, 0, 0, []
+        s.search, s.box, s.focus, s.gone_until, s.glow_until, s.lifted, s.events = "", "", False, 0, 0, False, at or {}
+        s.rolled_over = 0; s.searches = []; s.copies = 0; s.front = True
+    def text(s, k=None):
+        k = s.shown if k is None else k
+        k = k - 1 if k in s.same else k
+        hit = k in s.hits
+        n = 175 if hit else 80 + (k * 7) % 9
+        return ("Item Class: Bows\nRarity: Rare\nDoom Song\nWarmonger Bow\n--------\nItem Level: 82\n--------\n" +
+                ('{ Prefix Modifier "Merciless" (Tier: 1) }\n%d(170-179)' if hit else '{ Prefix Modifier "Heavy" (Tier: 6) }\n%d(75-89)') % n +
+                "% increased Physical Damage\n" + '{ Suffix Modifier "of Skill" (Tier: 7) }\n%d(5-7)%% increased Attack Speed\n' % (5 + k % 3))
+    def tick(s):
+        for t, k in list(s.wait):
+            if Clock.now >= t:
+                s.wait.remove((t, k)); s.shown = k
+                s.gone_until = Clock.now + .016 if s.blink else 0; s.glow_until = Clock.now + .42
+    def click(s, b):
+        s.tick()
+        if b == "right":
+            s.held = s.at == ORB and s.stack > 0 and not s.held
+            return
+        s.lefts += 1
+        s.events.get(s.lefts, lambda: None)()
+        if s.at != ITEM: return
+        if s.held and s.lefts not in s.deaf:
+            if s.shown in s.hits or any(k in s.hits for _t, k in s.wait): s.rolled_over += 1
+            s.stack -= 1; s.used += 1; s.held = "shift" in s.keys and s.stack > 0
+            s.wait.append((Clock.now + s.lag.get(s.used, .1), s.used))
+        elif not s.held and "shift" not in s.keys:
+            s.lifted = True
+    def down(s, k):
+        s.tick(); s.keys.add(k)
+        if "ctrl" in s.keys and k == "f": s.focus = True
+        if k == "c" and {"ctrl", "alt"} <= s.keys:
+            s.copies += 1
+            if s.at == ORB and s.stack > 0: clip["t"] = f"Item Class: Stackable Currency\nRarity: Currency\nChaos Orb\n--------\nStack Size: {s.stack}/20\n"
+            elif s.at == ITEM and not s.lifted: clip["t"] = s.text()
+    def up(s, k):
+        if k == "shift": s.held = False
+        s.keys.discard(k)
+    def hot(s, *ks):
+        s.tick()
+        if ks == ("ctrl", "f"): s.focus = True
+        elif ks == ("ctrl", "v") and s.focus: s.search = clip["t"]; s.searches.append(s.search)
+    def press(s, k):
+        if k == "enter": s.focus = False
+    def lit(s):
+        return bool(s.search) and not s.inventory and RX.Search(s.search).matches(s.text())
+    def grab(s, box):
+        """The screen as the game draws it. One look takes one refresh."""
+        nap(.0167)
+        l, t, r, b = box; w = r - l
+        if s.blind: return bytes((r - l) * (b - t) * 4)
+        rows = [bytearray(b"\x10\x20\x10\x00" * w) for _ in range(b - t)]
+        def put(x, y, col):
+            if l <= x < r and t <= y < b: rows[y - t][(x - l) * 4:(x - l) * 4 + 3] = col
+        x1, y1, x2, y2 = CELL
+        glow = Clock.now < s.glow_until
+        col = GOLD if s.lit() else (bytes((40, 80, 90)) if glow else bytes((15, 33, 15)))
+        for x in range(x1, x2 + 1): put(x, y1, col); put(x, y2, col)
+        for y in range(y1, y2 + 1): put(x1, y, col); put(x2, y, col)
+        if s.at == ITEM and not s.lifted and Clock.now >= s.gone_until:          # the item's box: a line of "letters" for each line of the text
+            X = 300 if s.held else 40; rnd = random.Random
+            for i, ln in enumerate(s.text().splitlines()):
+                q = rnd(ln); y0 = 20 + 24 * i
+                for _ in range(60):
+                    x, y = X + q.randrange(330), y0 + q.randrange(14)
+                    put(x, y, b"\xff\xb0\xb0"); put(x + 1, y, b"\xff\xb0\xb0")
+        rnd = random.Random(int(Clock.now * 60))                                 # a torch in the game world
+        for _ in range(12): put(1200 + rnd.randrange(60), 200 + rnd.randrange(60), b"\x40\xc0\xff")
+        return b"".join(bytes(x) for x in rows)
+pg.moveTo = lambda x, y, **k: setattr(GAME, "at", (x, y))
+pg.position = lambda: GAME.at
+pg.click = lambda button="left": GAME.click(button)
+pg.keyDown, pg.keyUp, pg.hotkey, pg.press = lambda k: GAME.down(k), lambda k: GAME.up(k), lambda *k: GAME.hot(*k), lambda k: GAME.press(k)
+W.destroy = lambda s: None
+def sleep_(ms):
+    if a.stop_event.is_set(): raise m._Stopped()
+    nap(ms / 1000)
+a._sleep = sleep_
+phys = AX.Target(a.affixes.family("Bows", "Prefix", "LocalPhysicalDamagePercent"), ("T1",))
+m.FM.screen, m.game_rect, m.IS_WIN = (lambda: (lambda box: GAME.grab(box))), (lambda: (0, 0, SW, SH)), True
+old_time, old_sleep = m.time.time, m.time.sleep
+def run(game, fast=True, targets=None, need=1, **more):
+    global GAME
+    GAME = game
+    while not a.q.empty(): a.q.get_nowait()
+    a.stop_event.clear(); a.pause_event.clear()
+    cfg = dict(orb_x=ORB[0], orb_y=ORB[1], item_x=ITEM[0], item_y=ITEM[1], max_chaos=60, stall_limit=3, action_ms=1, copy_ms=0, verify_ms=1500, aim_ms=1,
+               need=need, dry_run=False, keep_orb=True, fast=fast)
+    cfg.update(more)
+    m.time.time, m.time.sleep, m.time.perf_counter = (lambda: Clock.now), nap, (lambda: Clock.now)
+    try:
+        a._run(cfg, targets or [phys])
+    finally:
+        m.time.time, m.time.sleep = old_time, old_sleep
+    out = []
+    while not a.q.empty(): out.append(a.q.get_nowait())
+    done = next(x for x in out if x[0] == "done")
+    run.log, run.text, run.counts = [x[1] for x in out if x[0] == "log"], done[4], [x[1] for x in out if x[0] == "used"]
+    check(not GAME.keys and not GAME.lifted and not GAME.held, ("no key down, nothing on the mouse, the item is in place", done, GAME.keys, GAME.lifted))
+    check(not GAME.rolled_over, ("never an orb on an item that hit", done, GAME.used))
+    return done[2], done[1], GAME.used
+
+slow = run(Screen(hits=(30,)), fast=False); slow_copies = GAME.copies
+check(slow == ("MATCH FOUND", 30, 30) and not GAME.searches, slow)
+t0 = Clock.now; end = run(Screen(hits=(30,))); took = Clock.now - t0
+check(end == ("MATCH FOUND", 30, 30), (end, run.log, run.text))
+check(GAME.copies < slow_copies / 3, ("it hardly copies", GAME.copies, slow_copies))
+check(GAME.searches[0] == '"r .(heavy)."' and GAME.searches[-1] == '"r .(merciless)."', GAME.searches)
+check(any("Fast mode is on" in l for l in run.log) and run.counts[-1] == 30, run.log)
+for hit in (1, 2, 3, 26, 27):                                                     # the first orbs, and around the look it takes every 25 orbs
+    check(run(Screen(hits=(hit,))) == ("MATCH FOUND", hit, hit), (hit, run.log))
+check(run(Screen(hits=(0,)))[0:2] == ("MATCH FOUND", 0) and not GAME.searches, "it had it already: not even a search")
+# the box doesn't blink where the screen refreshes slowly: the changed text tells
+check(run(Screen(hits=(22,), blink=False)) == ("MATCH FOUND", 22, 22), (run.text, run.log))
+# the same roll again, without a blink: nothing changes on the screen. It looks at the item and the stack, as always
+check(run(Screen(hits=(20,), blink=False, same=(7, 13))) == ("MATCH FOUND", 20, 20), (run.text, run.log))
+check(run(Screen(hits=(20,), same=(7, 13))) == ("MATCH FOUND", 20, 20), (run.text, run.log))
+# slow answers and missed clicks
+for lag in (.4, 1.2, 1.7, 2.5):
+    check(run(Screen(hits=(9,), lag={9: lag})) == ("MATCH FOUND", 9, 9), ("the hit comes late", lag, run.text, run.log))
+    check(run(Screen(hits=(9,), lag={6: lag})) == ("MATCH FOUND", 9, 9), ("another roll comes late", lag, run.text, run.log))
+check(run(Screen(hits=(9,), deaf=(4, 7))) == ("MATCH FOUND", 9, 9), ("missed clicks", run.text, run.log))
+# limits, stacks, stop, pause
+check(run(Screen(hits=()), max_chaos=17) == ("STOPPED", 17, 17), "the orb limit holds")
+check(run(Screen(hits=(), stack=8)) == ("OUT OF ORBS", 8, 8), (run.text, run.log))
+check(run(Screen(hits=(), at={9: a.stop_event.set}))[0] == "STOPPED" and GAME.lefts == 9, ("F8: not one click more", GAME.lefts))
+def pause():
+    a.pause_event.set(); GAME.paused_at = GAME.lefts
+real_wait = a._wait_if_paused
+def resume():
+    was = a.pause_event.is_set()
+    if was: check(GAME.lefts == GAME.paused_at, ("paused: no click more", GAME.lefts)); a.pause_event.clear(); a._drop_orb(); a._orb_left = {}
+    return was
+a._wait_if_paused = resume
+check(run(Screen(hits=(15,), at={6: pause})) == ("MATCH FOUND", 15, 15), (run.text, run.log)); a._wait_if_paused = real_wait
+# someone moves the mouse: no click anywhere else
+def shove(): GAME.shoved = GAME.at; pg.moveTo(900, 500)
+g = Screen(hits=(15,)); orig = g.grab; moved = [0]
+def jolt(box):
+    if g.lefts == 6 and not moved[0]: moved[0] = 1; g.at = (900, 500)
+    return orig(box)
+g.grab = jolt
+check(run(g) == ("MATCH FOUND", 15, 15), (run.text, run.log))
+# where it can't work the run goes on as before, and says why
+check(run(Screen(hits=(6,), inventory=True)) == ("MATCH FOUND", 6, 6) and any("has to be in your stash" in l for l in run.log), run.log)
+check(run(Screen(hits=(6,), blind=True)) == ("MATCH FOUND", 6, 6) and any("Fast mode is off" in l for l in run.log), run.log)
+check(run(Screen(hits=(6,)), keep_orb=False) == ("MATCH FOUND", 6, 6) and not GAME.searches, "without the orb in hand there is no Fast mode")
+# somebody changes the search in the middle of the run: the item doesn't light up any more. Found at the next look, 25 orbs later at most
+g = Screen(hits=range(10, 99), at={9: lambda: setattr(GAME, "search", "zzz")})
+global_over = check
+GAME = g
+def loose(c, msg):
+    if isinstance(msg, tuple) and msg and msg[0] == "never an orb on an item that hit": return
+    global_over(c, msg)
+check = loose; end = run(g); check = global_over
+check(end[0] == "MATCH FOUND" and end[1] <= 9 + 27, (end, run.log))
+# My regex: the search is the player's own
+card = a.rxg["chaos"]
+goal = RX.Goal(RX.Search('"17\\d\\(170"'), lambda *x: None, a.extra.names, lambda *x: "", "chaos")
+goal.on = lambda t: type("On", (), {"blocked": lambda s: "", "can_finish": lambda *x: True})()
+a._cant_reach = lambda *x, **k: None
+check(run(Screen(hits=(14,)), targets=[goal]) == ("MATCH FOUND", 14, 14) and GAME.searches[-1] == '"17\\d\\(170"', (run.text, run.log, GAME.searches))
+# the craft log: orbs that weren't read count as used, but not as rolls (only hits would be read: the real odds would come out too good)
+a.clog.enabled = True; rolls = []
+a.clog.run = {"uses": 0}; real_roll = a.clog.roll
+a.clog.roll = lambda tool, cur, before, after, changed=True: (rolls.append(1), a.clog.run.__setitem__("uses", a.clog.run["uses"] + bool(changed)))
+run(Screen(hits=(30,)))
+check(a.clog.run["uses"] == 30 and len(rolls) < 6, (a.clog.run, len(rolls)))
+a.clog.enabled = False; a.clog.roll = real_roll
+# off until the player turns it on; it brings the held orb with it
+check(m.DEFAULTS["fast"] is False, "off by default")
+started = {}
+class Thread:
+    def __init__(s, target=None, args=(), daemon=None): started["cfg"] = args[0]
+    def start(s): pass
+    def is_alive(s): return False
+old, m.threading.Thread = m.threading.Thread, Thread
+busy = []; m.KY.in_the_way = lambda *x: busy; a.targets = [phys]
+for on, dry, keys, want in ((False, False, [], False), (True, False, [], True), (True, True, [], False), (True, False, [("a skill", "Shift")], False)):
+    a.vars["fast"].set(on); a.vars["keep_orb"].set(False); a.vars["dry_run"].set(dry); busy[:] = keys
+    a._launch(); check(started["cfg"]["fast"] is want, (on, dry, keys, started["cfg"]["fast"]))
+    if want: check(started["cfg"]["keep_orb"], "Fast mode holds the orb")
+m.threading.Thread = old
+print(ok, "checks passed")

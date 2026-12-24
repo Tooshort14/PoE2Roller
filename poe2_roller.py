@@ -46,6 +46,7 @@ import poe2_vaal as VA
 import poe2_pobcraft as PC
 import poe2_appraise as AP
 import poe2_regex as RX
+import poe2_fast as FM
 import poe2_bench as BN
 import poe2_voice as VO
 import poe2_trust as TU
@@ -161,6 +162,28 @@ def game_at(x, y):
         return title.value.strip().lower().startswith("path of exile 2")
     except Exception:
         return True
+
+
+def game_rect():
+    """The inside of the game's window on the screen (left, top, right, bottom), or None."""
+    if not IS_WIN:
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes as T
+        u = ctypes.WinDLL("user32")
+        u.GetForegroundWindow.restype = T.HWND
+        u.GetWindowTextW.argtypes, u.GetClientRect.argtypes = [T.HWND, T.LPWSTR, ctypes.c_int], [T.HWND, ctypes.POINTER(T.RECT)]
+        u.ClientToScreen.argtypes = [T.HWND, ctypes.POINTER(T.POINT)]
+        win, title = u.GetForegroundWindow(), ctypes.create_unicode_buffer(200)
+        u.GetWindowTextW(win, title, 200)
+        r, p = T.RECT(), T.POINT(0, 0)
+        if not title.value.strip().lower().startswith("path of exile 2") or not u.GetClientRect(win, ctypes.byref(r)) \
+                or not u.ClientToScreen(win, ctypes.byref(p)) or r.bottom < 400:
+            return None
+        return p.x, p.y, p.x + r.right, p.y + r.bottom
+    except Exception:
+        return None
 
 
 def screen_part(x, y, half):
@@ -345,6 +368,7 @@ DEFAULTS = {
     "item_x": 0, "item_y": 0,        # the item being crafted
     "max_chaos": 100,                # most Chaos Orbs one run may use
     "stall_limit": 3,                # stop after this many uses in a row change nothing
+    "fast": False,                   # Chaos spam: the stash search's light says when an orb hit, see poe2_fast
     "keep_orb": False,               # Chaos spam: one right-click, then hold Shift so that the orb stays on the cursor
     "aim_ms": 30,                    # wait before each click: the mouse has to rest on the orb or item
     "action_ms": 120,                # wait after each click ...
@@ -2102,6 +2126,15 @@ class App(tk.Tk):
                                     "then it right-clicks every orb and tells you which key it is.",
                text="Keep the orb in hand (hold Shift)",
                variable=self.vars["keep_orb"]).grid(row=5, column=0, columnspan=7, sticky="w", pady=(6, 0))
+        tipped(f2, ttk.Checkbutton, "The game's own stash search finds the hit. The app types a search for your stats, holds the orb with Shift, "
+                                    "and uses orb after orb: about 0.13 seconds each instead of 0.8. It reads the item when it lights up, and once "
+                                    f"every {FM.EVERY} orbs. The item has to be in your stash: a normal tab, or the big slot in the middle of the "
+                                    "Currency tab. In your inventory nothing lights up. When the app can't see the light, the run goes on the "
+                                    "normal way and tells you why. Clicking this fast is easier for GGG to notice than the normal way.",
+               text="Fast mode (about 6 times faster)",
+               variable=self.vars["fast"]).grid(row=6, column=0, columnspan=7, sticky="w", pady=(6, 0))
+        tk.Label(f2, text="Higher ban risk. The item has to be in your stash.", bg=CARD, fg=ACCENT,
+                 font=("Segoe UI", 9)).grid(row=7, column=0, columnspan=7, sticky="w", padx=(24, 0))
 
         ctl = tk.Frame(left, bg=BG)
         ctl.pack(fill="x")
@@ -12917,9 +12950,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         cfg = dict(self._waits(), **{k: self._num(k) for k in ("orb_x", "orb_y", "item_x", "item_y", "max_chaos", "stall_limit")})
         cfg["need"] = self._num("need", 1, self.need_max())
         cfg["dry_run"] = bool(self.vars["dry_run"].get())
-        cfg["keep_orb"] = bool(self.vars["keep_orb"].get())
+        cfg["fast"] = bool(self.vars["fast"].get()) and IS_WIN and not cfg["dry_run"]
+        cfg["keep_orb"] = bool(self.vars["keep_orb"].get()) or cfg["fast"]
         busy = KY.in_the_way(True) if cfg["keep_orb"] and not cfg["dry_run"] else []
         cfg["keep_orb"] = cfg["keep_orb"] and not busy
+        cfg["fast"] = cfg["fast"] and cfg["keep_orb"]
         self.stop_event.clear()
         self.pause_event.clear()
         self.used = 0
@@ -12943,7 +12978,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                   ACCENT)
         if busy:
             self._log(f"In the game, {KY.words(busy)}. Holding Shift for the orb would set that off and close your stash, so this run "
-                      "right-clicks every orb instead. Give it another key in the game (Options > Input) to keep the orb in hand.", ACCENT)
+                      "right-clicks every orb instead. Give it another key in the game (Options > Input) to keep the orb in hand"
+                      + (", which Fast mode needs, too." if self.vars["fast"].get() else "."), ACCENT)
         self.worker = threading.Thread(target=self._run, args=(cfg, targets), daemon=True)
         self.worker.start()
 
@@ -13547,6 +13583,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             prev = text
             stalls = 0
             limit = 5 if cfg["dry_run"] else cfg["max_chaos"]
+            fast = self._fast_ready(cfg, targets, goal, text, hits) if cfg.get("fast") and cfg.get("keep_orb") else None
             while used < limit:
                 if self._wait_if_paused():
                     text = self._copy_item(cfg)           # paused: look again before clicking
@@ -13562,13 +13599,25 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                       + "; ".join(h.describe() for h in hits))
                             return
                         prev = text
-                self._use_ctx = ("Chaos spam", cfg.get("orb_name", "Chaos Orb"))
-                self._use_chaos(cfg)
-                used += 1
-                if not cfg["dry_run"]:
-                    q.put(("used", used))
-                self._sleep(cfg["action_ms"])
-                text, changed = self._read_result(cfg["item_x"], cfg["item_y"], prev, cfg)
+                n, why = self._fast_orbs(cfg, fast, limit - used, used) if fast else (0, "")
+                used += n
+                self.clog.unread(n)
+                if why == "late":                     # nothing new came after the last click: from here on as without Fast mode
+                    prev = self._copy_item(cfg)
+                elif not n:
+                    self._use_ctx = ("Chaos spam", cfg.get("orb_name", "Chaos Orb"))
+                    self._use_chaos(cfg)
+                if why == "late" or not n:
+                    used += 1
+                    if not cfg["dry_run"]:
+                        q.put(("used", used))
+                    self._sleep(cfg["action_ms"])
+                    text, changed = self._read_result(cfg["item_x"], cfg["item_y"], prev, cfg)
+                else:                                 # n orbs, each with a new roll on the screen: read what is on the item now
+                    text, changed = self._read_result_raw(cfg["item_x"], cfg["item_y"], prev, cfg)[0], True
+                    self._in_hand = bool(self.__dict__.get("_orb_held")) and self._in_hand
+                if fast and text:
+                    fast = self._fast_true(fast, text, why)
                 if not text:
                     used -= 1                         # most likely the game missed the right-click on the stack: it still has it
                     if not cfg["dry_run"]:
@@ -13624,6 +13673,135 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             result = self._hand_free(result)
             self._waits_note(cfg)
             q.put(("done", 0 if cfg.get("dry_run") else used) + result)
+
+    # ---------- Fast mode: the stash search says when an orb hit (poe2_fast) ----------
+    def _type_search(self, text):
+        """Put a text into the search box of the open stash: Ctrl+F, all, paste, Enter."""
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
+        pyperclip.copy(text)
+        release_modifiers()
+        pyautogui.hotkey("ctrl", "f")
+        self._sleep(80)
+        pyautogui.hotkey("ctrl", "a")
+        pyautogui.hotkey("ctrl", "v")
+        self._sleep(40)
+        pyautogui.press("enter")
+        self._sleep(350)                              # the light follows in a frame or two; the paste can take a moment
+
+    def _fast_ready(self, cfg, targets, goal, text, hits):
+        """Types the search for the wanted stats and finds the line around the item that lights up. A poe2_fast.Watch, or None: then the log says why,
+        and the run goes on as always."""
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
+        def off(why):
+            self.q.put(("log", f"Fast mode is off for this run: {why}. It goes on the normal way.", ACCENT))
+        raw = self._raw(text)
+        if goal:
+            want, why = goal.search.text, ""
+        elif raw != text:
+            return off("picked stats need the game in English. Your own regex works in every language")
+        else:
+            have = {i for i, t in enumerate(targets) if any(h is t for h in hits)}
+            want, why = FM.stat_search([t.family.names(t.tiers) for t in targets], have, cfg["need"])
+        own = FM.own_search(raw, plain=bool(goal))
+        if not want or not own:
+            return off(why or "the item shows no mod names (turn on Advanced Mod Descriptions in the game, Options > UI)")
+        grab, rect = FM.screen(), game_rect()
+        if not grab or not rect:
+            return off("the app can't see the game's window")
+        fast, x, y = FM.Watch(grab, RX.Search(want)), cfg["item_x"], cfg["item_y"]
+        try:
+            box, shots = fast.around(x, y, rect), []
+            for words in (own, FM.NOTHING):
+                self._type_search(words)
+                shots.append(fast.picture(box))
+            if not fast.learn_line(box, *shots, x, y):
+                return off("the item didn't light up in the stash search. It has to be in your stash (a normal tab, or the big slot in the Currency "
+                           "tab), not in your inventory")
+            self._type_search(want)
+            if fast.light() != ("lit" if fast.search.matches(raw) else "grey"):
+                return off("the light of the stash search doesn't fit the item")
+        except LookupError as e:
+            return off(str(e))
+        fast.rect = rect
+        self.q.put(("log", "Fast mode is on: the app reads the item when the stash search lights it up, and once every "
+                           f"{FM.EVERY} orbs. Leave the search box alone until the run is over.", GREEN))
+        return fast
+
+    def _fast_box(self, cfg, fast):
+        """Finds the item's box on the screen while the orb is in hand (it is in another place then). The mouse leaves the item for a moment, for an
+        empty spot under the stash. No clicks."""
+        x, y, rect = cfg["item_x"], cfg["item_y"], fast.rect
+        box, H = fast.wide(rect), rect[3] - rect[1]
+        pyautogui.moveTo(rect[0] + int(.152 * H), rect[1] + int(.731 * H))
+        self._sleep(200)
+        off = fast.picture(box)
+        pyautogui.moveTo(x, y)
+        self._sleep(300)
+        looks = []
+        for _ in range(8):
+            looks.append(fast.picture(box))
+            self._sleep(20)
+        return fast.learn_box(box, off, looks)
+
+    def _fast_orbs(self, cfg, fast, most, used):
+        """Orb after orb while the item stays grey. (orbs that brought a new roll, why it stopped): "lit", "look" (time to read the item once), "stack" (it
+        is empty), "pause", "late" (one more click, and nothing new came), "" (the screen isn't clear, or it can't start yet)."""
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
+        x, y, at, n = cfg["item_x"], cfg["item_y"], (cfg["orb_x"], cfg["orb_y"]), 0
+        def alive():
+            if self.stop_event.is_set():
+                raise _Stopped()
+        if not self.__dict__.get("_orb_held") or self._orb_left.get(at, 0) <= 0:
+            return 0, ""                              # the first orb of a stack goes the normal way: it is picked up and held then
+        try:
+            if fast.window is None and not self._fast_box(cfg, fast):
+                fast.why = "the item's box can't be seen clearly"
+                return 0, ""
+            text, light = fast.look()
+            while n < most:
+                alive()
+                if self.pause_event.is_set():
+                    return n, "pause"
+                if light != "grey" or not fast.there(text) or tuple(pyautogui.position()) != (x, y):
+                    return n, "lit" if light == "lit" else ""
+                if n >= FM.EVERY:
+                    return n, "look"
+                if self._orb_left.get(at, 0) <= 0:
+                    return n, "stack"
+                self._orb_left[at] -= 1
+                self._orb_at, self._item_at = at, (x, y, cfg.get("aim_ms", 30), cfg["action_ms"], cfg.get("action_max", 0))
+                self._hold_orb()                      # again: had the player tapped Shift, this click would pick the item up
+                pyautogui.click(button="left")
+                self._in_hand = "maybe"
+                got = fast.next_roll(text, time.perf_counter, cfg.get("verify_ms", 1500) / 1000, alive)
+                if not got:
+                    return n, "late"
+                text, light = got
+                self._in_hand, n = False, n + 1
+                self.q.put(("used", used + n))
+            return n, "look"
+        except LookupError as e:
+            fast.why = str(e)
+            return n, "late" if self._in_hand == "maybe" else ""
+
+    def _fast_true(self, fast, text, why):
+        """After the item was read: does the light tell the truth? The Watch, or None to go on without it."""
+        try:
+            light = fast.light()
+        except LookupError:
+            light = ""
+        says = "lit" if fast.search.matches(self._raw(text)) else "grey"
+        if light != says or why == "late":
+            fast.strikes += 1
+        if fast.why or light and light != says or fast.strikes >= 4:
+            why = fast.why or ("the light and the item's text don't agree (was the search changed?)" if light and light != says else
+                               "the screen or the server isn't steady enough")
+            self.q.put(("log", f"Fast mode is off for the rest of this run: {why}.", ACCENT))
+            return None
+        return fast
 
     # ---------- Craft planner: run the route in the game ----------
     def _pl_ready_check(self):
