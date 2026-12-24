@@ -73,6 +73,7 @@ def run(game, keep=True, **more):
     while not a.q.empty():
         out.append(a.q.get_nowait())
     done = next(x for x in out if x[0] == "done")
+    run.log, run.text = [x[1] for x in out if x[0] == "log"], done[4]
     check(not GAME.keys and not GAME.lifted and pg.FAILSAFE, ("every key is up and the item is in place", done, GAME.keys, GAME.lifted))
     check(not GAME.held, ("nothing left on the cursor", done))
     return done[2], GAME.used, [c for c in GAME.clicks if c[0] == "right"], [c for c in GAME.clicks if c[0] == "left"]
@@ -125,6 +126,54 @@ check((end, used, len(right)) == ("MATCH FOUND", 6, 2) and seen == [(set(), Fals
 # a dry run presses nothing
 end, used, right, left = run(Shifty(), dry_run=True)
 check(end == "DRY RUN DONE" and not GAME.clicks and not GAME.shifted, (end, GAME.clicks))
+# 23 Dec 2026, a player's PC: with Shift down the game copies nothing, though his stash stays open and no skill is on Shift. The app said
+# "SKILL ON SHIFT" and stopped. Now it lets go of Shift and looks again. The item is still there: the run goes on with a right-click for
+# every orb. It isn't there: a key on Shift closed the stash, and nothing is clicked (that one is in smoke_waits.py, too).
+class Blind(Shifty):
+    """seen: does the game notice Shift at all? If not, an orb stays on the mouse when Shift goes up. at_copy: what happens at which copy
+    with Shift down."""
+    def __init__(s, seen=True, at_copy=None, **k):
+        super().__init__(**k)
+        s.seen, s.at_copy, s.presses, s.blind = seen, at_copy or {}, 0, 0
+    def down(s, k):
+        s.presses += k == "shift"
+        if k == "c" and "shift" in s.keys:
+            s.blind += 1
+            s.keys.add(k)
+            return s.at_copy.get(s.blind, lambda: None)()
+        super().down(k)
+    def up(s, k):
+        held = s.held
+        super().up(k)
+        s.held = s.held or held and not s.seen
+for seen in (True, False):
+    end, used, right, left = run(Blind(seen, hit=5))
+    orbs = [c for c in right if c[1] == "orb"]
+    check((end, used, len(orbs), left) == ("MATCH FOUND", 5, 6, [("left", "item", False)] * 5),
+          ("goes on without Shift, and no orb is wasted", seen, end, used, GAME.clicks))
+    check(GAME.stack == 15 and GAME.presses == 1 and GAME.blind == 3, ("Shift is tried once in a run", GAME.stack, GAME.presses, GAME.blind))
+    check(sum("Shift" in l for l in run.log) == 1 and not any("skill" in l.lower() for l in run.log), ("says why, once", run.log))
+    end, used, right, left = run(Blind(seen), max_chaos=3)
+    check((end, used, len(left)) == ("STOPPED", 3, 3), ("the orb limit counts used ones only", end, used, GAME.clicks))
+    end, used, right, left = run(Blind(seen, stack=1, hit=9))
+    check((end, used, len(left)) == ("OUT OF ORBS", 1, 1), ("the last orb of a stack isn't lost", end, used, GAME.clicks))
+# Stop while it is still trying with Shift down, or right after that
+for n in (1, 2, 3):
+    end, used, right, left = run(Blind(at_copy={n: a.stop_event.set}))
+    check((end, used, left) == ("STOPPED", 0, []), ("stopped during the try", n, end, GAME.clicks))
+# the item can't be read afterwards either: something on Shift closed the stash. The app doesn't know what, so it doesn't say "a skill on Shift"
+end, used, right, left = run(Blind(at_copy={1: lambda: setattr(GAME, "gone", True)}))
+check((end, used, left, [c for c in right if c[1] == "item"]) == ("SHIFT IN THE WAY", 0, [], []), ("no click after that", end, GAME.clicks))
+check(all(w in run.text for w in ("Shift + Ctrl", "Options > Input", "Keep the orb in hand", "Nothing was used.")), run.text)
+# only the stash closed, and the item lies in the inventory: no orb there any more, so the item isn't clicked (it would be picked up)
+class Shut(Blind):
+    def down(s, k):
+        if k == "c" and s.at == ORB and s.presses:
+            return s.keys.add(k)
+        super().down(k)
+end, used, right, left = run(Shut())
+check((end, used, left) == ("NO CHAOS ORB", 0, []), ("the orbs are looked at again before a click", end, GAME.clicks))
+
 # the app is closed in the middle of a run
 GAME = Shifty()
 a._hold_orb()
@@ -158,6 +207,32 @@ try:
         a.vars["keep_orb"].set(on)
         a._launch()
         check(started["cfg"]["keep_orb"] is on, ("the run gets the switch", on, started["cfg"]))
+    # a key of the player is in the way, says the game's settings file: the run doesn't press Shift at all and tells which key it is
+    asked, busy = [], [("Dodge/Sprint", "Shift + Control")]
+    real_keys, m.KY.in_the_way = m.KY.in_the_way, lambda shift, text=None: asked.append(shift) or busy
+    try:
+        said = len(a.log_lines)
+        a._launch()
+        told = [l for l in a.log_lines[said:] if "Dodge/Sprint is on Shift + Control" in l]
+        check(started["cfg"]["keep_orb"] is False and len(told) == 1 and "Options > Input" in told[0] and asked == [True], (started["cfg"], told, asked))
+        check(not any("stays in hand" in l for l in a.log_lines[said:]) and a.vars["keep_orb"].get(), "and the player's switch stays as he set it")
+        for k, on in (("dry_run", True), ("keep_orb", False)):            # nothing to warn about: the run presses no Shift anyway
+            before = a.vars[k].get()
+            a.vars[k].set(on)
+            said = len(a.log_lines); a._launch(); a.vars[k].set(before)
+            check(not any("Dodge/Sprint" in l for l in a.log_lines[said:]), (k, a.log_lines[said:]))
+        # an item that can't be read at all: the copy keys themselves (Ctrl+Alt+C) can set something off
+        asked.clear()
+        busy[:] = [("Use Bound Skill 7", "Control")]
+        game = Shifty(); game.gone = True
+        end, used, right, left = run(game)
+        check((end, used, right, left, asked) == ("ERROR", 0, [], [], [False]) and "Use Bound Skill 7 is on Control" in run.text, (end, run.text, asked))
+        busy.clear()
+        game = Shifty(); game.gone = True
+        run(game)
+        check(run.text == "Could not read the item. Check the Item position and that the game window is in front.", run.text)
+    finally:
+        m.KY.in_the_way = real_keys
 finally:
     m.threading.Thread = real
 print(ok, "checks passed")

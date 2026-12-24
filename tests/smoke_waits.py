@@ -274,7 +274,7 @@ for start in (a._launch, a._ta_launch, a._wr_launch):
     check(end == "STOPPED" and not GAME.used and "right-click its stack" in text, (start.__name__, end, text))
 # the switch can't work then: found before the first left-click, and said
 end, text, log, used = run(a._launch, Game(Bow(5), skill=True), keep_orb=True)
-check((end, used, GAME.used, GAME.lefts) == ("SKILL ON SHIFT", None, [], 0) and "Keep the orb in hand" in text
+check((end, used, GAME.used, GAME.lefts) == ("SHIFT IN THE WAY", None, [], 0) and "Keep the orb in hand" in text
       and text.endswith("Nothing was used."), (end, text, used))
 end, text, log, used = run(a._launch, Game(Bow(5)), keep_orb=True)
 check((end, used) == ("MATCH FOUND", 5), ("no skill there: as before", end, text))

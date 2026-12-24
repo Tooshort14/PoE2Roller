@@ -42,6 +42,7 @@ import poe2_regex as RX
 import poe2_bench as BN
 import poe2_voice as VO
 import poe2_trust as TU
+import poe2_keys as KY
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -196,6 +197,14 @@ def send_copy(hold=COPY_HOLD):
         for k in reversed(down):
             let_go(k)
             time.sleep(0.01)                  # about 0.08 s in all: a stash scan stays quick
+
+
+def cant_read():
+    """What to tell the player when his item can't be read: also his own key setting, when it's in the way of copying."""
+    busy = KY.in_the_way(False)
+    return "Could not read the item. Check the Item position and that the game window is in front." + (
+        f" In the game, {KY.words(busy)}: the app copies items with Ctrl+Alt+C, and that sets it off and closes your stash. Give it "
+        "another key there (Options > Input)." if busy else "")
 
 
 def ctrl_click(hold=COPY_HOLD):
@@ -2030,7 +2039,8 @@ class App(tk.Tk):
                        "It usually means that the game misses the clicks.")
         tipped(f2, ttk.Checkbutton, "Right-clicks the Chaos Orb once, then holds Shift as you would by hand: about a sixth less "
                                     "time per orb, and a missed click can't pick your item up. The item is still read after every "
-                                    "orb. Leave it off if you have a skill on Shift: using it closes your stash.",
+                                    "orb. With a skill or the dodge on Shift or Shift + Ctrl in the game, that would close your stash: "
+                                    "then it right-clicks every orb and tells you which key it is.",
                text="Keep the orb in hand (hold Shift)",
                variable=self.vars["keep_orb"]).grid(row=5, column=0, columnspan=7, sticky="w", pady=(6, 0))
 
@@ -12015,6 +12025,8 @@ class App(tk.Tk):
         cfg["need"] = self._num("need", 1, self.need_max())
         cfg["dry_run"] = bool(self.vars["dry_run"].get())
         cfg["keep_orb"] = bool(self.vars["keep_orb"].get())
+        busy = KY.in_the_way(True) if cfg["keep_orb"] and not cfg["dry_run"] else []
+        cfg["keep_orb"] = cfg["keep_orb"] and not busy
         self.stop_event.clear()
         self.pause_event.clear()
         self.used = 0
@@ -12036,6 +12048,9 @@ class App(tk.Tk):
                      f"{cfg['need']} of {len(targets)} stat(s) are on the item.")
                   + ("  DRY RUN: no clicks." if cfg["dry_run"] else "  The orb stays in hand (Shift)." if cfg["keep_orb"] else ""),
                   ACCENT)
+        if busy:
+            self._log(f"In the game, {KY.words(busy)}. Holding Shift for the orb would set that off and close your stash, so this run "
+                      "right-clicks every orb instead. Give it another key in the game (Options > Input) to keep the orb in hand.", ACCENT)
         self.worker = threading.Thread(target=self._run, args=(cfg, targets), daemon=True)
         self.worker.start()
 
@@ -12572,10 +12587,9 @@ class App(tk.Tk):
             self._sleep(cfg["action_ms"])
             if cfg.get("keep_orb") and not cfg["dry_run"]:
                 self._hold_orb()
-                if not cfg.get("shift_works"):        # once in a run: a skill on Shift has closed the stash by now
+                if not cfg.get("shift_works"):        # once in a run: can the item still be read?
                     if not self._copy_item(cfg):
-                        self._in_hand = False         # it goes when Shift goes up
-                        raise _ShiftSkill()
+                        return self._without_shift(cfg)
                     cfg["shift_works"] = True
         pyautogui.moveTo(cfg["item_x"], cfg["item_y"])
         self._sleep(cfg.get("aim_ms", 30))
@@ -12585,6 +12599,20 @@ class App(tk.Tk):
             pyautogui.click(button="left")
             self._in_hand = "maybe"                   # until the item shows a new roll: the game can miss the click
 
+    def _without_shift(self, cfg):
+        """The item can't be copied while Shift is down. Let go of it and look again. Still nothing: something on Shift closed the stash.
+        There it is: only the copying doesn't work (a player's PC, 23 Dec 2026), so the run goes on with a right-click for every orb."""
+        self._drop_orb()
+        if not self._copy_item(cfg):
+            self._in_hand = False                     # it went when Shift went up, and the stash is closed: no more clicks
+            raise _ShiftSkill()
+        self._drop_orb(missed=True)                   # had the game not seen Shift at all, the orb would still be on the mouse
+        self._orb_left = {}                           # none was used. Read the stack again: only the stash may have closed
+        cfg["keep_orb"] = False
+        self.q.put(("log", "Your item can't be copied while Shift is down on this PC. This run goes on with a right-click for every orb "
+                           "instead. No orb was lost. For one player, resetting the keys in the game (Options > Input) fixed it.", ACCENT))
+        self._use_chaos(cfg)
+
     def _run(self, cfg, targets):
         q = self.q
         used = 0
@@ -12593,8 +12621,7 @@ class App(tk.Tk):
         try:
             text = self._copy_item(cfg)
             if not text:
-                result = ("ERROR", RED, "Could not read the item. Check the Item position and that the game "
-                                        "window is in front.")
+                result = ("ERROR", RED, cant_read())
                 return
             goal = targets[0] if isinstance(targets[0], RX.Goal) else None
             info, hits = self._check(targets, text)
@@ -12687,9 +12714,9 @@ class App(tk.Tk):
             else:
                 result = ("NO CHAOS ORB", RED, e.text() + " Nothing was clicked.")
         except _ShiftSkill:
-            result = ("SKILL ON SHIFT", RED, "Your item can't be read any more since the app pressed Shift. Most likely you have a skill on "
-                                             "Shift: using it closes your stash. Turn off \"Keep the orb in hand\", or take the skill off "
-                                             "Shift. Nothing was used.")
+            result = ("SHIFT IN THE WAY", RED, "Your item can't be read any more since the app pressed Shift. Most likely a skill or the dodge "
+                                               "is on Shift or Shift + Ctrl in the game: using it closes your stash. Give it another key "
+                                               "there (Options > Input), or turn off \"Keep the orb in hand\". Nothing was used.")
         except _Stopped:
             result = ("STOPPED", ACCENT, f"Stopped by you after {used} round(s) of the dry run: nothing was used."
                       if cfg.get("dry_run") else f"Stopped by you after {used} Chaos Orb(s).")
@@ -12939,8 +12966,7 @@ class App(tk.Tk):
 
         text = self._copy_at(ix, iy, cfg, quick=bool(cnt.get("items")))
         if not text:
-            return ("empty", "ERROR", RED, "Could not read the item. Check the Item position and that the game "
-                                           "window is in front.")
+            return ("empty", "ERROR", RED, cant_read())
         info, hits = look(text)
         cls = info["item_class"]
         if not info.get("described", info["advanced"]) and not cnt.get("warned"):
@@ -13238,8 +13264,7 @@ class App(tk.Tk):
                 try:
                     text = self._copy_item(cfg)
                     if not text:
-                        self.q.put(("status", "ERROR", RED, "Could not read the item. Check the Item position "
-                                                            "and that the game window is in front."))
+                        self.q.put(("status", "ERROR", RED, cant_read()))
                         return
                     if goal:
                         self._rx_tested(goal, text)
@@ -14528,7 +14553,8 @@ class _Stuck(Exception):
 
 
 class _ShiftSkill(Exception):
-    """The item can't be read any more since Shift went down: a skill on that key closed the stash."""
+    """The item can't be read any more since Shift went down, also not after letting go of it: a skill or the dodge closed the stash.
+    Only when the game's settings file didn't tell (KY.in_the_way): else the run doesn't press Shift."""
 
 
 class _NoOrb(Exception):
