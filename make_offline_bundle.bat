@@ -22,7 +22,7 @@ echo (Python 3.12 gives the best result, because that is the version the launche
 echo.
 
 if exist wheels rmdir /s /q wheels
-%PY% -m pip wheel --wheel-dir wheels pyautogui pyperclip pynput
+%PY% -m pip wheel --wheel-dir wheels pyautogui pyperclip pynput lupa
 if errorlevel 1 goto :fail
 
 if exist _bundle rmdir /s /q _bundle

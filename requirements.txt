@@ -1,4 +1,5 @@
 pyautogui
 pyperclip
 pynput
+lupa
 pyinstaller

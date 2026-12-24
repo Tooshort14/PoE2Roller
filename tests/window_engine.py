@@ -1,0 +1,44 @@
+"""The Build page, Item check and the popup in the real window, with the real engine. Started by smoke_engine.py on a screen of its own."""
+import os, sys, time
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.environ["POE2ROLLER_EDITION"] = "safe"
+sys.path.insert(0, ROOT); sys.dont_write_bytecode = True
+def check(ok, what):
+    if not ok:
+        print("FAILED:", what); os._exit(1)
+OLD, NEW = (open(os.path.join(ROOT, "tests", "builds", n), encoding="utf-8").read() for n in ("spark_026.xml", "spark_027.xml"))
+ring = lambda *mods, base="Topaz Ring": ("Item Class: Rings\nRarity: Rare\nDoom Loop\n" + base + "\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n+30(20-30)% to Lightning Resistance (implicit)\n--------\n"
+                                         + "\n".join('{ Prefix Modifier "X" (Tier: 1) — Life }\n' + m for m in mods) + "\n")
+import tempfile
+import poe2_roller as m
+if m.INPUT_ERROR:
+    print("no pynput"); sys.exit(0)
+m.DATA_DIR = tempfile.mkdtemp(); m.CONFIG_FILE = os.path.join(m.DATA_DIR, "c.json"); m.ERROR_LOG = os.path.join(m.DATA_DIR, "errors.log")
+a = m.App(); a._save_config = lambda **k: None
+def until(done, s=60):
+    t = time.time()
+    while time.time() - t < s and not done():
+        a.update(); time.sleep(0.01)
+    return done()
+words = lambda w: " ".join([str(w.cget("text"))] if w.winfo_class() == "Label" else []) + " ".join(words(c) for c in w.winfo_children())
+page = {p["text"]: i for i, p in enumerate(a.tabs._pages)}
+a.vars["check_updates"].set(False) if "check_updates" in a.vars else None
+a._bd_load(OLD); until(lambda: False, 0.5)
+check(a.en is None, "a build is loaded, nobody looks at it: the engine isn't started")
+a.tabs.select(page["Build"])
+check(until(lambda: "is ready" in a.en_note.cget("text")) and "same numbers" in a.en_note.cget("text"), a.en_note.cget("text"))
+check(until(lambda: a.en_skill.get().startswith("Spark")), a.en_skill.get())
+check(until(lambda: "What each line gives you" in words(a.en_lines)), words(a.en_lines))
+a.en_slot.current(1); a._en_slot_show()
+check(until(lambda: "Lightning Damage" in words(a.en_lines) and "What to look for on a new Sapphire Ring" in words(a.en_look)), (words(a.en_lines), words(a.en_look)))
+m.pyperclip.copy(ring("+110(100-119) to maximum Life")); a._en_clip()
+check(until(lambda: "Survivability" in words(a.en_box)) and "Ring 2" in words(a.en_box) and "nothing there yet" in words(a.en_box) and "Life 1,166" in words(a.en_box), words(a.en_box))
+m.pyperclip.copy("hello"); a._en_clip(); check("isn't an item" in words(a.en_box), words(a.en_box))
+a.check_text(ring("+110(100-119) to maximum Life"), popup=True)
+check(until(lambda: "Survivability" in words(a.vs_calc) and "Survivability" in words(a.chk_pop)), (words(a.vs_calc), words(a.chk_pop)))
+a._bd_load(NEW); check(until(lambda: a.en_ready == a.vars["build_code"].get() and "is ready" in a.en_note.cget("text")), "another build")
+a._bd_clear(); check(str(a.en_go.cget("state")) == "disabled" and words(a.en_box).strip() == "", "cleared")
+until(lambda: False, 1.0)
+check(not os.path.exists(m.ERROR_LOG), open(m.ERROR_LOG).read()[-900:] if os.path.exists(m.ERROR_LOG) else "")
+a._close(); time.sleep(0.5); check(a.en.p is None, "the engine ends with the app")
+print("window ok"); os._exit(0)

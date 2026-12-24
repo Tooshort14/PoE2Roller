@@ -143,6 +143,24 @@ function Initialize-Environment($python) {
            "If it keeps failing, ask for the offline version or the single .exe, which need no downloads.")
 }
 
+# One more library, for the damage check on the Build page. The program runs without it, so a failure never stops the start.
+# Not there: it's tried once a week.
+function Add-DamageCheck {
+    $vpy = Join-Path $Venv "Scripts\python.exe"
+    & $vpy -c "import lupa" 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) { return }
+    $tried = Join-Path $Root "lupa_tried.txt"
+    if ((Test-Path $tried) -and ((Get-Date) - (Get-Item $tried).LastWriteTime).TotalDays -lt 7) { return }
+    Set-Content -Path $tried -Value "tried"
+    Write-Host "Getting one more library, for the damage check ..."
+    $wheels = Join-Path $AppDir "wheels"
+    if (Test-Path $wheels) {
+        & $vpy -m pip install --disable-pip-version-check --quiet --no-index --find-links $wheels lupa 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) { return }
+    }
+    & $vpy -m pip install --disable-pip-version-check --quiet --retries 1 --timeout 15 --only-binary ":all:" lupa 2>$null | Out-Null
+}
+
 try {
     if (-not (Test-Path $Script)) {
         throw "poe2_roller.py must be in the same folder as this launcher."
@@ -156,6 +174,7 @@ try {
     if (-not $pythonExe) { throw "Python could not be set up on this computer." }
 
     $pythonw = Initialize-Environment $pythonExe
+    try { Add-DamageCheck } catch { }
     Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $Script) -WorkingDirectory $AppDir
 }
 catch {

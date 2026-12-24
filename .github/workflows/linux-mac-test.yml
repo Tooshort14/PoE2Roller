@@ -40,7 +40,7 @@ jobs:
         with: {python-version: '3.12'}
       - if: matrix.name == 'linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q xvfb openbox xclip x11-xkb-utils x11-xserver-utils imagemagick xdotool dbus-x11
-      - run: pip install pyperclip pynput pyinstaller pillow fonttools
+      - run: pip install pyperclip pynput lupa pyinstaller pillow fonttools
       - name: Tests
         run: |
           mkdir -p results

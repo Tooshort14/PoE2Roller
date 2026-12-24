@@ -107,4 +107,11 @@ loaded(OLD); e.IDLE = 0.3; ask(e.ask, "skills", {}); time.sleep(1.2); check(e.p 
 a, err = ask(e.ask, "lines", {"slot": "Ring 1"}); check(not err and len(a["lines"]) == 3, "and it comes back by itself")
 e.close(); time.sleep(0.3); check(e.p is None, "closed with the app")
 bad = EN.Engine([sys.executable, "-c", "import sys; sys.exit(3)"]); a, err = ask(bad.ask, "skills", {}); check(a is None and "stopped" in err, ("an engine that can't start says so", err))
-print(f"smoke_engine: {checks} checks OK")
+
+# ---- the real window, on a screen of its own (Linux with Xvfb)
+import shutil, subprocess
+left = "" if sys.platform.startswith("linux") and shutil.which("xvfb-run") else "no Xvfb"
+if not left:
+    r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1300x1700x24", sys.executable, os.path.join(ROOT, "tests", "window_engine.py")], capture_output=True, text=True, timeout=240)
+    check(r.returncode == 0, ("the window", (r.stdout + r.stderr)[-1500:])); left = "" if "window ok" in r.stdout else r.stdout.strip()
+print(f"smoke_engine: {checks} checks OK" + (f" (without the window: {left})" if left else ""))

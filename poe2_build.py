@@ -78,6 +78,8 @@ class Build:
     def item_name(self, slot):
         t = self.slots.get(slot, "")
         lines = [l.strip() for l in t.splitlines() if l.strip()]
+        if len(lines) > 2 and re.match(r"Unique ID:|Item Level:|Quality:|LevelReq:|Implicits:", lines[2]):
+            return lines[1]                               # magic and normal items: the name has the base in it
         return " · ".join(lines[1:3]) if len(lines) > 2 else (lines[1] if len(lines) > 1 else "")
 
     def slots_for(self, item_class):

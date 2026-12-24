@@ -4,6 +4,13 @@ Rolls of Exile (formerly PoE2 Roller) - crafting helper for Path of Exile 2.
 Tabs: Chaos spam (use Chaos Orbs on one item until it has the T1/T2 stats you picked), Settings.
 Look: claude/ui-style.md. Mod data and matching: poe2_affixes.py.
 """
+import sys
+
+if "--pob-engine" in sys.argv[1:] and __name__ == "__main__":     # the packed app starts itself once more for the damage check: only the engine, no window
+    import poe2_engine
+    poe2_engine.serve()
+    sys.exit()
+
 import json
 import os
 import math
@@ -45,6 +52,7 @@ import poe2_trust as TU
 import poe2_keys as KY
 import poe2_desktop as DK
 import poe2_ears as EA
+import poe2_engine as EN
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -343,6 +351,7 @@ DEFAULTS = {
     "check_popup": True,             # Item check: popup near the mouse after F6
     "price_open_trade": False,       # F7: also open the trade site (the price shows at the mouse either way)
     "calib_ui": 100,                 # the game's UI scale in %, for auto-calibration
+    "build_skill": "",               # the skill whose damage the Build page compares (its name)
     "build_code": "",                # Path of Building 2 export code (Build page and the planner's My build)
     "pb_stage": "",                  # My build: the stage (PoB item set) last shown
     "pb_extra": "[]",                # My build: stages added from more codes, [{"title", "code"}] (JSON)
@@ -2555,10 +2564,12 @@ class App(tk.Tk):
         self.cr_last = None
         self.vs_card, vf = self._card(root, "VS YOUR BUILD")
         vf.columnconfigure(0, weight=1)
+        self.vs_calc = tk.Frame(vf, bg=CARD)
+        self.vs_calc.grid(row=1, column=0, sticky="ew", pady=(0, 10))
         self.vs_title = tk.Label(vf, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10), anchor="w")
-        self.vs_title.grid(row=1, column=0, sticky="w")
+        self.vs_title.grid(row=2, column=0, sticky="w")
         self.vs_box = tk.Frame(vf, bg=CARD)
-        self.vs_box.grid(row=2, column=0, sticky="ew", pady=(6, 0))
+        self.vs_box.grid(row=3, column=0, sticky="ew", pady=(6, 0))
         self.chk_last = None
         self.chk_lines = []
 
@@ -2957,7 +2968,7 @@ class App(tk.Tk):
         root.columnconfigure(0, weight=1)
         head = tk.Frame(root, bg=BG)
         head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
-        self._head(head, "Build", "Paste your Path of Building 2 code: Item check then compares items with your gear.")
+        self._head(head, "Build", "Paste your Path of Building 2 code: see what an item, or each line on your gear, does to your damage and survivability.")
         c1, f1 = self._card(root, "PATH OF BUILDING CODE")
         c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
         f1.columnconfigure(0, weight=1)
@@ -2984,8 +2995,9 @@ class App(tk.Tk):
             self.bd_tiles[key] = self._stat(f2, 2 + i // 4, i % 4, label)
             self.bd_tiles[key].config(text="—")
             f2.columnconfigure(i % 4, weight=1)
+        self._en_ui(root)
         c3, f3 = self._card(root, "EQUIPPED")
-        c3.grid(row=3, column=0, sticky="ew")
+        c3.grid(row=5, column=0, sticky="ew")
         f3.columnconfigure(1, weight=1)
         self.bd_gear = f3
         self.build = None
@@ -3010,6 +3022,8 @@ class App(tk.Tk):
         self._save_config(quiet=True)
         self.bd_note.config(text=f"Loaded: {len(b.slots)} equipped item(s).", foreground=GREEN)
         self.bd_char.config(text=f"{b.cls or 'Character'}  ·  level {b.level}")
+        if self.en_note.winfo_viewable():               # the page is open: start now, otherwise when it's needed
+            self._en_need()
         for k, lbl in self.bd_tiles.items():
             v = b.stats.get(k)
             lbl.config(text=f"{v:,.0f}" + ("%" if "Resist" in k else "") if v is not None else "—")
@@ -3031,6 +3045,7 @@ class App(tk.Tk):
         self.vars["build_code"].set("")
         self.bd_text.delete("1.0", "end")
         self.bd_char.config(text="No build loaded")
+        self._en_reset()
         self.bd_note.config(text="", foreground=MUTED)
         self._save_config(quiet=True)
 
@@ -3046,6 +3061,9 @@ class App(tk.Tk):
         card.grid(row=4, column=0, sticky="ew", pady=(0, 12))
         for w in self.vs_box.winfo_children():
             w.destroy()
+        if not self._en_compare(text, self.vs_calc):
+            for w in self.vs_calc.winfo_children():
+                w.destroy()
         info = AX.parse_item(text)
         new = [l for bl in info.get("blocks", []) + info.get("other", []) for l in bl["lines"]] or TR._mod_lines(info)
         slot = slots[0]
@@ -3063,6 +3081,319 @@ class App(tk.Tk):
                      anchor="w").grid(row=i, column=1, sticky="w")
             tk.Label(self.vs_box, text=f"{nv if nv is not None else 0:g} vs {ov if ov is not None else 0:g}", bg=CARD,
                      fg=MUTED, font=("Segoe UI", 9), anchor="w").grid(row=i, column=2, sticky="w", padx=(12, 0))
+
+    # ---------- Build: what an item does to the build (poe2_engine) ----------
+    EN_TIP = ("Calculated by Path of Building's own engine, on this PC: nothing is sent anywhere. Damage is the skill you pick on the Build page, with the settings "
+              "of your code (enemy, charges, flasks). Survivability is Path of Building's effective hit pool: how much damage it takes to kill you, from all "
+              "kinds together. All of it is an estimate.")
+
+    def _en_ui(self, root):
+        """The Build page's two cards that need the engine."""
+        c, f = self._card(root, "WHAT A NEW ITEM DOES TO YOUR BUILD")
+        c.grid(row=3, column=0, sticky="ew", pady=(0, 12))
+        f.columnconfigure(0, weight=1)
+        bar = ttk.Frame(f, style="Card.TFrame")
+        bar.grid(row=1, column=0, sticky="w")
+        ttk.Label(bar, text="Main skill").pack(side="left")
+        self.en_skill = ttk.Combobox(bar, state="disabled", width=34)
+        self.en_skill.pack(side="left", padx=(10, 0))
+        self.en_skill.bind("<<ComboboxSelected>>", lambda e: self._en_pick_skill())
+        self.en_go = ttk.Button(bar, text="Compare my copied item", style="Accent.TButton", state="disabled", command=self._en_clip)
+        self.en_go.pack(side="left", padx=(14, 0))
+        Tooltip(self.en_go, f"Copy an item in the game or on the trade site ({COPY_NAME}), then click here. Item check and its {HOTKEYS['check'].upper()} key show the same.")
+        InfoIcon(bar, self.EN_TIP).pack(side="left", padx=(10, 0))
+        self.en_note = tk.Label(f, text="Load a build above first.", bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w", wraplength=700)
+        self.en_note.grid(row=2, column=0, sticky="ew", pady=(10, 0))
+        self._fit_wrap(self.en_note)
+        self.en_get = ttk.Button(f, text="Get the missing file (about 7 MB)", command=self._en_fetch)
+        self.en_box = tk.Frame(f, bg=CARD)
+        self.en_box.grid(row=4, column=0, sticky="ew")
+        c2, g = self._card(root, "YOUR GEAR, LINE BY LINE")
+        c2.grid(row=4, column=0, sticky="ew", pady=(0, 12))
+        g.columnconfigure(0, weight=1, uniform="en")
+        g.columnconfigure(1, weight=1, uniform="en")
+        bar = ttk.Frame(g, style="Card.TFrame")
+        bar.grid(row=1, column=0, columnspan=2, sticky="w")
+        ttk.Label(bar, text="Item").pack(side="left")
+        self.en_slot = ttk.Combobox(bar, state="disabled", width=52)
+        self.en_slot.pack(side="left", padx=(10, 0))
+        self.en_slot.bind("<<ComboboxSelected>>", lambda e: self._en_slot_show())
+        self.en_plan = ttk.Button(bar, text="Plan this craft", state="disabled", command=self._en_plan_slot)
+        self.en_plan.pack(side="left", padx=(14, 0))
+        Tooltip(self.en_plan, "Opens the Craft planner with this item's base and stats, from the same build.")
+        self.en_lines, self.en_look = (tk.Frame(g, bg=CARD) for _ in range(2))
+        self.en_lines.grid(row=2, column=0, sticky="new", pady=(12, 0), padx=(0, 24))
+        self.en_look.grid(row=2, column=1, sticky="new", pady=(12, 0))
+        self.en, self.en_ready, self.en_slots, self.en_skills, self.en_unit = None, "", {}, [], ""
+        c.bind("<Map>", lambda e: self._en_need(), add="+")          # only when the page is looked at: the engine takes 400 MB
+
+    def _en_reset(self):
+        """No build: nothing to compare."""
+        self.en_ready, self.en_slots, self.en_skills, self.en_text = "", {}, [], ""
+        for box in (self.en_box, self.en_lines, self.en_look):
+            for w in box.winfo_children():
+                w.destroy()
+        for w in (self.en_skill, self.en_slot):
+            w.set("")
+            w.config(state="disabled", values=())
+        for w in (self.en_go, self.en_plan):
+            w.config(state="disabled")
+        self.en_note.config(text="Load a build above first.", fg=MUTED)
+
+    def _en_ask(self, method, *args, then):
+        """Ask the engine; then(answer, error) runs in the window's own loop. An answer that belongs to an earlier build is dropped."""
+        code = self.vars["build_code"].get()
+        method(*args, lambda r, err: self.q.put(("engine", lambda: then(r, err) if code == self.vars["build_code"].get() else None)))
+
+    def _en_need(self):
+        """Start the engine with the loaded build, once. True when a build is there and the engine can be asked (questions wait in line)."""
+        b, code = getattr(self, "build", None), self.vars["build_code"].get()
+        if b is None or not code or not hasattr(self, "en_note"):
+            return False
+        lack = EN.missing()
+        if lack:
+            self.en_note.config(fg=ORANGE, text="The damage check needs one more library (lupa). Close the app and start it with " + DK.words()["start"] + ": it gets it by itself."
+                                if lack == "library" else "The damage check's file isn't here yet: an older updater left it out.")
+            if lack == "file":
+                self.en_get.grid(row=3, column=0, sticky="w", pady=(10, 0))
+            return False
+        if self.en_ready == code:
+            return True
+        self.en_ready = code
+        if self.en is None:
+            self.en = EN.Engine()
+        self.en_note.config(text="Starting Path of Building's engine: a few seconds...", fg=MUTED)
+        for w in self.en_box.winfo_children():
+            w.destroy()
+        done = lambda r, err: self.q.put(("engine", lambda: self._en_loaded(r, err) if code == self.vars["build_code"].get() else None))
+        self.en.load(BD.decode(code), done, b.stats)
+        self._en_ask(self.en.ask, "skills", {}, then=self._en_got_skills)
+        return True
+
+    def _en_loaded(self, r, err):
+        if err:
+            self.en_note.config(text=f"Path of Building's engine can't read this build: {err[:200]}", fg=RED)
+            return
+        n, apart = EN.check(self.build.stats, r["now"])
+        names = {k: name.lower() for k, name, _u in EN.ROWS} | {"TotalEHP": "survivability", "Spirit": "Spirit"}
+        match = ("" if not n else " It gives the same numbers as your code." if not apart else
+                 " It counts a little differently from the version that made your code: " + ", ".join(
+                     f"{names[k]} {b:,.0f} instead of {a:,.0f}" for k, a, b in apart[:3]) + ". Comparisons are still like with like.")
+        self.en_note.config(text=f"Path of Building {self.en.version} is ready.{match}", fg=MUTED)
+        self.en_unit = " a hit" if r["average"] else ""
+        self.en_go.config(state="normal")
+        self.en_slots = r["slots"]
+        self.en_slot.config(state="readonly" if r["slots"] else "disabled", values=[f"{s}: {i['name']}" for s, i in sorted(r["slots"].items())])
+        if r["slots"]:
+            self.en_slot.current(0)
+            self._en_slot_show()
+
+    @staticmethod
+    def _en_short(n):
+        return f"{n:,.0f}" if n < 10_000 else f"{n / 1000:,.0f}k" if n < 1_000_000 else f"{n / 1_000_000:,.1f}M"
+
+    def _en_got_skills(self, r, err):
+        if err:
+            return
+        self.en_skills = [s for s in r["skills"] if EN.damage(s["now"]) > 0 or s["index"] == r["main"]]
+        self.en_skill.config(state="readonly", values=[f"{s['label']}   ·   {self._en_short(EN.damage(s['now']))}{' a hit' if s['average'] else ' a second'}" for s in self.en_skills])
+        want = self.vars["build_skill"].get()
+        i = next((i for i, s in enumerate(self.en_skills) if s["label"] == want), None)
+        if i is not None and self.en_skills[i]["index"] != r["main"]:
+            self.en_skill.current(i)
+            self._en_pick_skill()
+        elif self.en_skills:
+            self.en_skill.current(next((i for i, s in enumerate(self.en_skills) if s["index"] == r["main"]), 0))
+
+    def _en_pick_skill(self):
+        i = self.en_skill.current()
+        if not 0 <= i < len(self.en_skills):
+            return
+        s = self.en_skills[i]
+        self.vars["build_skill"].set(s["label"])
+        self._save_config(quiet=True)
+        self.en_unit = " a hit" if s["average"] else ""
+        self._en_ask(self.en.pick_skill, s["index"], then=lambda r, err: None)
+        self._en_slot_show()
+        if self.__dict__.get("en_text"):
+            self._en_compare(self.en_text, self.en_box)
+
+    def _en_clip(self):
+        text = self._tr(self._clip_get())
+        if "Rarity:" not in text:
+            for w in self.en_box.winfo_children():
+                w.destroy()
+            self._en_line(self.en_box, f"That isn't an item. Copy one in the game first ({COPY_NAME}).", ORANGE)
+            return
+        self.en_text = text
+        self._en_compare(text, self.en_box)
+
+    def _en_line(self, box, text, col=MUTED, size=9, pad=(10, 0)):
+        lb = tk.Label(box, text=text, bg=CARD, fg=col, font=("Segoe UI", size), justify="left", anchor="w", wraplength=700)
+        lb.pack(fill="x", pady=pad)
+        self._fit_wrap(lb)
+        return lb
+
+    def _en_compare(self, text, box, small=False, then=None):
+        """What the item does in each place it fits, shown in box. small: one line for each place (the popup)."""
+        if not self._en_need():
+            return False
+        for w in box.winfo_children():
+            w.destroy()
+        wait = self._en_line(box, "Calculating for your build...", pad=(4 if small else 10, 0))
+
+        def show(r, err):
+            if not box.winfo_exists():
+                return
+            for w in box.winfo_children():
+                w.destroy()
+            if err or not r["places"]:
+                if not small:
+                    self._en_line(box, f"Couldn't calculate it: {err[:200]}" if err else "Your build can't wear this item.", ORANGE if err else MUTED)
+            else:
+                self._en_result(box, r, small)
+            if then:
+                then()
+        self._en_ask(self.en.ask, "item", {"text": text}, then=show)
+        return bool(wait)
+
+    @staticmethod
+    def _en_color(p):
+        return MUTED if p is None or abs(p) < 0.05 else GREEN if p > 0 else RED
+
+    def _en_result(self, box, r, small=False):
+        def good(p):
+            d, s = EN.verdict(r["now"], p["new"])
+            return -((d or 0) + (s or 0))
+        for p in sorted(r["places"], key=good)[:2 if small else 4]:
+            d, s = EN.verdict(r["now"], p["new"])
+            head = tk.Frame(box, bg=CARD)
+            head.pack(fill="x", pady=(4 if small else 12, 0))
+            if small:
+                tk.Label(head, text=f"{p['slot']}:", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
+            else:
+                tk.Label(head, text=p["slot"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11)).pack(side="left")
+                tk.Label(head, text=f"instead of {p['old']}" if p["old"] else "nothing there yet", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(8, 0))
+                head = tk.Frame(box, bg=CARD)
+                head.pack(fill="x", pady=(2, 0))
+            for name, v in (("Damage" + self.en_unit, d), ("Survivability", s)):
+                f = ("Segoe UI Semibold", 9 if small else 13)
+                tk.Label(head, text=name, bg=CARD, fg=MUTED, font=("Segoe UI", 9 if small else 10)).pack(side="left", padx=(8 if small else 0, 6))
+                tk.Label(head, text=EN.percent(v), bg=CARD, fg=self._en_color(v), font=f).pack(side="left", padx=(0, 0 if small else 24))
+            if small:
+                bad = EN.warnings(r["now"], p["new"])
+                if bad:
+                    tk.Label(box, text="⚠ " + bad[0], bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=330, justify="left").pack(anchor="w")
+                continue
+            ch = EN.rows(r["now"], p["new"])
+            if ch:
+                self._en_line(box, "   ·   ".join(f"{n} {a:,}{u} → {b:,}{u}" for n, a, b, u in ch), TEXT, pad=(2, 0))
+            for w in EN.warnings(r["now"], p["new"]):
+                self._en_line(box, "⚠ " + w, ORANGE, pad=(2, 0))
+        if r["left"] and not small:
+            self._en_line(box, "Path of Building doesn't count: " + "; ".join(r["left"]) + ".", pad=(8, 0))
+
+    def _en_slot_now(self):
+        i = self.en_slot.current()
+        return sorted(self.en_slots)[i] if 0 <= i < len(self.en_slots) else None
+
+    def _en_slot_show(self):
+        slot = self._en_slot_now()
+        for box in (self.en_lines, self.en_look):
+            for w in box.winfo_children():
+                w.destroy()
+        if not slot or self.en is None:
+            return
+        it = self.en_slots[slot]
+        self.en_plan.config(state="normal" if it["rarity"] == "RARE" and self._en_pb_index(slot) is not None else "disabled")
+        same = lambda f: lambda r, err: f(r, err) if self._en_slot_now() == slot else None
+        self._en_line(self.en_lines, "Calculating...", pad=(0, 0))
+        self._en_ask(self.en.ask, "lines", {"slot": slot}, then=same(self._en_show_lines))
+        base = it["base"]
+        cls = next((c for c, bases in self.pool.data.items() if base in bases), None)
+        if cls is None:                                # a base only a unique has
+            return
+        stats = EN.stats_for(GD.Pool(self.pool.data[cls][base], 82), self.extra.names)
+        self._en_ask(self.en.ask, "worth", {"slot": slot, "base": f"Rarity: RARE\nNew Item\n{base}\nItem Level: 82\nImplicits: 0", "lines": [EN.middle(s[3]) for s in stats]},
+                     then=same(lambda r, err: self._en_show_look(r, err, stats, base)))
+
+    def _en_table(self, box, title, tip, head, rows):
+        """rows: [(text, colour, [(text, colour)])]"""
+        box.columnconfigure(0, weight=1)
+        t = tk.Frame(box, bg=CARD)
+        t.grid(row=0, column=0, sticky="w")
+        tk.Label(t, text=title, bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10)).pack(side="left")
+        InfoIcon(t, tip).pack(side="left", padx=(8, 0))
+        for j, h in enumerate(head):
+            tk.Label(box, text=h, bg=CARD, fg=MUTED, font=("Segoe UI", 8)).grid(row=0, column=j + 1, sticky="e", padx=(14, 0))
+        for i, (text, col, cells) in enumerate(rows, 1):
+            lb = tk.Label(box, text=text, bg=CARD, fg=col, font=("Segoe UI", 9), justify="left", anchor="w", wraplength=330)
+            lb.grid(row=i, column=0, sticky="ew", pady=(4, 0))
+            for j, (v, c) in enumerate(cells):
+                tk.Label(box, text=v, bg=CARD, fg=c, font=("Segoe UI Semibold", 9)).grid(row=i, column=j + 1, sticky="ne", padx=(14, 0), pady=(4, 0))
+
+    def _en_show_lines(self, r, err):
+        for w in self.en_lines.winfo_children():
+            w.destroy()
+        if err or not r["lines"]:
+            self._en_line(self.en_lines, f"Couldn't calculate it: {err[:160]}" if err else "No lines on it to compare.", pad=(0, 0))
+            return
+        rows = []
+        for l in r["lines"]:
+            d, s = EN.verdict(l["new"], r["now"])
+            rows.append((" ".join(l["line"].split()), MUTED if l["extra"] else TEXT, [(EN.percent(v), self._en_color(v)) for v in (d, s)], -(abs(d or 0) + abs(s or 0))))
+        self._en_table(self.en_lines, "What each line gives you", "Your item as it is, against the same item without that one line. The lines at the bottom do the least for this build: "
+                       "those are the ones to replace. Grey lines aren't counted by Path of Building.", ("Damage", "Survival"), [x[:3] for x in sorted(rows, key=lambda x: x[3])])
+
+    def _en_show_look(self, r, err, stats, base):
+        if err or not r["worth"]:
+            return
+        rows = []
+        for which, name in ((0, "DAMAGE"), (1, "SURVIVAL")):
+            top = EN.ranking(r["now"], r["worth"], stats, which)[:5]
+            rows += [(name, ACCENT, [])] + ([(t.replace(" / ", "  /  "), PREFIX_C if side == "prefix" else SUFFIX_C, [(EN.percent(p), GREEN)]) for p, side, _f, _m, t in top]
+                                            or [("Nothing on this base helps here.", MUTED, [])])
+        self._en_table(self.en_look, f"What to look for on a new {base}", "Every stat this base can roll at item level 82, each one alone at the middle of its best tier, on this item without "
+                       "its own lines. Blue: prefixes, purple: suffixes, up to three of each. Together they add up a little differently.", ("",), rows)
+
+    def _en_pb_index(self, slot):
+        """The planner's own number of the item in this slot (My build), or None."""
+        items = self.pb.stage(self.vars["pb_stage"].get()).items if getattr(self, "pb", None) else []
+        return next((i for i, it in enumerate(items) if it.slot == slot), None)
+
+    def _en_plan_slot(self):
+        i = self._en_pb_index(self._en_slot_now())
+        if i is not None:
+            self._pb_pick(i)
+            self.tabs.select(next(k for k, p in enumerate(self.tabs._pages) if p["text"] == "Craft planner"))
+
+    def _en_fetch(self):
+        """The script version only: an updater from before 0.21 leaves files like the engine's out. The same version's zip, once more."""
+        self.en_get.config(state="disabled")
+        self.en_note.config(text="Getting it from GitHub...", fg=MUTED)
+
+        def work():
+            err = ""
+            try:
+                info = UP.fetch_latest_release(edition=EDITION)
+                if not info or not info["zip_url"] or UP.parse_version(info["version"]) != UP.parse_version(APP_VERSION):
+                    raise RuntimeError("update the app first, then try again")
+                tmp = os.path.join(tempfile.mkdtemp(), "release.zip")
+                UP.download(info["zip_url"], tmp, info["zip_sha"])
+                UP.apply_zip(tmp, APP_DIR, APP_VERSION)
+                os.remove(tmp)
+            except Exception as e:
+                err = str(e)[:160]
+
+            def after():
+                self.en_get.config(state="normal")
+                if err or EN.missing():
+                    self.en_note.config(text=f"Couldn't get it: {err or 'the file is still missing'}.", fg=RED)
+                else:
+                    self.en_get.grid_remove()
+                    self._en_need()
+            self.q.put(("engine", after))
+        threading.Thread(target=work, daemon=True).start()
 
     # ---------- Market: prices ----------
     def _market(self):
@@ -5189,6 +5520,11 @@ class App(tk.Tk):
                      font=("Segoe UI Semibold", 11)).pack(anchor="w", pady=(4, 0))
             for bad in wc["nogo"][:3]:          # (not x: x and y hold the popup's position)
                 tk.Label(inner, text="✗ " + bad["text"][:60], bg=CARD, fg=RED, font=("Segoe UI", 9)).pack(anchor="w")
+        b = getattr(self, "build", None)
+        if b is not None and b.slots_for(res.get("item_class")):
+            fr = tk.Frame(inner, bg=CARD)
+            fr.pack(anchor="w", pady=(6, 0))
+            self._en_compare(getattr(self, "chk_text", "") or "", fr, small=True)
         try:
             hint = self._ap_hint(res, getattr(self, "chk_text", "") or "")
         except Exception:
@@ -11996,7 +12332,8 @@ class App(tk.Tk):
                     return
                 hist = (hist + [wl])[-4:]
                 lbl._fw_hist = hist
-                lbl.configure(wraplength=wl)
+                if lbl.winfo_exists():                    # it can be gone by now
+                    lbl.configure(wraplength=wl)
         box.bind("<Configure>", fit, add="+")
         return lbl
 
@@ -13644,6 +13981,8 @@ class App(tk.Tk):
                     self._tu_busy = False
                     self.tu_note.config(text=msg[2], fg={"real": GREEN, "changed": RED}.get(msg[1], ORANGE))
                     self._tu_sites()
+                elif kind == "engine":
+                    msg[1]()
                 elif kind.startswith("upd_"):
                     self._update_msg(kind, msg[1:])
                 elif kind == "check":
@@ -13756,6 +14095,8 @@ class App(tk.Tk):
         self._log_stop = True
         self.stop_event.set()
         self._save_config(quiet=True)
+        if getattr(self, "en", None) is not None:
+            self.en.close()
         self.destroy()
 
 

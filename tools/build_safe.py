@@ -1,7 +1,7 @@
 """Builds the Safe edition for the computer this runs on, in dist/, each file with its .sha256:
     Linux   RollsOfExile-Safe-Linux       one program file
     Mac     RollsOfExile-Safe-Mac.zip     an app (for the Macs the game runs on: Apple's own chips)
-Needs: pip install pyperclip pynput pyinstaller (and pillow on a Mac, for the icon). Usage: python tools/build_safe.py
+Needs: pip install pyperclip pynput lupa pyinstaller (and pillow on a Mac, for the icon). Usage: python tools/build_safe.py
 
 It works on a copy, where poe2_edition.py says "safe", and stops if the library that presses keys and clicks got in. Windows' files are
 built by .github/workflows/build-exe.yml."""
@@ -42,7 +42,8 @@ def main():
         cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--noupx", "--distpath", os.path.join(work, "out"),
                "--workpath", os.path.join(work, "tmp"), "--specpath", work, "--add-data", os.path.join(src, "data") + ":data",
                "--add-data", os.path.join(src, "fonts") + ":fonts",
-               "--hidden-import", f"pynput.keyboard._{system}", "--hidden-import", f"pynput.mouse._{system}"]
+               "--hidden-import", f"pynput.keyboard._{system}", "--hidden-import", f"pynput.mouse._{system}", "--hidden-import", "lupa.luajit21"]
+        cmd += [x for m in ("lua51", "lua52", "lua53", "lua54", "lua55", "luajit20", "tests") for x in ("--exclude-module", "lupa." + m)]
         cmd += [x for m in CLICKS + ("PIL",) for x in ("--exclude-module", m)]           # PIL: only here for a Mac's icon
         if MAC:
             cmd += ["--windowed", "--name", "Rolls of Exile Safe", "--icon", os.path.join(src, "data", "RollsOfExile.png"),
