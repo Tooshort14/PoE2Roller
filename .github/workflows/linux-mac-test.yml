@@ -1,8 +1,8 @@
 name: Linux and Mac test
 
-# Builds the Safe edition for Linux and Mac and tries it on GitHub's own machines. Runs only for the branch linux-mac-test, never for main.
-# The files go on one page of their own, marked as a test ("pre-release"): the app's updater never looks at those, so no player gets them
-# by himself. The pictures and what the tests said go on the branch linux-mac-results.
+# Builds the Safe edition for Linux and Mac on GitHub's own machines and tries it there. Runs only for the branch linux-mac-test, never for main.
+# It publishes no download: those are in a project of their own (owner's decision, 23 Dec 2026: no Windows player may take the wrong file).
+# The pictures and what the tests said go on the same branch, in test-results.
 on:
   push:
     branches: [linux-mac-test]
@@ -53,10 +53,6 @@ jobs:
         with:
           name: results-${{ matrix.name }}
           path: results
-      - uses: actions/upload-artifact@v4
-        with:
-          name: files-${{ matrix.name }}
-          path: dist/RollsOfExile-Safe-*
 
   results:
     needs: build
@@ -65,19 +61,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {pattern: results-*, path: out}
-      - name: Pictures and test output on their own branch
+        with: {pattern: results-*, path: test-results}
+      - name: Pictures and test output, on the same branch
         run: |
-          cd out && git init -q -b linux-mac-results && git add -A
-          git -c user.name=github-actions -c user.email=github-actions@github.com commit -qm "Results of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" linux-mac-results
-      - uses: actions/download-artifact@v4
-        with: {pattern: files-*, path: files, merge-multiple: true}
-      - name: The files on the test page
-        env: {GH_TOKEN: "${{ github.token }}"}
-        run: |
-          ls -la files
-          gh release view linux-mac-test > /dev/null 2>&1 || gh release create linux-mac-test --prerelease --latest=false --target "$GITHUB_SHA" \
-            --title "Linux and Mac test version (Safe edition)" --notes-file docs/linux-mac-test.md
-          gh release edit linux-mac-test --prerelease --notes-file docs/linux-mac-test.md
-          gh release upload linux-mac-test files/* --clobber
+          git add -A test-results
+          git -c user.name=github-actions -c user.email=github-actions@github.com commit -qm "Test results of $(git rev-parse --short HEAD)"
+          git push -q

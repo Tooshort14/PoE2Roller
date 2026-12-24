@@ -877,5 +877,8 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   file starts in 1.2 s, finds the log, shows a buyer, hears a copy, says the wrong orb, updates its own running file, 150% text.
 - **NOT tried**: the real game on Linux (Wine/Proton), Wayland, a real Mac (all Mac code is written blind: where the log is, which keys copy an item,
   whether the key question works without a permission), how it sounds. The helper can be hidden behind a full-screen game: the voice still helps.
-- `.github/workflows/linux-mac-test.yml` runs only for the branch linux-mac-test: builds both, tries them on GitHub's machines, puts pictures on the
-  branch linux-mac-results and the files on a pre-release (the updater ignores those). Text for testers: `docs/linux-mac-test.md`.
+- **Entirely separate from Windows** (owner, 23 Dec 2026: "no way a windows user can accidentally download the Linux or Mac versions"): the downloads
+  get a GitHub project of their own, `UP.OTHER_REPO` (Tooshort14/RollsOfExile-Linux-Mac; the owner has to create it). Never a Linux or Mac file, not
+  even a test one, in a release of the main project. `UP.home()` says where a copy looks; build-exe.yml runs only in the main project.
+- `.github/workflows/linux-mac-test.yml` runs only for the branch linux-mac-test: builds both, tries them on GitHub's machines and puts pictures and
+  test output in `test-results` on that branch. No download. Text for testers: `docs/linux-mac-test.md`.

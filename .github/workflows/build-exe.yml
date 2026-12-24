@@ -23,6 +23,7 @@ permissions:
 
 jobs:
   build:
+    if: github.repository == 'Tooshort14/RollsOfExile'      # never in the project for Linux and Mac
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

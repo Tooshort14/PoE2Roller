@@ -5,8 +5,9 @@ A release is tagged like v0.6.3 and has these files attached:
 - RollsOfExile.exe             the single-file version
 - RollsOfExile-Safe-<version>.zip and RollsOfExile-Safe.exe: the same for the Safe edition (no automation). Each
   edition only ever downloads its own files, so an update never turns one into the other.
-- RollsOfExile-Safe-Linux and RollsOfExile-Safe-Mac.zip: the Safe edition for Linux and Mac (there is no Full one)
 - <file>.sha256                checksum next to each file; checked when present
+The Safe edition for Linux and Mac (there is no Full one) has a project of its own, OTHER_REPO, so nobody on Windows can take the wrong file
+(owner's decision, 23 Dec 2026). Its files: RollsOfExile-Safe-Linux and RollsOfExile-Safe-Mac.zip. Each system only asks its own project.
 The rename bridge (from 0.16.0): each release also carries byte-identical copies under the old names
 (PoE2Roller-<version>.zip, PoE2Roller.exe, PoE2Roller-Safe...), because apps that still have the old updater only
 look for those. This updater prefers the new names and the new repository and falls back to the old ones.
@@ -31,7 +32,16 @@ import poe2_desktop as DK
 
 GITHUB_REPO = "Tooshort14/RollsOfExile"
 OLD_REPO = "Tooshort14/PoE2Roller"            # before the rename; GitHub forwards it once the repository is renamed
-RELEASES_PAGE = f"https://github.com/{GITHUB_REPO}/releases/latest"
+OTHER_REPO = "Tooshort14/RollsOfExile-Linux-Mac"
+
+
+def home(platform=sys.platform, packed=None):
+    """The project this copy's downloads are in. The script version is the same everywhere and stays with the main one."""
+    packed = getattr(sys, "frozen", False) if packed is None else packed
+    return GITHUB_REPO if platform.startswith("win") or not packed else OTHER_REPO
+
+
+RELEASES_PAGE = f"https://github.com/{home()}/releases/latest"
 EXE_ASSET = "RollsOfExile.exe"
 ZIP_RE = re.compile(r"^RollsOfExile-[\d.]+\.zip$", re.I)
 OLD_NAME = "PoE2Roller"                       # the release files' name before the rename
@@ -73,14 +83,15 @@ def exe_name(edition="full", platform=sys.platform):
     return OTHERS.get(("linux" if platform.startswith("linux") else platform, edition))
 
 
-def fetch_latest_release(repo=None, edition="full", platform=sys.platform):
+def fetch_latest_release(repo=None, edition="full", platform=sys.platform, packed=None):
     """{version, zip_url, zip_sha, exe_url, exe_sha, notes, page} for the newest release, or None if there is
     no release yet. The urls are the given edition's files (None when the release doesn't have them), new names
     first. Without a repo: the new repository, then the old one (before it is renamed the new one answers 404).
     Raises on network errors."""
     choices = ASSETS.get(edition, ASSETS["full"])
     data = None
-    for rp in ([repo] if repo else [GITHUB_REPO, OLD_REPO]):
+    mine = home(platform, packed)
+    for rp in ([repo] if repo else [mine] if mine == OTHER_REPO else [GITHUB_REPO, OLD_REPO]):
         try:
             with _get(f"https://api.github.com/repos/{rp}/releases/latest") as r:
                 data = json.loads(r.read().decode("utf-8"))

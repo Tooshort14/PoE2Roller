@@ -3,7 +3,7 @@ python-xlib also the real thing, on a screen of its own: a stand-in for the game
 Usage: python tests/smoke_desktop.py"""
 import os, shutil, subprocess, sys, tempfile, threading, time, types
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT); sys.dont_write_bytecode = True
+sys.path[:0] = [ROOT, os.path.join(ROOT, "tools")]; sys.dont_write_bytecode = True
 import poe2_desktop as DK
 import poe2_alerts as AL
 import poe2_clientlog as LG
@@ -153,22 +153,42 @@ ran.clear(); AL.linux_sound("hit", *runner(("aplay",))); check(ran[-1][0] == "ap
 check("sound" in AL.linux_sound("hit", *runner(())).lower(), "no player: says so")
 
 # ---- updates: each system only ever gets its own file
-def release(names):
-    import io, json
-    data = {"tag_name": "v9.9.9", "assets": [{"name": n, "browser_download_url": "u/" + n} for n in names]}
-    UP._get = lambda url, timeout=12: io.BytesIO(json.dumps(data).encode())
+# Windows' downloads and the ones for Linux and Mac are two projects on GitHub, so nobody can take the wrong file (owner, 23 Dec 2026)
+asked_for = []
+def release(there):
+    import io, json, urllib.error
+    def answer(url, timeout=12):
+        asked_for.append(url)
+        repo = url.split("/repos/")[1].split("/releases")[0]
+        if repo not in there: raise urllib.error.HTTPError(url, 404, "no", None, None)
+        return io.BytesIO(json.dumps({"tag_name": "v9.9.9", "html_url": f"https://github.com/{repo}/releases/tag/v9.9.9",
+                                      "assets": [{"name": n, "browser_download_url": repo + "/" + n} for n in there[repo]]}).encode())
+    UP._get = answer
 get = UP._get
+OURS, THEIRS = "Tooshort14/RollsOfExile", "Tooshort14/RollsOfExile-Linux-Mac"
 W = ["RollsOfExile.exe", "RollsOfExile-Safe.exe", "RollsOfExile-9.9.9.zip", "RollsOfExile-Safe-9.9.9.zip"]
 X_, M_ = "RollsOfExile-Safe-Linux", "RollsOfExile-Safe-Mac.zip"
-release(W + [X_, X_ + ".sha256", M_, M_ + ".sha256"])
-got = {(p, e): UP.fetch_latest_release(edition=e, platform=p) for p in ("win32", "linux", "darwin") for e in ("safe", "full")}
-check(got["win32", "safe"]["exe_url"] == "u/RollsOfExile-Safe.exe" and got["win32", "full"]["exe_url"] == "u/RollsOfExile.exe", "Windows: as before")
-check(got["linux", "safe"]["exe_url"] == "u/" + X_ and got["linux", "safe"]["exe_sha"] == "u/" + X_ + ".sha256", got["linux", "safe"])
-check(got["darwin", "safe"]["exe_url"] == "u/" + M_, got["darwin", "safe"])
+release({OURS: W, THEIRS: [X_, X_ + ".sha256", M_, M_ + ".sha256"]})
+got = {(p, e): UP.fetch_latest_release(edition=e, platform=p, packed=True) for p in ("win32", "linux", "darwin") for e in ("safe", "full")}
+check(got["win32", "safe"]["exe_url"] == OURS + "/RollsOfExile-Safe.exe" and got["win32", "full"]["exe_url"] == OURS + "/RollsOfExile.exe", "Windows: as before")
+check(got["linux", "safe"]["exe_url"] == f"{THEIRS}/{X_}" and got["linux", "safe"]["exe_sha"] == f"{THEIRS}/{X_}.sha256" and THEIRS in got["linux", "safe"]["page"], got["linux", "safe"])
+check(got["darwin", "safe"]["exe_url"] == f"{THEIRS}/{M_}", got["darwin", "safe"])
+for p, mine, other in (("win32", OURS, THEIRS), ("linux", THEIRS, OURS), ("darwin", THEIRS, OURS)):
+    asked_for.clear(); UP.fetch_latest_release(edition="safe", platform=p, packed=True)
+    check(asked_for and all(f"/{mine}/releases" in u for u in asked_for), (p, "only ever asks its own project", asked_for))
 check(got["linux", "full"]["exe_url"] is None and got["darwin", "full"]["exe_url"] is None, "there is no Full version for them: never the Safe one, never an .exe")
-check(all(g["zip_url"].endswith("-Safe-9.9.9.zip" if e == "safe" else "Exile-9.9.9.zip") for (p, e), g in got.items()), "the script version is the same everywhere")
-release(W)
-check(UP.fetch_latest_release(edition="safe", platform="linux")["exe_url"] is None, "not there yet: no file, and no .exe instead")
+check(all(got["linux", e]["zip_url"] is None for e in ("safe", "full")), "no Windows zip for a packed Linux app")
+g = UP.fetch_latest_release(edition="safe", platform="darwin", packed=False); check(g["zip_url"] == OURS + "/RollsOfExile-Safe-9.9.9.zip", ("the script version on a Mac: as before", g))
+release({OURS: W}); asked_for.clear()
+check(UP.fetch_latest_release(edition="safe", platform="linux", packed=True) is None and not any(f"/{OURS}/" in u for u in asked_for), "nothing there yet: none, and no look at Windows' files")
+release({OURS: W + [X_, M_]})                       # even if someone put them there by mistake
+g = UP.fetch_latest_release(edition="safe", platform="win32", packed=True); check(g["exe_url"].endswith(".exe") and g["zip_url"].endswith("-Safe-9.9.9.zip"), g)
+# what Windows players download has nothing for Linux in it, and the two release recipes can't run in each other's project
+import make_release_zip as MR
+check(not [f for f in MR.FILES if f.endswith(".sh") or "linux" in f.lower()] and '"fonts/' not in open(MR.__file__, encoding="utf-8").read(), "Windows' zips")
+flow = lambda n_: open(os.path.join(ROOT, ".github", "workflows", n_), encoding="utf-8").read()
+check(f"if: github.repository == '{OURS}'" in flow("build-exe.yml") and not any(w_ in flow("build-exe.yml") for w_ in ("AppImage", "Safe-Linux", "Safe-Mac")), "Windows' recipe")
+check("gh release" not in flow("linux-mac-test.yml") and "action-gh-release" not in flow("linux-mac-test.yml"), "the test recipe publishes nothing")
 UP._get = get
 if os.name != "nt":
     d = os.path.join(tmp, "upd"); old = put(d, "RollsOfExile-Safe-Linux", text="old"); new = put(d, "new", text="new")
@@ -212,9 +232,9 @@ f_ = put(tmp, "R", text="the real one"); sha = hashlib.sha256(b"the real one").h
 asked = []
 def answer(url, timeout=12):
     asked.append(url); return io.BytesIO(f"{sha}  x\n".encode())
-check(TU.check_exe(f_, "9.9.9", "safe", answer, "linux")[0] == "real" and asked[-1].endswith("/v9.9.9/" + X_ + ".sha256"), asked)
+check(TU.check_exe(f_, "9.9.9", "safe", answer, "linux")[0] == "real" and asked[-1].endswith(f"/{THEIRS}/releases/download/v9.9.9/{X_}.sha256"), asked)
 check(TU.check_exe(put(tmp, "S", text="another"), "9.9.9", "safe", answer, "linux")[0] == "changed", "a changed file is found")
-check(TU.check_exe(f_, "9.9.9", "safe", answer, "win32")[0] == "real" and asked[-1].endswith("/RollsOfExile-Safe.exe.sha256"), "Windows: as before")
+check(TU.check_exe(f_, "9.9.9", "safe", answer, "win32")[0] == "real" and asked[-1].endswith(f"/{OURS}/releases/download/v9.9.9/RollsOfExile-Safe.exe.sha256"), "Windows: as before")
 check(TU.check_exe(mac, "9.9.9", "safe", answer, "darwin")[0] == "unknown", "Mac: an app is a folder, says that it can't")
 
 # ---- the real thing, on a screen of its own

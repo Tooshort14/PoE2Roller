@@ -87,16 +87,16 @@ def facts(safe):
 # ---------------------------------------------------------------------------------------------------------------
 # is this the real download?
 # ---------------------------------------------------------------------------------------------------------------
-AGAIN = f"Delete this copy and download it again from github.com/{UP.GITHUB_REPO}."
+AGAIN = f"Delete this copy and download it again from github.com/{UP.home()}."
 
 
-def _url(version, name):
-    return f"https://github.com/{UP.GITHUB_REPO}/releases/download/v{version}/{name}"
+def _url(version, name, repo=UP.GITHUB_REPO):
+    return f"https://github.com/{repo}/releases/download/v{version}/{name}"
 
 
-def _checksum(version, name, get):
+def _checksum(version, name, get, repo=UP.GITHUB_REPO):
     """The published SHA-256 of a release file. Raises when there is none."""
-    with get(_url(version, name + ".sha256")) as r:
+    with get(_url(version, name + ".sha256", repo)) as r:
         word = (r.read(300).decode("utf-8", "replace").split() or [""])[0].lower()
     if not re.fullmatch(r"[0-9a-f]{64}", word):
         raise ValueError("GitHub's answer isn't a checksum")
@@ -121,9 +121,9 @@ def check_exe(path, version, edition="full", get=None, platform=sys.platform):
     """("real" | "changed" | "unknown", sentence) for the single-file version."""
     name = UP.exe_name(edition, platform)
     if platform == "darwin" or not name:              # an app on a Mac is a folder: there is no one checksum for it
-        return "unknown", f"The app can't check itself on this system. The checksums are on github.com/{UP.GITHUB_REPO}, under Releases."
+        return "unknown", f"The app can't check itself on this system. The checksums are on github.com/{UP.home(platform, True)}, under Releases."
     try:
-        want = _checksum(version, name, get or UP._get)
+        want = _checksum(version, name, get or UP._get, UP.home(platform, True))
         mine = file_sha(path)
     except Exception as e:
         return "unknown", _why(e, version)
