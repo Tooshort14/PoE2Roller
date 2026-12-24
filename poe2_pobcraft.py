@@ -679,12 +679,20 @@ def buy_known(p):
     return bool(p) and p.get("buy") is not None and p.get("sellers", 0) >= MIN_SELLERS
 
 
+def upgrade_known(p):
+    """Crafting on the item of an earlier stage, with everything it takes priced."""
+    up = (p or {}).get("up")
+    return bool(up) and up.get("cost") is not None and not up.get("unknown")
+
+
 def item_choice(p):
-    """("craft" or "buy", cost in Divine Orbs) for the cheaper known way to get one item, or (None, None). A craft
+    """("craft", "buy" or "upgrade", cost in Divine Orbs) for the cheapest known way to get one item, or (None, None). A craft
     with an unpriced part costs at least its priced part, so a market price below that still wins."""
     ways = [(p["craft"], "craft")] if craft_known(p) else []
     if buy_known(p) and (ways or p.get("craft") is None or p["buy"] <= p["craft"]):
         ways.append((p["buy"], "buy"))
+    if upgrade_known(p):
+        ways.append((p["up"]["cost"], "upgrade"))
     if not ways:
         return None, None
     cost, how = min(ways)
@@ -695,8 +703,9 @@ def save_up(rows):
     """What a stage costs. rows: [(label, price dict or None, done)]; a price dict has craft and bad (9 in 10
     crafts cost less) in Divine Orbs, unknown (unpriced currencies or base), uses {currency: count}, buy and
     sellers. Done items are left out. An item with no known price is listed in unknown and never counted as 0.
-    Returns {mix, mix_bad, buy_in_mix, currencies, craft_all: (div, unknown labels), buy_all, unknown, done}."""
-    out = {"mix": 0.0, "mix_bad": 0.0, "buy_in_mix": 0.0, "currencies": {}, "unknown": [], "done": [], "swingy": []}
+    An upgrade of an earlier stage's item (up) counts only the extra work: that item is paid in its own stage.
+    Returns {mix, mix_bad, buy_in_mix, currencies, craft_all: (div, unknown labels), buy_all, unknown, done, upgrades: [(label, stage)]}."""
+    out = {"mix": 0.0, "mix_bad": 0.0, "buy_in_mix": 0.0, "currencies": {}, "unknown": [], "done": [], "swingy": [], "upgrades": []}
     ca, cu, ba, bu = 0.0, [], 0.0, []
     for label, p, done in rows:
         if done:
@@ -718,12 +727,15 @@ def save_up(rows):
             out["mix_bad"] += cost
             out["buy_in_mix"] += cost
         else:
+            way = p["up"] if how == "upgrade" else p
+            if how == "upgrade":
+                out["upgrades"].append((label, way["stage"]))
             out["mix"] += cost
-            if p.get("bad") is None:             # no 9-in-10 cost: too swingy to bound, said so, never the average
+            if way.get("bad") is None:           # no 9-in-10 cost: too swingy to bound, said so, never the average
                 out["swingy"].append(label)
             else:
-                out["mix_bad"] += p["bad"]
-            for n, c in (p.get("uses") or {}).items():
+                out["mix_bad"] += way["bad"]
+            for n, c in (way.get("uses") or {}).items():
                 out["currencies"][n] = out["currencies"].get(n, 0) + c
     out["craft_all"], out["buy_all"] = (ca, cu), (ba, bu)
     return out
@@ -760,6 +772,48 @@ def warnings(item, matches, leftovers, implicit_corrupted=False, slots=(3, 3)):
     if any(len({id(x.fam) for x in ms}) > 1 for ms in groups.values()):
         out.append("Two of these stats share a mod group, so only one can roll: untick one.")
     return out
+
+
+def upgrade_map(stages, wants):
+    """Which item of an earlier stage can be kept and crafted on for a later one: {id(later item): (earlier stage's title, earlier item)}.
+    stages: [(title, [items])] in order; wants(item): the stats the planner knows on it, a set. It has to be the same base (crafting never
+    changes that), a rare that isn't corrupted, and enough of it has to stay: half its stats, or all of them. One item becomes at most one
+    other. The latest stage before counts first (that is the item the player has by then), then the most shared stats."""
+    out, used = {}, set()
+    for i, (_title, items) in enumerate(stages):
+        pairs = []
+        for back, (title, old) in enumerate(reversed(stages[:i])):
+            for e in old:
+                if e.rarity != "rare" or getattr(e, "corrupted", False) or id(e) in used:
+                    continue
+                for it in items:
+                    if it.rarity == "rare" and it.base == e.base:
+                        have, both = wants(e), wants(it) & wants(e)
+                        if both and 2 * len(both) >= len(have) and (len(both) >= 2 or both == have):
+                            pairs.append((back, -len(both), len(pairs), it, title, e))
+        for _back, _n, _k, it, title, e in sorted(pairs, key=lambda x: x[:3]):
+            if id(it) not in out and id(e) not in used:
+                out[id(it)] = (title, e)
+                used.add(id(e))
+    return out
+
+
+def upgrade_cost(r, worth, name, base="base"):
+    """What crafting an earlier item on costs, from a route search that started with it (its base price: worth, what one of them costs in
+    Divine Orbs, None when unknown). The item itself is paid in its own stage, so it is taken off once; when the craft goes wrong another one
+    is needed, and that counts. base: the item's name in the search (poe2_guide.BASE). {cost, bad (9 in 10 cost less, None: too swingy), unknown, uses, again: how many more of them on average}."""
+    if r is None or not r.done:
+        return {"cost": None, "bad": None, "unknown": [], "uses": {}, "again": 0}
+    again = max(0.0, r.per_item(base) - 1)
+    bad = r.pct_cost(0.9)
+    uses = {n: r.per_item(n) for n, c in r.uses.items() if c and n != base}
+    unknown = sorted(n for n in r.cost_unknown if n != base)
+    if again:
+        uses[f"{name} (another one)"] = again
+        if worth is None:
+            unknown.append(f"another {name}")
+    return {"cost": max(0.0, r.mean_cost() - (worth or 0.0)), "bad": max(0.0, bad - (worth or 0.0)) if bad != float("inf") else None,
+            "unknown": unknown, "uses": uses, "again": again}
 
 
 def later_stage_note(build, stage_title, item):
