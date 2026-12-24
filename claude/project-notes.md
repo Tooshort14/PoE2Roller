@@ -284,7 +284,7 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
 - Discord posts (owner): the top with both editions and all links stay as they are, only the patch notes change, under 2,000
   characters. Credit every player whose idea or report is in the version, as @name (23 Dec 2026). So far: silverion (Appraise,
   My regex, Forgemaster's Bench), Tromboli (stuck Alt video, up to 10 stats), Hoody (T1 of rune stats, orb held with Shift),
-  a player (keys that get in the way of Shift; not released yet).
+  a player (keys that get in the way of Shift) and Criket4sv (Russian keyboard): both not released yet.
 - PC test windows: the owner works on the MAIN monitor. Test/screenshot windows must open on the LEFT side of the
   second monitor (above the main one: work area x -828..4292, y -1440..0). claude_test\mon.py prints the spot
   (-798,-1410); run_shots.bat sets POE2ROLLER_SHOTS_AT from it (run_shots and the shot scripts use R.SHOTS_AT) and
@@ -559,8 +559,7 @@ supported endpoint, public tools must show "This product isn't affiliated with o
 - A run refuses to start on an item that can't match ("CAN'T MATCH": rarity, type, item level, a fractured mod) and
   asks once when the app only doubts it ("CHECK THE REGEX", press Start again to roll anyway). An item that matches
   already uses nothing.
-- The regex is matched on the game's own text, so it works with any client language; the recognized stats and odds are
-  English only.
+- The regex is matched on the game's own text. Runs still need the game in English (see "A keyboard without Latin letters").
 - Python's own matcher can take years on some regexes (`(a+)+`, `.*.*.*.*.*`), and nothing stops it, not even the stop
   key. `_repeats` spots those and `_Steady` matches them another way: slower on a normal one, never long. Checked against
   Python's matcher on 40,000 random regexes: 0 different.
@@ -743,6 +742,20 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   Shift is down, and Shift tapped 0.03 s before a click. The item stayed in place and Shift was up afterwards.
 - Tests: tests/smoke_shift.py, tests/smoke_keys.py. Not there for the other pages (Transmute & Augment, waystones, Custom route), not
   tried on a Mac.
+
+## A keyboard without Latin letters, a game that isn't in English (2026-12-23, Criket4sv's log)
+
+- **Bug in every version up to 0.20.0:** 22 runs, 22 times "Could not read the item", and "the program just presses Alt". pyautogui asks
+  Windows once, at the start, which key prints "c" (`VkKeyScanA`). With a Russian, Greek or Hebrew keyboard switched on at that moment the
+  answer is -1, and it pressed Alt, Ctrl and Shift instead of C. Ctrl+V, Ctrl+A and Ctrl+F of My shop and Stash tools, too. He started the
+  app with the English keyboard on: it worked.
+- Now `KY.fill_keys` gives those letters their own key number right after pyautogui is loaded (Windows only). The game goes by that number.
+- Tried in the game with a Russian keyboard loaded for the test (claude_test\ingame_s2.py, step "russian"), also switched on in the game
+  itself: the copy and a run with 1 Chaos Orb work. Without the fix nothing is copied.
+- Found on the way: a run in a game that isn't in English always ended with "Check the Item position", since `_copy_at` looks for "Rarity:".
+  My regex, too. Now the message names the language and says to choose English on the login
+  screen (`LN.item_language`, `cant_read`). The rollers still need English: a stat the word lists don't know would be rolled over.
+  The words come from Exiled Exchange 2's language files (MIT); not tried with a game in another language.
 
 ## Omens in Run in game (2026-12-23; in 0.19.0)
 

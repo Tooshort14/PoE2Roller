@@ -71,6 +71,8 @@ try:
         import pyautogui
         pyautogui.FAILSAFE = True    # mouse into a screen corner aborts
         pyautogui.PAUSE = 0
+        if sys.platform == "win32":
+            KY.fill_keys(getattr(getattr(pyautogui, "platformModule", None), "keyboardMapping", None))    # a keyboard without Latin letters
     import pyperclip
     from pynput import keyboard  # only its Listener is used: it hears the player's own key presses
 except Exception as _e:          # pragma: no cover - depends on the PC
@@ -199,8 +201,12 @@ def send_copy(hold=COPY_HOLD):
             time.sleep(0.01)                  # about 0.08 s in all: a stash scan stays quick
 
 
-def cant_read():
-    """What to tell the player when his item can't be read: also his own key setting, when it's in the way of copying."""
+def cant_read(language=""):
+    """What to tell the player when his item can't be read: also his own key setting, when it's in the way of copying. language: his game's,
+    when an item was copied but isn't in English."""
+    if language:
+        return (f"Your game's language is {language}. To know when to stop, the app needs your items in English: choose English at the top left "
+                "of the game's login screen. Nothing was used.")
     busy = KY.in_the_way(False)
     return "Could not read the item. Check the Item position and that the game window is in front." + (
         f" In the game, {KY.words(busy)}: the app copies items with Ctrl+Alt+C, and that sets it off and closes your stash. Give it "
@@ -6542,7 +6548,7 @@ class App(tk.Tk):
                 if not text:
                     q.put(("wcell", r, c, "empty"))
                     if single:
-                        result = ("ERROR", RED, "No item under the Item position.")
+                        result = ("ERROR", RED, self._cant_read() if self._item_lang else "No item under the Item position.")
                         return
                     continue
                 why = refused_for(info, rd)
@@ -11721,7 +11727,7 @@ class App(tk.Tk):
                 if not text:
                     q.put(("cell", r, c, "empty"))
                     if single:
-                        result = ("ERROR", RED, "No item under the Base position.")
+                        result = ("ERROR", RED, self._cant_read() if self._item_lang else "No item under the Base position.")
                         return
                     continue
                 rarity = (info["rarity"] or "").lower()
@@ -12409,6 +12415,7 @@ class App(tk.Tk):
             raise RuntimeError("The Safe edition never clicks or presses keys.")
         pyautogui.moveTo(x, y)
         self._sleep(max(40, cfg.get("aim_ms", 30)))
+        self._item_lang = ""
         for attempt in range(1 if quick else 3):
             marker = f"poe2roller-wait-{time.time_ns()}"
             try:
@@ -12435,7 +12442,13 @@ class App(tk.Tk):
                             raws.clear()
                         raws[english] = text
                     return english
+                if text != marker and LN.item_language(text) not in ("", "English"):
+                    self._item_lang = LN.item_language(text)       # copied fine, but its stats aren't in English: see cant_read
+                    return ""
         return ""
+
+    def _cant_read(self):
+        return cant_read(self.__dict__.get("_item_lang", ""))
 
     def _check(self, targets, text):
         """(info, hits) of a copied item: the picked stats it has or, for My regex, the lines that match when every part
@@ -12621,7 +12634,7 @@ class App(tk.Tk):
         try:
             text = self._copy_item(cfg)
             if not text:
-                result = ("ERROR", RED, cant_read())
+                result = ("ERROR", RED, self._cant_read())
                 return
             goal = targets[0] if isinstance(targets[0], RX.Goal) else None
             info, hits = self._check(targets, text)
@@ -12966,7 +12979,7 @@ class App(tk.Tk):
 
         text = self._copy_at(ix, iy, cfg, quick=bool(cnt.get("items")))
         if not text:
-            return ("empty", "ERROR", RED, cant_read())
+            return ("empty", "ERROR", RED, self._cant_read())
         info, hits = look(text)
         cls = info["item_class"]
         if not info.get("described", info["advanced"]) and not cnt.get("warned"):
@@ -13264,7 +13277,7 @@ class App(tk.Tk):
                 try:
                     text = self._copy_item(cfg)
                     if not text:
-                        self.q.put(("status", "ERROR", RED, cant_read()))
+                        self.q.put(("status", "ERROR", RED, self._cant_read()))
                         return
                     if goal:
                         self._rx_tested(goal, text)

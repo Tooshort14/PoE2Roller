@@ -128,6 +128,17 @@ with tempfile.TemporaryDirectory() as d:
     finally:
         KY.folders = real
 check(all(isinstance(f, str) and "Path of Exile 2" in f for f in KY.folders()) and len(KY.folders()) >= 2, KY.folders())
+# ---- a keyboard without Latin letters (Russian, Greek, Hebrew...): Windows finds no key for "c" then, and pyautogui pressed Alt, Ctrl and Shift
+# instead of C (a player's report, 24 Dec 2026: "the program just presses Alt"). The key is there all the same, it only prints another letter
+for gone in (-1, 0xFFFF):                         # how Windows' "no such key" can come back
+    m = {"c": gone, "v": gone, "a": gone, "f": gone, "z": gone, "1": 0x31, "/": gone, "ctrl": 0x11, "enter": 0x0D, "é": gone, "home": None}
+    check(KY.fill_keys(m) == ["a", "c", "f", "v", "z"], m)
+    check((m["c"], m["v"], m["a"], m["f"], m["z"]) == (0x43, 0x56, 0x41, 0x46, 0x5A), m)
+    check((m["1"], m["/"], m["ctrl"], m["enter"], m["é"], m["home"]) == (0x31, gone, 0x11, 0x0D, gone, None), ("the rest stays", m))
+m = {"c": 0x43, "i": 0xDE, "a": 0x51}             # a keyboard that has the letter, wherever it is: Windows knows best
+check(KY.fill_keys(m) == [] and m == {"c": 0x43, "i": 0xDE, "a": 0x51}, m)
+check(KY.fill_keys(None) == [] and KY.fill_keys({}) == [], "no list")
+
 src = open(os.path.join(ROOT, "poe2_keys.py"), encoding="utf-8").read()
 check(not re.search(r"\bopen\([^)]*[\"'][wax+]", src) and "write" not in src.split('"""', 2)[2], "nothing in there can change the game's file")
 print(ok, "checks passed")

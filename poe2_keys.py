@@ -88,6 +88,16 @@ def in_the_way(shift, text=None):
     return out
 
 
+def fill_keys(mapping):
+    """Gives the letters a key in pyautogui's list (changed in place) and returns the ones that had none. pyautogui asks Windows once, at the
+    start, which key prints "c". With a Russian, Greek or Hebrew keyboard no key does: it then pressed Alt, Ctrl and Shift instead, and no item
+    was ever copied. The game goes by the key itself, which has the same number on every keyboard: the capital letter's."""
+    missing = [c for c in "abcdefghijklmnopqrstuvwxyz" if (mapping or {}).get(c) is not None and mapping[c] & 0xFF == 0xFF]
+    for c in missing:
+        mapping[c] = ord(c.upper())
+    return missing
+
+
 def words(found):
     """"Dodge/Sprint is on Shift and Chat is on Shift + Control"."""
     parts = [f"{name} is on {key}" for name, key in found]
