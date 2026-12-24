@@ -98,6 +98,28 @@ jobs:
             echo "::warning::Couldn't list the Safe exe's contents to check for pyautogui."
           fi
           git checkout -- poe2_edition.py
+      - name: Try both exes (they start and stay up, and the damage check gives Path of Building's numbers)
+        if: steps.ver.outputs.new == 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force try | Out-Null
+          foreach ($n in "RollsOfExile", "RollsOfExile-Safe") {
+            New-Item -ItemType Directory -Force "try/$n" | Out-Null
+            Copy-Item "dist/$n.exe" "try/$n/$n.exe"
+            $p = Start-Process -FilePath "try/$n/$n.exe" -PassThru
+            Start-Sleep -Seconds 30
+            if ($p.HasExited) { Write-Host "$n.exe closed by itself ($($p.ExitCode))"; exit 1 }
+            $w = Get-Process -Name $n | Where-Object { $_.MainWindowTitle }
+            if (-not $w) { Write-Host "$n.exe shows no window"; exit 1 }
+            Write-Host "$n.exe is up: $($w.MainWindowTitle)"
+            Get-Process -Name $n | Stop-Process -Force
+            Start-Sleep -Seconds 2
+            $log = Get-ChildItem -Path "try/$n", "$env:APPDATA", "$env:LOCALAPPDATA" -Filter errors.log -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "Exile|Roller|try" }
+            if ($log) { Get-Content $log[0].FullName; exit 1 }
+            python tools/try_engine.py "try/$n/$n.exe"
+            if ($LASTEXITCODE -ne 0) { Write-Host "$n.exe: the damage check doesn't work"; exit 1 }
+          }
+          Remove-Item -Recurse -Force try
       - name: Checksum
         if: steps.ver.outputs.new == 'true'
         shell: pwsh
