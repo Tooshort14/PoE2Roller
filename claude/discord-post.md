@@ -5,7 +5,7 @@ The owner's fixed text for every announcement (23 Dec 2026). Only the part betwe
 ```
 :game_die: Rolls of Exile (formerly PoE2 Roller) – your crafting buddy for PoE2. Same app, new name: just click Update.
 
-Suggestions, questions or issues: post below, or if you don't feel comfortable messaging in this environment, PLEASE feel free to DM me.
+:speech_balloon: **Suggestions, questions or issues?** Post them below. Not comfortable posting here? PLEASE feel free to DM me!
 
 Two editions
 • Safe: zero automation. It never clicks, presses keys or moves your mouse. It's the lowest-risk way to use it, but GGG never approves third-party tools, so no tool can promise you won't be banned.
