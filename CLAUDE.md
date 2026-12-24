@@ -121,7 +121,7 @@ Read these when the task needs them:
 | Game patch, rebuilding data | `.claude/skills/patch-day/SKILL.md` (the owner types `/patch-day`) |
 | Roll weights | `claude/project-notes.md`: search "Roll weights" |
 | Releases, updater, the PC test setup | `claude/project-notes.md`: search "Releases", "Updater", "claude_test" |
-| A Discord announcement | `claude/discord-post.md`: the text that every post starts and ends with |
+| A Discord announcement | `claude/discord-post.md`: the fixed text, and where the patch notes go |
 | Finding orbs on screen, lessons from the PoE1 app | `claude/roller-handoff.md` |
 
 ## Keeping this file useful
