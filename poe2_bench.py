@@ -519,7 +519,8 @@ def pays(prices, volumes=None):
         if made in groups:
             can = [prices[n] for n in groups[made]]
             if len(can) >= 3:
-                sold = sum(prices[n] for n in groups[made] if volumes.get(n, LITTLE) >= LITTLE) / len(can)     # the rarely sold ones as if worth nothing
+                # the rarely sold ones as if worth nothing, and those of which only their own sales aren't known
+                sold = sum(prices[n] for n in groups[made] if not volumes or (volumes.get(n) or 0) >= LITTLE) / len(can)
                 worth = sum(can) / len(can)
                 out.append(Pay(name, made, cost, worth, len(can), sum(1 for p in can if p < cost), volumes.get(low), worth > cost >= sold))
         elif made and made.lower() in prices:

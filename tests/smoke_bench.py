@@ -212,5 +212,7 @@ E = {f"greater essence of {x}": .05 for x in "abcdefghij"}; E["greater essence o
 V = {k: 300.0 for k in E}; V["greater essence of gold"] = .1
 r = {x.goes_in: x for x in BN.pays(E, V)}["Greater Essence of A"]
 check(r.gain > 1.7 and r.thin and r.loses == 10, vars(r))
+part = {k: 300.0 for k in E}; del part["greater essence of gold"]
+r = {x.goes_in: x for x in BN.pays(E, part)}["Greater Essence of A"]; check(r.thin, "how much of the dear one is sold isn't known, of the others it is: say so")
 check(not {x.goes_in: x for x in BN.pays(E, {})}["Greater Essence of A"].thin and not {x.goes_in: x for x in BN.pays(E, {k: 300.0 for k in E})}["Greater Essence of A"].thin, "not said when it isn't known, or sells well")
 print(count, "checks passed")

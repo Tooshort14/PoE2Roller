@@ -72,6 +72,11 @@ def _name(name):
     return NAMES.get(name) or name.replace("_", " ")
 
 
+def slots(found):
+    """Of what in_the_way found, the skill slots: only those can be empty, and then they do nothing."""
+    return [f for f in found if f[0].startswith(("Use Bound Skill", "Use Temp Bound Skill"))]
+
+
 def in_the_way(shift, text=None):
     """[(setting, key)] in the game's words, for example ("Dodge/Sprint", "Shift"): what the app's copy keys set off. shift: the copy with
     Shift held. Only what the file says: a skill slot can be empty, and without the file nothing is known. text: instead of the file."""

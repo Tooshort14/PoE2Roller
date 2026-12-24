@@ -94,12 +94,12 @@ def edge(box, w, step=3):
 
 
 class Line:
-    """The points of the line and how red each is with and without the light. After an orb a golden glow lies over the item for 0.4 s: the points stay
-    below 100 of 255 without the light, and at 224 with it."""
+    """The points of the line and how red each is with the light: 224 of 255 on the owner's screen, and never under 200. Without it a point is at 15,
+    after an orb up to 100 (a golden glow lies over the item for 0.4 s), and while an orb is in hand it goes up and down between 83 and 153: the game
+    shows that way what the orb can be used on. So the limit is close to the light, not in the middle."""
 
     def __init__(self, spots, lit, grey):
-        self.spots = [(s + 2, grey[s + 2] + .6 * (lit[s + 2] - grey[s + 2]), grey[s + 2] + .5 * (lit[s + 2] - grey[s + 2])) for s in spots
-                      if lit[s + 2] - grey[s + 2] >= 50]
+        self.spots = [(s + 2, .86 * lit[s + 2], .78 * lit[s + 2]) for s in spots if lit[s + 2] - grey[s + 2] >= 50]
 
     def read(self, raw):
         """"lit", "grey", or "" when it isn't clear."""

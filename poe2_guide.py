@@ -1395,14 +1395,14 @@ def _rank(step):
 
 def as_made(item, pool, n, seed=5):
     """n copies of an item as a craft leaves it: none, one, two ... random unwanted mods next to its own, in turn, up to a full item. What
-    crafting on it costs has to count them. (Tried on a cap with three stats: 19 Divine Orbs of extra work this way, 17 from the items its
-    own craft really made, 14 from a clean one, 23 from full ones.)"""
+    crafting on it costs has to count them. A few hundred: with a dozen the answer moved by a tenth. (Tried on a cap with three stats: 18 Divine
+    Orbs of extra work this way, 17 from the items its own craft really made, 14 from a clean one, 23 from full ones.)"""
     out, sim = [], Sim(pool, random.Random(seed))
     free = max(0, sum(pool.slots.values()) - len(item["mods"]))
     for i in range(n):
         x = clone(item)
         for _ in range(i % (free + 1)):
-            if not sim.draw(x, list(pool.slots), 0):
+            if not sim.draw(x, open_sides(x, pool), 0):
                 break
         out.append(x)
     return out

@@ -679,6 +679,9 @@ def buy_known(p):
     return bool(p) and p.get("buy") is not None and p.get("sellers", 0) >= MIN_SELLERS
 
 
+COUNTING = "24 Dec 2026"          # part of every saved price: a new date when prices are worked out another way, and the old ones are asked for again
+
+
 def upgrade_known(p):
     """Crafting on the item of an earlier stage, with everything it takes priced."""
     up = (p or {}).get("up")

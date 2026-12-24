@@ -24,6 +24,10 @@ bgrx = lambda rgb: b"".join(bytes((rgb[i + 2], rgb[i + 1], rgb[i], 0)) for i in 
 grey0, lit0 = bgrx(shots[0][3]), bgrx(shots[looks][3])
 line = FM.Line([4 * i for i in range(n)], lit0, grey0)
 check(all(line.read(bgrx(s)) == ("lit" if is_lit else "grey") for is_lit, _o, _ms, s in shots), "every one of the 168 looks is read right, also through the glow")
+# with an orb in hand the edge of an item pulses, also without a match: red 83 to 153 of 255 in the owner's game (the light: 200 and more)
+for red in (83, 110, 138, 153):
+    check(line.read(bytes((red - 10, red - 8, red, 0)) * n) == "grey", ("the pulse isn't the light", red))
+check(line.read(bytes((115, 175, 204, 0)) * n) == "lit", "a light that is a little darker")
 half = bgrx(shots[0][3])[:4 * (n // 2)] + bgrx(shots[looks][3])[4 * (n // 2):]
 check(line.read(half) == "" and line.read(bytes(4 * n)) in ("", "grey"), "half and half: not sure")
 
@@ -136,6 +140,7 @@ class Screen:
         elif ks == ("ctrl", "v") and s.focus: s.search = clip["t"]; s.searches.append(s.search)
     def press(s, k):
         if k == "enter": s.focus = False
+        if k == "delete" and s.focus: s.search = ""
     def lit(s):
         return bool(s.search) and not s.inventory and RX.Search(s.search).matches(s.text())
     def grab(s, box):
@@ -148,7 +153,8 @@ class Screen:
             if l <= x < r and t <= y < b: rows[y - t][(x - l) * 4:(x - l) * 4 + 3] = col
         x1, y1, x2, y2 = CELL
         glow = Clock.now < s.glow_until
-        col = GOLD if s.lit() else (bytes((40, 80, 90)) if glow else bytes((15, 33, 15)))
+        red = 83 + int(70 * abs((Clock.now / .65) % 2 - 1)) if s.held else 90 if glow else 15        # it pulses while an orb is in hand
+        col = GOLD if s.lit() else bytes((red // 2, max(33, red - 8), red))
         for x in range(x1, x2 + 1): put(x, y1, col); put(x, y2, col)
         for y in range(y1, y2 + 1): put(x1, y, col); put(x2, y, col)
         if s.at == ITEM and not s.lifted and Clock.now >= s.gone_until:          # the item's box: a line of "letters" for each line of the text
@@ -201,6 +207,7 @@ check(end == ("MATCH FOUND", 30, 30), (end, run.log, run.text))
 check(GAME.copies < slow_copies / 3, ("it hardly copies", GAME.copies, slow_copies))
 check(GAME.searches[0] == '"r .(heavy)."' and GAME.searches[-1] == '"r .(merciless)."', GAME.searches)
 check(any("Fast mode is on" in l for l in run.log) and run.counts[-1] == 30, run.log)
+t0 = Clock.now; run(Screen(hits=(24,))); one = Clock.now - t0; t0 = Clock.now; run(Screen(hits=(4,))); check((one - (Clock.now - t0)) / 20 < .16, ("seconds an orb", (one - (Clock.now - t0)) / 20))
 for hit in (1, 2, 3, 26, 27):                                                     # the first orbs, and around the look it takes every 25 orbs
     check(run(Screen(hits=(hit,))) == ("MATCH FOUND", hit, hit), (hit, run.log))
 check(run(Screen(hits=(0,)))[0:2] == ("MATCH FOUND", 0) and not GAME.searches, "it had it already: not even a search")
@@ -237,6 +244,7 @@ g.grab = jolt
 check(run(g) == ("MATCH FOUND", 15, 15), (run.text, run.log))
 # where it can't work the run goes on as before, and says why
 check(run(Screen(hits=(6,), inventory=True)) == ("MATCH FOUND", 6, 6) and any("has to be in your stash" in l for l in run.log), run.log)
+check(GAME.search == "", ("the search box is empty again: his stash isn't grey", GAME.search))
 check(run(Screen(hits=(6,), blind=True)) == ("MATCH FOUND", 6, 6) and any("Fast mode is off" in l for l in run.log), run.log)
 check(run(Screen(hits=(6,)), keep_orb=False) == ("MATCH FOUND", 6, 6) and not GAME.searches, "without the orb in hand there is no Fast mode")
 # somebody changes the search in the middle of the run: the item doesn't light up any more. Found at the next look, 25 orbs later at most
@@ -274,5 +282,14 @@ for on, dry, keys, want in ((False, False, [], False), (True, False, [], True), 
     a.vars["fast"].set(on); a.vars["keep_orb"].set(False); a.vars["dry_run"].set(dry); busy[:] = keys
     a._launch(); check(started["cfg"]["fast"] is want, (on, dry, keys, started["cfg"]["fast"]))
     if want: check(started["cfg"]["keep_orb"], "Fast mode holds the orb")
+# a skill slot on Shift can be empty, and the game's file doesn't say so: the player can. A dodge on Shift is never empty
+slot, dodge = ("Use Bound Skill 4", "Shift"), ("Dodge/Sprint", "Shift")
+check(m.KY.slots([slot, dodge]) == [slot], m.KY.slots([slot, dodge]))
+a.vars["fast"].set(True); a.vars["dry_run"].set(False)
+for keys, empty, want in (([slot], False, False), ([slot], True, True), ([slot, dodge], True, False), ([dodge], True, False), ([], False, True)):
+    busy[:] = keys; a.vars["shift_empty"].set(empty); said = len(a.log_lines); a._launch(); told = " ".join(a.log_lines[said:])
+    check(started["cfg"]["fast"] is want and started["cfg"]["keep_orb"] is want, (keys, empty, started["cfg"]))
+    check(("is empty" in told) == (keys == [slot] and not empty) and ("Dodge/Sprint" in told) == (dodge in keys), (keys, empty, told))
+check(m.DEFAULTS["shift_empty"] is False, "nobody is taken by surprise")
 m.threading.Thread = old
 print(ok, "checks passed")

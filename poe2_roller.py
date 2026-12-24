@@ -368,6 +368,7 @@ DEFAULTS = {
     "item_x": 0, "item_y": 0,        # the item being crafted
     "max_chaos": 100,                # most Chaos Orbs one run may use
     "stall_limit": 3,                # stop after this many uses in a row change nothing
+    "shift_empty": False,            # the player says that his skill slot on Shift is empty: the game's file only tells the key
     "fast": False,                   # Chaos spam: the stash search's light says when an orb hit, see poe2_fast
     "keep_orb": False,               # Chaos spam: one right-click, then hold Shift so that the orb stays on the cursor
     "aim_ms": 30,                    # wait before each click: the mouse has to rest on the orb or item
@@ -2135,6 +2136,11 @@ class App(tk.Tk):
                variable=self.vars["fast"]).grid(row=6, column=0, columnspan=7, sticky="w", pady=(6, 0))
         tk.Label(f2, text="Higher ban risk. The item has to be in your stash.", bg=CARD, fg=ACCENT,
                  font=("Segoe UI", 9)).grid(row=7, column=0, columnspan=7, sticky="w", padx=(24, 0))
+        self.shift_row = tipped(f2, ttk.Checkbutton, "In the game, a skill slot is on your Shift key. With a skill in it, holding Shift would use the skill "
+                                                     "and close your stash, so the app doesn't hold Shift. The game doesn't tell the app whether the "
+                                                     "slot is empty. If it is, tick this.",
+                                text="My skill slot on Shift is empty", variable=self.vars["shift_empty"])
+        self._shift_slot(KY.in_the_way(True))
 
         ctl = tk.Frame(left, bg=BG)
         ctl.pack(fill="x")
@@ -4170,6 +4176,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 note.append("best one hardly sells")
             elif r.traded is not None and r.traded < BN.LITTLE:
                 note.append("little traded")
+            elif r.traded is None and self.book.volumes:
+                note.append("sales unknown")
             tv.insert("", "end", values=(r.goes_in, r.comes_out[:1].upper() + r.comes_out[1:], PR.fmt_div(r.cost, cpd, epc), PR.fmt_div(r.worth, cpd, epc),
                                          "+" + PR.fmt_div(r.gain, cpd, epc), ", ".join(note)))
 
@@ -8080,11 +8088,18 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return
         rows[index]["floor"] = int(floor)
         self.vars["g_targets"].set(json.dumps(rows))
-        lvl, why = self._g_auto_ilvl()
         item = self._pb_current_item()
+        if item is not None:                             # first: the build item's own level goes by its saved floors
+            fl = self._pb_floors_all()
+            fl[self._pb_key(item)] = {f"{(r.get('affix') or '').lower()}|{r['family']}": int(r["floor"])
+                                      for r in rows if r.get("floor")}
+            self.vars["pb_floors"].set(json.dumps(fl))
+        lvl, why = self._g_auto_ilvl()
+        later = ""
         if item is not None and self._pb_later(item) is not None:            # a later stage crafts on it: it needs that level, too
             plan = self._pb_targets(item)
-            lvl, why = (plan["ilvl"], None) if plan and plan["ilvl"] > lvl else (lvl, why)
+            if plan and plan["ilvl"] > lvl:
+                lvl, why, later = plan["ilvl"], None, plan["later"]
         self.vars["g_ilvl"].set(lvl)
         for r in rows:                                   # keep the saved depths in step for older code paths
             k = self._g_row_floor(r)
@@ -8092,12 +8107,6 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if k and f:
                 r["depth"] = max(1, f.depth_at(k, lvl))
         self.vars["g_targets"].set(json.dumps(rows))
-        item = self._pb_current_item()
-        if item is not None:
-            fl = self._pb_floors_all()
-            fl[self._pb_key(item)] = {f"{(r.get('affix') or '').lower()}|{r['family']}": int(r["floor"])
-                                      for r in rows if r.get("floor")}
-            self.vars["pb_floors"].set(json.dumps(fl))
         self._save_config(quiet=True)
         self.g_routes = None
         fam = self._g_fam(self.vars["g_class"].get(), self.vars["g_base"].get(), why.get("affix"),
@@ -8105,6 +8114,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         need = (PC.tier_lines(fam, self._g_row_floor(why) or 1, lvl, self.extra.names, "low") or [""])[0] if fam \
             else ""
         self.g_status.config(text=f"Item level {lvl}: " + (
+            f"the {later} can be crafted on it." if later else
             f"the lowest that rolls every tier you picked ({need or self._g_fam_label(why)} needs it)." if fam else
             f"the lowest {self.vars['g_base'].get()} drops at.") + " You can still change it. Then Find routes.",
             fg=MUTED)
@@ -8128,6 +8138,18 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return None
         item = items[self.pb_sel]
         return item if item.base == self.vars["g_base"].get() else None
+
+    def _pb_planned(self):
+        """(build item, its plan) when the planner holds exactly that item's stats at its item level, else None: other stats on the same base, a pasted
+        share code or another item level are something else, and their price isn't the build item's."""
+        item = self._pb_current_item()
+        plan = self._pb_targets(item) if item is not None else None
+        same = lambda rows: sorted((r["affix"].lower(), r["family"], int(r.get("floor") or 0), 0 if r.get("floor") else int(r.get("depth") or 0),
+                                    r.get("group") or "") for r in rows)
+        try:
+            return (item, plan) if plan and same(plan["targets"]) == same(self._g_rows()) and int(self.vars["g_ilvl"].get()) == plan["ilvl"] else None
+        except (KeyError, TypeError, ValueError):
+            return None
 
     def _pb_key(self, item):
         """A build item's key for saved floors, prices and Done ticks: stage | slot | name | base."""
@@ -8226,7 +8248,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                      if id(it) in ups and ups[id(it)][1] is item), None)
 
     def _pb_start(self, item, pool):
-        """An earlier build item as it is when it's ready, a dozen of them: each stat at the lowest tier that was good enough for it, and from no
+        """An earlier build item as it is when it's ready, 240 of them: each stat at the lowest tier that was good enough for it, and from no
         unwanted mods to every other slot full of them (a craft can end with any number). None when one of its stats isn't in this pool."""
         plan = self._pb_targets(item)
         out = dict(GD.new_item(), rarity="rare")
@@ -8247,7 +8269,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 else:
                     return None
             out["mods"].append(mod)
-        return GD.as_made(out, pool, 12)
+        return GD.as_made(out, pool, 240)
 
     def _pb_worth(self, item):
         """What another one of a build item costs, in Divine Orbs, or None when that isn't known: crafted, bought, or the item before it and the
@@ -8317,7 +8339,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     @staticmethod
     def _pb_sig(plan):
         """What a price was worked out for: the base, item level and floors. A price for other floors is stale."""
-        return json.dumps([plan["base"], plan["ilvl"], sorted((t["affix"], t["family"], t.get("floor") or 0,
+        return json.dumps([PC.COUNTING, plan["base"], plan["ilvl"], sorted((t["affix"], t["family"], t.get("floor") or 0,
                                                                t.get("depth") or 0) for t in plan["targets"])])
 
     def _pb_price_of(self, item):
@@ -8511,7 +8533,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return
         item = self._pb_current_item()
         plan = self._pb_targets(item) if item is not None else None
-        if plan is None or not R.get("cheapest"):
+        if plan is None or not R.get("cheapest") or R.get("plan", self._pb_sig(plan)) != self._pb_sig(plan):
             return
         r = R[self._g_best_key(R)]
         allp = self._pb_json("pb_prices", {})
@@ -9744,6 +9766,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         ess = getattr(self, "_g_ess", None)
         if ess is None:
             ess = self._g_essences()
+        planned = self._pb_planned()
+        plan_sig, later = (self._pb_sig(planned[1]), planned[1]["later"]) if planned else (None, "")
         self.g_find_btn.state(["disabled"])
         self.g_status.config(text="Working out routes...", fg=MUTED)
         self._g_seq = getattr(self, "_g_seq", 0) + 1
@@ -9760,9 +9784,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if look_base or look_part:
                 self.after(0, lambda: seq == self._g_seq and self.g_status.config(
                     text="Checking base prices on the trade site...", fg=MUTED))
+                # a base below the level that the later item needs could never become it: then only this level counts
                 bx, px, note = self._g_trade_bases(cls, base, ilvl, pool, hard0 if look_part else None,
-                                                   want_base=look_base, need=GD.needed_ilvl(goal, pool),
-                                                   goal=goal)
+                                                   want_base=look_base, need=None if later else GD.needed_ilvl(goal, pool),
+                                                   goal=None if later else goal)
+                if later:
+                    notes.append(f"Item level {ilvl} or higher: the {later} is crafted on it.")
                 if note:
                     notes.append(note)
                 base_unknown = look_base and bx is None
@@ -9804,7 +9831,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                     essences=ess, allowed=allowed)
                     if lo:
                         R["lowil"], R["lowil_info"] = lo, alt
-                R["goal"], R["pool"], R["cls"], R["base"], R["ilvl"], R["own"] = goal, pool, cls, base, ilvl, start is not None
+                R["goal"], R["pool"], R["cls"], R["base"], R["ilvl"], R["own"], R["plan"] = goal, pool, cls, base, ilvl, start is not None, plan_sig
                 R["notes"], R["base_unknown"] = notes, base_unknown
                 self.after(0, lambda: self._g_found(seq, R))
             except Exception as e:
@@ -12953,6 +12980,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         cfg["fast"] = bool(self.vars["fast"].get()) and IS_WIN and not cfg["dry_run"]
         cfg["keep_orb"] = bool(self.vars["keep_orb"].get()) or cfg["fast"]
         busy = KY.in_the_way(True) if cfg["keep_orb"] and not cfg["dry_run"] else []
+        self._shift_slot(busy)
+        if self.vars["shift_empty"].get():
+            busy = [b for b in busy if b not in KY.slots(busy)]
         cfg["keep_orb"] = cfg["keep_orb"] and not busy
         cfg["fast"] = cfg["fast"] and cfg["keep_orb"]
         self.stop_event.clear()
@@ -12979,9 +13009,17 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if busy:
             self._log(f"In the game, {KY.words(busy)}. Holding Shift for the orb would set that off and close your stash, so this run "
                       "right-clicks every orb instead. Give it another key in the game (Options > Input) to keep the orb in hand"
-                      + (", which Fast mode needs, too." if self.vars["fast"].get() else "."), ACCENT)
+                      + (", which Fast mode needs, too." if self.vars["fast"].get() else ".")
+                      + (" No skill in that slot? Then tick \"My skill slot on Shift is empty\" under the orb settings."
+                         if busy == KY.slots(busy) else ""), ACCENT)
         self.worker = threading.Thread(target=self._run, args=(cfg, targets), daemon=True)
         self.worker.start()
+
+    def _shift_slot(self, busy):
+        """Shows the "slot is empty" switch to players who have a skill slot on Shift."""
+        row = self.__dict__.get("shift_row")
+        if row is not None and busy and KY.slots(busy):
+            row.grid(row=8, column=0, columnspan=7, sticky="w", pady=(6, 0))
 
     def stop(self):
         if self._countdown_job:
@@ -13676,7 +13714,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     # ---------- Fast mode: the stash search says when an orb hit (poe2_fast) ----------
     def _type_search(self, text):
-        """Put a text into the search box of the open stash: Ctrl+F, all, paste, Enter."""
+        """Put a text into the search box of the open stash: Ctrl+F, all, paste, Enter. "" empties it."""
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
         pyperclip.copy(text)
@@ -13684,7 +13722,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         pyautogui.hotkey("ctrl", "f")
         self._sleep(80)
         pyautogui.hotkey("ctrl", "a")
-        pyautogui.hotkey("ctrl", "v")
+        if text:
+            pyautogui.hotkey("ctrl", "v")
+        else:
+            pyautogui.press("delete")
         self._sleep(40)
         pyautogui.press("enter")
         self._sleep(350)                              # the light follows in a frame or two; the paste can take a moment
@@ -13694,7 +13735,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         and the run goes on as always."""
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
+        typed = False
         def off(why):
+            if typed:
+                self._type_search("")                 # or his whole stash stays grey
             self.q.put(("log", f"Fast mode is off for this run: {why}. It goes on the normal way.", ACCENT))
         raw = self._raw(text)
         if goal:
@@ -13714,6 +13758,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         try:
             box, shots = fast.around(x, y, rect), []
             for words in (own, FM.NOTHING):
+                typed = True
                 self._type_search(words)
                 shots.append(fast.picture(box))
             if not fast.learn_line(box, *shots, x, y):

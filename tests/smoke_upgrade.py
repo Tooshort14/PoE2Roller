@@ -86,6 +86,8 @@ job = a._pb_job(late)
 starts = job["up"]["start"]
 start = starts[0]
 own = len(a._pb_targets(early)["targets"])
+caps = job["up"]["pool"].slots
+check(len(starts) >= 200 and all(sum(1 for q in x["mods"] if q[5] == s) <= caps[s] for x in starts for s in caps), "a few hundred of them, and none has more prefixes or suffixes than it can hold")
 check(len(starts) >= 12 and {len(x["mods"]) for x in starts} == set(range(own, 7)), ("a finished item has none, some or only unwanted mods in its other slots", [len(x["mods"]) for x in starts]))
 wanted = {t["family"] for t in a._pb_targets(early)["targets"]}
 check(all(wanted <= {q[0] for q in x["mods"]} and len({g for q in x["mods"] for g in q[4]}) == sum(len(q[4]) for q in x["mods"]) for x in starts), "its own stats are on all of them, and no mod group twice")
@@ -140,6 +142,36 @@ a.vars["g_base"].set(late.base); a.pb_sel = a.pb.stage("Early maps").items.index
 fake = {"cheapest": res(30.0, 10, 10, [3.0] * 10, {"Exalted Orb": 10})}; a._g_best_key = lambda R: "cheapest"
 a._pb_store_planner(dict(fake, own=True)); check(a._pb_price_of(late)["craft"] == was, "from your own item: not stored")
 a._pb_store_planner(dict(fake)); check(a._pb_price_of(late)["craft"] == 3.0, "from a white base: stored")
+# the planner's price belongs to a build item only while the planner holds exactly that item's stats: not after other stats, a share code, another level
+a.vars["pb_stage"].set("Early maps"); a._pb_pick(a.pb.stage("Early maps").items.index(late)); sig = a._pb_sig(a._pb_targets(late))
+check(a._pb_planned() is not None and a._pb_planned()[0] is late, "just loaded")
+rows = json.loads(a.vars["g_targets"].get()); a.vars["g_targets"].set(json.dumps(rows[:1])); check(a._pb_planned() is None, "other stats")
+a.vars["g_targets"].set(json.dumps(rows)); check(a._pb_planned() is not None, "the same again")
+lv = a.vars["g_ilvl"].get(); a.vars["g_ilvl"].set(int(lv) - 20); check(a._pb_planned() is None, "another item level"); a.vars["g_ilvl"].set(lv)
+a._pb_store_planner(dict(fake, cheapest=res(90.0, 10, 10, [9.0] * 10, {"Exalted Orb": 10}), plan=None)); check(a._pb_price_of(late)["craft"] == 3.0, "a search for something else")
+a._pb_store_planner(dict(fake, plan=sig)); check(a._pb_price_of(late)["craft"] == 3.0, "the search for it")
+# prices worked out by an older version (another way of counting) aren't shown any more
+old = a._pb_json("pb_prices", {}); k = a._pb_key(late); old[k] = dict(old[k], sig=json.dumps(json.loads(sig)[1:])); keep = a.vars["pb_prices"].get()
+a.vars["pb_prices"].set(json.dumps(old)); check(a._pb_price_of(late) is None and json.loads(sig)[0] == PC.COUNTING, "an old price"); a.vars["pb_prices"].set(keep)
+# a base below the level the later item needs is never offered, however cheap: it could not become that item
+a.vars["pb_stage"].set("Campaign"); a._pb_pick(a.pb.stage("Campaign").items.index(early)); got = {}
+real_tb, a._g_trade_bases = a._g_trade_bases, lambda *x, **k: got.update(k) or (None, None, "")
+real_pb = a._pb_targets; high = {"on": True}
+def lifted(item, least=None):
+    p = real_pb(item, least)
+    if not p or item is not early or least is not None: return p
+    return dict(p, ilvl=max(p["ilvl"], 80), later="helmet of Late maps") if high["on"] else dict(p, later="")
+a._pb_targets = lifted; a.vars["g_ilvl"].set(a._pb_targets(early)["ilvl"]); a.vars["g_start"].set("base"); a.vars["g_base_price"].set("0"); a._g_prices = lambda: {"sovereign iron": 1.0, "chaos orb": .01}
+real_br, m.GD.best_routes = m.GD.best_routes, lambda *x, **k: {}
+a._g_find(); check(got.get("need", 0) is None and got.get("goal", 0) is None, ("only bases of the level it needs", got))
+high["on"] = False; a.vars["g_ilvl"].set(a._pb_targets(early)["ilvl"]); got.clear(); a._g_find(); check(got.get("goal") is not None, ("nothing later: cheaper bases are fine", got, a.g_status.cget("text"), a.vars["g_base_price"].get(), a.vars["g_start"].get()))
+a._g_trade_bases, a._pb_targets, m.GD.best_routes = real_tb, real_pb, real_br
+# other floors in the planner: the item level follows them at once
+a.vars["pb_stage"].set("Early maps"); a._pb_pick(a.pb.stage("Early maps").items.index(late)); rows = a._g_rows()
+for i, r in enumerate(rows):
+    if a._g_row_floor(r): a._g_set_floor(i, 99 if False else len(a._g_fam(a.vars["g_class"].get(), a.vars["g_base"].get(), r["affix"], r["family"]).tiers))
+check(int(a.vars["g_ilvl"].get()) == a._pb_targets(late)["ilvl"], (a.vars["g_ilvl"].get(), a._pb_targets(late)["ilvl"]))
+a.vars["pb_floors"].set("{}")
 # starting here: what is unknown stays named
 rows_ = [("A", P(craft=2.0, bad=3.0, up=U(cost=.5)), False), ("B", None, False)]
 check(m.App._pb_alone(rows_)["unknown"] == ["B"] and abs(m.App._pb_alone(rows_)["mix"] - 2.0) < 1e-9, m.App._pb_alone(rows_))
