@@ -204,10 +204,11 @@ def finishes(counts, n_listings, room, groups_taken=()):
     return out
 
 
-def verdict(cost, bad, sell, sellers, unknown=()):
+def verdict(cost, bad, sell, sellers, unknown=(), own=False):
     """("worth"/"gamble"/"no"/"unknown", reason). cost and bad: one finished item's average and unlucky (9 in 10 cost
     less) cost, in Divine Orbs; bad None = too swingy to bound. sell: what the finished item sells for (average of the
-    cheapest sellers); sellers: how many. unknown: what has no price. Never guesses: a missing number is unknown."""
+    cheapest sellers); sellers: how many. unknown: what has no price. own: the costs include what your item sells for now (instead of crafting
+    you could sell it). Never guesses: a missing number is unknown."""
     if sell is None or sellers < MIN_SELLERS:
         return "unknown", (f"only {sellers} seller{'s' if sellers != 1 else ''} of a finished one: not a market price"
                            if sell is not None else "nobody sells a finished one")
@@ -218,11 +219,20 @@ def verdict(cost, bad, sell, sellers, unknown=()):
             return "no", f"it sells for less than the priced part of the craft ({', '.join(unknown)} has no price)"
         return "unknown", f"{', '.join(unknown)} has no price"
     if bad is not None and sell > bad:
-        return "worth", "it sells for more than even an unlucky craft costs"
+        return "worth", f"it sells for more than {'your item plus even an unlucky craft' if own else 'even an unlucky craft costs'}"
+    if sell > cost and own:
+        return "gamble", "it sells for more than your item plus an average craft, but " + (
+            "not an unlucky one" if bad is not None else "some crafts cost far more")
     if sell > cost:
         return "gamble", ("it sells for more than the average cost, but an unlucky craft costs more" if bad is not None
                           else "it sells for more than the average cost, but some crafts cost far more")
-    return "no", "an average craft costs more than it sells for"
+    return "no", "you'd get more by selling it as it is" if own else "an average craft costs more than it sells for"
+
+
+def best_finish(finishes):
+    """The one to show first: worth it before a gamble before not worth it before unknown, then what is left over."""
+    order = {"worth": 0, "gamble": 1, "no": 2, "unknown": 3}
+    return min(finishes, key=lambda f: (order[f["verdict"][0]], (f.get("cost") or 0) - (f.get("sell") or 0)))
 
 
 VERDICT_TEXT = {"worth": "Worth crafting", "gamble": "A gamble", "no": "Not worth it", "unknown": "Unknown"}

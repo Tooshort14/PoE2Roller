@@ -101,6 +101,11 @@ check(asked == ["Doom Loop", "Gale Turn"] and not a.ap_busy, ("only those worth 
 by = {row["name"]: row for row in a.sc_rows}
 text, color = a._sc_market(by["Doom Loop"])
 check("Worth crafting" in text and "8 sellers" in text and "≈ 2.0 div" in text and "about" not in text and color == m.GREEN, text)
+fin = lambda key, why, **k: dict({"verdict": (key, why), "cost": 24.8, "bad": 50.0, "value": 10.0, "sell": 20.0, "sellers": 6, "unknown": [], "add": []}, **k)
+text, _c = a._sc_market({"market": {"finishes": [fin("no", "x"), fin("worth", "y", sell=90.0)]}})
+check(text.startswith("Worth crafting") and "14.8 div" in text and "40.0 div" in text and "10.0 div" in text and "24.8" not in text, ("the better of the two; the item's own value apart", text))
+text, _c = a._sc_market({"market": {"finishes": [fin("unknown", "your item has no price", unknown=["your item"], value=None)]}})
+check(text == "Unknown: your item has no price.", text)
 text, _c = a._sc_market(by["Gale Turn"]); check("too few to learn" in text and "Worth" not in text, text)
 check(a._sc_market(by["Dire Twirl"])[0] == "", "not asked about")
 answers["Doom Loop"] = {"error": "The trade site is busy (wait 60 s).", "finishes": []}; asked.clear(); a._sc_ask()

@@ -2395,15 +2395,16 @@ class App(tk.Tk):
         if not out.get("finishes"):
             err = (out.get("error") or "").replace("Unknown: ", "")
             return "Unknown: " + (err[:1].lower() + err[1:] if err else "nothing came back."), MUTED
-        fin = out["finishes"][0]
+        fin = AP.best_finish(out["finishes"])
         key, why = fin["verdict"]
-        nums = []
-        if fin.get("cost") not in (None, float("inf")) and not fin.get("unknown"):
-            nums.append(f"finishing it costs {self._g_money(fin['cost'])}"
-                        + (f" (bad luck: {self._g_money(fin['bad'])})" if fin.get("bad") is not None else ""))
-        if fin.get("sell") is not None:
-            nums.append(f"sells for {self._g_money(fin['sell'])}, {fin['sellers']} seller{'s' if fin['sellers'] != 1 else ''}")
-        return f"{AP.VERDICT_TEXT[key]}: {'; '.join(nums) or why}.", self.AP_COL[key]
+        if key == "unknown" or fin.get("cost") in (None, float("inf")) or fin.get("unknown") or fin.get("sell") is None:
+            return f"{AP.VERDICT_TEXT[key]}: {why}.", self.AP_COL[key]
+        value = fin.get("value") or 0.0
+        text = f"{self._g_money(max(0.0, fin['cost'] - value))} of crafting" + (
+            f" (bad luck: {self._g_money(max(0.0, fin['bad'] - value))})" if fin.get("bad") is not None else " (bad luck: very swingy)") + (
+            f" on an item worth {self._g_money(value)}" if value else "")
+        return (f"{AP.VERDICT_TEXT[key]}: {text}; a finished one sells for {self._g_money(fin['sell'])}, {fin['sellers']} "
+                f"seller{'s' if fin['sellers'] != 1 else ''}."), self.AP_COL[key]
 
     def _sc_details(self, row):
         """The Appraise page for a scanned item: what the market said, or a new question."""
@@ -4125,13 +4126,16 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self.mk_pay_note.config(text="Refresh the prices to see it. It compares what goes into the Forgemaster's Bench with what comes out.")
             return
         self.mk_pay_note.config(text=f"{len(good)} of the {len(known)} known recipes with a price pay off. Estimates from exchange prices: they move, selling many pushes them "
-                                     "down, and the gold isn't counted. A random result counts as the average, as if each were equally likely.")
+                                     "down, and the gold isn't counted. A random result counts as the average of those with a price, as if each were equally likely."
+                                     + ("" if self.book.volumes else " How much of it is traded isn't known."))
         cpd, epc = self._rates()
         for r in good[:40]:
             note = []
             if r.loses:
                 note.append(f"{r.loses} of {r.of} results lose")
-            if r.traded is not None and r.traded < 5:
+            if r.thin:
+                note.append("only with a rarely sold one")
+            elif r.traded is not None and r.traded < BN.LITTLE:
                 note.append("little traded")
             tv.insert("", "end", values=(r.goes_in, r.comes_out[:1].upper() + r.comes_out[1:], PR.fmt_div(r.cost, cpd, epc), PR.fmt_div(r.worth, cpd, epc),
                                          "+" + PR.fmt_div(r.gain, cpd, epc), ", ".join(note)))
@@ -5930,8 +5934,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                       "most of them have. That picks what to add.\n"
                       "3. The Craft planner works out what finishing it from your item costs (average and unlucky), "
                       "and the trade site what a finished one sells for, with the number of sellers.\n"
-                      "Worth crafting = it sells for more than even an unlucky craft costs (9 in 10 cost less). "
-                      "A gamble = more than the average cost only. Too few sellers = Unknown.\n"
+                      "Worth crafting = a finished one sells for more than your item is worth now plus even an unlucky craft (9 in 10 cost "
+                      "less). A gamble = more than your item plus an average craft only. Too few sellers = Unknown.\n"
                       f"3 to 5 searches on the trade site per click, nothing else. Stat lists: {AP.WANTED_REV}, "
                       "updated each league.").pack(side="left", padx=(6, 0))
         self.ap_status = tk.Label(bar, text="", bg=BG, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left",
@@ -6213,7 +6217,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 else:
                     fin.update(cost=None, bad=None, p=0.0, uses=[])
                 fin["unknown"] = unknown
-                fin["verdict"] = AP.verdict(fin["cost"], fin["bad"], fin["sell"], fin["sellers"], unknown)
+                fin["value"] = value                     # part of cost and bad: instead of crafting you could sell it
+                fin["verdict"] = AP.verdict(fin["cost"], fin["bad"], fin["sell"], fin["sellers"], unknown, own=value is not None)
                 out["finishes"].append(fin)
         except TR.RateLimited as e:
             out["error"] = f"The trade site is busy ({e})."
@@ -6277,17 +6282,19 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                  font=("Segoe UI", 9), anchor="w").pack(fill="x", pady=(6, 4))
         grid = tk.Frame(card, bg=CARD)
         grid.pack(fill="x")
-        cost = best.get("cost")
-        cost_t = ("unknown" if cost is None or cost == float("inf") else
-                  self._g_money(cost) + (f" + {', '.join(best['unknown'])} (no price)" if best["unknown"] else "")
-                  + (f"  ·  bad run {self._g_money(best['bad'])} (9 in 10 cost less)" if best.get("bad") is not None
+        cost, value = best.get("cost"), best.get("value") or 0.0
+        sure = cost is not None and cost != float("inf")
+        cost_t = ("unknown" if not sure else
+                  self._g_money(max(0.0, cost - value)) + (f" + {', '.join(best['unknown'])} (no price)" if best["unknown"] else "")
+                  + (f"  ·  bad run {self._g_money(max(0.0, best['bad'] - value))} (9 in 10 cost less)" if best.get("bad") is not None
                      else "  ·  bad run: very swingy"))
         if best["unknown"] == ["your item"] and best.get("p"):
             cost_t += f"  ·  {best['p'] * 100:.0f}% chance per try from your item"
         sell_t = (f"{self._g_money(best['sell'])}  ·  average of the cheapest sellers, {best['sellers']} seller"
                   f"{'s' if best['sellers'] != 1 else ''}" if best["sell"] is not None else "unknown (nobody sells one)")
-        for j, (a_, b_) in enumerate((("Finishing it from your item", cost_t),
-                                      ("What a finished one sells for", sell_t), ("Sell it as it is", as_is))):
+        both = [("Your item and the crafting", self._g_money(cost))] if value and sure else []
+        for j, (a_, b_) in enumerate([("Your item as it is", as_is), ("Crafting on top of it", cost_t)] + both +
+                                     [("What a finished one sells for", sell_t)]):
             tk.Label(grid, text=a_, bg=CARD, fg=MUTED, font=("Segoe UI", 9)).grid(row=j, column=0, sticky="w",
                                                                                   pady=1)
             tk.Label(grid, text=b_, bg=CARD, fg=TEXT, font=("Segoe UI", 9), wraplength=grown(700), justify="left").grid(
@@ -6314,7 +6321,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                          font=("Segoe UI Semibold", 9)).pack(side="left")
                 nums = []
                 if fin.get("cost") not in (None, float("inf")):
-                    nums.append(f"costs {self._g_money(fin['cost'])}")
+                    nums.append(f"{self._g_money(max(0.0, fin['cost'] - (fin.get('value') or 0.0)))} of crafting")
                 if fin.get("sell") is not None:
                     nums.append(f"sells {self._g_money(fin['sell'])} ({fin['sellers']} sellers)")
                 tk.Label(row, text=f"  ·  {w2}" + (f"  ({', '.join(nums)})" if nums else ""), bg=CARD, fg=MUTED,
@@ -8040,6 +8047,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         rows[index]["floor"] = int(floor)
         self.vars["g_targets"].set(json.dumps(rows))
         lvl, why = self._g_auto_ilvl()
+        item = self._pb_current_item()
+        if item is not None and self._pb_later(item) is not None:            # a later stage crafts on it: it needs that level, too
+            plan = self._pb_targets(item)
+            lvl, why = (plan["ilvl"], None) if plan and plan["ilvl"] > lvl else (lvl, why)
         self.vars["g_ilvl"].set(lvl)
         for r in rows:                                   # keep the saved depths in step for older code paths
             k = self._g_row_floor(r)
@@ -8100,10 +8111,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _pb_floors_all(self):
         return self._pb_json("pb_floors", {})
 
-    def _pb_targets(self, item, least=0):
+    def _pb_targets(self, item, least=None):
         """What the planner would plan for a build item, without changing the planner: {cls, base, rune, ilvl, why,
         targets (g_targets rows), matches}. The player's saved floors win over the build's tiers. None when the
-        item has no stat the planner knows. least: an item level it has at least (an earlier item is crafted on)."""
+        item has no stat the planner knows. least: an item level it has at least; left out, the highest that any later stage needs that
+        crafts on this very item (made at a lower level, it could never become the later one)."""
         cls, ms, left, rune, ess = self._pb_info(item)
         if item.rarity == "unique" or not cls or not ms:
             return None
@@ -8118,6 +8130,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         floors = {(mt.side, mt.family): saved[f"{mt.side}|{mt.family}"] for _f, mt in rows
                   if f"{mt.side}|{mt.family}" in saved}
         lvl, why = PC.auto_ilvl(ms, floors, self.pool.level(cls, item.base))
+        later = ""
+        if least is None:
+            least, nxt = 0, self._pb_later(item)
+            while nxt is not None:
+                plan = self._pb_targets(nxt[1], least=0)
+                if plan and plan["ilvl"] > max(least, lvl):
+                    least, later = plan["ilvl"], f"{nxt[1].label.lower()} of {nxt[0]}"
+                nxt = self._pb_later(nxt[1])
         lvl = max(lvl, least)
         targets = []
         for f, mt in rows[:10]:
@@ -8128,7 +8148,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if len(targets) < 10 and not any(t["family"] == fam.family and t["affix"] == fam.affix for t in targets):
                 targets.append({"affix": fam.affix, "family": fam.family, "group": "Must have",
                                 "depth": len(fam.tier_names())})
-        return {"cls": cls, "base": item.base, "rune": rune, "ilvl": lvl, "why": why, "targets": targets,
+        return {"cls": cls, "base": item.base, "rune": rune, "ilvl": lvl, "why": why, "later": later, "targets": targets,
                 "matches": ms, "left": left}
 
     def _pb_warnings(self, item):
@@ -8146,11 +8166,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         later = self._pb_later(item)
         if later is not None:
             title, other = later
-            mine, theirs = self._pb_targets(item), self._pb_targets(other)
-            if mine and theirs:
-                lvl = max(mine["ilvl"], theirs["ilvl"])
-                note = (f"{title} wants the same base and stats: keep it, one craft covers both." if note else
-                        f"Keep it if it's item level {lvl} or higher: the {other.label.lower()} of {title} can be crafted on it.")
+            mine = self._pb_targets(item)                    # its item level is the one every later stage needs
+            if mine and self._pb_targets(other):
+                note = (f"{title} wants the same base and stats: make it on item level {mine['ilvl']} or higher and keep it, one craft covers both."
+                        if note else f"Make it on item level {mine['ilvl']} or higher and keep it: the {other.label.lower()} of {title} can be "
+                                     "crafted on it.")
         return out + ([note] if note else [])
 
     # ---- upgrade paths: an earlier stage's item that a later stage can craft on
@@ -8172,8 +8192,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                      if id(it) in ups and ups[id(it)][1] is item), None)
 
     def _pb_start(self, item, pool):
-        """The planner's item for an earlier build item as it is planned: each stat at the lowest tier that was good enough for it, nothing
-        else on it. None when one of its stats isn't in this pool."""
+        """An earlier build item as it is when it's ready, a dozen of them: each stat at the lowest tier that was good enough for it, and from no
+        unwanted mods to every other slot full of them (a craft can end with any number). None when one of its stats isn't in this pool."""
         plan = self._pb_targets(item)
         out = dict(GD.new_item(), rarity="rare")
         for t in plan["targets"]:
@@ -8193,7 +8213,18 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 else:
                     return None
             out["mods"].append(mod)
-        return out
+        return GD.as_made(out, pool, 12)
+
+    def _pb_worth(self, item):
+        """What another one of a build item costs, in Divine Orbs, or None when that isn't known: crafted, bought, or the item before it and the
+        work on that (which can be nothing: the item itself still isn't free)."""
+        p = self._pb_price_of(item)
+        ways = ([p["craft"]] if PC.craft_known(p) else []) + ([p["buy"]] if PC.buy_known(p) else [])
+        if PC.upgrade_known(p):
+            before = self._pb_worth(self._pb_upgrades()[id(item)][1])
+            if before is not None:
+                ways.append(before + p["up"]["cost"])
+        return min(ways, default=None)
 
     # ---- craft or buy: one planner estimate and one trade search per build item, only on the player's click
     def _pb_job(self, item):
@@ -8209,8 +8240,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             start = self._pb_start(early, up["pool"]) if up else None
             if start is not None:
                 job["up"] = {"stage": stage, "name": early.name or early.label, "sig": self._pb_sig(mine), "ilvl": up["ilvl"],
-                             "pool": up["pool"], "goal": up["goal"], "start": start, "met": up["goal"].met(start["mods"]),
-                             "worth": PC.item_choice(self._pb_price_of(early))[1]}
+                             "pool": up["pool"], "goal": up["goal"], "start": start,
+                             "met": all(up["goal"].met(x["mods"]) for x in start),
+                             "worth": self._pb_worth(early)}
         return job
 
     def _pb_goal(self, plan):
@@ -8439,7 +8471,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.pb_price_lbl.config(text="Stopping after this item...", fg=MUTED)
 
     def _pb_store_planner(self, R):
-        """Find routes ran for a build item: its best route becomes the item's craft estimate."""
+        """Find routes ran for a build item: its best route becomes the item's craft estimate. Not when it began with the player's own item:
+        that isn't what making one costs."""
+        if R.get("own"):
+            return
         item = self._pb_current_item()
         plan = self._pb_targets(item) if item is not None else None
         if plan is None or not R.get("cheapest"):
@@ -9168,6 +9203,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                          self._pb_key(it) in done))
         return PC.save_up(rows), rows
 
+    @staticmethod
+    def _pb_alone(rows):
+        """The save-up total for a player who starts at this stage and has nothing to craft on."""
+        return PC.save_up([(label, {k: v for k, v in (p or {}).items() if k != "up"} or None, d) for label, p, d in rows])
+
     def _pb_show_saveup(self, st):
         for w in self.pb_save_body.winfo_children():
             w.destroy()
@@ -9209,12 +9249,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if len(cur) > 6:
                 parts.append(f"and {len(cur) - 6} more kinds")
             if t["upgrades"]:
-                row("Upgrades", ", ".join(f"{label} from {stage}" for label, stage in t["upgrades"]) + ": only the extra work is counted. The "
-                                "item itself is in that stage's total.")
-                alone = PC.save_up([(label, {k: v for k, v in (p or {}).items() if k != "up"} or None, d) for label, p, d in rows])
-                more = len(alone["unknown"]) - len(t["unknown"])
-                row("Starting here", self._pb_money2(alone["mix"]) + (f" + {more} more unknown" if more > 0 else "") + ", without the items of the "
-                                     "earlier stages.")
+                row("Upgrades", ", ".join(f"{label} from {stage}" for label, stage in t["upgrades"]) + ": only the extra work is counted, from an "
+                                "item with some unwanted mods on it. The item itself is in that stage's total.")
+                alone = self._pb_alone(rows)
+                unk = len(alone["unknown"])
+                row("Starting here", self._pb_money2(alone["mix"]) + (f" + {unk} item{'s' if unk != 1 else ''} unknown" if unk else "") +
+                    ", without the items of the earlier stages.")
             if t["buy_in_mix"]:
                 parts.append(f"{self._pb_money2(t['buy_in_mix'])} for the items cheaper to buy")
             row("Collect", " · ".join(parts) if parts else "nothing to craft")
@@ -9262,7 +9302,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._g_show_routes()
         self._pb_show()
         msg = (f"Loaded {item.name} ({self.vars['pb_stage'].get()}): {len(targets)} stats, each at least as good as "
-               f"the build's. Item level {lvl}" + (f": {why.lines[0] if why.lines else why.family} needs it." if why
+               f"the build's. Item level {lvl}" + (f": the {plan['later']} can be crafted on it." if plan["later"] else f": {why.lines[0] if why.lines else why.family} needs it." if why
                                                      else f": the lowest {item.base} drops at."))
         if left:
             msg += f" Not planned: {', '.join(left[:3])}{'...' if len(left) > 3 else ''}."
@@ -9730,7 +9770,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                     essences=ess, allowed=allowed)
                     if lo:
                         R["lowil"], R["lowil_info"] = lo, alt
-                R["goal"], R["pool"], R["cls"], R["base"], R["ilvl"] = goal, pool, cls, base, ilvl
+                R["goal"], R["pool"], R["cls"], R["base"], R["ilvl"], R["own"] = goal, pool, cls, base, ilvl, start is not None
                 R["notes"], R["base_unknown"] = notes, base_unknown
                 self.after(0, lambda: self._g_found(seq, R))
             except Exception as e:

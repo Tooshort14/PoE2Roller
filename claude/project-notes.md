@@ -905,14 +905,24 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 
 - **Prices page, "3-to-1 that pays today"**: `BN.pays(prices, volumes)`. A recipe without both prices is left out. A random result counts as the plain
   average of all that have a price (at least 3; the game doesn't say the chances) and shows how many of them lose. "little traded": under 5 Divine
-  on poe.ninja (`volumePrimaryValue`, when the site sends it; not seen with real data yet).
+  on poe.ninja (`volumePrimaryValue`, when the site sends it; not seen with real data yet). "only with a rarely sold one" (`Pay.thin`): the average beats
+  the three only because of results that hardly sell; the card says so when the site didn't send how much is traded.
 - **Stash sweep** (Safe's page in place of the Stash scanner): `_build_sw_tab`, `_sw_read`. It hears the same key as the live helper, one read per press; F6
   works too. The answer is a tag at the mouse and "Keeper." out loud. `TL.keeper_searches` splits the search when it's longer than the box holds.
 - **Best to craft on** (both editions): Appraise's instant lists pick (`TL.craft_picks`); the button appraises the best 3 one after the other (up to 5
-  searches each, only on a click; stops when the site is busy).
+  searches each, only on a click; stops when the site is busy). The line shows the best finish (`AP.best_finish`), or why it isn't known.
+- **What your own item is worth** counts in the verdict (you could sell it instead) and is shown apart: "Your item as it is", "Crafting on top of it", "Your
+  item and the crafting". `AP.verdict(own=True)` words it that way.
 - **Upgrade paths**: `PC.upgrade_map` (same base, rare, not corrupted, at least half its stats stay; one item becomes one other; latest stage first),
-  `PC.upgrade_cost` (the item itself is paid in its own stage; when it goes wrong another one is needed). The start is the earlier item with each stat at
-  its lowest planned tier and nothing else on it. "Starting here" shows the total without the earlier items.
+  `PC.upgrade_cost` (the item itself is paid in its own stage; when it goes wrong another one is needed). "Starting here" shows the total without the
+  earlier items.
+  - The start is a dozen earlier items, each stat at its lowest planned tier, with none to every other slot full of random mods (`GD.as_made`). On a cap
+    with three stats the extra work came to 19 Divine Orbs that way, 17 from the items its craft really made, 14 from a clean one, 23 from full ones.
+  - Another one costs `_pb_worth`: from nothing, even when the earlier item was itself only kept or crafted on. Unknown stays unknown.
+  - The earlier item is planned, priced and named at the item level the latest one needs (`_pb_targets`, "later").
+  - A planner search that starts from the player's own item isn't stored as the build item's price (`R["own"]`).
+- **Route search** (older problem, found in this review): from a rare, routes that differ only in their magic-item orbs are the same route, and three
+  copies took the three places of round 1. `GD._different` leaves copies out: an example at 40 Divine Orbs a base went from 87 to 60.
 - Tests: smoke_bench, smoke_sweep, smoke_upgrade. **Not tried in the game.**
 
 ## The game in other languages (24 Dec 2026; local)

@@ -207,4 +207,10 @@ order = [r.gain for r in BN.pays(P)]; check(order == sorted(order, reverse=True)
 v = {r.goes_in: r.traded for r in BN.pays(P, {"lesser body rune": 40, "body rune": 2})}
 check(v["Lesser Body Rune"] == 2 and v["Liquid Envy"] is None, "how much of it is traded: the smaller of both sides, unknown without a number")
 check(BN.pays({}) == [], "no prices")
+# a dear result that hardly anyone buys: the average only pays off because of it
+E = {f"greater essence of {x}": .05 for x in "abcdefghij"}; E["greater essence of gold"] = 20.0
+V = {k: 300.0 for k in E}; V["greater essence of gold"] = .1
+r = {x.goes_in: x for x in BN.pays(E, V)}["Greater Essence of A"]
+check(r.gain > 1.7 and r.thin and r.loses == 10, vars(r))
+check(not {x.goes_in: x for x in BN.pays(E, {})}["Greater Essence of A"].thin and not {x.goes_in: x for x in BN.pays(E, {k: 300.0 for k in E})}["Greater Essence of A"].thin, "not said when it isn't known, or sells well")
 print(count, "checks passed")

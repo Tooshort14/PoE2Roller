@@ -117,6 +117,9 @@ check(AP.finishes(cnt, len(L), {"prefix": 2, "suffix": 2}, groups_taken=by["Cold
 # ---- the verdict (the owner's rule: beats the unlucky cost = worth; the average only = a gamble)
 check(AP.verdict(1.0, 2.0, 3.0, 5)[0] == "worth", "sells above the unlucky cost")
 check(AP.verdict(1.0, 4.0, 3.0, 5)[0] == "gamble", "above the average only")
+# your own item is worth 10 and crafting on it costs 2: a finished one for 11 is less than you'd have
+check(AP.verdict(12.0, 14.0, 11.0, 5, own=True) == ("no", "you'd get more by selling it as it is"), AP.verdict(12.0, 14.0, 11.0, 5, own=True))
+check("your item plus even an unlucky craft" in AP.verdict(12.0, 14.0, 15.0, 5, own=True)[1] and "your item plus an average craft" in AP.verdict(12.0, 14.0, 13.0, 5, own=True)[1], "says what is in it")
 check(AP.verdict(1.0, None, 3.0, 5)[0] == "gamble", "too swingy to bound: at best a gamble")
 check(AP.verdict(4.0, 8.0, 3.0, 5)[0] == "no", "below the average")
 check(AP.verdict(1.0, 2.0, 3.0, 2)[0] == "unknown", "2 sellers isn't a market price")

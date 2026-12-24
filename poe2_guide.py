@@ -1393,12 +1393,27 @@ def _rank(step):
     return STEP_ORDER.index(step) if step in STEP_ORDER else len(STEP_ORDER)
 
 
+def as_made(item, pool, n, seed=5):
+    """n copies of an item as a craft leaves it: none, one, two ... random unwanted mods next to its own, in turn, up to a full item. What
+    crafting on it costs has to count them. (Tried on a cap with three stats: 19 Divine Orbs of extra work this way, 17 from the items its
+    own craft really made, 14 from a clean one, 23 from full ones.)"""
+    out, sim = [], Sim(pool, random.Random(seed))
+    free = max(0, sum(pool.slots.values()) - len(item["mods"]))
+    for i in range(n):
+        x = clone(item)
+        for _ in range(i % (free + 1)):
+            if not sim.draw(x, list(pool.slots), 0):
+                break
+        out.append(x)
+    return out
+
+
 def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, max_actions=250, max_bases=400,
              record=True, budget=None, start_repeat=False, work=None, prune=None):
     """Craft `runs` finished items the way a player would: a base that goes wrong (stuck, or more than
     max_actions uses) is put aside and a new one started, and everything spent counts toward the item that finally
     makes it. A run fails only after max_bases bases. price(name) -> cost in exalted orbs or None.
-    start: an item to begin from (your own item: no new bases, a dead end fails the run).
+    start: an item to begin from (your own item: no new bases, a dead end fails the run), or a list of them: each new one is the next.
     budget: give a run up once it has spent this much (the search uses it to skip hopeless routes fast).
     start_repeat: `start` is a base you buy (a part-done magic base at base_price): a dead end means buying
     another one, not failing.
@@ -1423,6 +1438,7 @@ def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, m
 
     goal = policy.goal
     total = 0
+    starts = itertools.cycle(start if isinstance(start, list) else [start])
     for _ in range(runs):
         # the work cap: enough runs to judge a route, or a route this hard isn't worth more time (it used to wait
         # for 30 runs, and a 6-stat goal could spend millions of uses getting there)
@@ -1433,7 +1449,7 @@ def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, m
         res.runs += 1
         spent = 0.0
         bases = 0
-        item = clone(start) if start else None
+        item = clone(next(starts)) if start else None
         if start and start_repeat:
             bases = 1
             spent += cost(BASE)
@@ -1459,7 +1475,7 @@ def simulate(policy, runs=400, seed=1, price=None, base_price=0.0, start=None, m
             if step in ("stuck", "restart") or acts >= max_actions:
                 if (start and not start_repeat) or bases >= max_bases:
                     break
-                item = clone(start) if start else new_item()
+                item = clone(next(starts)) if start else new_item()
                 bases += 1
                 acts = 0
                 spent += cost(BASE)
@@ -1666,6 +1682,21 @@ def _pol(goal, pool, cls, essences, **o):
     return Policy(goal, pool, o, essences, cls)
 
 
+def _different(ranked, most, result=lambda x: x):
+    """The first `most` that aren't the same route: with a choice that never comes up (the orbs for a magic item, when you start from a rare) two
+    settings use exactly the same currencies in the same runs. Without this the places went to copies, and cheaper routes were never tried."""
+    out, had = [], set()
+    for x in ranked:
+        r = result(x)
+        same = (r.runs, r.done, round(r.spent, 9), tuple(sorted(r.uses.items())))
+        if same not in had:
+            had.add(same)
+            out.append(x)
+            if len(out) == most:
+                break
+    return out
+
+
 def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omens_ok=True, lock_ok=True,
                 start=None, screen_runs=40, final_runs=500, seed=7, progress=None, allowed=None,
                 start_repeat=False):
@@ -1736,7 +1767,7 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
             return {"cheapest": None, "safest": None, "simplest": None, "all": [], "hard": hardest_stats(goal, pool)}
         r1 = sorted(deep, key=lambda x: x[0].mean_cost())
     r1.sort(key=lambda x: x[0].mean_cost())
-    tops = [o for _r, o in r1[:3]]
+    tops = [o for _r, o in _different(r1, 3, lambda x: x[0])]
     for o in tops:
         for fx in fixes:
             for mg in ("new", "annul"):
@@ -1776,7 +1807,7 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
         variants.append(dict(flux=True))
     tot[0] = done[0] + 3 * len(variants) + 10 * FW      # now the rest is known
     if variants:
-        top = sorted([r for r in seen.values() if r.done], key=Result.mean_cost)[:3]
+        top = _different(sorted([r for r in seen.values() if r.done], key=Result.mean_cost), 3)
         for r in top:
             for v in variants:
                 o = dict(r.policy.o)
@@ -1788,8 +1819,8 @@ def best_routes(goal, pool, cls, price=None, base_price=0.0, essences=None, omen
     # "simplest" is only ever shown within 2.5x of the cheapest: don't spend final runs on dearer ones
     lo = min((r.mean_cost() for r in pool_r), default=float("inf"))
     simple_r = [r for r in pool_r if r.mean_cost() <= 3 * lo]
-    shortlist = (sorted(pool_r, key=Result.mean_cost)[:4] + sorted(pool_r, key=Result.pct_cost)[:3] +
-                 sorted(simple_r, key=lambda r: (len(r.kinds()), r.mean_cost()))[:3])
+    shortlist = (_different(sorted(pool_r, key=Result.mean_cost), 4) + _different(sorted(pool_r, key=Result.pct_cost), 3) +
+                 _different(sorted(simple_r, key=lambda r: (len(r.kinds()), r.mean_cost())), 3))
     finals = {}
     tot[0] = done[0] + FW * len({r.policy.key() for r in shortlist})
     for r in shortlist:

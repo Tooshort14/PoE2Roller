@@ -83,12 +83,21 @@ early, late = a.pb.stage("Campaign").items[0], a.pb.stage("Early maps").items[0]
 stage, frm = a._pb_upgrades()[id(late)]
 check(stage == "Campaign" and frm is early and id(early) not in a._pb_upgrades(), a._pb_upgrades())
 job = a._pb_job(late)
-start = job["up"]["start"]
-check(start["rarity"] == "rare" and len(start["mods"]) == len(a._pb_targets(early)["targets"]) and all(x[-1] in ("prefix", "suffix") for x in start["mods"]), start)
+starts = job["up"]["start"]
+start = starts[0]
+own = len(a._pb_targets(early)["targets"])
+check(len(starts) >= 12 and {len(x["mods"]) for x in starts} == set(range(own, 7)), ("a finished item has none, some or only unwanted mods in its other slots", [len(x["mods"]) for x in starts]))
+wanted = {t["family"] for t in a._pb_targets(early)["targets"]}
+check(all(wanted <= {q[0] for q in x["mods"]} and len({g for q in x["mods"] for g in q[4]}) == sum(len(q[4]) for q in x["mods"]) for x in starts), "its own stats are on all of them, and no mod group twice")
+check(start["rarity"] == "rare" and all(x[-1] in ("prefix", "suffix") for x in start["mods"]), start)
 check(job["up"]["ilvl"] >= job["ilvl"] and not job["up"]["goal"].met(start["mods"]) and sum(h for h, _n in job["up"]["goal"].progress(start["mods"])) >= 0, "not finished yet")
 check(a._pb_job(early).get("up") is None and not job["up"]["met"], "nothing before it")
 gem = next(i for i in a.pb.stage("Early maps").items if i.slot == "Jewel")
 check(a._pb_job(gem)["up"]["met"], "the same jewel in both stages: nothing to do")
+# item levels: the early item is planned, and priced, at the level the later one needs
+own = a._pb_targets(early, least=0)["ilvl"]; both = a._pb_targets(early)["ilvl"]
+check(both == job["ilvl"] == job["up"]["ilvl"] and both >= own, (own, both, job["ilvl"]))
+check(a._pb_targets(late)["ilvl"] == a._pb_targets(late, least=0)["ilvl"], "nothing after it: its own level")
 note = " ".join(a._pb_warnings(early)); check("Early maps" in note and "keep it" in note.lower() and f"item level {job['up']['ilvl']}" in note, note)
 # a whole pricing round, with a stand-in for the search
 class Now:
@@ -120,10 +129,24 @@ n = len(seen); a._pb_price_stage(only=gem); p = a._pb_price_of(gem)
 check(sum(1 for k in seen[n:] if k.get("start")) == 0 and PC.item_choice(p) == ("upgrade", 0.0) and any("keep it" in t for t, _c in a._pb_price_lines(gem)), ("no search for that", p))
 data, _rows = a._pb_saveup_data(a.pb.stage("Early maps"))
 check(len(data["upgrades"]) == 2 and {s for _l, s in data["upgrades"]} == {"Campaign"} and abs(data["mix"] - .5) < 1e-9, data)
+# what another early one costs: from nothing, also when the early one was itself only kept or crafted on
+b0 = a._pb_price_of(early); check(b0 is None and a._pb_worth(early) is None, "not priced: unknown")
+a._pb_store_price(a._pb_key(early), dict(P(craft=7.0, bad=9.0, buy=5.0, sellers=4), sig=a._pb_sig(a._pb_targets(early)))); check(a._pb_worth(early) == 5.0, a._pb_worth(early))
+check(a._pb_worth(gem) is None and PC.item_choice(a._pb_price_of(gem)) == ("upgrade", 0.0), "kept for nothing, but the first one has no price: another one isn't free")
+g0 = a._pb_upgrades()[id(gem)][1]; a._pb_store_price(a._pb_key(g0), dict(P(craft=3.0, bad=4.0), sig=a._pb_sig(a._pb_targets(g0))))
+a._pb_store_price(a._pb_key(gem), dict(a._pb_price_of(gem), craft=8.0)); check(a._pb_worth(gem) == 3.0, ("the first one again, then nothing more", a._pb_worth(gem)))
+# a search that began with the player's own item isn't the price from scratch
+a.vars["g_base"].set(late.base); a.pb_sel = a.pb.stage("Early maps").items.index(late); was = a._pb_price_of(late)["craft"]
+fake = {"cheapest": res(30.0, 10, 10, [3.0] * 10, {"Exalted Orb": 10})}; a._g_best_key = lambda R: "cheapest"
+a._pb_store_planner(dict(fake, own=True)); check(a._pb_price_of(late)["craft"] == was, "from your own item: not stored")
+a._pb_store_planner(dict(fake)); check(a._pb_price_of(late)["craft"] == 3.0, "from a white base: stored")
+# starting here: what is unknown stays named
+rows_ = [("A", P(craft=2.0, bad=3.0, up=U(cost=.5)), False), ("B", None, False)]
+check(m.App._pb_alone(rows_)["unknown"] == ["B"] and abs(m.App._pb_alone(rows_)["mix"] - 2.0) < 1e-9, m.App._pb_alone(rows_))
 # other floors for the early item: the upgrade was worked out for another one
 fl = {a._pb_key(early): {f"{t['affix'].lower()}|{t['family']}": 1 for t in a._pb_targets(early)["targets"]}}
 a.vars["pb_floors"].set(json.dumps(fl))
-check("up" not in a._pb_price_of(late) and a._pb_price_of(late)["craft"] == 4.0, ("the rest of the price still holds", a._pb_price_of(late)))
+check("up" not in a._pb_price_of(late) and a._pb_price_of(late)["craft"] == 3.0, ("the rest of the price still holds", a._pb_price_of(late)))
 a.vars["pb_floors"].set("{}"); check("up" in a._pb_price_of(late), "and back")
 m.threading.Thread, m.TR.TradeClient, m.TR.load_stats, m.AX.fetch_leagues, m.GD.best_routes, m.low_priority_thread = real
 
@@ -135,7 +158,13 @@ goal = GD.Goal([(2, [want("prefix", "IncreasedLife", 4), want("suffix", "ColdRes
 def mod(side, fam, tier): return tuple(sorted([x for x in pool.base[side] if x[0] == fam], key=lambda x: -x[2])[tier - 1]) + (side,)
 st = dict(GD.new_item(), rarity="rare", mods=[mod("prefix", "IncreasedLife", 3)])
 run = lambda **k: GD.best_routes(goal, pool, "Helmets", price=price, essences={}, omens_ok=False, screen_runs=12, final_runs=60, **k)["cheapest"]
-fresh, more = run(base_price=1.0), run(base_price=1.0, start=st, start_repeat=True)
+fresh, more = run(base_price=1.0), run(base_price=1.0, start=GD.as_made(st, pool, 12), start_repeat=True)
 u = PC.upgrade_cost(more, 1.0, "early helmet")
 check(fresh is not None and u["cost"] is not None and u["cost"] < fresh.mean_cost(), (u, fresh and fresh.mean_cost()))
+# starting from a rare, the orbs for a magic item don't matter: the search has to go on with three different routes, not three copies
+tried, real_sim = [], GD.simulate
+def spy(pol, **k):
+    r = real_sim(pol, **k); tried.append((k["runs"], pol.o)); return r
+GD.simulate = spy; run(base_price=40.0, start=st, start_repeat=True); GD.simulate = real_sim
+check({o["rtier"] for n, o in tried if n == 12 and o.get("magic") == "annul"} == set(GD.TIERS), {o["rtier"] for n, o in tried if o.get("magic") == "annul"})
 print(ok, "checks passed")

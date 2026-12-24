@@ -491,13 +491,15 @@ class Run:
 # ---------------------------------------------------------------------------------------------------------------
 class Pay:
     """Three of `goes_in` for one `comes_out`, in Divine Orbs. of: how many different things can come out (1: always the same). loses: how
-    many of those are worth less than the three (None when it's always the same). traded: how much of it changes hands, None: unknown."""
+    many of those are worth less than the three (None when it's always the same). traded: how much of it changes hands, None: unknown.
+    thin: it only pays off because of results that hardly anyone buys."""
 
-    def __init__(self, goes_in, comes_out, cost, worth, of=1, loses=None, traded=None):
+    def __init__(self, goes_in, comes_out, cost, worth, of=1, loses=None, traded=None, thin=False):
         self.goes_in, self.comes_out, self.cost, self.worth = goes_in, comes_out, cost, worth
-        self.gain, self.of, self.loses, self.traded = worth - cost, of, loses, traded
+        self.gain, self.of, self.loses, self.traded, self.thin = worth - cost, of, loses, traded, thin
 
 
+LITTLE = 5                    # Divine Orbs traded: less than this is "little traded"
 _SMALL = ("of", "the")
 _RANDOM = {"a random Greater Essence": lambda n: n.startswith("greater essence of "), "a random Perfect Essence": lambda n: n.startswith("perfect essence of "),
            "a random Soul Core": lambda n: n.startswith("soul core of "), "a random catalyst": lambda n: n.endswith(" catalyst"),
@@ -510,14 +512,16 @@ def pays(prices, volumes=None):
     say how likely they are); at least three of them, otherwise it isn't an average."""
     volumes = volumes or {}
     prices = {n: float(p) for n, p in prices.items() if p and float(p) > 0}
-    out, groups = [], {w: [p for n, p in prices.items() if has(n)] for w, has in _RANDOM.items()}
+    out, groups = [], {w: [n for n in prices if has(n)] for w, has in _RANDOM.items()}
     for low, price in prices.items():
         name = " ".join(w if w in _SMALL else w[:1].upper() + w[1:] for w in low.split())
         made, cost = _made(name), 3 * price
         if made in groups:
-            can = groups[made]
+            can = [prices[n] for n in groups[made]]
             if len(can) >= 3:
-                out.append(Pay(name, made, cost, sum(can) / len(can), len(can), sum(1 for p in can if p < cost), volumes.get(low)))
+                sold = sum(prices[n] for n in groups[made] if volumes.get(n, LITTLE) >= LITTLE) / len(can)     # the rarely sold ones as if worth nothing
+                worth = sum(can) / len(can)
+                out.append(Pay(name, made, cost, worth, len(can), sum(1 for p in can if p < cost), volumes.get(low), worth > cost >= sold))
         elif made and made.lower() in prices:
             both = [volumes.get(n) for n in (low, made.lower())]
             out.append(Pay(name, made, cost, prices[made.lower()], traded=None if None in both else min(both)))
