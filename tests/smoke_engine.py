@@ -1,0 +1,110 @@
+"""The damage and survivability check (poe2_engine.py): the numbers against the ones Path of Building itself saved, items, lines, ranking, the
+process. The two builds in tests/builds were made with the official versions 0.26.0 and 0.27.0. Without the library "lupa" only the words and
+the code are checked. Usage: python tests/smoke_engine.py"""
+import json, os, sys, threading, time
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT); sys.dont_write_bytecode = True
+import poe2_engine as EN
+import poe2_build as BD
+checks = 0
+def check(ok, what):
+    global checks
+    checks += 1
+    if not ok:
+        print("FAILED:", what); sys.exit(1)
+read = lambda n: open(os.path.join(ROOT, "tests", "builds", n), encoding="utf-8").read()
+OLD, NEW = read("spark_026.xml"), read("spark_027.xml")
+
+# ---- words
+check(EN.percent(None) == "unknown" and EN.percent(0.01) == "no change" and EN.percent(4.21) == "+4.2%" and EN.percent(-1.06) == "-1.1%" and EN.percent(1234.4) == "+1,234%", "percent")
+check(EN.damage({"CombinedDPS": 50, "TotalDPS": 40}) == 50 and EN.damage({"TotalDPS": 40, "AverageDamage": 9}) == 40 and EN.damage({"MinionDPS": 7, "CombinedDPS": 1}) == 7 and EN.damage({}) == 0, "one damage number")
+check(EN.verdict({"TotalEHP": 100}, {"TotalEHP": 110}) == (None, EN.change(110, 100)), "a build without damage has none to compare: unknown, never 0")
+now = {"Life": 1000, "FireResist": 75, "FireResistMax": 75, "ColdResist": 80, "ColdResistMax": 80, "Str": 100, "ReqStr": 90, "SpiritUnreserved": 5, "EffectiveMovementSpeedMod": 1.2}
+new = dict(now, Life=1050.4, FireResist=61, ColdResist=79, Str=80, SpiritUnreserved=-25, EffectiveMovementSpeedMod=1.25)
+check(EN.rows(now, new) == [("Life", 1000, 1050, ""), ("Fire resistance", 75, 61, "%"), ("Cold resistance", 80, 79, "%"), ("Strength", 100, 80, ""), ("Movement speed", 20, 25, "%")], EN.rows(now, new))
+w = EN.warnings(now, new)
+check(len(w) == 4 and "61% (14% under the cap)" in w[0] and "79% (1% under the cap)" in w[1] and "10 Strength short" in w[2] and "25 Spirit short" in w[3], w)
+check(EN.warnings(now, now) == [] and EN.warnings(dict(now, FireResist=20), dict(now, FireResist=40)) == [], "nothing lost, or getting better: no warning")
+check(EN.middle("+(100-119) to maximum Life") == "+110 to maximum Life" and EN.middle("Adds (1-4) to (60-71) Lightning damage to Attacks") == "Adds 3 to 66 Lightning damage to Attacks"
+      and EN.middle("(1.5-2.5)% x / +(3-3) y") == "2% x\n+3 y" and EN.middle("20% increased Movement Speed") == "20% increased Movement Speed", "the middle of a mod's rolls")
+
+# ---- the campaign's rewards
+Q = EN.quests()
+check(len(Q) == 17 and ["questAct 1FreythornKing In The Mists", "+30 to Spirit"] in Q, Q[:3])
+moved = EN.carry_over(OLD, Q)
+check("+30 to Spirit" in moved and "5% increased maximum Life" in moved and moved.count('title="Campaign"') == 1, "an older code gets them")
+off = OLD.replace("<ConfigSet ", '<ConfigSet ', 1)
+i = off.index(">", off.index("<ConfigSet ")) + 1
+off = off[:i] + '<Input name="questAct 1FreythornKing In The Mists" boolean="false"/><Input name="questAct 4Halls Of The DeadNgamahu\'s Test" string="+5% to Fire Resistance"/>' + off[i:]
+moved2 = EN.carry_over(off, Q)
+check(moved2.count("+30 to Spirit") == moved.count("+30 to Spirit") - 1 and "+5% to Fire Resistance" in moved2, "a cleared box doesn't count, a picked reward does")
+
+if EN.missing() == "library":
+    print(f"smoke_engine: {checks} checks OK (the engine itself not run: no lupa)"); sys.exit(0)
+
+# ---- the engine, in its own process
+e = EN.Engine(); box = {}
+def ask(f, *a, wait=90):
+    ev = threading.Event(); f(*a, lambda r, err: (box.__setitem__("r", (r, err)), ev.set()))
+    check(ev.wait(wait), ("no answer", a[:1])); return box["r"]
+def loaded(xml, saved=None):
+    ev = threading.Event(); e.load(xml, lambda r, err: (box.__setitem__("r", (r, err)), ev.set()), BD.Build(xml).stats if saved is None else saved)
+    check(ev.wait(90), "no answer to load"); r, err = box["r"]; check(not err, err); return r
+for name, xml in (("0.26", OLD), ("0.27", NEW)):
+    r, saved = loaded(xml), BD.Build(xml).stats
+    n, apart = EN.check(saved, r["now"])
+    check(n >= 7 and apart == [], (name, "the same numbers as Path of Building", n, apart))
+    check(abs(EN.damage(r["now"]) - saved["TotalDPS"]) < 0.01 * saved["TotalDPS"], (name, EN.damage(r["now"]), saved["TotalDPS"]))
+check("Campaign" not in e.build[1]["xml"], "a code from 0.27 that has no rewards stays without")
+check(loaded(OLD)["now"]["Spirit"] == 100 and "Campaign" in e.build[1]["xml"], "an older one gets them")
+check(loaded(OLD, {})["now"]["Spirit"] == 100, "a code without numbers, level 80: the campaign is over")
+check(loaded(OLD.replace('level="80"', 'level="30"', 1), {})["now"]["Spirit"] == 0, "level 30: it isn't")
+r = loaded(OLD)
+check(e.version == "0.27.0" and set(r["slots"]) == {"Ring 1", "Boots"} and r["slots"]["Ring 1"]["base"] == "Sapphire Ring" and r["level"] == 80, r)
+check(EN.check({"Life": 1000}, {"Life": 1200}) == (1, [("Life", 1000, 1200)]) and EN.check({}, {}) == (0, []), "says when they are apart")
+ring = lambda *mods, base="Topaz Ring": ("Item Class: Rings\nRarity: Rare\nDoom Loop\n" + base + "\n--------\nRequires: Level 60\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n+30(20-30)% to Lightning Resistance (implicit)\n--------\n"
+                                         + "\n".join('{ Prefix Modifier "X" (Tier: 1) — Life }\n' + m for m in mods) + "\n")
+loaded(OLD)
+a, err = ask(e.ask, "item", {"text": ring("+110(100-119) to maximum Life")})
+check(not err and [p["slot"] for p in a["places"]] == ["Ring 1", "Ring 2"], (err, a and a["places"]))
+one, two = a["places"]
+check("Old Loop" in one["old"] and two["old"] == "", "what it replaces, and the free place")
+d, s = EN.verdict(a["now"], two["new"])
+check(abs(d) < 0.01 and s > 5 and [x for x in EN.rows(a["now"], two["new"]) if x[0] == "Life"][0][2] - round(a["now"]["Life"]) > 100, (d, s))
+check(EN.verdict(a["now"], one["new"])[0] < -5, "without the old ring's lightning damage the Spark does less")
+check([x for x in EN.rows(a["now"], one["new"]) if x[0] == "Cold resistance"][0][1:3] == (-25, -50), EN.rows(a["now"], one["new"]))
+a, err = ask(e.ask, "item", {"text": "Item Class: Boots\nRarity: Rare\nDoom Tread\nRawhide Boots\n--------\nItem Level: 80\n--------\n10% increased Movement Speed\n"})
+check([p["slot"] for p in a["places"]] == ["Boots"] and ("Movement speed", 20, 10, "%") in EN.rows(a["now"], a["places"][0]["new"]), a["places"])
+a, err = ask(e.ask, "item", {"text": "Item Class: Stackable Currency\nRarity: Currency\nChaos Orb\n--------\nStack Size: 1/20\n"})
+check(not err and a["places"] == [] , "not something to wear")
+a, err = ask(e.ask, "item", {"text": "hello"}); check(not err and a["places"] == [], "not an item")
+# ---- each line of a worn item
+a, err = ask(e.ask, "lines", {"slot": "Ring 1"})
+got = {l["line"]: EN.verdict(l["new"], a["now"]) for l in a["lines"]}
+check(len(got) == 3 and got["30% increased Lightning Damage"][0] > 10 and abs(got["30% increased Lightning Damage"][1]) < 0.01 and got["+40 to maximum Life"][1] > 1 and abs(got["+40 to maximum Life"][0]) < 0.01, got)
+check(ask(e.ask, "lines", {"slot": "Belt"})[0]["lines"] == [], "nothing worn there")
+# ---- what to look for
+import poe2_affixes as AX, poe2_guide as G
+P, X = AX.ModPool(), AX.ModExtra()
+st = EN.stats_for(G.Pool(P.data["Rings"]["Sapphire Ring"], 82), X.names)
+check(len(st) > 20 and len({(x[0], x[1]) for x in st}) == len(st) and any(x[3].startswith("+(120-139) to maximum Life") for x in st), "every stat once, at its best tier")
+low = EN.stats_for(G.Pool(P.data["Rings"]["Sapphire Ring"], 20), X.names)
+check(not any("(120-139) to maximum Life" in x[3] for x in low), "never a tier the item level can't roll")
+for slot in ("Ring 1", "Ring 2"):
+    a, err = ask(e.ask, "worth", {"slot": slot, "base": "Rarity: RARE\nNew Item\nSapphire Ring\nItem Level: 82\nImplicits: 0", "lines": [EN.middle(x[3]) for x in st]})
+    check(not err and len(a["worth"]) == len(st), err)
+    dmg, ehp = (EN.ranking(a["now"], a["worth"], st, k) for k in (0, 1))
+    check(dmg == sorted(dmg, key=lambda x: -x[0]) and any("Lightning Damage" in x[4] for x in dmg[:4]) and any("Resistance" in x[4] or "maximum Life" in x[4] for x in ehp[:3]), (slot, dmg[:3], ehp[:3]))
+    check(not any("Attacks" in x[4] for x in dmg), "a spell build gets no attack damage")
+# ---- skills, and starting again
+a, err = ask(e.ask, "skills", {}); check(not err and a["skills"][0]["label"].startswith("Spark") and a["main"] == 1, a)
+a, err = ask(e.pick_skill, 1); check(not err and a["main"] == 1, a)
+e.p.kill(); a, err = ask(e.ask, "item", {"text": ring("+110(100-119) to maximum Life")})
+check(not err and len(a["places"]) == 2, ("stopped from outside: starts again with the same build", err))
+a, err = ask(e.ask, "nonsense", {}); check(a is None and err, "a question it doesn't know: an error, no crash")
+a, err = ask(e.load, "<PathOfBuilding2>", ); check(a is None and err, ("a broken build", err))
+loaded(OLD); e.IDLE = 0.3; ask(e.ask, "skills", {}); time.sleep(1.2); check(e.p is None, "nobody asks: the memory is free again")
+a, err = ask(e.ask, "lines", {"slot": "Ring 1"}); check(not err and len(a["lines"]) == 3, "and it comes back by itself")
+e.close(); time.sleep(0.3); check(e.p is None, "closed with the app")
+bad = EN.Engine([sys.executable, "-c", "import sys; sys.exit(3)"]); a, err = ask(bad.ask, "skills", {}); check(a is None and "stopped" in err, ("an engine that can't start says so", err))
+print(f"smoke_engine: {checks} checks OK")

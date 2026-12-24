@@ -54,7 +54,7 @@ ASSETS = {"full": ((EXE_ASSET, ZIP_RE),
 OTHERS = {("linux", "safe"): "RollsOfExile-Safe-Linux", ("darwin", "safe"): "RollsOfExile-Safe-Mac.zip"}
 LAUNCHERS = ("Start_RollsOfExile", "Start_" + OLD_NAME)    # .bat / .command, new name first
 # files and folders an update may write in the program folder; anything else in the zip is ignored
-UPDATABLE = re.compile(r"^(poe2_[a-z_]+\.py|data/[A-Za-z0-9_.-]+\.(json|csv|png)|"
+UPDATABLE = re.compile(r"^(poe2_[a-z_]+\.py|data/[A-Za-z0-9_.-]+\.(json|csv|png|zip)|"
                        r"Start_(RollsOfExile|" + OLD_NAME + r")\.(bat|command|sh)|fonts/[A-Za-z0-9_.-]+\.(ttf|txt)|Start-(RollsOfExile|" + OLD_NAME + r")\.ps1|"
                        r"README_FIRST\.txt|README\.md|LICENSE|requirements\.txt)$")
 NEVER = {"poe2_roller_config.json"}
