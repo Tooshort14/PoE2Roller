@@ -187,8 +187,19 @@ g = UP.fetch_latest_release(edition="safe", platform="win32", packed=True); chec
 import make_release_zip as MR
 check(not [f for f in MR.FILES if f.endswith(".sh") or "linux" in f.lower()] and '"fonts/' not in open(MR.__file__, encoding="utf-8").read(), "Windows' zips")
 flow = lambda n_: open(os.path.join(ROOT, ".github", "workflows", n_), encoding="utf-8").read()
-check(f"if: github.repository == '{OURS}'" in flow("build-exe.yml") and not any(w_ in flow("build-exe.yml") for w_ in ("AppImage", "Safe-Linux", "Safe-Mac")), "Windows' recipe")
-check("gh release" not in flow("linux-mac-test.yml") and "action-gh-release" not in flow("linux-mac-test.yml"), "the test recipe publishes nothing")
+check(f"if: github.repository == '{THEIRS}'" in flow("linux-mac-release.yml"), "their recipe never runs in Windows' project")
+if os.path.exists(os.path.join(ROOT, ".github", "workflows", "build-exe.yml")):          # in the main project
+    check(f"if: github.repository == '{OURS}'" in flow("build-exe.yml") and not any(w_ in flow("build-exe.yml") for w_ in ("Safe-Linux", "Safe-Mac")), "Windows' recipe")
+    check("gh release" not in flow("linux-mac-test.yml") and "action-gh-release" not in flow("linux-mac-test.yml"), "the test recipe publishes nothing")
+    if shutil.which("git") and os.path.isdir(os.path.join(ROOT, ".git")):
+        x = os.path.join(tmp, "export")
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "export_linux_mac.py"), "0.20.1.7", x], check=True, stdout=subprocess.DEVNULL)
+        names = [os.path.relpath(os.path.join(d_, f), x).replace(os.sep, "/") for d_, _s, fs in os.walk(x) for f in fs]
+        check(not [n_ for n_ in names if n_.endswith((".bat", ".ps1", ".ico", ".exe")) or n_.startswith("claude")] and [n_ for n_ in names if n_.startswith(".github")] == [".github/workflows/linux-mac-release.yml"], names)
+        code_ = {n_: open(os.path.join(x, n_), encoding="utf-8").read() for n_ in ("poe2_roller.py", "poe2_edition.py", "Start_RollsOfExile.sh", "Start_RollsOfExile.command", "README.md")}
+        check('APP_VERSION = "0.20.1.7"' in code_["poe2_roller.py"] and 'EDITION = "safe"' in code_["poe2_edition.py"] and "environ" not in code_["poe2_edition.py"], "version and edition")
+        check("pyautogui" not in code_["Start_RollsOfExile.sh"] + code_["Start_RollsOfExile.command"] and "only for Linux and Mac" in code_["README.md"], "launchers and front page")
+        check(UP.is_newer("0.20.1.2", "0.20.1.1") and UP.is_newer("0.20.2", "0.20.1.9") and not UP.is_newer("0.20.1", "0.20.1.1"), "a tester's copy finds the next one")
 UP._get = get
 if os.name != "nt":
     d = os.path.join(tmp, "upd"); old = put(d, "RollsOfExile-Safe-Linux", text="old"); new = put(d, "new", text="new")

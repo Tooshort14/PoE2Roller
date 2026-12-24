@@ -881,4 +881,4 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   get a GitHub project of their own, `UP.OTHER_REPO` (Tooshort14/RollsOfExile-Linux-Mac; the owner has to create it). Never a Linux or Mac file, not
   even a test one, in a release of the main project. `UP.home()` says where a copy looks; build-exe.yml runs only in the main project.
 - `.github/workflows/linux-mac-test.yml` runs only for the branch linux-mac-test: builds both, tries them on GitHub's machines and puts pictures and
-  test output in `test-results` on that branch. No download. Text for testers: `docs/linux-mac-test.md`.
+  test output in `test-results` on that branch. No download. Text for testers: `docs/linux-mac-release.md`.

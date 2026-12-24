@@ -1,0 +1,55 @@
+name: Linux and Mac
+
+# Only in the project for Linux and Mac (tools/export_linux_mac.py makes what's in it): builds both files, tries them, and publishes them as
+# v<APP_VERSION> when that version isn't out yet. Both or neither.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: linux-mac
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.repository == 'Tooshort14/RollsOfExile-Linux-Mac'      # never in the Windows project
+    strategy:
+      matrix:
+        include:
+          - {os: ubuntu-22.04, name: linux}   # an old one on purpose: a program made here also runs on newer systems
+          - {os: macos-15, name: mac}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - if: matrix.name == 'linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb openbox xclip x11-xkb-utils x11-xserver-utils imagemagick xdotool dbus-x11
+      - run: pip install pyperclip pynput pyinstaller pillow fonttools
+      - run: python tests/smoke_desktop.py
+      - run: python tools/build_safe.py
+      - name: Try it
+        run: |
+          mkdir -p results
+          bash tools/try_build.sh results 2>&1 | tee results/try.txt
+          grep -q "It runs." results/try.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: "files-${{ matrix.name }}", path: dist/RollsOfExile-Safe-*}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: files-*, path: files, merge-multiple: true}
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          v=$(grep -oP '^APP_VERSION = "\K[^"]+' poe2_roller.py)
+          if gh release view "v$v" > /dev/null 2>&1; then echo "v$v is already out."; exit 0; fi
+          ls -la files; test "$(ls files | wc -l)" = 4
+          gh release create "v$v" files/* --target "$GITHUB_SHA" --latest --title "Rolls of Exile Safe v$v for Linux and Mac" --notes-file docs/linux-mac-release.md
