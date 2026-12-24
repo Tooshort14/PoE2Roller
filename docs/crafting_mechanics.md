@@ -246,7 +246,9 @@ Checked 22 Dec 2026.
   match look grey too, but still work. "Rarity: Rare" is searched as well: `rarity` alone finds every item.
   - Measured there on 24 Dec 2026: a match draws a line one pixel thin around the item's cell (224, 175, 115), also on currency. **Items in the
     inventory never light up or go grey.** The line changes in the same frame as the item's text, 55 to 121 ms after the click. While an orb is in
-    hand the cell's edge pulses, match or not. The names of the mods are searched with Advanced Mod Descriptions on, apostrophes too ("Overseer's").
+    hand the cell's edge pulses, match or not. The names of the mods are searched, apostrophes too ("Overseer's"). There is no setting for
+    it: the options have no "Advanced Mod Descriptions" (the owner's UI tab, 1.0.1, 24 Dec 2026); the names are never drawn on
+    an item, not even with Alt (that shows prefix or suffix, ranges and tiers): they are only in the text that is searched and copied.
 - Parts split at spaces outside quotes must all match; `|` means or, also between quoted parts; `!` in front of a part
   means must not match. Capitals don't matter. Each line is matched by itself: `^` and `$` are its ends
   (poewiki.net "Guide:Regex", poe.re issues 539 and 559).

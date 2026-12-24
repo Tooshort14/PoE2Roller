@@ -148,3 +148,9 @@ with open(m.ERROR_LOG, "a", encoding="utf-8") as f:
 m.log_error("cap", ValueError, ValueError("after cap"), None)
 assert os.path.getsize(m.ERROR_LOG) < 120_000 and "after cap" in open(m.ERROR_LOG, encoding="utf-8").read(), "capped"
 print("errors.log OK")
+
+# the game has no switch for "Advanced Mod Descriptions" (1.0.1, the owner's options, 24 Dec 2026): a copy with Ctrl+Alt+C has the names, one with Ctrl+C hasn't
+import os as _os
+_src = open(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "poe2_roller.py"), encoding="utf-8").read()
+_said = [l.strip() for l in _src.splitlines() if "Options > UI" in l or "turn on Advanced" in l]
+assert not _said, ("nobody is sent to a setting that isn't there", _said)

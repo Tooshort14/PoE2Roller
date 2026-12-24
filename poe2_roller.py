@@ -5570,7 +5570,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                          + (f", {top} of {len(rolls)} at the top." if top else "."))
         waystone = res["item_class"] in ("Waystones", "Tablet", "Tablets")   # checked below, no tiers needed
         if not res.get("described", res["advanced"]) and not waystone:
-            lines.append("No tier names in the text: turn on Advanced Mod Descriptions (Options > UI) for tiers.")
+            lines.append(f"No tier names in the text: copy the item with {COPY_NAME} for tiers.")
         if not res["known_class"] and not other and not waystone:
             lines.append(f"No tier data for {res['item_class']}.")
         self.chk_sum.config(text="   ".join(lines))
@@ -11740,12 +11740,6 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         tipped(f1, ttk.Checkbutton, "The run moves the mouse and reads the item but never clicks, and stops "
                                     "after 5 rounds. Use it to check a setup.", text="Dry run (never click)",
                variable=self.vars["dry_run"]).grid(row=9, column=0, columnspan=7, sticky="w", pady=(6, 0))
-        amd = ttk.Frame(f1, style="Card.TFrame")
-        amd.grid(row=10, column=0, columnspan=7, sticky="w", pady=(8, 0))
-        ttk.Label(amd, style="Muted.TLabel", text="Tip: turn on Advanced Mod Descriptions in the game.", wraplength=grown(380),
-                  justify="left").pack(side="left")
-        InfoIcon(amd, "Options > UI. The copied item text then shows each mod's tier name. Without it the program "
-                      "checks the numbers instead, which works for most stats.").pack(side="left", padx=(6, 0))
         tipped(f1, ttk.Button, "Saves your options now. They are also saved when you close the program.",
                text="Save settings", command=self._save_config).grid(row=11, column=0, sticky="w", pady=(10, 0))
         if SAFE:                        # no clicking: only the reading tip stays
@@ -11754,11 +11748,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             cr.pack(fill="x", pady=(0, 12))
             amd2 = ttk.Frame(fr_, style="Card.TFrame")
             amd2.grid(row=1, column=0, sticky="w")
-            ttk.Label(amd2, style="Muted.TLabel", text="Tip: turn on Advanced Mod Descriptions in the game."
+            ttk.Label(amd2, style="Muted.TLabel", text=f"Tip: copy items with {COPY_NAME}."
                       ).pack(side="left")
-            InfoIcon(amd2, "Options > UI. The copied item text then shows each mod's tier name. Without it the "
-                           "program checks the numbers instead, which works for most stats.").pack(side="left",
-                                                                                                    padx=(6, 0))
+            InfoIcon(amd2, "The copied text has each mod's name and tier. When they aren't in it, the program checks the numbers instead, "
+                           "which works for most stats.").pack(side="left", padx=(6, 0))
 
         cc, fc = self._card(sr, "SCREEN CALIBRATION")
         cc.pack(fill="x", pady=(0, 12))
@@ -13600,8 +13593,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 q.put(("rx_item", "chaos", text))
             cls = info["item_class"]
             if not info.get("described", info["advanced"]):
-                q.put(("log", "No tier names in the copied text: turn on Advanced Mod Descriptions in the game "
-                              "(Options > UI). Checking the numbers instead.", ACCENT))
+                q.put(("log", "No tier names in the copied text. Checking the numbers instead.", ACCENT))
             want_cls = "" if goal else targets[0].family.cls
             if cls and want_cls and cls != want_cls:
                 result = ("WRONG ITEM", RED, f"The item is {cls}, but your stats are for {want_cls}. "
@@ -13750,7 +13742,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             want, why = FM.stat_search([t.family.names(t.tiers) for t in targets], have, cfg["need"])
         own = FM.own_search(raw, plain=bool(goal))
         if not want or not own:
-            return off(why or "the item shows no mod names (turn on Advanced Mod Descriptions in the game, Options > UI)")
+            return off(why or "the copied item shows no mod names")
         grab, rect = FM.screen(), game_rect()
         if not grab or not rect:
             return off("the app can't see the game's window")
@@ -14089,8 +14081,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         cls = info["item_class"]
         if not info.get("described", info["advanced"]) and not cnt.get("warned"):
             cnt["warned"] = True
-            q.put(("log", "No tier names in the copied text: turn on Advanced Mod Descriptions in the game "
-                          "(Options > UI). Checking the numbers instead.", ACCENT))
+            q.put(("log", "No tier names in the copied text. Checking the numbers instead.", ACCENT))
         want_cls = targets[0].family.cls
         if cls and want_cls and cls != want_cls:
             return ("wrong", "WRONG ITEM", RED, f"The item is {cls}, but your stats are for {want_cls}.")
@@ -14393,8 +14384,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     self.q.put(("status", "IDLE", MUTED, f"Read {info['item_class'] or 'item'} "
                                 f"({info['rarity'] or '?'}): {have} of your stats are on it."))
                     if not info.get("described", info["advanced"]):
-                        self.q.put(("log", "No tier names in the copied text: turn on Advanced Mod Descriptions "
-                                           "(Options > UI).", ACCENT))
+                        self.q.put(("log", "No tier names in the copied text.", ACCENT))
                     if info["item_class"] and info["item_class"] not in self.affixes.classes:
                         self.q.put(("log", f"No T1/T2 list for item type '{info['item_class']}'.", RED))
                 except Exception as e:
