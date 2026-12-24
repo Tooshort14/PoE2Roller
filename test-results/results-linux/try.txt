@@ -1,0 +1,9 @@
+Openbox-Message: Unable to find a valid menu file "/var/lib/openbox/debian-menu.xml"
+It runs.
+total 28
+drwxr-xr-x 2 runner runner  4096 Dec 24 08:20 .
+drwx------ 4 runner runner  4096 Dec 24 08:20 ..
+-rw-r--r-- 1 runner runner  1137 Dec 24 08:20 fonts.conf
+-rw-r--r-- 1 runner runner 15345 Dec 24 08:20 poe2_roller_config.json
+What it printed:
+X connection to :99 broken (explicit kill or server shutdown).

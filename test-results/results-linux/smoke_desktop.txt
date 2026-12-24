@@ -1,0 +1,1 @@
+smoke_desktop: 130 checks OK
