@@ -882,3 +882,8 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   even a test one, in a release of the main project. `UP.home()` says where a copy looks; build-exe.yml runs only in the main project.
 - `.github/workflows/linux-mac-test.yml` runs only for the branch linux-mac-test: builds both, tries them on GitHub's machines and puts pictures and
   test output in `test-results` on that branch. No download. Text for testers: `docs/linux-mac-release.md`.
+- **Out for testers since 23 Dec 2026, 23:20 PST:** 0.20.1.1, Linux only, in the project for Linux and Mac (github.com/Tooshort14/RollsOfExile-Linux-Mac). How it's
+  filled: `tools/export_linux_mac.py VERSION FOLDER` into a clone of it, commit, push to main; its own recipe builds, starts and publishes the files. The
+  first one was exported without the Mac line in the recipe and with "The Mac file isn't here yet" on the page.
+- **Mac: not built yet.** GitHub had no free Mac (capacity, that evening): a job gives up after 15 minutes and shows as cancelled. Look at
+  `test-results/results-mac15` on the branch linux-mac-test first (picture, mac_probe answers), then export the next version with both.
