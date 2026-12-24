@@ -20,11 +20,12 @@ PoE1 roller: https://discord.com/channels/978293023203008522/1579928707127181372
 ```
 
 The patch notes: the version, what's new and which edition it's for, fixes, and thanks to everyone who helped, with an @ before each
-name. They end with these two lines (all links stay in every post):
+name. They end with these three lines (all links stay in every post):
 
 ```
 All odds and prices are estimates. Use it at your own risk. Not affiliated with or endorsed by Grinding Gear Games.
 Update inside the app, or download: https://github.com/Tooshort14/RollsOfExile/releases/latest
+Screenshots of both editions: https://github.com/Tooshort14/RollsOfExile/blob/main/SCREENSHOTS.md
 ```
 
 The whole post stays under 2,000 characters (Discord's limit).
