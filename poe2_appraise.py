@@ -229,10 +229,9 @@ def verdict(cost, bad, sell, sellers, unknown=(), own=False):
     return "no", "you'd get more by selling it as it is" if own else "an average craft costs more than it sells for"
 
 
-def best_finish(finishes):
-    """The one to show first: worth it before a gamble before not worth it before unknown, then what is left over."""
-    order = {"worth": 0, "gamble": 1, "no": 2, "unknown": 3}
-    return min(finishes, key=lambda f: (order[f["verdict"][0]], (f.get("cost") or 0) - (f.get("sell") or 0)))
+def finish_order(f):
+    """Sort key, the one to show first: worth it before a gamble before not worth it before unknown, then by what is left over."""
+    return ("worth", "gamble", "no", "unknown").index(f["verdict"][0]), (f.get("cost") or 0) - (f.get("sell") or 0)
 
 
 VERDICT_TEXT = {"worth": "Worth crafting", "gamble": "A gamble", "no": "Not worth it", "unknown": "Unknown"}

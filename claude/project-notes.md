@@ -905,12 +905,12 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 
 - **Prices page, "3-to-1 that pays today"**: `BN.pays(prices, volumes)`. A recipe without both prices is left out. A random result counts as the plain
   average of all that have a price (at least 3; the game doesn't say the chances) and shows how many of them lose. "little traded": under 5 Divine
-  on poe.ninja (`volumePrimaryValue`, when the site sends it; not seen with real data yet). "only with a rarely sold one" (`Pay.thin`): the average beats
+  on poe.ninja (`volumePrimaryValue`, when the site sends it; not seen with real data yet). "best one hardly sells" (`Pay.thin`): the average beats
   the three only because of results that hardly sell; the card says so when the site didn't send how much is traded.
 - **Stash sweep** (Safe's page in place of the Stash scanner): `_build_sw_tab`, `_sw_read`. It hears the same key as the live helper, one read per press; F6
   works too. The answer is a tag at the mouse and "Keeper." out loud. `TL.keeper_searches` splits the search when it's longer than the box holds.
 - **Best to craft on** (both editions): Appraise's instant lists pick (`TL.craft_picks`); the button appraises the best 3 one after the other (up to 5
-  searches each, only on a click; stops when the site is busy). The line shows the best finish (`AP.best_finish`), or why it isn't known.
+  searches each, only on a click; stops when the site is busy). The line shows the best finish (`AP.finish_order`, on the Appraise page, too), or why it isn't known.
 - **What your own item is worth** counts in the verdict (you could sell it instead) and is shown apart: "Your item as it is", "Crafting on top of it", "Your
   item and the crafting". `AP.verdict(own=True)` words it that way.
 - **Upgrade paths**: `PC.upgrade_map` (same base, rare, not corrupted, at least half its stats stay; one item becomes one other; latest stage first),

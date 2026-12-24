@@ -211,6 +211,11 @@ dear = next(q for k, q in queries if k == "items")
 check(dear["sort"] == {"price": "desc"} and dear["query"]["type"] == "Gladiatorial Helm" and
       dear["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"] == "rare", dear)
 check(len(dear["query"]["stats"][0]["filters"]) == 2, "the reading searches your 2 stats")
+# the first finish isn't worth it and the second one is: the big answer is the second one
+costs = [FakeRes(9.0, 12.0), FakeRes(1.0, 2.0)]; was = m.GD.best_routes
+m.GD.best_routes = lambda *x, **k: {"cheapest": costs.pop(0)}
+a._ap_start(helm); m.GD.best_routes = was
+check([f["verdict"][0] for f in a.ap_last["finishes"]] == ["worth", "no"], [f["verdict"] for f in a.ap_last["finishes"]])
 # items like yours can't be priced: their value stays unknown, never 0
 calls.clear(); queries.clear()
 STATE["as_is"] = 1

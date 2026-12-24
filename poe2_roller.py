@@ -2395,7 +2395,7 @@ class App(tk.Tk):
         if not out.get("finishes"):
             err = (out.get("error") or "").replace("Unknown: ", "")
             return "Unknown: " + (err[:1].lower() + err[1:] if err else "nothing came back."), MUTED
-        fin = AP.best_finish(out["finishes"])
+        fin = min(out["finishes"], key=AP.finish_order)
         key, why = fin["verdict"]
         if key == "unknown" or fin.get("cost") in (None, float("inf")) or fin.get("unknown") or fin.get("sell") is None:
             return f"{AP.VERDICT_TEXT[key]}: {why}.", self.AP_COL[key]
@@ -4132,9 +4132,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         for r in good[:40]:
             note = []
             if r.loses:
-                note.append(f"{r.loses} of {r.of} results lose")
+                note.append(f"{r.loses} of {r.of} lose")
             if r.thin:
-                note.append("only with a rarely sold one")
+                note.append("best one hardly sells")
             elif r.traded is not None and r.traded < BN.LITTLE:
                 note.append("little traded")
             tv.insert("", "end", values=(r.goes_in, r.comes_out[:1].upper() + r.comes_out[1:], PR.fmt_div(r.cost, cpd, epc), PR.fmt_div(r.worth, cpd, epc),
@@ -6226,6 +6226,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             out["error"] = f"Unknown: {e}."
         except Exception as e:
             out["error"] = f"Appraise failed ({type(e).__name__}: {e})."
+        out["finishes"].sort(key=AP.finish_order)
         post(lambda: (show or self._ap_show)(out))
 
     def _ap_show(self, out):
