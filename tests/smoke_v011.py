@@ -185,4 +185,31 @@ q = [c for c in a.chk_teach.winfo_children.return_value] if hasattr(a.chk_teach.
 a._lang_teach("Bottes", "Boots")
 check(a._lang_learned() == {"Bottes": "Boots"} and "Item Class: Boots" in a.chk_text, a.chk_text[:40])
 a.translator = None
+# which language is a copied item in? The words are the game's (the same in every copied item: second line)
+for lang, first, second in (("English", "Item Class: Boots", "Rarity: Rare"), ("Русский", "Класс предмета: Сапоги", "Редкость: Редкий"),
+                            ("Français", "Classe d'objet: Bottes", "Rareté: Rare"), ("Deutsch", "Gegenstandsklasse: Stiefel", "Seltenheit: Selten"),
+                            ("Español", "Clase de objeto: Botas", "Rareza: Raro"), ("Português", "Classe do Item: Botas", "Raridade: Raro"),
+                            ("日本語", "アイテムクラス: 靴", "レアリティ: レア"), ("한국어", "아이템 종류: 장화", "아이템 희귀도: 희귀"),
+                            ("繁體中文", "物品種類: 鞋子", "稀有度: 稀有"), ("ไทย", "ชนิดไอเทม: รองเท้า", "ความหายาก: แรร์")):
+    for nl in ("\n", "\r\n"):
+        item = nl.join((first, second, "X", "Y", "--------", "Z: 80"))
+        check(LN.item_language(item) == lang, (lang, LN.item_language(item)))
+        check(LN.item_language(nl.join(("You cannot use this item. Its stats will be ignored", "--------", item))) == lang, ("a line above it", lang))
+check(LN.item_language("Ein Gegenstand: X\nQualität: Y\nX\n--------\nZ") == "", "no item we know")
+for t in ("", None, "hello", "Rarity", "poe2roller-wait-1", "\"Item Rarity: +45%\"", "--------"):
+    check(LN.item_language(t) == "", t)
+# a run with the game in another language: it can't tell a hit there, so it says why it doesn't start (it said "Check the Item position")
+import poe2_roller as _m
+copied = {}
+_paste, _copy, _send = _m.pyperclip.paste, _m.pyperclip.copy, _m.send_copy
+_m.pyperclip.paste, _m.pyperclip.copy = lambda: copied["t"], lambda t: copied.update(t=t)
+try:
+    for item, words in (("Класс предмета: Амулеты\r\nРедкость: Редкий\r\nX\r\nY\r\n--------\r\n+3", ("Русский", "in English")), ("", ("Check the Item position",))):
+        _m.send_copy = lambda *h: item and copied.update(t=item)
+        cfg = dict(item_x=1, item_y=2, copy_ms=0, action_ms=0, verify_ms=0, need=1, dry_run=False)
+        check(a._copy_item(cfg) == "" and all(w in a._cant_read() for w in words), (item[:20], a._cant_read()))
+    _m.send_copy = lambda *h: copied.update(t="Item Class: Boots\nRarity: Rare\nX\nY\n--------\n")
+    check(a._copy_item(cfg).startswith("Item Class: Boots") and "language" not in a._cant_read(), "English again: nothing left of the warning")
+finally:
+    _m.pyperclip.paste, _m.pyperclip.copy, _m.send_copy = _paste, _copy, _send
 print(f"{ok} checks passed")

@@ -19,6 +19,17 @@ HOSTS = {"English": "www.pathofexile.com", "Français": "fr.pathofexile.com", "D
          "日本語": "jp.pathofexile.com", "ไทย": "th.pathofexile.com"}
 _NUM = re.compile(r"[+-]?\d+(?:[.,]\d+)?")
 SEP = "--------"
+# how the second line of a copied item starts in each language of the game
+RARITY = {"English": "Rarity:", "Русский": "Редкость:", "Français": "Rareté:", "Deutsch": "Seltenheit:", "Español": "Rareza:",
+          "Português": "Raridade:", "日本語": "レアリティ:", "한국어": "아이템 희귀도:", "繁體中文": "稀有度:", "ไทย": "ความหายาก:"}
+
+
+def item_language(text):
+    """The game's language in a copied item's text, by the name it has there. "" when the text is no item (or a language not listed)."""
+    if SEP not in (text or ""):
+        return ""
+    top = [ln.strip() for ln in text.splitlines() if ln.strip()][:5]
+    return next((lang for lang, word in RARITY.items() if any(ln.startswith(word) for ln in top)), "")
 
 
 def _template(line):
