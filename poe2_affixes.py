@@ -1336,11 +1336,11 @@ PRICE_TYPES = ("Currency", "Ritual", "Essences", "Abyss", "Forgemarks", "Expedit
 # Ritual = omens, Abyss = bones, Forgemarks = Reforging Bench materials, Expedition = Arcane Fluxes, Breach = Catalysts
 
 
-def fetch_prices(league, types=PRICE_TYPES):
+def fetch_prices(league, types=PRICE_TYPES, volumes=None):
     """PoE2 prices from poe.ninja, in Divine Orbs: {lowercase name: value}, for currency, omens, essences and
     bones. Only a few items come with a name in core.items; the rest are known by id, such as
     'perfect-chaos-orb', 'omen-of-sinistral-exaltation', 'transmute' or 'aug'. A category that fails is skipped,
-    but Currency has to work."""
+    but Currency has to work. volumes: a dictionary that gets how much of each is traded, in Divine Orbs, where the site says it."""
     import urllib.parse
     out = {}
     for i, typ in enumerate(types):
@@ -1359,6 +1359,8 @@ def fetch_prices(league, types=PRICE_TYPES):
             v = line.get("primaryValue")
             if v:
                 out.setdefault(ninja_name(line.get("id"), names), float(v))
+                if volumes is not None and isinstance(line.get("volumePrimaryValue"), (int, float)):
+                    volumes.setdefault(ninja_name(line.get("id"), names), float(line["volumePrimaryValue"]))
         primary = core.get("primary")
         if primary:
             out.setdefault(ninja_name(primary, names), 1.0)

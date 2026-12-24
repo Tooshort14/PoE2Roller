@@ -484,3 +484,41 @@ class Run:
                 self.hands.hover(spot)
                 self.hands.wait(150)
         return "DRY RUN DONE", "Positions and reading work. Nothing was clicked."
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# what pays off at today's prices
+# ---------------------------------------------------------------------------------------------------------------
+class Pay:
+    """Three of `goes_in` for one `comes_out`, in Divine Orbs. of: how many different things can come out (1: always the same). loses: how
+    many of those are worth less than the three (None when it's always the same). traded: how much of it changes hands, None: unknown."""
+
+    def __init__(self, goes_in, comes_out, cost, worth, of=1, loses=None, traded=None):
+        self.goes_in, self.comes_out, self.cost, self.worth = goes_in, comes_out, cost, worth
+        self.gain, self.of, self.loses, self.traded = worth - cost, of, loses, traded
+
+
+_SMALL = ("of", "the")
+_RANDOM = {"a random Greater Essence": lambda n: n.startswith("greater essence of "), "a random Perfect Essence": lambda n: n.startswith("perfect essence of "),
+           "a random Soul Core": lambda n: n.startswith("soul core of "), "a random catalyst": lambda n: n.endswith(" catalyst"),
+           "a random Wombgift": lambda n: n.endswith(" wombgift")}
+
+
+def pays(prices, volumes=None):
+    """[Pay], the best gain first, for everything that stacks and has a known recipe. prices: {lowercase name: Divine Orbs}. A thing without a price
+    is left out: unknown is never free. Where the result is random, the average of all that have a price, each as likely as the next (the game doesn't
+    say how likely they are); at least three of them, otherwise it isn't an average."""
+    volumes = volumes or {}
+    prices = {n: float(p) for n, p in prices.items() if p and float(p) > 0}
+    out, groups = [], {w: [p for n, p in prices.items() if has(n)] for w, has in _RANDOM.items()}
+    for low, price in prices.items():
+        name = " ".join(w if w in _SMALL else w[:1].upper() + w[1:] for w in low.split())
+        made, cost = _made(name), 3 * price
+        if made in groups:
+            can = groups[made]
+            if len(can) >= 3:
+                out.append(Pay(name, made, cost, sum(can) / len(can), len(can), sum(1 for p in can if p < cost), volumes.get(low)))
+        elif made and made.lower() in prices:
+            both = [volumes.get(n) for n in (low, made.lower())]
+            out.append(Pay(name, made, cost, prices[made.lower()], traded=None if None in both else min(both)))
+    return sorted(out, key=lambda r: -r.gain)

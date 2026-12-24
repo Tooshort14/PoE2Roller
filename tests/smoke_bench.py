@@ -190,4 +190,21 @@ texts = [stack("Lesser Iron Rune", 3), way(3), way(3), way(3), tablet(), tablet(
 swaps, left = plan(*texts)
 check([s.things[0].cell for s in swaps] == [(0, 0), (1, 0), (4, 0)], [s.things[0].cell for s in swaps])
 check(BN.plan([], None) == ([], []), "nothing read")
+
+# ---- what pays off today (Prices page): three in against the one that comes out, at the exchange's prices
+P = {"lesser body rune": .001, "body rune": .01, "greater body rune": .02, "essence of haste": .1, "greater essence of haste": .25, "liquid envy": .1, "liquid disgust": .5,
+     "greater essence of the body": .05, "greater essence of flames": .75, "greater essence of ice": .10, "soul core of tacati": 1, "chaos orb": .04, "storm rune": .3, "essence of the abyss": .1}
+rows = {r.goes_in: r for r in BN.pays(P)}
+r = rows["Lesser Body Rune"]
+check(r.comes_out == "Body Rune" and abs(r.cost - .003) < 1e-9 and abs(r.worth - .01) < 1e-9 and abs(r.gain - .007) < 1e-9 and r.loses is None, vars(r))
+check(rows["Body Rune"].gain < 0 and rows["Liquid Envy"].comes_out == "Liquid Disgust", "three can be worth more than the one")
+check("Storm Rune" not in rows and "Essence of the Abyss" not in rows and "Chaos Orb" not in rows and "Liquid Disgust" not in rows, "no price for the new one, no recipe: unknown, never counted")
+g = rows["Greater Essence of the Body"]
+check(g.comes_out == "a random Greater Essence" and abs(g.worth - (.25 + .05 + .75 + .10) / 4) < 1e-9 and g.of == 4 and g.loses == 2, vars(g))
+check(rows["Greater Essence of Flames"].loses == 4, "dear ones in: every result loses")
+check("Soul Core of Tacati" not in rows, "one known price isn't an average")
+order = [r.gain for r in BN.pays(P)]; check(order == sorted(order, reverse=True), "best first")
+v = {r.goes_in: r.traded for r in BN.pays(P, {"lesser body rune": 40, "body rune": 2})}
+check(v["Lesser Body Rune"] == 2 and v["Liquid Envy"] is None, "how much of it is traded: the smaller of both sides, unknown without a number")
+check(BN.pays({}) == [], "no prices")
 print(count, "checks passed")

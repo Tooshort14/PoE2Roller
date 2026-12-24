@@ -51,7 +51,8 @@ class PriceBook:
 
     def __init__(self, cache_path=None, fetch_prices=None, fetch_rates=None, clock=None):
         self.cache_path = cache_path
-        self.fetch_prices = fetch_prices or (lambda lg: AX.fetch_prices(lg, EXCHANGE_TYPES))
+        self.fetch_prices = fetch_prices or (lambda lg: AX.fetch_prices(lg, EXCHANGE_TYPES, self._seen))
+        self.volumes, self._seen = {}, {}        # {name: how much is traded, in Divine Orbs}, where the site says it
         self.fetch_rates = fetch_rates or AX.fetch_rates
         self.clock = clock or time.time
         self.league, self.prices, self.cpd, self.epc, self.when = "", {}, None, None, 0.0
@@ -64,6 +65,7 @@ class PriceBook:
             with open(self.cache_path, encoding="utf-8") as f:
                 d = json.load(f)
             self.league, self.prices = d.get("league", ""), d.get("prices", {}) or {}
+            self.volumes = d.get("volumes", {}) or {}
             self.cpd, self.epc, self.when = d.get("cpd"), d.get("epc"), float(d.get("when", 0))
         except Exception:
             pass
@@ -73,7 +75,7 @@ class PriceBook:
             return
         try:
             with open(self.cache_path, "w", encoding="utf-8") as f:
-                json.dump({"league": self.league, "prices": self.prices, "cpd": self.cpd, "epc": self.epc,
+                json.dump({"league": self.league, "prices": self.prices, "volumes": self.volumes, "cpd": self.cpd, "epc": self.epc,
                            "when": self.when}, f)
         except Exception:
             pass
@@ -85,9 +87,11 @@ class PriceBook:
         """Fetch prices for the league unless the cached ones are fresh. Raises on failure."""
         if not force and self.fresh(league):
             return False
+        self._seen = {}
         prices = self.fetch_prices(league)
         cpd, epc = self.fetch_rates(league)
         self.league, self.prices, self.cpd, self.epc, self.when = league, prices, cpd, epc, self.clock()
+        self.volumes = self._seen
         self._save()
         return True
 

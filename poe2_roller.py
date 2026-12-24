@@ -3747,7 +3747,7 @@ class App(tk.Tk):
         ttk.Entry(sr, textvariable=self.mk_find, width=28).pack(side="left")
         self.mk_find.trace_add("write", lambda *a: self._mk_fill())
         cols = (("name", "Item", 240), ("div", "Divine", 80), ("ex", "Exalted", 80))
-        tv = ttk.Treeview(f3, columns=[c[0] for c in cols], show="headings", height=20, selectmode="browse")
+        tv = ttk.Treeview(f3, columns=[c[0] for c in cols], show="headings", height=13, selectmode="browse")
         for key, title, width in cols:
             tv.heading(key, text=title)
             tv.column(key, width=round(width * ui_scale(self)), stretch=key == "name", anchor="w" if key == "name" else "e")
@@ -3756,6 +3756,23 @@ class App(tk.Tk):
         sb.grid(row=2, column=1, sticky="ns")
         tv.configure(yscrollcommand=sb.set)
         self.mk_tree = tv
+        c4, f4 = self._card(root, "3-TO-1 THAT PAYS TODAY")
+        c4.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        f4.columnconfigure(0, weight=1)
+        self.mk_pay_note = tk.Label(f4, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=560)
+        self.mk_pay_note.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+        self._fit_wrap(self.mk_pay_note)
+        cols = (("in", "Put in three", 230), ("out", "You get one", 230), ("cost", "They cost", 90), ("worth", "It's worth", 90), ("gain", "Gain", 90), ("note", "Careful", 220))
+        tv = ttk.Treeview(f4, columns=[c[0] for c in cols], show="headings", height=8, selectmode="none")
+        for key, title, _w in cols:
+            tv.heading(key, text=title)
+            tv.column(key, anchor="e" if key in ("cost", "worth", "gain") else "w")
+        fit_columns(tv, {k: w for k, _t, w in cols}, "in", less=("out", "note"))
+        tv.grid(row=2, column=0, sticky="ew")
+        sb = ttk.Scrollbar(f4, orient="vertical", command=tv.yview)
+        sb.grid(row=2, column=1, sticky="ns")
+        tv.configure(yscrollcommand=sb.set)
+        self.mk_pay = tv
         self._mk_fill()
 
     def _mk_fill(self):
@@ -3766,6 +3783,9 @@ class App(tk.Tk):
         self.mk_rates.config(text=(f"1 Divine = {cpd:,.1f} Chaos  ·  1 Chaos = {epc:,.1f} Exalted"
                                    if cpd and epc else "No rates yet"))
         self.mk_age.config(text=f"poe.ninja, {self.book.league or 'no league'}, updated {self.book.age_text()}")
+        if not self.__dict__.get("mk_pay_when") == (self.book.when, len(self.book.prices or {})):
+            self.mk_pay_when = (self.book.when, len(self.book.prices or {}))
+            self._mk_pays()
         tv.delete(*tv.get_children())
         find = (self.mk_find.get() or "").strip().lower()
         for name, div in sorted((self.book.prices or {}).items(), key=lambda kv: -float(kv[1] or 0)):
@@ -3775,6 +3795,29 @@ class App(tk.Tk):
             nice = " ".join(w[:1].upper() + w[1:] if w not in ("of", "the") else w for w in name.split())
             tv.insert("", "end", values=(nice, f"{div:,.3f}" if div < 1 else f"{div:,.2f}",
                                          f"{ex:,.1f}" if ex is not None else ""))
+
+    def _mk_pays(self):
+        """Forgemaster's Bench: which three are worth less than the one they make, at the exchange's prices."""
+        tv = getattr(self, "mk_pay", None)
+        if tv is None:
+            return
+        tv.delete(*tv.get_children())
+        known = BN.pays(self.book.prices or {}, self.book.volumes)
+        good = [r for r in known if r.gain > 0]
+        if not known:
+            self.mk_pay_note.config(text="Refresh the prices to see it. It compares what goes into the Forgemaster's Bench with what comes out.")
+            return
+        self.mk_pay_note.config(text=f"{len(good)} of the {len(known)} known recipes with a price pay off. Estimates from exchange prices: they move, selling many pushes them "
+                                     "down, and the gold isn't counted. A random result counts as the average, as if each were equally likely.")
+        cpd, epc = self._rates()
+        for r in good[:40]:
+            note = []
+            if r.loses:
+                note.append(f"{r.loses} of {r.of} results lose")
+            if r.traded is not None and r.traded < 5:
+                note.append("little traded")
+            tv.insert("", "end", values=(r.goes_in, r.comes_out[:1].upper() + r.comes_out[1:], PR.fmt_div(r.cost, cpd, epc), PR.fmt_div(r.worth, cpd, epc),
+                                         "+" + PR.fmt_div(r.gain, cpd, epc), ", ".join(note)))
 
     def _mk_refresh(self):
         self.mk_age.config(text="Fetching from poe.ninja...")
@@ -7173,6 +7216,9 @@ class App(tk.Tk):
         b = ttk.Button(gf, text="Read items", style="Accent.TButton", command=self.bn_read)
         b.grid(row=5, column=0, columnspan=2, sticky="w", pady=(8, 0))
         Tooltip(b, "Hovers every marked cell and copies the item in it. Nothing is clicked.")
+        b = ttk.Button(gf, text="What pays off today?", command=lambda: self.tabs.select(next(i for i, p in enumerate(self.tabs._pages) if p["text"] == "Prices")))
+        b.grid(row=5, column=1, sticky="e", pady=(8, 0))
+        Tooltip(b, "The Prices page compares each recipe's three with the one that comes out, at today's prices.")
 
         c5, lf = self._card(right, "THE THREES")
         c5.grid(row=1, column=0, sticky="ew", pady=(0, 12))
