@@ -63,7 +63,7 @@ SAFE = EDITION == "safe"
 AUTO_PAGES = ("Chaos spam", "Transmute & Augment", "Waystone roller", "Forgemaster's Bench", "Stash scanner")
 # Pages the Safe edition also hides: Net worth only gets items from the Stash scanner, and the Custom route is the
 # older second planner (its Run in game card is Full-only anyway). Built, never listed.
-SAFE_HIDDEN = AUTO_PAGES + ("Custom route", "Net worth")
+SAFE_HIDDEN = tuple(p for p in AUTO_PAGES if p != "Stash scanner") + ("Custom route", "Net worth")      # it has the Stash sweep instead
 
 try:
     if sys.platform == "win32":
@@ -471,6 +471,7 @@ DEFAULTS = {
     "sc_mode": "stash",              # inventory, stash, quad
     "sc_cls": "",                    # only item type to report ("" = every type)
     "sc_min_t1": 1,                  # keeper: at least this many T1 mods
+    "sc_craft": SAFE,                # keeper, too: what is worth crafting on
     # Alerts when a run ends
     "alert_when": "Hits only",       # or "Hits and stops"
     "alert_sound": True,
@@ -791,12 +792,12 @@ def tipped(parent, cls, tip, **kw):
 NAV_SECTIONS = (("craft", "CRAFT", ACCENT), ("items", "ITEMS", BLUE), ("market", "MARKET", GREEN),
                 ("trade", "TRADE & MAPS", SUFFIX_C))
 NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "Waystone roller": "⬢", "Forgemaster's Bench": "⚒",
-             "Craft planner": "⎔", "Custom route": "✎", "Item check": "◎", "Appraise": "⚖", "Vaal": "Ψ", "Stash scanner": "▦", "Search regex": DK.sign("⌕"),
+             "Craft planner": "⎔", "Custom route": "✎", "Item check": "◎", "Appraise": "⚖", "Vaal": "Ψ", "Stash scanner": "▦", "Stash sweep": "▦", "Search regex": DK.sign("⌕"),
              "Build": "⚔", "Prices": "◆", "Net worth": "◔", "Sales": "✉", "My shop": "¤",
              "Map tracker": DK.sign("⌖"), "Hotkeys": "⌨", "Is it safe?": "✓", "Settings": "⚙"}
 NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
              "Forgemaster's Bench": "craft", "Craft planner": "craft", "Custom route": "craft",
-             "Item check": "items", "Appraise": "items", "Vaal": "items", "Stash scanner": "items", "Search regex": "items", "Build": "items",
+             "Item check": "items", "Appraise": "items", "Vaal": "items", "Stash scanner": "items", "Stash sweep": "items", "Search regex": "items", "Build": "items",
              "Prices": "market", "Net worth": "market",
              "Sales": "trade", "My shop": "trade", "Map tracker": "trade", "Hotkeys": "trade",
              "Is it safe?": "bottom", "Settings": "bottom"}
@@ -2182,7 +2183,7 @@ class App(tk.Tk):
         except Exception:
             name = ""
         return {"Chaos spam": "chaos", "Transmute & Augment": "ta", "Waystone roller": "wr", "Custom route": "pl",
-                "Stash scanner": "sc", "Forgemaster's Bench": "bn"}.get(
+                "Stash scanner": "sc", "Stash sweep": "sc", "Forgemaster's Bench": "bn"}.get(
             name, self.run_kind or self.work_kind)
 
     def _view(self, kind=None):
@@ -2198,6 +2199,8 @@ class App(tk.Tk):
                ("ilvl", "iLvl", 44), ("t1", "T1", 36), ("t2", "T2", 36), ("open", "Open", 56), ("top", "Best mods", 420))
 
     def _build_sc_tab(self):
+        if SAFE:
+            return self._build_sw_tab()
         root = self._tab("Stash scanner")
         root.columnconfigure(0, weight=0)
         root.columnconfigure(1, weight=1)
@@ -2215,18 +2218,7 @@ class App(tk.Tk):
         self.sc_pos_frame = ttk.Frame(f0, style="Card.TFrame")
         self.sc_pos_frame.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(8, 0))
 
-        c1, f1 = self._card(left, "KEEPERS")
-        c1.pack(fill="x", pady=(0, 12))
-        ttk.Label(f1, text="Item type").grid(row=1, column=0, sticky="w", pady=3)
-        classes = ["Any"] + sorted(self.affixes.classes)
-        if not self.vars["sc_cls"].get():
-            self.vars["sc_cls"].set("Any")
-        cb = ttk.Combobox(f1, textvariable=self.vars["sc_cls"], values=classes, state="readonly", width=18)
-        cb.grid(row=1, column=2, columnspan=5, sticky="e", padx=(20, 0))
-        Tooltip(cb, "Only items of this type can be keepers. Every item is still listed.")
-        self._spin_row(f1, 2, "At least T1 mods", "sc_min_t1", 0, 6, 1,
-                       "A rare or magic item with this many tier 1 mods (or more) is marked as a keeper.")
-
+        self._sc_keepers_card(left)
         ctl = tk.Frame(left, bg=BG)
         ctl.pack(fill="x")
         v = {}
@@ -2249,20 +2241,47 @@ class App(tk.Tk):
         self.sc_grid = CellGrid(self, gf, self.sc_cells, lambda: self.vars["sc_mode"].get(),
                                 legend=(("Chosen", "sel"), ("Reading", "work"), ("Keeper", "hit"), ("Item", "miss"),
                                         ("Empty", "skip"), ("Not used", "off")))
+        self._sc_results_card(right, 1)
+        self._sc_best_card(right, 2)
+        v.update(self._status_card(right, 3, ("Cells", "Items", "Keepers", "Elapsed")))
+        v.update(self._log_card(right, 4))
+        self.views["sc"] = v
+        self._sc_mode_changed(first=True)
+
+    def _sc_keepers_card(self, left):
+        c1, f1 = self._card(left, "KEEPERS")
+        c1.pack(fill="x", pady=(0, 12))
+        ttk.Label(f1, text="Item type").grid(row=1, column=0, sticky="w", pady=3)
+        classes = ["Any"] + sorted(self.affixes.classes)
+        if not self.vars["sc_cls"].get():
+            self.vars["sc_cls"].set("Any")
+        cb = ttk.Combobox(f1, textvariable=self.vars["sc_cls"], values=classes, state="readonly", width=18)
+        cb.grid(row=1, column=2, columnspan=5, sticky="e", padx=(20, 0))
+        Tooltip(cb, "Only items of this type can be keepers. Every item is still listed.")
+        self._spin_row(f1, 2, "At least T1 mods", "sc_min_t1", 0, 6, 1,
+                       "A rare or magic item with this many tier 1 mods (or more) is marked as a keeper.")
+        tipped(f1, ttk.Checkbutton, "Also marks items with two or more top-tier stats that players want on that item type, and room to add more "
+                                    "(the built-in lists of the Appraise page).", text="And what's worth crafting on",
+               variable=self.vars["sc_craft"]).grid(row=3, column=0, columnspan=6, sticky="w", pady=(6, 0))
+        for key in ("sc_cls", "sc_min_t1", "sc_craft"):
+            self.vars[key].trace_add("write", lambda *a: self._sc_rejudge())
+
+    def _sc_results_card(self, right, row):
         c3, f3 = self._card(right, "RESULTS")
-        c3.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        c3.grid(row=row, column=0, sticky="ew", pady=(0, 12))
         f3.columnconfigure(0, weight=1)
         bar = ttk.Frame(f3, style="Card.TFrame")
         bar.grid(row=1, column=0, sticky="ew", pady=(0, 8))
         self.sc_only_keep = tk.BooleanVar(value=False)
         ttk.Checkbutton(bar, text="Keepers only", variable=self.sc_only_keep,
                         command=self._sc_refill).pack(side="left")
-        for text, tip, cmd in (("Copy list", "Copies the list as text (tab-separated: pastes into a spreadsheet).",
-                                self._sc_copy),
+        for text, tip, cmd in (("Search text", "Copies a stash search text that lights up the keepers in the game "
+                                "(by item name): paste it into the stash search box. More keepers than fit in one: press again for the "
+                                "next text.", self._sc_search_text),
                                ("Price check keepers", "Opens one trade search per keeper, best first (up to 10, "
                                 "a couple of seconds apart).", self._sc_price_keepers),
-                               ("Search text", "Copies a stash search text that lights up the keepers in the game "
-                                "(by item name): paste it into the stash search box.", self._sc_search_text)):
+                               ("Copy list", "Copies the list as text (tab-separated: pastes into a spreadsheet).",
+                                self._sc_copy)):
             b = ttk.Button(bar, text=text, command=cmd)
             b.pack(side="right", padx=(8, 0))
             Tooltip(b, tip)
@@ -2289,10 +2308,270 @@ class App(tk.Tk):
         tv.bind("<Double-1>", lambda e: self._sc_open())
         self.sc_tree = tv
         self.sc_sort_key = ("t1", True)
-        v.update(self._status_card(right, 2, ("Cells", "Items", "Keepers", "Elapsed")))
+
+    # ---------- the best to craft on, and what the market says about them ----------
+    SC_ASK = 3                                   # how many items one click asks the market about
+
+    def _sc_best_card(self, right, row):
+        c, f = self._card(right, "BEST TO CRAFT ON")
+        c.grid(row=row, column=0, sticky="ew", pady=(0, 12))
+        f.columnconfigure(0, weight=1)
+        bar = ttk.Frame(f, style="Card.TFrame")
+        bar.grid(row=1, column=0, sticky="ew")
+        self.sc_ask_btn = ttk.Button(bar, text=f"Ask the market about the best {self.SC_ASK}", command=self._sc_ask)
+        self.sc_ask_btn.pack(side="right", padx=(12, 0))
+        Tooltip(self.sc_ask_btn, "Appraises them one after the other: what finishing each one costs and what it sells for. Up to 5 searches on the "
+                                 "trade site per item, nothing else.")
+        side = tk.Frame(bar, bg=CARD)
+        side.pack(side="left", fill="x", expand=True)
+        self.sc_best_note = tk.Label(side, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=300)
+        self.sc_best_note.pack(fill="x")
+        self._fit_wrap(self.sc_best_note)
+        self.sc_best_box = tk.Frame(f, bg=CARD)
+        self.sc_best_box.grid(row=2, column=0, sticky="ew")
+        self.sc_best_box.columnconfigure(0, weight=1)
+        self.sc_queue = []
+        self._sc_best_fill()
+
+    def _sc_best_fill(self, note=""):
+        box = self.__dict__.get("sc_best_box")
+        if box is None:
+            return
+        for w in box.winfo_children():
+            w.destroy()
+        picks = TL.craft_picks(self.sc_rows)
+        self.sc_ask_btn.config(state="normal" if picks and not self.sc_queue and not self.ap_busy else "disabled")
+        self.sc_best_note.config(text=note or ("Picked by the built-in lists of what players want, without prices." if picks else
+                                               "Items with top-tier stats that players want, and room to add more, show up here."))
+        for i, row in enumerate(picks):
+            fr = tk.Frame(box, bg=CARD)
+            fr.grid(row=i, column=0, sticky="ew", pady=(10, 0))
+            fr.columnconfigure(0, weight=1)
+            left = tk.Frame(fr, bg=CARD)                      # a frame of its own: the lines wrap at the button beside it
+            left.grid(row=0, column=0, sticky="new")
+            tk.Label(left, text=", ".join(x for x in dict.fromkeys((row.get("name"), row.get("base"))) if x), bg=CARD, fg=TEXT,
+                     font=("Segoe UI Semibold", 10), anchor="w").pack(fill="x")
+            for text, color in ((row.get("why", ""), MUTED), self._sc_market(row)):
+                if text:
+                    lbl = tk.Label(left, text=text, bg=CARD, fg=color, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=300)
+                    lbl.pack(fill="x")
+                    self._fit_wrap(lbl)
+            out = row.get("market")
+            ttk.Button(fr, text="Details" if out and out.get("job") else "Appraise", command=lambda r=row: self._sc_details(r)).grid(
+                row=0, column=1, sticky="ne", padx=(12, 0))
+
+    def _sc_market(self, row):
+        """(one line, its colour): what the market said about a scanned item; ("", MUTED) while it wasn't asked."""
+        out = row.get("market")
+        if out is None:
+            return "", MUTED
+        if not out.get("finishes"):
+            err = (out.get("error") or "").replace("Unknown: ", "")
+            return "Unknown: " + (err[:1].lower() + err[1:] if err else "nothing came back."), MUTED
+        fin = out["finishes"][0]
+        key, why = fin["verdict"]
+        nums = []
+        if fin.get("cost") not in (None, float("inf")) and not fin.get("unknown"):
+            nums.append(f"finishing it costs {self._g_money(fin['cost'])}"
+                        + (f" (bad luck: {self._g_money(fin['bad'])})" if fin.get("bad") is not None else ""))
+        if fin.get("sell") is not None:
+            nums.append(f"sells for {self._g_money(fin['sell'])}, {fin['sellers']} seller{'s' if fin['sellers'] != 1 else ''}")
+        return f"{AP.VERDICT_TEXT[key]}: {'; '.join(nums) or why}.", self.AP_COL[key]
+
+    def _sc_details(self, row):
+        """The Appraise page for a scanned item: what the market said, or a new question."""
+        out = row.get("market")
+        if not (out and out.get("job")) or self.ap_busy:
+            self._ap_start(row["text"])
+            return
+        self.tabs.select(self.appraise_tab_index)
+        self._ap_draw_item(out["job"]["info"], row["text"])
+        self.ap_hint.config(text=row.get("why", ""), fg=self.AP_HINT_COL.get(row.get("level"), MUTED))
+        self._ap_show(out)
+
+    def _sc_ask(self):
+        """Appraise the best few, one after the other."""
+        if self.ap_busy or self.sc_queue:
+            return
+        if not self._g_prices():
+            self._sc_best_fill("Prices aren't loaded yet: click Load prices on the Craft planner first.")
+            return
+        self.sc_queue = TL.craft_picks(self.sc_rows, self.SC_ASK)
+        self._sc_ask_next()
+
+    def _sc_ask_next(self, stop=""):
+        if stop:
+            self.sc_queue = []
+        if not self.sc_queue:
+            self._sc_best_fill(stop or "Done. Every number is an estimate.")
+            return
+        row = self.sc_queue.pop(0)
+        job, why = self._ap_plan(AX.analyze_item(row["text"], self.affixes, self.pool, self.extra), row["text"])[1:]
+        if job is None:
+            row["market"] = {"error": why, "finishes": []}
+            return self._sc_ask_next()
+
+        def show(out):
+            self.ap_busy = False
+            self.ap_btn.state(["!disabled"])
+            row["market"] = out
+            self._sc_ask_next(out["error"] if "busy" in (out.get("error") or "") else "")
+
+        def say(text):
+            self.sc_best_note.config(text=f"{row.get('name') or row.get('base')}: {text[:1].lower() + text[1:]}")
+        self.ap_busy = True
+        self.ap_btn.state(["disabled"])
+        self._sc_best_fill(f"{row.get('name') or row.get('base')}: asking the trade site what sells...")
+        self.sc_ask_btn.config(state="disabled")
+        threading.Thread(target=self._ap_work, args=(job, dict(self._g_prices()), show, say), daemon=True).start()
+
+    # ---------- Safe: the sweep (the player copies, the app remembers) ----------
+    def _build_sw_tab(self):
+        self.sw_on = False
+        root = self._tab("Stash sweep")
+        root.columnconfigure(0, weight=0)
+        root.columnconfigure(1, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
+        self._head(head, "Stash sweep", "Copy the items of a tab, one by one. One search then lights up the ones worth keeping.")
+        left = tk.Frame(root, bg=BG)
+        left.grid(row=1, column=0, sticky="ns", padx=(0, 14))
+        c0, f0 = self._card(left, "THE SWEEP")
+        c0.pack(fill="x", pady=(0, 12))
+        f0.columnconfigure(0, weight=1)
+        for i, text in enumerate(("1. Press Start.", f"2. In the game, point at each item and press {COPY_NAME}. The answer shows at your mouse.",
+                                  "3. Press Done, and paste the search in the stash search box.")):
+            lbl = tk.Label(f0, text=text, bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left", wraplength=300)
+            lbl.grid(row=1 + i, column=0, columnspan=2, sticky="ew", pady=(0, 6))
+            self._fit_wrap(lbl)
+        self.sw_btn = ttk.Button(f0, text="▶ Start", style="Start.TButton", command=self._sw_toggle)
+        self.sw_btn.grid(row=5, column=0, sticky="ew", pady=(6, 0), padx=(0, 6))
+        b = ttk.Button(f0, text="New tab", command=self._sw_clear)
+        b.grid(row=5, column=1, sticky="ew", pady=(6, 0))
+        Tooltip(b, "Forgets the items it has read, for the next stash tab.")
+        self.sw_note = tk.Label(f0, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=300)
+        self.sw_note.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        b = ttk.Button(f0, text="Copy the search", command=self._sc_search_text)
+        b.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        Tooltip(b, "The stash search that lights up the keepers. More of them than fit in one search: press again for the next.")
+        self._fit_wrap(self.sw_note)
+        self._sc_keepers_card(left)
+        right = tk.Frame(root, bg=BG)
+        right.grid(row=1, column=1, sticky="nsew")
+        right.columnconfigure(0, weight=1)
+        self._sc_results_card(right, 0)
+        self.sc_tree.heading("cell", text="No.")
+        self._sc_best_card(right, 1)
+        v = self._status_card(right, 2, ("Items", "Keepers"))
         v.update(self._log_card(right, 3))
         self.views["sc"] = v
-        self._sc_mode_changed(first=True)
+
+    def _sw_toggle(self):
+        self.sw_on = not self.sw_on
+        self._helper_look()
+        self.sw_btn.config(text="■ Done" if self.sw_on else "▶ Start", style="Stop.TButton" if self.sw_on else "Start.TButton")
+        if self.sw_on:
+            self.sw_note.config(text=f"Listening. Copy the items with {COPY_NAME}.", fg=GREEN)
+            self._set_status("LISTENING", GREEN, f"Point at an item in the game and press {COPY_NAME}.", kind="sc")
+            return
+        if not self.sc_rows:
+            self.sw_note.config(text="No items were read.", fg=MUTED)
+            self._set_status("IDLE", MUTED, "No items were read.", kind="sc")
+            return
+        self._sc_search_text()
+
+    def _sw_clear(self):
+        self.sw_on = False
+        self._helper_look()
+        self.sc_rows = []
+        self._sc_refill()
+        self._sc_best_fill()
+        self._sw_count()
+        self.sw_btn.config(text="▶ Start", style="Start.TButton")
+        self.sw_note.config(text="", fg=MUTED)
+        self._set_status("IDLE", MUTED, "Ready.", kind="sc")
+
+    def _sw_count(self):
+        for lbl, n in zip(self._view("sc")["stats"], (len(self.sc_rows), sum(1 for r in self.sc_rows if r["keep"]))):
+            lbl.config(text=str(n))
+
+    def _sw_read(self, text):
+        """An item the player copied while the sweep is on."""
+        if "Rarity:" not in (text or ""):
+            return
+        if any(r["text"] == text for r in self.sc_rows):
+            self._tag("Already read", MUTED)
+            return
+        row = self._sc_judge(AX.analyze_item(text, self.affixes, self.pool, self.extra), text, self._sc_rules())
+        row.update(cell=str(len(self.sc_rows) + 1), r=0, c=0)
+        self._sc_add_row(row)
+        self._sw_count()
+        self._sc_best_fill()
+        why = f"{row['t1']} T1" if row["t1"] else "worth crafting on"
+        if row["level"] == "look" and row["t1"]:
+            why += ", worth crafting on"
+        n = len(self.sc_rows)
+        if row["keep"]:
+            self._tag(f"Keeper: {why}  ·  {n} read", GREEN)
+            self._say("Keeper.")
+        else:
+            self._tag(f"No  ·  {n} read", MUTED)
+
+    def _tag(self, text, color):
+        """One short line at the mouse, for a moment."""
+        old = self.__dict__.get("_tag_win")
+        if old is not None:
+            try:
+                old.destroy()
+            except Exception:
+                pass
+        pop = self._tag_win = tk.Toplevel(self)
+        pop.wm_overrideredirect(True)
+        try:
+            pop.attributes("-topmost", True)
+        except Exception:
+            pass
+        s = ui_scale(self)
+        tk.Label(pop, text=text, bg=CARD, fg=color, font=("Segoe UI Semibold", 11), padx=10, pady=5, highlightthickness=1,
+                 highlightbackground=color).pack()
+        pop.update_idletasks()
+        x, y = self.winfo_pointerx() + round(18 * s), self.winfo_pointery() + round(22 * s)
+        pop.wm_geometry(f"+{x}+{y}")
+        pop.after(1400, pop.destroy)
+
+    # ---------- keepers ----------
+    def _sc_judge(self, res, text, rule):
+        """A result row for an analysed item: keeper or not (rule: _sc_rules), and what the built-in lists say about crafting on it."""
+        try:
+            hint = self._ap_hint(res, text) or {}
+        except Exception as e:                       # a mod the lists can't read is no reason to lose the item
+            log_error("scan", type(e), e, e.__traceback__)
+            hint = {}
+        row = TL.scan_row(res, rule["min_t1"], rule["cls"])
+        row.update(text=text, res=res, level=hint.get("level", ""), why=hint.get("text", ""), wants=[t for _l, _x, t in hint.get("wanted", ())],
+                   room=sum(AP.rare_room(res).values()))
+        row["keep"] = row["keep"] or bool(rule.get("craft") and row["level"] == "look" and rule["cls"] in ("", row["cls"]))
+        return row
+
+    def _sc_rules(self):
+        """The KEEPERS card, read on the main thread."""
+        cls = self.vars["sc_cls"].get()
+        return {"min_t1": self._num("sc_min_t1", 0, 6), "cls": "" if cls == "Any" else cls, "craft": bool(self.vars["sc_craft"].get())}
+
+    def _sc_rejudge(self):
+        """The rules changed: the items that were read already get a new verdict, nothing has to be read again."""
+        try:
+            rule = self._sc_rules()
+        except (ValueError, tk.TclError):            # a number that is being typed
+            return
+        if self._running() or not self.__dict__.get("sc_tree"):
+            return
+        for r in self.sc_rows:
+            if r.get("res"):
+                r["keep"] = self._sc_judge(r["res"], r["text"], rule)["keep"]
+        self._sc_refill()
+        if SAFE:
+            self._sw_count()
 
     def _sc_mode_changed(self, first=False):
         mode = self.vars["sc_mode"].get()
@@ -2336,9 +2615,7 @@ class App(tk.Tk):
     def _sc_launch(self):
         cfg = self._waits()
         cfg["dry_run"] = False
-        cfg["min_t1"] = self._num("sc_min_t1", 0, 6)
-        cls = self.vars["sc_cls"].get()
-        cfg["cls"] = "" if cls == "Any" else cls
+        cfg.update(self._sc_rules())
         cells = self._sc_cells_xy()
         self.stop_event.clear()
         self.pause_event.clear()
@@ -2374,8 +2651,8 @@ class App(tk.Tk):
                 else:
                     seen[(r, c)] = text
                     res = AX.analyze_item(text, self.affixes, self.pool, self.extra)
-                    row = TL.scan_row(res, cfg["min_t1"], cfg["cls"])
-                    row.update(cell=f"{c + 1},{r + 1}", r=r, c=c, text=text)
+                    row = self._sc_judge(res, text, cfg)
+                    row.update(cell=f"{c + 1},{r + 1}", r=r, c=c)
                     items += 1
                     keep += row["keep"]
                     kept[text] = row["keep"]
@@ -2455,14 +2732,24 @@ class App(tk.Tk):
     SC_PRICE_MAX = 10
 
     def _sc_search_text(self):
-        text, covered, total = TL.keeper_search(self.sc_rows, self._num("rx_limit", 20, 1000))
-        if not text:
-            self._set_status("NO KEEPERS", ACCENT, "No keepers to search for yet: scan first.", kind="sc")
+        parts = TL.keeper_searches(self.sc_rows, self._num("rx_limit", 20, 1000))
+        note = self.sw_note.config if SAFE else lambda **k: None
+        if not parts:
+            text = f"No keepers in {len(self.sc_rows)} item(s)." if self.sc_rows else "No keepers to search for yet: " + (
+                "copy some items first." if SAFE else "scan first.")
+            self._set_status("NO KEEPERS", ACCENT, text, kind="sc")
+            note(text=text, fg=ACCENT)
             return
+        texts, last = [t for t, _n in parts], self.__dict__.get("_sc_part")
+        i = (last[1] + 1) % len(texts) if last and last[0] == texts else 0        # pressed again: the next part
+        self._sc_part = (texts, i)
+        text, covered = parts[i]
         self._clip_put(text)
-        more = "" if covered == total else (f" (the best {covered} of {total}: the search box holds "
-                                            f"{self._num('rx_limit', 20, 1000)} characters)")
-        self._set_status("COPIED", GREEN, f"Search text copied{more}. Paste it into the stash search box.", kind="sc")
+        said = (f"{covered} keeper{'s' if covered != 1 else ''}: the search is copied. Paste it into the stash search box." if len(parts) == 1 else
+                f"Search {i + 1} of {len(parts)} is copied, for {covered} of {sum(n for _t, n in parts)} keepers. Paste it into the stash search box. "
+f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
+        self._set_status("COPIED", GREEN, said, kind="sc")
+        note(text=said, fg=GREEN)
         self._log(f"Search text ({len(text)} characters): {text}", BLUE, kind="sc")
 
     def _sc_price_keepers(self):
@@ -2815,7 +3102,7 @@ class App(tk.Tk):
 
     SAFE_TILES = (("Craft planner", "Pick your stats, get the craft step by step"),
                   ("Item check", "Tiers, what can still roll and the best next orb"),
-                  ("Vaal", "What a Vaal Orb can do to an item"),
+                  ("Stash sweep", "One search lights up what's worth keeping"),
                   ("Search regex", "Stash search text and your waystone no-go list"),
                   ("Prices", "What anything is worth"),
                   ("Build", "Compare items with your Path of Building gear"),
@@ -5706,23 +5993,16 @@ class App(tk.Tk):
             self.ap_status.config(text=f"No item on the clipboard: copy one in the game ({COPY_NAME}), then click "
                                        "again.", fg=RED)
             return
-        cls, base, rar = info["item_class"], info.get("base"), (info.get("rarity") or "").lower()
         self._ap_draw_item(info, text)
         for w in list(self.ap_extras.winfo_children()) + list(self.ap_verdict.winfo_children()):
             w.destroy()
-        hint = self._ap_hint(info, text)
-        if hint is None or base not in self.pool.data.get(cls, {}):
-            self.ap_hint.config(text=f"{cls or 'This item type'} can't be appraised yet (the planner doesn't know it).",
-                                fg=MUTED)
+        hint, job, why = self._ap_plan(info, text)
+        if hint is None:
+            self.ap_hint.config(text=why, fg=MUTED)
             return
         self.ap_hint.config(text=hint["text"], fg=self.AP_HINT_COL.get(hint["level"], MUTED))
-        if rar not in ("normal", "magic", "rare") or (hint["level"] == "no" and not hint["wanted"]):
-            self.ap_status.config(text="Nothing to build on, so the trade site wasn't asked.", fg=MUTED)
-            return
-        job = self._ap_job(info, text)
         if job is None:
-            self.ap_status.config(text="None of its stats is on the list for this item type, so there's nothing to "
-                                       "build on.", fg=MUTED)
+            self.ap_status.config(text=why, fg=MUTED)
             return
         prices = dict(self._g_prices())
         if not prices:
@@ -5733,6 +6013,17 @@ class App(tk.Tk):
         self.ap_btn.state(["disabled"])
         self.ap_status.config(text="Asking the trade site what sells...", fg=MUTED)
         threading.Thread(target=self._ap_work, args=(job, prices), daemon=True).start()
+
+    def _ap_plan(self, info, text):
+        """(the instant hint or None, what the background work needs or None, why there is nothing to ask the market)."""
+        cls, rar = info["item_class"], (info.get("rarity") or "").lower()
+        hint = self._ap_hint(info, text)
+        if hint is None or info.get("base") not in self.pool.data.get(cls, {}):
+            return None, None, f"{cls or 'This item type'} can't be appraised yet (the planner doesn't know it)."
+        if rar not in ("normal", "magic", "rare") or (hint["level"] == "no" and not hint["wanted"]):
+            return hint, None, "Nothing to build on, so the trade site wasn't asked."
+        job = self._ap_job(info, text)
+        return hint, job, "" if job else "None of its stats is on the list for this item type, so there's nothing to build on."
 
     def _ap_job(self, info, text):
         """What the background work needs, read on the main thread. None when the item has no stat from the list."""
@@ -5791,9 +6082,11 @@ class App(tk.Tk):
         q["sort"] = {"price": sort}
         return q, skipped
 
-    def _ap_work(self, job, prices):
+    def _ap_work(self, job, prices, show=None, tell=None):
+        """show(out), tell(text): where the result and the progress go (the Appraise page)."""
         post = lambda fn: self.after(0, fn)
-        say = lambda t: post(lambda: self.ap_status.config(text=t, fg=MUTED))
+        tell = tell or (lambda t: self.ap_status.config(text=t, fg=MUTED))
+        say = lambda t: post(lambda: tell(t))
         cpd, epc = job["cpd"], job["epc"]
         names = self.extra.names
         omen = sorted(v for k, v in prices.items() if k.startswith("omen"))
@@ -5898,7 +6191,7 @@ class App(tk.Tk):
             out["error"] = f"Unknown: {e}."
         except Exception as e:
             out["error"] = f"Appraise failed ({type(e).__name__}: {e})."
-        post(lambda: self._ap_show(out))
+        post(lambda: (show or self._ap_show)(out))
 
     def _ap_show(self, out):
         self.ap_busy = False
@@ -12532,7 +12825,7 @@ class App(tk.Tk):
 
     def _helper_look(self):
         """For the listener's thread, which can't ask the window: is the live helper open?"""
-        self._ears = SAFE and self._helper_open()
+        self._ears = SAFE and bool(self.__dict__.get("sw_on") or self._helper_open())
 
     def _hear_copy(self, down, flags):
         """The C key went down or up. With Ctrl and Alt, in the game, with the live helper open, it is the player copying an item:
@@ -13992,6 +14285,7 @@ class App(tk.Tk):
                     self._sc_update_stats()
                     self._set_status(label, color, detail, kind="sc")
                     self._log(f"{label}: {detail}", GREEN if self.sc_stats.get("keep") else color, kind="sc")
+                    self._sc_best_fill()
                     self._alert("Stash scanner", label, detail, self.sc_stats.get("keep", 0))
                     self._run_finished()
                 elif kind == "wcell_bn":
@@ -14032,14 +14326,18 @@ class App(tk.Tk):
                 elif kind.startswith("upd_"):
                     self._update_msg(kind, msg[1:])
                 elif kind == "check":
-                    if self._helper_open():          # the live helper is what the player is looking at
+                    if self.__dict__.get("sw_on"):   # the stash sweep takes what the player copies
+                        self._sw_read(msg[1])
+                    elif self._helper_open():        # the live helper is what the player is looking at
                         self.g_helper.read(msg[1])
                         self.check_text(msg[1])
                     else:
                         self.tabs.select(self.check_tab_index)
                         self.check_text(msg[1], popup=True)
                 elif kind == "copied":
-                    if self._helper_open():
+                    if self.__dict__.get("sw_on"):
+                        self._sw_read(msg[1])
+                    elif self._helper_open():
                         self.g_helper.heard(msg[1])
                 elif kind == "check_price":
                     self.check_text(msg[1])

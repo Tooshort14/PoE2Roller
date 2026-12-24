@@ -604,22 +604,33 @@ def scan_row(res, min_t1=1, cls_filter=""):
             "advanced": res.get("advanced", False)}
 
 
-def keeper_search(rows, limit=250):
-    """Stash search text that highlights the keepers by their item names (a rare's name is its own; a magic
-    item's name carries its mods). Best keepers first (most T1, then T2) until the character limit.
-    Returns (text, how many keepers it covers, how many keepers there are)."""
-    keep = sorted((r for r in rows if r.get("keep") and r.get("name")),
-                  key=lambda r: (-r.get("t1", 0), -r.get("t2", 0)))
-    names = []
-    for r in keep:
+def keeper_searches(rows, limit=250):
+    """[(stash search text, how many keepers it lights up)]: by their item names (a rare's name is its own; a magic item's name carries
+    its mods), the best keepers first (most T1, then T2), each text within the character limit. A name that is too long alone is left out."""
+    names = {}
+    for r in sorted((r for r in rows if r.get("keep") and r.get("name")), key=lambda r: (-r.get("t1", 0), -r.get("t2", 0))):
         n = re.sub(r"([.*+?()\[\]{}|^$\\])", r"\\\1", r["name"].lower())
-        if n in names:
-            continue
-        if len('"' + "|".join(names + [n]) + '"') > limit:
-            break
-        names.append(n)
-    covered = sum(1 for r in keep if re.sub(r"([.*+?()\[\]{}|^$\\])", r"\\\1", r["name"].lower()) in names)
-    return ('"' + "|".join(names) + '"') if names else "", covered, len(keep)
+        names[n] = names.get(n, 0) + 1
+    out, now = [], []
+    for n in [n for n in names if len(n) + 2 <= limit] + [None]:
+        if now and (n is None or len("|".join(now + [n])) + 2 > limit):
+            out.append(('"' + "|".join(now) + '"', sum(names[x] for x in now)))
+            now = []
+        now.append(n)
+    return out
+
+
+def keeper_search(rows, limit=250):
+    """The first of keeper_searches: (text, how many keepers it covers, how many keepers there are)."""
+    parts = keeper_searches(rows, limit)
+    return (parts[0] if parts else ("", 0)) + (sum(1 for r in rows if r.get("keep") and r.get("name")),)
+
+
+def craft_picks(rows, most=5):
+    """The few scanned items most worth crafting on, the best first. level, wants, room: what Appraise's built-in lists say about each
+    (App._sc_judge): "look" before "maybe", then more stats players want, better tiers, more room."""
+    ok = [r for r in rows if r.get("level") in ("look", "maybe")]
+    return sorted(ok, key=lambda r: (r["level"] != "look", -len(r["wants"]), sum(r["wants"]), -r["room"]))[:most]
 
 
 def same_item(cell, text, seen):
