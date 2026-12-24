@@ -95,6 +95,17 @@ for SCALE[0] in SCALES:
     ck(abs(s - SCALE[0]) < 0.02, ("the scale it sees", s, SCALE[0]))
     # larger text gets a larger window, never larger than the screen
     ck(abs(app.winfo_width() - min(1300 * SCALE[0], sw - 40)) < 3, ("main window", app.winfo_width(), SCALE[0], sw))
+    # texts get wider with the letters, as far as the window did: on Settings nothing beside them is pushed out of sight
+    ck(abs(m._grow[0] - max(1.0, min(SCALE[0], (sw - 40) / 1300))) < 0.01, ("how much wider the texts are", m._grow[0], SCALE[0], sw))
+    app.tabs.select(next(i for i, p in enumerate(app.tabs._pages) if p["text"] == "Settings"))
+    wait(app)
+    right = app.winfo_rootx() + app.winfo_width()
+    todo = [app.tabs._cur["widget"]]
+    while todo:
+        w = todo.pop()
+        todo += w.winfo_children()
+        if w.winfo_class() in ("TSpinbox", "TEntry", "TButton", "TCombobox", "TCheckbutton") and w.winfo_ismapped():
+            ck(w.winfo_rootx() + w.winfo_width() <= right, ("pushed out of sight on Settings", SCALE[0], w.winfo_class(), w))
     # every page's name in the menu, whole, also in a low window: none under the line above the last ones
     app.geometry(f"{app.winfo_width()}x{round(620 * SCALE[0])}")
     wait(app)

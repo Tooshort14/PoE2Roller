@@ -591,6 +591,23 @@ def ui_scale(win):
         return 1.0
 
 
+_grow = [1.0]                                    # see grow_with
+
+
+def grow_with(win, width=1300):
+    """How much wider the texts on the pages may get: as much as the letters grew, but no more than the window did. On a small screen it
+    stays the size it was, and wider texts would push what stands beside them out of sight. width: the window's at 100%."""
+    try:
+        _grow[0] = max(1.0, min(ui_scale(win), (win.winfo_screenwidth() - 40) / width))
+    except Exception:
+        _grow[0] = 1.0
+
+
+def grown(n):
+    """A width in pixels at 100%, as wide as it may be now."""
+    return round(n * _grow[0])
+
+
 def fit_window(win, width, height, min_w=720, min_h=520):
     """Size a window to the wanted size (more where Windows shows text larger), but never larger than the screen, and
     centre it."""
@@ -695,7 +712,7 @@ class Tooltip:
                 pass
             outer = tk.Frame(tw, bg=ACCENT)
             outer.pack()
-            tk.Label(outer, text=text, justify="left", wraplength=330, bg=FIELD, fg=TEXT,
+            tk.Label(outer, text=text, justify="left", wraplength=grown(330), bg=FIELD, fg=TEXT,
                      font=("Segoe UI", 9), padx=10, pady=7).pack(padx=1, pady=1)
             tw.update_idletasks()
             w, h = tw.winfo_reqwidth(), tw.winfo_reqheight()
@@ -1153,7 +1170,7 @@ class CraftOverlay:
         if res.get("rune"):
             bits.append(f"{res['rune']} ({self.app.pool.runes.get(res['rune'], {}).get('kind', '')} mods)")
         tk.Label(left, text="  ·  ".join(b for b in bits if b), bg=BG, fg=MUTED, font=(OV_FONT, 10),
-                 wraplength=560, justify="left").pack(anchor="w")
+                 wraplength=grown(560), justify="left").pack(anchor="w")
         tools = tk.Frame(h, bg=BG)
         tools.pack(side="right", anchor="n")
         pin = DK.sign("📌")
@@ -1338,7 +1355,7 @@ class CraftOverlay:
                  ).pack(anchor="w")
         why = "" if r["ok"] else r["why"]
         tk.Label(txt, text=why or (r.get("what") or OV.BLURB.get(self.kind, "")), bg=CARD,
-                 fg=ORANGE if why else MUTED, font=(OV_FONT, 10), wraplength=300, justify="left").pack(anchor="w")
+                 fg=ORANGE if why else MUTED, font=(OV_FONT, 10), wraplength=grown(300), justify="left").pack(anchor="w")
         # tier: one segmented switch
         has = self.kind in OV.HAS_TIERS
         seg = tk.Frame(info, bg=BORDER)
@@ -1424,7 +1441,7 @@ class CraftOverlay:
                                                                     padx=(0, 8))
                 tk.Label(grid, text="\n".join(m.get("lines") or []) + ("   fractured" if frac else ""), bg=CARD,
                          fg=OV_FRAC if frac else OV_MAGIC, font=(OV_FONT, 11), anchor="w", justify="left",
-                         wraplength=440).grid(row=row, column=3, sticky="w", pady=2)
+                         wraplength=grown(440)).grid(row=row, column=3, sticky="w", pady=2)
                 row += 1
             adds = [x for x in r["rows"] if x["kind"] == k]
             if r["ok"] and (adds or self.kind not in ("Annulment", "Fracturing")):
@@ -1450,7 +1467,7 @@ class CraftOverlay:
                          width=6, anchor="e").grid(row=row, column=2, sticky="ne", padx=(0, 10), pady=2)
                 tk.Label(grid, text=("★ " if tgt else "") + x.get("range", x["text"]), bg=CARD,
                          fg=ACCENT if tgt else TEXT, font=(OV_FONT, 11, "bold" if tgt else "normal"), anchor="w",
-                         justify="left", wraplength=440).grid(row=row, column=3, sticky="w", pady=2)
+                         justify="left", wraplength=grown(440)).grid(row=row, column=3, sticky="w", pady=2)
                 row += 1
             if len(adds) > self.SHOW:
                 more = tk.Label(grid, text=(f"+ {len(adds) - self.SHOW} more" if k not in self.expanded else
@@ -1527,7 +1544,7 @@ class CraftOverlay:
                 for row, l in enumerate(lines):
                     new, up, down = VA.value_ranges(l)
                     tk.Label(grid, text=new, bg=CARD, fg=OV_MAGIC, font=(OV_FONT, 11), anchor="w", justify="left",
-                             wraplength=430).grid(row=row, column=0, sticky="w", pady=2)
+                             wraplength=grown(430)).grid(row=row, column=0, sticky="w", pady=2)
                     if up or down:
                         tk.Label(grid, text=f"▲ {up * 100:.0f}%   ▼ {down * 100:.0f}%", bg=CARD, fg=MUTED,
                                  font=(OV_FONT, 9)).grid(row=row, column=1, sticky="e", padx=(10, 0))
@@ -1551,7 +1568,7 @@ class CraftOverlay:
                      width=6, anchor="e").grid(row=row, column=0, sticky="ne", padx=(0, 10), pady=2)
             tk.Label(grid, text=("★ " if tgt else "") + text, bg=CARD, fg=ACCENT if tgt else TEXT,
                      font=(OV_FONT, 11, "bold" if tgt else "normal"), anchor="w", justify="left",
-                     wraplength=440).grid(row=row, column=1, sticky="w", pady=2)
+                     wraplength=grown(440)).grid(row=row, column=1, sticky="w", pady=2)
         if len(shown) < len(rows) or "vaal" in self.expanded:
             more = tk.Label(grid, text=(f"+ {len(rows) - len(shown)} more" if len(shown) < len(rows) else "show fewer"),
                             bg=CARD, fg=ACCENT, font=(OV_FONT, 9, "bold"), cursor="hand2")
@@ -1598,19 +1615,19 @@ class CraftOverlay:
             want = self._vaal_wanted()
             tgt = (", ".join(self.app.vaal.text(i) for i in want) if want else
                    "none yet: pick wanted enchantments on the Vaal page")
-        tk.Label(self.result, text=f"Targets: {tgt}", bg=BG, fg=MUTED, font=(OV_FONT, 9), wraplength=600,
+        tk.Label(self.result, text=f"Targets: {tgt}", bg=BG, fg=MUTED, font=(OV_FONT, 9), wraplength=grown(600),
                  justify="left").pack(anchor="w", pady=(8, 0))
         note = self.app._price_note(*self.app._pl_orbs([{"kind": self.kind, "tier": self.tier, "omen": self.omen}]))
         if note and each != "—":
             tk.Label(self.result, text=f"Costs: {note}", bg=BG, fg=ORANGE, font=(OV_FONT, 9), anchor="w").pack(anchor="w")
         if star:
             tk.Label(self.result, text=f"* without the {OV.omen_name(self.omen)}: poe.ninja has no price for it",
-                     bg=BG, fg=MUTED, font=(OV_FONT, 9), wraplength=600, justify="left").pack(anchor="w")
+                     bg=BG, fg=MUTED, font=(OV_FONT, 9), wraplength=grown(600), justify="left").pack(anchor="w")
         weighted = self.app.pool.is_weighted(self.res.get("item_class"), self.res.get("base"))
         tk.Label(self.result, text=f"Ranges are the best tier item level {self.ilvl} allows · chances use "
                                    + ("community weight estimates" if weighted else "equal weights (no estimates "
                                                                                     "for this base)"),
-                 bg=BG, fg="#5f6570", font=(OV_FONT, 8), wraplength=600, justify="left").pack(anchor="w")
+                 bg=BG, fg="#5f6570", font=(OV_FONT, 8), wraplength=grown(600), justify="left").pack(anchor="w")
 
     def to_planner(self):
         self.app.pl_steps.append({"kind": self.kind, "tier": self.tier if self.kind in OV.HAS_TIERS else "Orb",
@@ -1668,6 +1685,7 @@ class App(tk.Tk):
         self.title(f"{APP_NAME} {APP_VERSION}")
         self.configure(bg=BG)
         self._set_icon()
+        grow_with(self)
         fit_window(self, 1300, 940, 1240, 800)
         self.vars = {}
         self.log_lines = []
@@ -2154,7 +2172,7 @@ class App(tk.Tk):
         v = {}
         v["status_lbl"] = tk.Label(f, text="IDLE", bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 20), anchor="w")
         v["status_lbl"].grid(row=1, column=0, columnspan=len(stat_names), sticky="w")
-        v["detail_lbl"] = self._fit_wrap(ttk.Label(f, text="Ready.", style="Muted.TLabel", wraplength=300, justify="left"), 14)
+        v["detail_lbl"] = self._fit_wrap(ttk.Label(f, text="Ready.", style="Muted.TLabel", wraplength=grown(300), justify="left"), 14)
         v["detail_lbl"].grid(row=2, column=0, columnspan=len(stat_names), sticky="w", pady=(0, 8))
         v["stats"] = [self._stat(f, 3, i, n) for i, n in enumerate(stat_names)]
         v["progress"] = ttk.Progressbar(f, mode="determinate", maximum=100)
@@ -2324,7 +2342,7 @@ class App(tk.Tk):
                                  "trade site per item, nothing else.")
         side = tk.Frame(bar, bg=CARD)
         side.pack(side="left", fill="x", expand=True)
-        self.sc_best_note = tk.Label(side, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=300)
+        self.sc_best_note = tk.Label(side, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=grown(300))
         self.sc_best_note.pack(fill="x")
         self._fit_wrap(self.sc_best_note)
         self.sc_best_box = tk.Frame(f, bg=CARD)
@@ -2353,7 +2371,7 @@ class App(tk.Tk):
                      font=("Segoe UI Semibold", 10), anchor="w").pack(fill="x")
             for text, color in ((row.get("why", ""), MUTED), self._sc_market(row)):
                 if text:
-                    lbl = tk.Label(left, text=text, bg=CARD, fg=color, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=300)
+                    lbl = tk.Label(left, text=text, bg=CARD, fg=color, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=grown(300))
                     lbl.pack(fill="x")
                     self._fit_wrap(lbl)
             out = row.get("market")
@@ -2441,7 +2459,7 @@ class App(tk.Tk):
         f0.columnconfigure(0, weight=1)
         for i, text in enumerate(("1. Press Start.", f"2. In the game, point at each item and press {COPY_NAME}. The answer shows at your mouse.",
                                   "3. Press Done, and paste the search in the stash search box.")):
-            lbl = tk.Label(f0, text=text, bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left", wraplength=300)
+            lbl = tk.Label(f0, text=text, bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left", wraplength=grown(300))
             lbl.grid(row=1 + i, column=0, columnspan=2, sticky="ew", pady=(0, 6))
             self._fit_wrap(lbl)
         self.sw_btn = ttk.Button(f0, text="▶ Start", style="Start.TButton", command=self._sw_toggle)
@@ -2449,7 +2467,7 @@ class App(tk.Tk):
         b = ttk.Button(f0, text="New tab", command=self._sw_clear)
         b.grid(row=5, column=1, sticky="ew", pady=(6, 0))
         Tooltip(b, "Forgets the items it has read, for the next stash tab.")
-        self.sw_note = tk.Label(f0, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=300)
+        self.sw_note = tk.Label(f0, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=grown(300))
         self.sw_note.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         b = ttk.Button(f0, text="Copy the search", command=self._sc_search_text)
         b.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(6, 0))
@@ -2811,7 +2829,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         sp.pack(side="right", padx=(0, 4))
         ttk.Label(bar, text="Stats at least %", style="Muted.TLabel").pack(side="right", padx=(14, 6))
         self.chk_trade_note = tk.Label(head, text="", bg=BG, fg=MUTED, font=("Segoe UI", 9), anchor="w",
-                                       justify="left", wraplength=780)
+                                       justify="left", wraplength=grown(780))
         self.chk_trade_note.pack(anchor="w", pady=(4, 0))
 
         c1, f1 = self._card(root, "ITEM")
@@ -2823,7 +2841,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.chk_sub = tk.Label(f1, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w")
         self.chk_sub.grid(row=2, column=0, sticky="w")
         self.chk_sum = tk.Label(f1, text="", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 10), anchor="w",
-                                justify="left", wraplength=760)
+                                justify="left", wraplength=grown(760))
         self.chk_sum.grid(row=3, column=0, sticky="w", pady=(8, 0))
         self.chk_teach = tk.Frame(f1, bg=CARD)
         self.chk_teach.grid(row=4, column=0, sticky="w", pady=(8, 0))
@@ -2973,7 +2991,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         else:
             line, col = "One orb can't finish your stats from here: see the Craft planner for a route.", ORANGE
         tk.Label(box, text=line, bg=CARD, fg=col, font=("Segoe UI", 10), anchor="w", justify="left",
-                 wraplength=820).pack(anchor="w", pady=(4, 8))
+                 wraplength=grown(820)).pack(anchor="w", pady=(4, 8))
         if tg:
             tbl = tk.Frame(box, bg=CARD)
             tbl.pack(anchor="w", pady=(0, 10))
@@ -3027,7 +3045,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         tk.Label(box, text="★ = one of your Craft planner stats. Omens and essences are listed when poe.ninja has a "
                  "price for them. Chances use " + ("community weight estimates"
                  if weighted else "equal weights (no estimates for this base)") + "; costs use poe.ninja prices.",
-                 bg=CARD, fg="#5f6570", font=("Segoe UI", 8), anchor="w", wraplength=820, justify="left").pack(
+                 bg=CARD, fg="#5f6570", font=("Segoe UI", 8), anchor="w", wraplength=grown(820), justify="left").pack(
             anchor="w", pady=(8, 0))
 
     @staticmethod
@@ -3212,7 +3230,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         t = tk.Label(inner, text=name, bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 12), anchor="w")
         t.pack(anchor="w", pady=(10, 2))
         d = tk.Label(inner, text=desc, bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left",
-                     wraplength=220)
+                     wraplength=grown(220))
         card.bind("<Configure>", lambda e: d.config(wraplength=max(140, e.width - 2 * card.P - 40)), add="+")
         d.pack(anchor="w")
 
@@ -3389,7 +3407,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.en_go.pack(side="left", padx=(14, 0))
         Tooltip(self.en_go, f"Copy an item in the game or on the trade site ({COPY_NAME}), then click here. Item check and its {HOTKEYS['check'].upper()} key show the same.")
         InfoIcon(bar, self.EN_TIP).pack(side="left", padx=(10, 0))
-        self.en_note = tk.Label(f, text="Load a build above first.", bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w", wraplength=700)
+        self.en_note = tk.Label(f, text="Load a build above first.", bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w", wraplength=grown(700))
         self.en_note.grid(row=2, column=0, sticky="ew", pady=(10, 0))
         self._fit_wrap(self.en_note)
         self.en_get = ttk.Button(f, text="Get the missing file (about 7 MB)", command=self._en_fetch)
@@ -3516,7 +3534,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._en_compare(text, self.en_box)
 
     def _en_line(self, box, text, col=MUTED, size=9, pad=(10, 0)):
-        lb = tk.Label(box, text=text, bg=CARD, fg=col, font=("Segoe UI", size), justify="left", anchor="w", wraplength=700)
+        lb = tk.Label(box, text=text, bg=CARD, fg=col, font=("Segoe UI", size), justify="left", anchor="w", wraplength=grown(700))
         lb.pack(fill="x", pady=pad)
         self._fit_wrap(lb)
         return lb
@@ -3570,7 +3588,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if small:
                 bad = EN.warnings(r["now"], p["new"])
                 if bad:
-                    tk.Label(box, text="⚠ " + bad[0], bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=330, justify="left").pack(anchor="w")
+                    tk.Label(box, text="⚠ " + bad[0], bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(330), justify="left").pack(anchor="w")
                 continue
             ch = EN.rows(r["now"], p["new"])
             if ch:
@@ -3614,7 +3632,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         for j, h in enumerate(head):
             tk.Label(box, text=h, bg=CARD, fg=MUTED, font=("Segoe UI", 8)).grid(row=0, column=j + 1, sticky="e", padx=(14, 0))
         for i, (text, col, cells) in enumerate(rows, 1):
-            lb = tk.Label(box, text=text, bg=CARD, fg=col, font=("Segoe UI", 9), justify="left", anchor="w", wraplength=330)
+            lb = tk.Label(box, text=text, bg=CARD, fg=col, font=("Segoe UI", 9), justify="left", anchor="w", wraplength=grown(330))
             lb.grid(row=i, column=0, sticky="ew", pady=(4, 0))
             for j, (v, c) in enumerate(cells):
                 tk.Label(box, text=v, bg=CARD, fg=c, font=("Segoe UI Semibold", 9)).grid(row=i, column=j + 1, sticky="ne", padx=(14, 0), pady=(4, 0))
@@ -3990,13 +4008,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         c1, f1 = self._card(left, "LAST PRICE CHECK")
         c1.pack(fill="x", pady=(0, 12))
         self.mk_name = tk.Label(f1, text="Nothing priced yet", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11),
-                                anchor="w", justify="left", wraplength=380)
+                                anchor="w", justify="left", wraplength=grown(380))
         self.mk_name.grid(row=1, column=0, columnspan=2, sticky="w")
         self.mk_price = tk.Label(f1, text="—", bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 22), anchor="w")
         self.mk_price.grid(row=2, column=0, columnspan=2, sticky="w", pady=(2, 2))
         self.mk_detail = tk.Label(f1, text="Uniques and rares are priced from the trade site, everything sold "
                                            "on the Currency Exchange from poe.ninja.", bg=CARD, fg=MUTED,
-                                  font=("Segoe UI", 9), anchor="w", justify="left", wraplength=380)
+                                  font=("Segoe UI", 9), anchor="w", justify="left", wraplength=grown(380))
         self.mk_detail.grid(row=3, column=0, columnspan=2, sticky="w")
         self.mk_bars = tk.Canvas(f1, width=380, height=74, bg=CARD, highlightthickness=0)
         self.mk_bars.grid(row=4, column=0, columnspan=2, sticky="w", pady=(10, 4))
@@ -4046,7 +4064,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         c4, f4 = self._card(root, "3-TO-1 THAT PAYS TODAY")
         c4.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(12, 0))
         f4.columnconfigure(0, weight=1)
-        self.mk_pay_note = tk.Label(f4, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=560)
+        self.mk_pay_note = tk.Label(f4, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=grown(560))
         self.mk_pay_note.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 8))
         self._fit_wrap(self.mk_pay_note)
         cols = (("in", "Put in three", 230), ("out", "You get one", 230), ("cost", "They cost", 90), ("worth", "It's worth", 90), ("gain", "Gain", 90), ("note", "Careful", 220))
@@ -4148,7 +4166,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             Tooltip(b, tip)
         f1.columnconfigure(0, weight=1)
         f1.columnconfigure(1, weight=1)
-        self.nw_note = ttk.Label(f1, text="", style="Muted.TLabel", wraplength=330, justify="left")
+        self.nw_note = ttk.Label(f1, text="", style="Muted.TLabel", wraplength=grown(330), justify="left")
         self.nw_note.grid(row=5, column=0, columnspan=2, sticky="w")
 
         c2, f2 = self._card(left, "MOST VALUABLE")
@@ -4755,7 +4773,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         ttk.Label(row, text="min", style="Muted.TLabel").pack(side="left")
         ttk.Button(f1, text="Check now", style="Accent.TButton", command=lambda: self._shop_check(manual=True)
                    ).grid(row=3, column=0, sticky="w", pady=(12, 0))
-        self.sh_note = ttk.Label(f1, text="", style="Muted.TLabel", wraplength=380, justify="left")
+        self.sh_note = ttk.Label(f1, text="", style="Muted.TLabel", wraplength=grown(380), justify="left")
         self.sh_note.grid(row=4, column=0, columnspan=3, sticky="w", pady=(10, 0))
 
         c2, f2 = self._card(root, "ALERTS")
@@ -4776,7 +4794,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                                                    pady=(4, 0))
         ttk.Label(f2, text="Sent the way Settings > Alerts says (sound, notification, Discord). With a "
                            "Discord webhook they reach your phone. Your PC and this program must stay on.",
-                  style="Muted.TLabel", wraplength=380, justify="left").grid(row=4, column=0, columnspan=3,
+                  style="Muted.TLabel", wraplength=grown(380), justify="left").grid(row=4, column=0, columnspan=3,
                                                                              sticky="w", pady=(10, 0))
 
         c3, f3 = self._card(root, "LISTINGS")
@@ -4811,7 +4829,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             c4.grid(row=3, column=0, columnspan=2, sticky="ew")
             f4.columnconfigure(0, weight=1)
             ttk.Label(f4, text="Copies the suggested price of the chosen listing (or the next one). Paste it into "
-                               "Ange's price box yourself.", style="Muted.TLabel", wraplength=640, justify="left"
+                               "Ange's price box yourself.", style="Muted.TLabel", wraplength=grown(640), justify="left"
                       ).grid(row=1, column=0, sticky="w")
             ttk.Button(f4, text="Copy suggested price", command=self._shop_copy_price).grid(row=1, column=1,
                                                                                          sticky="e", padx=(12, 0))
@@ -4822,7 +4840,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         f4.columnconfigure(5, weight=1)
         ttk.Label(f4, text="Open Ange's shop on the tab with the item. The key Ctrl+clicks the next item with a "
                            "suggested price and types that price in. You check it and confirm. One key = one item.",
-                  style="Muted.TLabel", wraplength=760, justify="left").grid(row=1, column=0, columnspan=6,
+                  style="Muted.TLabel", wraplength=grown(760), justify="left").grid(row=1, column=0, columnspan=6,
                                                                              sticky="w")
         ttk.Label(f4, text="Key").grid(row=2, column=0, sticky="w", pady=(12, 0))
         cb = ttk.Combobox(f4, textvariable=self.vars["hk_reprice"], values=self.HK_KEYS, state="readonly", width=10)
@@ -5075,7 +5093,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                style="Accent.TButton", command=self._vaal_from_clipboard).pack(side="left")
         tipped(bar, ttk.Button, "Opens the craft odds window for the copied item with the Vaal Orb picked.",
                text="Craft odds", command=self._vaal_odds).pack(side="left", padx=(8, 0))
-        self.vl_note = ttk.Label(f1, text="", style="Muted.TLabel", wraplength=380, justify="left")
+        self.vl_note = ttk.Label(f1, text="", style="Muted.TLabel", wraplength=grown(380), justify="left")
         self.vl_note.grid(row=6, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
         c2, f2 = self._card(root, "OUTCOMES")
@@ -5103,7 +5121,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.vl_tree = tv
         ttk.Label(f3, text="Click a row to want it. Wanted enchantments are starred in the craft odds window" +
                            ("." if SAFE else " and count for a Vaal step in the Custom route."), style="Muted.TLabel",
-                  wraplength=760,
+                  wraplength=grown(760),
                   justify="left").grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.vl_sum = tk.Label(f3, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 12), anchor="w",
                                justify="left")
@@ -5115,7 +5133,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.vl_rx = ttk.Entry(f4)
         self.vl_rx.grid(row=1, column=0, sticky="ew")
         ttk.Button(f4, text="Copy", command=self._vaal_copy_rx).grid(row=1, column=1, padx=(8, 0))
-        self.vl_rx_note = ttk.Label(f4, text="", style="Muted.TLabel", wraplength=760, justify="left")
+        self.vl_rx_note = ttk.Label(f4, text="", style="Muted.TLabel", wraplength=grown(760), justify="left")
         self.vl_rx_note.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self._vaal_pick("vaal_cls", keep=True)
 
@@ -5159,7 +5177,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             tk.Label(self.vl_out, text=o["name"], bg=CARD, fg=TEXT, font=("Segoe UI", 11), anchor="w"
                      ).grid(row=r, column=1, sticky="w")
             tk.Label(self.vl_out, text=o["detail"], bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w",
-                     wraplength=260, justify="left").grid(row=r, column=2, sticky="w", padx=(10, 0))
+                     wraplength=grown(260), justify="left").grid(row=r, column=2, sticky="w", padx=(10, 0))
         rows = self.vaal.enchant_chances(cls, base, bool(uniq), None, omen)
         pool, varies = self.vaal.pool(cls, base)
         want = set(self.vaal_targets)
@@ -5516,7 +5534,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             body.pack(side="left", fill="x", expand=True)
             text_line = "  /  ".join(m["lines"]) or "(no text)"
             tk.Label(body, text=text_line, bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left",
-                     wraplength=620).pack(anchor="w")
+                     wraplength=grown(620)).pack(anchor="w")
             extra = [f'"{m["name"]}"'] if m["name"] else []
             if m["flags"]:
                 extra.append(m["flags"].upper())
@@ -5537,7 +5555,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             body.pack(side="left", fill="x", expand=True)
             text_line = "  /  ".join(o["lines"])
             tk.Label(body, text=text_line, bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left",
-                     wraplength=620).pack(anchor="w")
+                     wraplength=grown(620)).pack(anchor="w")
             tk.Label(body, text=o["label"], bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w").pack(anchor="w")
             self.chk_lines.append(f"[{chip}] {o['kind']}: {text_line}")
         vaal = self.vaal.read(text, res["item_class"], res["base"] or None)
@@ -5550,7 +5568,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             body = tk.Frame(row, bg=CARD)
             body.pack(side="left", fill="x", expand=True, padx=(28, 0))
             tk.Label(body, text=line, bg=CARD, fg=VAAL_C, font=("Segoe UI", 10), anchor="w", justify="left",
-                     wraplength=620).pack(anchor="w")
+                     wraplength=grown(620)).pack(anchor="w")
             info = ["Vaal enchantment"]
             m = self.vaal.mods.get(mid) if mid else None
             if m:
@@ -5667,7 +5685,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         for r, (good, text) in enumerate(TU.facts(SAFE), start=1):
             ttk.Label(f1, text="✓" if good else "!", foreground=GREEN if good else ORANGE, font=("Segoe UI Semibold", 11),
                       width=2).grid(row=r, column=0, sticky="nw", pady=3)
-            lb = ttk.Label(f1, text=text, justify="left", wraplength=700)
+            lb = ttk.Label(f1, text=text, justify="left", wraplength=grown(700))
             lb.grid(row=r, column=1, sticky="w", pady=3)
             self._fit_wrap(lb, pad=48)
         c2, f2 = self._card(root, "IS YOUR DOWNLOAD THE REAL ONE?")
@@ -5679,11 +5697,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                              text="Check my copy", style="Accent.TButton", command=self._tu_check)
         self.tu_btn.pack(side="left")
         ttk.Button(bar, text="Open the download page", command=lambda: self._open_url(UP.RELEASES_PAGE)).pack(side="left", padx=(8, 0))
-        self.tu_note = tk.Label(f2, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 10), justify="left", anchor="w", wraplength=700)
+        self.tu_note = tk.Label(f2, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 10), justify="left", anchor="w", wraplength=grown(700))
         self.tu_note.grid(row=2, column=0, sticky="ew", pady=(8, 0))
         self._fit_wrap(self.tu_note)
         lb = ttk.Label(f2, text=TU.doubt(),
-                       style="Muted.TLabel", justify="left", wraplength=700)
+                       style="Muted.TLabel", justify="left", wraplength=grown(700))
         lb.grid(row=3, column=0, sticky="w", pady=(6, 0))
         self._fit_wrap(lb)
         c3, f3 = self._card(root, "WEBSITES IT CONTACTS")
@@ -5710,14 +5728,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             n = row["asked"]
             b_ = ttk.Label(f, text=f"asked {n}x" if n else "not asked", foreground=col if n else MUTED, font=("Segoe UI", 9))
             b_.grid(row=r, column=1, sticky="nw", padx=(16, 16), pady=(7, 0))
-            c_ = ttk.Label(f, text=row["why"], foreground=col, justify="left", wraplength=520)
+            c_ = ttk.Label(f, text=row["why"], foreground=col, justify="left", wraplength=grown(520))
             c_.grid(row=r, column=2, sticky="w", pady=(6, 0))
-            d_ = ttk.Label(f, text="It's told: " + row["sent"], style="Muted.TLabel", justify="left", wraplength=520)
+            d_ = ttk.Label(f, text="It's told: " + row["sent"], style="Muted.TLabel", justify="left", wraplength=grown(520))
             d_.grid(row=r + 1, column=2, sticky="w")
             self._tu_rows += [a_, b_, c_, d_]
             r += 2
         e_ = ttk.Label(f, text="Counted since you started the app. Like any website you visit, each one sees your internet address.",
-                       style="Muted.TLabel", justify="left", wraplength=700)
+                       style="Muted.TLabel", justify="left", wraplength=grown(700))
         e_.grid(row=r, column=0, columnspan=3, sticky="w", pady=(10, 0))
         self._tu_rows.append(e_)
 
@@ -5861,7 +5879,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             hint = None
         if hint and hint["text"]:
             tk.Label(inner, text=hint["text"], bg=CARD, fg=self.AP_HINT_COL.get(hint["level"], MUTED),
-                     font=("Segoe UI", 9), wraplength=330, justify="left").pack(anchor="w", pady=(6, 0))
+                     font=("Segoe UI", 9), wraplength=grown(330), justify="left").pack(anchor="w", pady=(6, 0))
         if hint and hint["level"] in ("look", "maybe", "full", ""):
             ab = tk.Label(inner, text=("Price it (checks the trade site)  ▸" if hint["level"] == "full" else
                                        "Appraise (checks the trade site)  ▸"), bg="#3a2f1b", fg=ACCENT,
@@ -5905,7 +5923,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                       f"3 to 5 searches on the trade site per click, nothing else. Stat lists: {AP.WANTED_REV}, "
                       "updated each league.").pack(side="left", padx=(6, 0))
         self.ap_status = tk.Label(bar, text="", bg=BG, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left",
-                                  wraplength=760)
+                                  wraplength=grown(760))
         self.ap_status.pack(side="left", padx=(14, 0))
         c1, f1 = self._card(root, "THE ITEM")
         c1.grid(row=2, column=0, sticky="ew", pady=(0, 12))
@@ -5915,7 +5933,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         right = tk.Frame(f1, bg=CARD)
         right.grid(row=1, column=1, sticky="nsew")
         self.ap_hint = tk.Label(right, text="Copy an item and click Appraise.", bg=CARD, fg=MUTED,
-                                font=("Segoe UI", 10), anchor="w", justify="left", wraplength=640)
+                                font=("Segoe UI", 10), anchor="w", justify="left", wraplength=grown(640))
         self.ap_hint.pack(fill="x")
         self.ap_extras = tk.Frame(right, bg=CARD)
         self.ap_extras.pack(fill="x", pady=(10, 0))
@@ -6226,7 +6244,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                      fg=ACCENT if full else MUTED, font=("Segoe UI Semibold", 16)).pack(anchor="w")
             err = out["error"].replace("Unknown: ", "")
             tk.Label(card, text=err[:1].upper() + err[1:], bg=CARD, fg=MUTED,
-                     font=("Segoe UI", 9), wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))
+                     font=("Segoe UI", 9), wraplength=grown(900), justify="left").pack(anchor="w", pady=(2, 6))
             if out.get("as_is") is not None or out.get("league"):
                 tk.Label(card, text=f"Sell it as it is: {as_is}", bg=CARD, fg=TEXT, font=("Segoe UI", 9)).pack(
                     anchor="w")
@@ -6260,7 +6278,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                       ("What a finished one sells for", sell_t), ("Sell it as it is", as_is))):
             tk.Label(grid, text=a_, bg=CARD, fg=MUTED, font=("Segoe UI", 9)).grid(row=j, column=0, sticky="w",
                                                                                   pady=1)
-            tk.Label(grid, text=b_, bg=CARD, fg=TEXT, font=("Segoe UI", 9), wraplength=700, justify="left").grid(
+            tk.Label(grid, text=b_, bg=CARD, fg=TEXT, font=("Segoe UI", 9), wraplength=grown(700), justify="left").grid(
                 row=j, column=1, sticky="w", padx=(16, 0), pady=1)
         bf = tk.Frame(card, bg=CARD)
         bf.pack(anchor="w", pady=(10, 0))
@@ -6384,7 +6402,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.rx_class_box.bind("<<ComboboxSelected>>", lambda e: (self._rx_fill(), self._rx_update()))
         self.rx_hint = ttk.Label(f1, text="", style="Muted.TLabel")
         self.rx_hint.grid(row=3, column=0, sticky="w", pady=(6, 0))
-        self.rx_hint.configure(wraplength=560)
+        self.rx_hint.configure(wraplength=grown(560))
         outer = tk.Frame(f1, bg=FIELD)
         outer.grid(row=2, column=0, sticky="nsew")
         outer.columnconfigure(0, weight=1)
@@ -6442,7 +6460,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         ttk.Button(f3, text="Copy", style="Accent.TButton", command=self._rx_copy).grid(row=2, column=1, sticky="e",
                                                                                         pady=(6, 0))
         self.rx_note = tk.Label(f3, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w", justify="left",
-                                wraplength=300)
+                                wraplength=grown(300))
         self.rx_note.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
         c4, f4 = self._card(right, "SAVED SEARCHES")
@@ -6469,7 +6487,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         b.pack(side="left", padx=(8, 0))
         Tooltip(b, "Loads a search from a share code you copied.")
         self.rx_saved_note = tk.Label(f4, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w",
-                                      justify="left", wraplength=300)
+                                      justify="left", wraplength=grown(300))
         self.rx_saved_note.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
         self._rx_saved_refresh()
         if self.vars["rx_gear_class"].get() not in self.gear_types():
@@ -6980,7 +6998,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.rxg["wr"] = RegexGoal(self, f4, "wr")
         f4 = self.rxg["wr"].stats
         self.wr_goal_lbl = tk.Label(f4, text="", bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left",
-                                    wraplength=640)
+                                    wraplength=grown(640))
         self.wr_goal_lbl.grid(row=1, column=0, sticky="w")
         b = ttk.Button(f4, text="Choose mods...", style="Accent.TButton", command=self._wr_edit_goal)
         b.grid(row=1, column=1, sticky="ne", padx=(12, 0))
@@ -7466,7 +7484,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         ck.grid(row=1, column=0, sticky="w")
         lbl = tk.Label(f2, text="Identifies each new item with a Scroll of Wisdom, keeps what matches your search, and puts "
                                 "the rest back in until no three are left. Off: new items stay in your inventory.",
-                       bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=300)
+                       bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=grown(300))
         lbl.grid(row=2, column=0, sticky="ew", pady=(4, 0))
         self._fit_wrap(lbl)
 
@@ -8576,7 +8594,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         command=self._g_changed).pack(side="left")
         ttk.Button(rf, text="Read it from the clipboard", command=self._g_read_item).pack(side="left", padx=(8, 0))
         self.g_start_lbl = tk.Label(left, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w",
-                                    justify="left", wraplength=280)
+                                    justify="left", wraplength=grown(280))
         self.g_start_lbl.grid(row=6, column=0, columnspan=3, sticky="w", pady=(2, 0))
         ttk.Label(left, text="White base price").grid(row=7, column=0, sticky="w", pady=(10, 3))
         bp = tipped(left, ttk.Entry, "What one white base costs you, in Exalted Orbs. Blank = 0 (you found it).",
@@ -8617,7 +8635,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.g_find_btn = ttk.Button(go, text="Find routes", style="Hero.TButton", command=self._g_find)
         self.g_find_btn.grid(row=0, column=0, sticky="w")
         self.g_status = tk.Label(go, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left",
-                                 wraplength=700)
+                                 wraplength=grown(700))
         self.g_status.grid(row=0, column=1, sticky="w", padx=(14, 0))
 
         rh = tk.Frame(root, bg=BG)
@@ -8638,7 +8656,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         f3.columnconfigure(0, weight=1)
         ttk.Label(f3, text="Makes a copy of your loot filter that shows the base you're crafting on in big text with a "
                            "gold border, a sound and a minimap star.",
-                  style="Muted.TLabel", wraplength=720, justify="left").grid(row=1, column=0, columnspan=2, sticky="w")
+                  style="Muted.TLabel", wraplength=grown(720), justify="left").grid(row=1, column=0, columnspan=2, sticky="w")
         fr = ttk.Frame(f3, style="Card.TFrame")
         fr.grid(row=2, column=0, sticky="w", pady=(10, 0))
         ttk.Label(fr, text="Your filter", style="Muted.TLabel").pack(side="left", padx=(0, 8))
@@ -8650,7 +8668,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                              "'<name> + RollsOfExile'. Pick it in the game: Options > Game > Item Filter.")
         tipped(fr, ttk.Button, "Writes the copy now (again after you change the base).", text="Write filter",
                style="Accent.TButton", command=self._fl_write).pack(side="left", padx=(10, 0))
-        self.fl_note = ttk.Label(f3, text="", style="Muted.TLabel", wraplength=720, justify="left")
+        self.fl_note = ttk.Label(f3, text="", style="Muted.TLabel", wraplength=grown(720), justify="left")
         self.fl_note.grid(row=3, column=0, sticky="w", pady=(8, 0))
         self._g_show_goal()
         self._g_show_routes()
@@ -8662,6 +8680,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     PB_TILE_SEL = "#1f1d19"
 
     def _build_pb_card(self, root, row):
+        self.BOX_W = grown(App.BOX_W)                                  # the item box grows with the text in it
         self.pb, self.pb_sel, self.pb_tiles, self._pb_cache = None, None, [], {}
         self._pb_pricing = self._pb_stop = False
         c, f = self._card(root, "MY BUILD")
@@ -8682,7 +8701,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.pb_head = tk.Label(f, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 12), anchor="w")
         self.pb_head.grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
         self.pb_note = tk.Label(f, text=PB_HELP, bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left",
-                                wraplength=760)
+                                wraplength=grown(760))
         self.pb_note.grid(row=2, column=0, columnspan=2, sticky="w")
         self.pb_pending = None
         self.pb_name = tk.StringVar(value="")
@@ -8721,7 +8740,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.pb_stop_btn.pack(side="right", padx=(0, 6))
         self.pb_stop_btn.pack_forget()
         self.pb_price_lbl = tk.Label(self.pb_save, text="", bg=FIELD, fg=MUTED, font=("Segoe UI", 9), anchor="w",
-                                     justify="left", wraplength=760)
+                                     justify="left", wraplength=grown(760))
         self.pb_price_lbl.grid(row=1, column=0, sticky="w", pady=(2, 0))
         self.pb_save_body = tk.Frame(self.pb_save, bg=FIELD)
         self.pb_save_body.grid(row=2, column=0, sticky="ew", pady=(6, 0))
@@ -9046,7 +9065,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             tk.Label(t, text=f"Worn from character level {item.levels[0]}", bg=bg, fg=MUTED, font=("Segoe UI", 9),
                      anchor="w").pack(fill="x")
         tk.Label(t, text=note, bg=bg, fg=col, font=("Segoe UI", 9), anchor="w", justify="left",
-                 wraplength=220).pack(fill="x", pady=(8, 0))
+                 wraplength=grown(220)).pack(fill="x", pady=(8, 0))
         done = self._pb_key(item) in self._pb_done_keys()
         if item.rarity == "rare" and cls and ms:
             if done:
@@ -9055,7 +9074,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             else:
                 for text_, fg_ in self._pb_price_lines(item):
                     tk.Label(t, text=text_, bg=bg, fg=fg_, font=("Segoe UI", 9), anchor="w", justify="left",
-                             wraplength=220).pack(fill="x", pady=(6, 0) if text_ else 0)
+                             wraplength=grown(220)).pack(fill="x", pady=(6, 0) if text_ else 0)
             warn = self._pb_warnings(item)
             if warn:
                 wl = tk.Label(t, text=f"⚠ {len(warn)} note{'s' if len(warn) != 1 else ''} (hover)", bg=bg, fg=ORANGE,
@@ -9154,7 +9173,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             tk.Label(body, text=label, bg=FIELD, fg=MUTED, font=("Segoe UI", 9), anchor="nw").grid(
                 row=r, column=0, sticky="nw", padx=(0, 14), pady=1)
             tk.Label(body, text=text, bg=FIELD, fg=fg, font=("Segoe UI", 9), anchor="w", justify="left",
-                     wraplength=640).grid(row=r, column=1, sticky="w", pady=1)
+                     wraplength=grown(640)).grid(row=r, column=1, sticky="w", pady=1)
             r += 1
         priced = [x for x in rows if x[1] and not x[2]]
         if not priced:
@@ -9990,7 +10009,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if others:
                     summ += "\nOther essences: " + ", ".join(others) + "."
             lbl = tk.Label(inner, text=summ, bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w",
-                           wraplength=220)
+                           wraplength=grown(220))
             lbl.pack(fill="x", pady=(8, 8))
             self._fit_wrap(lbl)
             ttk.Button(inner, text="Showing steps" if on else "Show steps",
@@ -10047,7 +10066,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                      font=("Segoe UI Semibold", 14)).grid(row=0, column=1, sticky="w", padx=(14, 14))
             facts_t = "  ·  ".join(f"{a_} {b_}" for a_, b_ in facts)
             tk.Label(inner, text=summ + (f"  ({facts_t})" if facts_t else ""), bg=CARD, fg=MUTED,
-                     font=("Segoe UI", 9), justify="left", anchor="w", wraplength=470).grid(row=0, column=2,
+                     font=("Segoe UI", 9), justify="left", anchor="w", wraplength=grown(470)).grid(row=0, column=2,
                                                                                              sticky="w")
             bf = tk.Frame(inner, bg=CARD)
             bf.grid(row=0, column=3, sticky="e", padx=(10, 0))
@@ -10073,7 +10092,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                                                                  padx=(8, 0))
         grid.columnconfigure(1, weight=1)
         lbl = tk.Label(inner, text=summ, bg=CARD, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w",
-                       wraplength=220)
+                       wraplength=grown(220))
         lbl.pack(fill="x", pady=(8, 8))
         self._fit_wrap(lbl)
         if p.get("url"):
@@ -10110,14 +10129,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             head = tk.Frame(card, bg=CARD)
             head.grid(row=0, column=1, sticky="ew", pady=(10, 2))
             t = tk.Label(head, text=st["title"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10), anchor="w",
-                         justify="left", wraplength=520)
+                         justify="left", wraplength=grown(520))
             t.pack(anchor="w", fill="x")
             self._fit_wrap(t)
             lines = tk.Frame(card, bg=CARD)
             lines.grid(row=1, column=1, sticky="ew", pady=(0, 10))
             for kind, text in st["lines"]:
                 ll = tk.Label(lines, text=text.strip(), bg=CARD, fg=colors.get(kind, MUTED), font=("Segoe UI", 9),
-                              anchor="w", justify="left", wraplength=520)
+                              anchor="w", justify="left", wraplength=grown(520))
                 ll.pack(anchor="w", fill="x", padx=(14 if text.startswith("   ") else 0, 0))
                 self._fit_wrap(ll, pad=18 if text.startswith("   ") else 4)
             uses = [(n, v) for n, v in st["uses"].items() if v >= 0.05]
@@ -10157,15 +10176,15 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         tk.Label(f, text=(f"For a bad run (9 in 10 cost less) bring {self._g_cost(res, p90).replace('At', 'at')}."
                           if p90 != float("inf") else
                           "Very swingy: some tries take hundreds of bases. Bring spare currency."), bg=CARD,
-                 fg=MUTED, font=("Segoe UI", 8), wraplength=230, justify="left").grid(
+                 fg=MUTED, font=("Segoe UI", 8), wraplength=grown(230), justify="left").grid(
             row=n + 2, column=0, columnspan=2, sticky="w", pady=(4, 0))
         c2, f2 = self._card(aside, "LIVE HELPER")
         c2.pack(fill="x", pady=(12, 0))
         tk.Label(f2, text="Press Ctrl+Alt+C on your item in the game. The helper shows the step you're on and what "
-                          "to use next.", bg=CARD, fg=TEXT, font=("Segoe UI", 9), wraplength=230,
+                          "to use next.", bg=CARD, fg=TEXT, font=("Segoe UI", 9), wraplength=grown(230),
                  justify="left").grid(row=1, column=0, sticky="w")
         tk.Label(f2, text="It only reads the clipboard: nothing is clicked.", bg=CARD, fg=MUTED,
-                 font=("Segoe UI", 8), wraplength=230, justify="left").grid(row=2, column=0, sticky="w", pady=(4, 8))
+                 font=("Segoe UI", 8), wraplength=grown(230), justify="left").grid(row=2, column=0, sticky="w", pady=(4, 8))
         ttk.Button(f2, text="Start live helper", style="Accent.TButton", command=self._g_helper).grid(
             row=3, column=0, sticky="w")
         self.after(50, lambda: self._refit_page(box))
@@ -10302,7 +10321,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
         f1.columnconfigure(0, weight=1)
         self.pl_target_lbl = tk.Label(f1, text="", bg=CARD, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left",
-                                      wraplength=760)
+                                      wraplength=grown(760))
         self.pl_target_lbl.grid(row=1, column=0, sticky="w")
         b = ttk.Button(f1, text="Choose stats...", style="Accent.TButton", command=lambda: self.open_picker("chaos"))
         b.grid(row=1, column=1, sticky="ne", padx=(12, 0))
@@ -10377,16 +10396,16 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     "you accept) cost now, fills in Base price and Sells for (average of the 5 cheapest), and "
                     "simulates again. Two searches, spaced out to respect the site's limits.")
         self.pl_market_lbl = tk.Label(f3, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w",
-                                      justify="left", wraplength=780)
+                                      justify="left", wraplength=grown(780))
         self.pl_market_lbl.grid(row=5, column=0, sticky="w", pady=(6, 0))
         self.pl_sum = tk.Label(f3, text="Press Simulate.", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 11),
-                               anchor="w", justify="left", wraplength=780)
+                               anchor="w", justify="left", wraplength=grown(780))
         self.pl_sum.grid(row=2, column=0, sticky="w", pady=(10, 6))
         self.pl_res = ttk.Frame(f3, style="Card.TFrame")
         self.pl_res.grid(row=3, column=0, sticky="ew")
         self.pl_note = tk.Label(f3, text="Odds use Craft of Exile's weight estimates where they exist; elsewhere "
                                          "every tier counts as equally likely (a best case).",
-                                bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w", justify="left", wraplength=780)
+                                bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w", justify="left", wraplength=grown(780))
         self.pl_note.grid(row=4, column=0, sticky="w", pady=(8, 0))
 
         c4, f4 = self._card(root, "RUN IN GAME")
@@ -10682,7 +10701,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                           f"The centre of the bottom-right cell of your {name}.")
             ttk.Label(self.pl_corner_box, text="Choose the cells with your bases on the grid. Keep the orbs and "
                                                "omens outside the chosen cells.", style="Muted.TLabel",
-                      wraplength=230, justify="left").grid(row=2, column=0, columnspan=7, sticky="w", pady=(8, 0))
+                      wraplength=grown(230), justify="left").grid(row=2, column=0, columnspan=7, sticky="w", pady=(8, 0))
             self.pl_grid.draw()
         self._pl_draw_pos()
         if not first:
@@ -11584,7 +11603,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         c1, f1 = self._card(sl, "CLICKING AND READING")
         c1.pack(fill="x", pady=(0, 12))
         ttk.Label(f1, text="In milliseconds (1000 = 1 second). Try larger numbers when a run misses clicks or can't read your item.",
-                  style="Muted.TLabel", wraplength=410, justify="left").grid(row=1, column=0, columnspan=7, sticky="w", pady=(0, 6))
+                  style="Muted.TLabel", wraplength=grown(410), justify="left").grid(row=1, column=0, columnspan=7, sticky="w", pady=(0, 6))
         self._spin_row(f1, 2, "Wait before each click", "aim_ms", *WAITS["aim_ms"], 10,
                        "How long the mouse rests on an orb or item before it clicks. Raise it if a run picks your item up.")
         ttk.Label(f1, text="Wait after each click").grid(row=3, column=0, sticky="w", pady=3)
@@ -11616,7 +11635,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                variable=self.vars["dry_run"]).grid(row=9, column=0, columnspan=7, sticky="w", pady=(6, 0))
         amd = ttk.Frame(f1, style="Card.TFrame")
         amd.grid(row=10, column=0, columnspan=7, sticky="w", pady=(8, 0))
-        ttk.Label(amd, style="Muted.TLabel", text="Tip: turn on Advanced Mod Descriptions in the game.", wraplength=380,
+        ttk.Label(amd, style="Muted.TLabel", text="Tip: turn on Advanced Mod Descriptions in the game.", wraplength=grown(380),
                   justify="left").pack(side="left")
         InfoIcon(amd, "Options > UI. The copied item text then shows each mod's tier name. Without it the program "
                       "checks the numbers instead, which works for most stats.").pack(side="left", padx=(6, 0))
@@ -11656,7 +11675,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         tipped(cb_, ttk.Button, "Shows dots where the positions are, over the game, for 5 seconds (open your "
                                 "inventory and the Currency tab first).", text="Show positions",
                command=self.show_positions).pack(side="left", padx=(8, 0))
-        self.cal_note = ttk.Label(fc, text="", style="Muted.TLabel", wraplength=420, justify="left")
+        self.cal_note = ttk.Label(fc, text="", style="Muted.TLabel", wraplength=grown(420), justify="left")
         self.cal_note.grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         if SAFE:
@@ -11665,7 +11684,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         cpr.pack(fill="x", pady=(0, 12))
         fpr.columnconfigure(1, weight=1)
         ttk.Label(fpr, text="Save all your settings under a name (one per character or league) and switch "
-                            "between them.", style="Muted.TLabel", wraplength=440, justify="left").grid(
+                            "between them.", style="Muted.TLabel", wraplength=grown(440), justify="left").grid(
             row=1, column=0, columnspan=3, sticky="w")
         self.prof_var = tk.StringVar(value="")
         self.prof_box = ttk.Combobox(fpr, textvariable=self.prof_var, width=24, values=self._profiles())
@@ -11703,7 +11722,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                command=lambda: (setattr(self.clog, "enabled", bool(self.vars["craft_log"].get())),
                                 self._save_config(quiet=True))).grid(row=1, column=0, sticky="w")
         ttk.Label(fl, text="Real cost vs the estimate: uses per finished item from your own runs. More than 1.0x "
-                           "means it cost more than estimated.", style="Muted.TLabel", wraplength=640,
+                           "means it cost more than estimated.", style="Muted.TLabel", wraplength=grown(640),
                   justify="left").grid(row=2, column=0, sticky="w", pady=(6, 6))
         cols = (("tool", "Tool", 120), ("item_class", "Item type", 110), ("goal", "Goal", 230), ("runs", "Runs", 52),
                 ("hits", "Hits", 40), ("uses", "Uses", 54), ("per_hit", "Per hit", 70),
@@ -11741,7 +11760,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 row=2, column=1, sticky="w", padx=(12, 0), pady=(8, 0))
             tipped(fv, ttk.Button, f"Says one sentence. It's the voice {DK.words()['os']} already has: nothing is downloaded.", text="Test voice",
                    command=self._voice_test).grid(row=2, column=2, sticky="w", padx=(12, 0), pady=(8, 0))
-            self.voice_note = ttk.Label(fv, text="", style="Muted.TLabel", wraplength=330, justify="left")
+            self.voice_note = ttk.Label(fv, text="", style="Muted.TLabel", wraplength=grown(330), justify="left")
             self.voice_note.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
 
         ca, fa = self._card(sr, "ALERTS")
@@ -11771,14 +11790,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     "URL, and paste it here. Messages go to that channel, e.g. to your phone. Kept only on this PC.")
         tipped(fa, ttk.Button, "Sends a test alert with the options above.", text="Test alert",
                command=self.test_alert).grid(row=4, column=0, sticky="w", pady=(10, 0))
-        self.alert_msg_lbl = ttk.Label(fa, text="", style="Muted.TLabel", wraplength=330, justify="left")
+        self.alert_msg_lbl = ttk.Label(fa, text="", style="Muted.TLabel", wraplength=grown(330), justify="left")
         self.alert_msg_lbl.grid(row=4, column=1, columnspan=2, sticky="w", padx=(12, 0), pady=(10, 0))
 
         cp, fp = self._card(sl, "SOMETHING WRONG?")
         cp.pack(fill="x", pady=(0, 12))
         self._fit_wrap(ttk.Label(fp, text="Copies a report (no passwords or webhooks) and opens a GitHub issue: "
                                           "describe what happened and paste the report under it.",
-                                 style="Muted.TLabel", wraplength=300, justify="left")
+                                 style="Muted.TLabel", wraplength=grown(300), justify="left")
                        ).grid(row=1, column=0, columnspan=2, sticky="w")
         tipped(fp, ttk.Button, "Copies the report and opens GitHub. The report is also saved as "
                                "problem_report.txt in the program's data folder.",
@@ -11786,15 +11805,15 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
         c2, f2 = self._card(sr, "PLEASE NOTE")
         c2.pack(fill="x")
-        self._fit_wrap(ttk.Label(f2, text=SAFE_NOTE if SAFE else RISK_NOTE, style="Muted.TLabel", wraplength=300,
+        self._fit_wrap(ttk.Label(f2, text=SAFE_NOTE if SAFE else RISK_NOTE, style="Muted.TLabel", wraplength=grown(300),
                                  justify="left")).grid(row=1, column=0, sticky="w")
-        self._fit_wrap(ttk.Label(f2, text=GGG_NOTICE, style="Muted.TLabel", wraplength=300, justify="left")
+        self._fit_wrap(ttk.Label(f2, text=GGG_NOTICE, style="Muted.TLabel", wraplength=grown(300), justify="left")
                        ).grid(row=3, column=0, sticky="w", pady=(8, 0))
         self._fit_wrap(ttk.Label(f2, text=("Roll weights: " + self.pool.weight_source + ". PoE2's game files don't "
                                            "hold the real weights, so every odds and cost figure is an estimate.")
                                  if self.pool.weight_source else
                                  "Odds count every allowed tier as equally likely: a best case.",
-                                 style="Muted.TLabel", wraplength=300, justify="left")
+                                 style="Muted.TLabel", wraplength=grown(300), justify="left")
                        ).grid(row=2, column=0, sticky="w", pady=(8, 0))
 
     # ---------- target stats ----------
@@ -15552,7 +15571,7 @@ class SetupWizard(tk.Toplevel):
                  anchor="w").pack(anchor="w")
         tk.Label(self.body, text="Open the game with your inventory (and stash, if you use it) showing, the way you "
                                  "will craft. Keep the game window in the same place afterwards.", bg=BG, fg=MUTED,
-                 font=("Segoe UI", 9), wraplength=560, justify="left", anchor="w").pack(anchor="w", pady=(2, 12))
+                 font=("Segoe UI", 9), wraplength=grown(560), justify="left", anchor="w").pack(anchor="w", pady=(2, 12))
         for v, t in (("chaos", "Chaos spam: a Chaos Orb stack and one rare item"),
                      ("ta", "Transmute & Augment: orb stacks and your normal bases"),
                      ("wr", "Waystone roller: orb stacks and your waystones or tablets"),
@@ -15626,7 +15645,7 @@ class SetupWizard(tk.Toplevel):
         tk.Label(self.body, text=f"Step {self.i + 1} of {len(self.steps)}: {label}", bg=BG, fg=MUTED,
                  font=("Segoe UI", 10)).pack(anchor="w")
         tk.Label(self.body, text=f"Hover {what} in the game.", bg=BG, fg=TEXT, font=("Segoe UI Semibold", 15),
-                 wraplength=560, justify="left", anchor="w").pack(anchor="w", pady=(4, 6))
+                 wraplength=grown(560), justify="left", anchor="w").pack(anchor="w", pady=(4, 6))
         cur = (self.app.vars[xk].get(), self.app.vars[yk].get())
         tk.Label(self.body, text="Now set to " + (f"{cur[0]}, {cur[1]}" if any(cur) else "nothing yet") + ".",
                  bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
@@ -15681,7 +15700,7 @@ class SetupWizard(tk.Toplevel):
         tip = ("Next: choose your stats, then try a Dry run (Settings) to watch the mouse without any clicks."
                if self.tool.get() == "chaos" else
                "Next: pick the cells on the grid in the tab, choose your goal, then try a Dry run first.")
-        tk.Label(self.body, text=tip, bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=560, justify="left",
+        tk.Label(self.body, text=tip, bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=grown(560), justify="left",
                  anchor="w").pack(anchor="w")
         bar = tk.Frame(self.body, bg=BG)
         bar.pack(side="bottom", fill="x")
@@ -15745,7 +15764,7 @@ class LuckCard(tk.Toplevel):
             tk.Label(inner, text=c["luck"][0].upper() + c["luck"][1:] + " (estimate)", bg=CARD,
                      fg=GREEN if good else ORANGE, font=("Segoe UI Semibold", 12)).pack(anchor="w", pady=(4, 0))
         if c.get("sub"):
-            tk.Label(inner, text=c["sub"], bg=CARD, fg=MUTED, font=("Segoe UI", 9), wraplength=420,
+            tk.Label(inner, text=c["sub"], bg=CARD, fg=MUTED, font=("Segoe UI", 9), wraplength=grown(420),
                      justify="left").pack(anchor="w", pady=(4, 0))
         tk.Label(inner, text=LK.APP_LINE, bg=CARD, fg="#5f6570", font=("Segoe UI", 8)).pack(anchor="w", pady=(10, 0))
         bar = tk.Frame(inner, bg=CARD)
@@ -15807,7 +15826,7 @@ class GuideHelper(tk.Toplevel):
         right.columnconfigure(0, weight=1)
         if SAFE:                                       # what was said, for those who can't or don't want to hear it
             self.verdict = tk.Label(right, text="", bg=BG, fg=TEXT, font=("Segoe UI Semibold", 13), anchor="w", justify="left",
-                                    wraplength=520)
+                                    wraplength=grown(520))
             self.verdict.grid(row=0, column=0, sticky="ew", pady=(0, 8))
         nc = tk.Frame(right, bg=ACCENT)
         nc.grid(row=1, column=0, sticky="ew")
@@ -15982,7 +16001,7 @@ class GuideHelper(tk.Toplevel):
             tk.Label(self.next_box, text="DO THIS NEXT", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 9)).pack(
                 anchor="w")
             tk.Label(self.next_box, text=self.how_to() + " The next step shows here.", bg=CARD,
-                     fg=TEXT, font=("Segoe UI", 11), wraplength=480, justify="left").pack(anchor="w", pady=(6, 0))
+                     fg=TEXT, font=("Segoe UI", 11), wraplength=grown(480), justify="left").pack(anchor="w", pady=(6, 0))
             cur = None
         else:
             adv = GD.advise(self.policy, item)
@@ -15999,7 +16018,7 @@ class GuideHelper(tk.Toplevel):
             tt = title.replace("After a miss: ", "") if title else ""
             tk.Label(self.next_box, text=tt[:1].upper() + tt[1:],
                      bg=CARD, fg=GREEN if cur == "done" else TEXT, font=("Segoe UI Semibold", 13),
-                     wraplength=480, justify="left").pack(anchor="w", pady=(6, 8))
+                     wraplength=grown(480), justify="left").pack(anchor="w", pady=(6, 8))
             if adv["chance"] is not None and cur not in ("done", "restart", "stuck"):
                 removal = adv["action"]["use"] in ("Annulment",) or adv["action"].get("low")
                 what = "removes a mod you don't want" if removal else "lands a stat you want"
@@ -16025,7 +16044,7 @@ class GuideHelper(tk.Toplevel):
             tk.Label(row, text="▶" if here else "○", bg=CARD, fg=ACCENT if here else MUTED,
                      font=("Segoe UI", 9), width=2).pack(side="left")
             tk.Label(row, text=f"{st['n']}  {st['title']}", bg=CARD, fg=TEXT if here else MUTED,
-                     font=("Segoe UI Semibold" if here else "Segoe UI", 9), wraplength=440, justify="left",
+                     font=("Segoe UI Semibold" if here else "Segoe UI", 9), wraplength=grown(440), justify="left",
                      anchor="w").pack(side="left")
             if here:
                 tk.Label(row, text="you are here", bg=CARD, fg=ACCENT, font=("Segoe UI", 9)).pack(side="right")
@@ -16779,11 +16798,11 @@ class StatPicker(tk.Toplevel):
         self.cost_money.grid(row=r, column=0, columnspan=2, sticky="w")
         r += 1
         self.cost_text = tk.Label(f, text="Pick stats to see the cost.", bg=CARD, fg=MUTED, font=("Segoe UI", 9),
-                                  anchor="w", justify="left", wraplength=250)
+                                  anchor="w", justify="left", wraplength=grown(250))
         self.cost_text.grid(row=r, column=0, columnspan=2, sticky="w", pady=(6, 0))
         r += 1
         self.weight_lbl = tk.Label(f, text="", bg=CARD, fg="#e0a050", font=("Segoe UI Semibold", 9),
-                                   anchor="w", justify="left", wraplength=260)
+                                   anchor="w", justify="left", wraplength=grown(260))
         self.weight_lbl.grid(row=r, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self._show_weight_note()
         r += 1
