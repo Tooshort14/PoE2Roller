@@ -1,7 +1,7 @@
 name: Linux and Mac
 
-# Only in the project for Linux and Mac (tools/export_linux_mac.py makes what's in it): builds both files, tries them, and publishes them as
-# v<APP_VERSION> when that version isn't out yet. Both or neither.
+# Only in the project for Linux and Mac (tools/export_linux_mac.py makes what's in it): builds each file, starts it, and puts it on the page of
+# v<APP_VERSION>. Each system on its own: one that fails or waits doesn't hold up the other. A file that is already there stays as it is.
 on:
   push:
     branches: [main]
@@ -18,6 +18,7 @@ jobs:
   build:
     if: github.repository == 'Tooshort14/RollsOfExile-Linux-Mac'      # never in the Windows project
     strategy:
+      fail-fast: false
       matrix:
         include:
           - {os: ubuntu-22.04, name: linux}   # an old one on purpose: a program made here also runs on newer systems
@@ -37,19 +38,13 @@ jobs:
           mkdir -p results
           bash tools/try_build.sh results 2>&1 | tee results/try.txt
           grep -q "It runs." results/try.txt
-      - uses: actions/upload-artifact@v4
-        with: {name: "files-${{ matrix.name }}", path: dist/RollsOfExile-Safe-*}
-
-  publish:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {pattern: files-*, path: files, merge-multiple: true}
-      - env: {GH_TOKEN: "${{ github.token }}"}
+      - name: Put it on the page
+        env: {GH_TOKEN: "${{ github.token }}"}
         run: |
-          v=$(grep -oP '^APP_VERSION = "\K[^"]+' poe2_roller.py)
-          if gh release view "v$v" > /dev/null 2>&1; then echo "v$v is already out."; exit 0; fi
-          ls -la files; test "$(ls files | wc -l)" = 4
-          gh release create "v$v" files/* --target "$GITHUB_SHA" --latest --title "Rolls of Exile Safe v$v for Linux and Mac" --notes-file docs/linux-mac-release.md
+          v=v$(sed -n 's/^APP_VERSION = "\(.*\)".*/\1/p' poe2_roller.py)
+          gh release view "$v" > /dev/null 2>&1 || gh release create "$v" --target "$GITHUB_SHA" --latest \
+            --title "Rolls of Exile Safe $v for Linux and Mac (test version)" --notes-file docs/linux-mac-release.md || sleep 20
+          have=$(gh release view "$v" --json assets --jq '.assets[].name')
+          for f in dist/RollsOfExile-Safe-*; do
+            if echo "$have" | grep -qx "$(basename "$f")"; then echo "$(basename "$f") is already there."; else gh release upload "$v" "$f"; fi
+          done
