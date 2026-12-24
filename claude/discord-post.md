@@ -1,5 +1,7 @@
 # Discord announcements
 
+**This is the template for every announcement** (the owner, 23 Dec 2026, after seeing it posted: "It's beautiful. This definitely needs to be the template going forward"). Keep its layout.
+
 The owner's fixed text for every announcement (23 Dec 2026; the line for Linux and Mac testers at the very top is his wish, too). Only the part between "Full" and "Download" changes: the patch notes.
 
 ```
@@ -28,3 +30,6 @@ problem or feature in bold, which edition it's for, and thanks to everyone who h
 
 Keep it airy: most people read it on a phone. No bare links: `[words](<link>)` is short, and the < > keep Discord from adding a preview box
 (the owner on the version with bare links: "very ugly and congested"). The whole post stays under 2,000 characters (Discord's limit).
+
+Some players helped but don't want to be named. Before you name anyone, here or in notes, code, commit messages or release texts, look in
+`claude/private/no_credit.md`. It's only on the owner's side, never on GitHub. If it isn't there, ask the owner first.

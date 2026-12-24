@@ -36,3 +36,6 @@ networth.csv
 
 # game files fetched by tools/rebuild_data.py
 game_data/
+
+# never on GitHub
+claude/private/
