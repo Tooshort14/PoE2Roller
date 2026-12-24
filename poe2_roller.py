@@ -14968,6 +14968,24 @@ class GuideHelper(tk.Toplevel):
         if words and out_loud:
             self.app._say(words)
 
+    def _light(self):
+        """Safe: a stash search text for the stats the item still needs, on the clipboard. The game itself then shows a hit."""
+        if self.app.vars["game_lang"].get() != "English":
+            self._tell("The search text only works with the game in English: it looks for the mods' English names.", ORANGE, out_loud=False)
+            return
+        wants = VO.missing_wants(self.policy.goal, self.item["mods"] if self.item else [])
+        text, left, also = VO.light_text(self.app.extra.names, self.policy.pool, wants)
+        without = (f" It can't look for {' or '.join(left)}." if left else "") + (
+            f" It also lights up for {' or '.join(also)}: they share a name." if also and text else "")
+        if not text:
+            self._tell("Your item has every stat you asked for." if not wants else without.strip(), ORANGE, out_loud=False)
+            return
+        self.app._clip_put(text)
+        gone = set(left)
+        look = list(dict.fromkeys(x for x in (VO.plain_stat(w.label) for w in wants) if x not in gone))
+        self._tell(f"Copied. Paste it in your stash's search box: the item lights up when it gets {' or '.join(look)}.{without}",
+                   GREEN if not without else ORANGE, out_loud=False)
+
     def heard(self, text):
         """Safe: what the player just copied in the game: an orb or omen to check, or the item."""
         size, name = orb_stack(text)
@@ -15107,6 +15125,11 @@ class GuideHelper(tk.Toplevel):
             if cur not in ("done",):
                 tk.Label(self.next_box, text="Then press Ctrl+Alt+C on the item again.", bg=CARD, fg=MUTED,
                          font=("Segoe UI", 9)).pack(anchor="w", pady=(6, 0))
+        if SAFE and cur != "done":
+            tipped(self.next_box, ttk.Button, "Copies a search text for the stats your item still needs. Paste it in your stash's search box "
+                   "(Ctrl+F) and roll by hand: the item lights up in the game when one of them lands, so you don't have to copy it after "
+                   "every orb. Good for many bases side by side. The item has to be in the stash. Your orbs look grey while a search is on, "
+                   "but they still work.", text="Copy search text", command=self._light).pack(anchor="w", pady=(10, 0))
         # ---- the route
         tk.Label(self.route_box, text="THE ROUTE", bg=CARD, fg=ACCENT, font=("Segoe UI Semibold", 9)).pack(
             anchor="w", pady=(0, 6))

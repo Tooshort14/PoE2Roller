@@ -106,6 +106,64 @@ lk = {"step": "lock", "names": [EX], "action": {"use": "Exalted", "lock": True}}
 check(o(G.LOCK, lk) == ("Right orb.", True) and o(EX, lk) == ("Right orb.", True), ("Hinekora's Lock is part of the step", o(G.LOCK, lk)))
 check(o("Lesser Essence of the Body", {"step": "essence", "names": ["Greater Essence of the Body"]})[1] is False, "another essence")
 
+# ---- the search text that lights the item up in the game's stash (checked with the app's own copy of the game's search)
+import poe2_regex as RX
+X = AX.ModExtra()
+def head(side, mid, tier=1):
+    n, t = X.names[mid][:2]
+    return f'{{ {side.title()} Modifier "{n}" (Tier: {tier}) \u2014 Tag }}\n{t}\n'
+def shown(base_, *mids, implicit=""):
+    return (f"Item Class: Rings\nRarity: Rare\nSol Turn\n{base_}\n--------\nItem Level: 82\n--------\n{implicit}"
+            + "".join(head(sd, i) for sd, i in mids))
+rp = G.Pool(Pm.data["Rings"]["Ruby Ring"], 82)
+rl, rf = G.make_want(rp, "prefix", "IncreasedLife", 2, "+# to maximum Life"), G.make_want(rp, "suffix", "FireResistance", 2, "+#% to Fire Resistance")
+rc = G.make_want(rp, "suffix", "ColdResistance", 1, "+#% to Cold Resistance")
+rg = G.Goal([(1, [rl]), (1, [rf, rc])])
+def lad(side, fam, i): return (side, sorted([x for x in rp.base[side] if x[0] == fam], key=lambda x: -x[2])[i][1])
+imp = '{ Implicit Modifier \u2014 Elemental, Fire, Resistance }\n+30(20-30)% to Fire Resistance\n--------\n'
+miss = V.missing_wants(rg, [])
+check(miss == [rl, rf, rc], miss)
+text, left, also = V.light_text(X.names, rp, miss)
+check(not left and not also and len(text) <= 250 and text.count('"') == 2, (text, left))
+S_ = RX.Search(text)
+check(not S_.matches(shown("Ruby Ring", implicit=imp)), "the base's own fire resistance doesn't light it up")
+check(S_.matches(shown("Ruby Ring", lad("prefix", "IncreasedLife", 0), implicit=imp)) and S_.matches(shown("Ruby Ring", lad("prefix", "IncreasedLife", 1))), "both wanted tiers do")
+check(not S_.matches(shown("Ruby Ring", lad("prefix", "IncreasedLife", 2))), "a lower tier doesn't")
+check(S_.matches(shown("Ruby Ring", lad("suffix", "ColdResistance", 0))) and not S_.matches(shown("Ruby Ring", lad("suffix", "ColdResistance", 1))), "T1 only")
+# what is on the item already isn't looked for any more, or it would be lit from the start
+full = tuple(rp.by_id[lad("prefix", "IncreasedLife", 0)[1]][1]) + ("prefix",)
+fr = tuple(rp.by_id[lad("suffix", "FireResistance", 0)[1]][1]) + ("suffix",)
+check(V.missing_wants(rg, [full]) == [rf, rc], "life is there: only the resistances are looked for")
+check(V.missing_wants(rg, [fr]) == [rl], "one of the two is enough: the other one isn't needed")
+check(V.missing_wants(rg, [full, fr]) == [] and V.light_text(X.names, rp, []) == ("", [], []), "nothing left to look for")
+# every stat of every item type, against every other mod its base can get
+pairs = 0
+for cls_ in Pm.data:
+    b_ = next(iter(Pm.data[cls_])); q = G.Pool(Pm.data[cls_][b_], 100)
+    for side in ("prefix", "suffix"):
+        for fam_ in dict.fromkeys(x[0] for x in q.base[side]):
+            w_ = G.make_want(q, side, fam_, 2, fam_)
+            t_, l_, a_ = V.light_text(X.names, q, [w_])
+            shared = {X.names[i][0].lower() for i in w_.ids if i in X.names} if a_ else set()      # said to the player
+            if l_:
+                continue
+            se = RX.Search(t_)
+            for sd in ("prefix", "suffix"):
+                for x in q.base[sd]:
+                    if x[1] in X.names:
+                        pairs += 1
+                        lit = bool(se.terms[0].find([head(sd, x[1]).split("\n")[0]]))
+                        check(lit == (x[1] in w_.ids) or lit and X.names[x[1]][0].lower() in shared, ("lights up the right mods and no other", cls_, b_, fam_, x[1], t_, lit))
+check(pairs > 50000, pairs)
+# too long for the game's box: whole stats are left out and named, never half a text
+many = [G.make_want(rp, sd, f_, 99, f_) for sd in ("prefix", "suffix") for f_ in dict.fromkeys(x[0] for x in rp.base[sd])]
+text, left, also = V.light_text(X.names, rp, many)
+check(len(text) <= 250 and left and RX.Search(text), (len(text), len(left)))
+check(V.light_text({}, rp, [rl]) == ("", ["maximum Life"], []), "a mod without a name can't be looked for")
+bp = G.Pool(next(iter(Pm.data["Belts"].values())), 82)
+text, left, also = V.light_text(X.names, bp, [G.make_want(bp, "prefix", "IncreasedLife", 2, "+# to maximum Life")])
+check("fecund" in text and not left and len(also) == 1 and "harge" in also[0], ("life on a belt shares a name with a flask mod: looked for, and said", text, left, also))
+
 # ---- the voice: newest first, never raises, off means off
 said = []
 v = V.Voice(engine=lambda text, volume: said.append((text, volume)))
@@ -201,10 +259,17 @@ check(h.luck.uses == used, "nothing counted for it")
 got = copied(ITEM.replace("Boots", "Gloves"))
 check(got == ["That's not your item."], ("another item type", got))
 check(copied("some text a player copied in chat") == [], "not an item: nothing said")
+# the search text button: for the item of the last copy
+put = []
+a._clip_put = lambda t: put.append(t)
+copied(white); h._light(); check(len(put) == 1 and "|" in put[0] and len(put[0]) <= 250, put)
+check("maximum Life" in h.verdict.kw["text"] and "Movement Speed" in h.verdict.kw["text"], ("says what lights it up", h.verdict.kw))
+a.vars["game_lang"].set("Deutsch"); h._light(); check(len(put) == 1 and "English" in h.verdict.kw["text"], "no text that can't work"); a.vars["game_lang"].set("English")
 # F6 still works, and out of habit after the copy key it doesn't talk twice
 rare = ITEM + '{ Prefix Modifier "Hellion\'s" (Tier: 1) — Speed }\n35% increased Movement Speed\n'
 got = copied(rare)
 check(len(got) == 1 and got[0].startswith("Got Movement Speed, tier 1"), got)
+h._light(); check(len(put) == 2 and len(put[1]) < len(put[0]) and "Movement Speed" not in h.verdict.kw["text"], ("movement speed is on it now", put))
 spoken.clear(); a.q.put(("check", rare)); a._poll()
 check(spoken == [], ("F6 right after the copy: already said", spoken))
 spoken.clear(); a.q.put(("check", white)); a._poll()

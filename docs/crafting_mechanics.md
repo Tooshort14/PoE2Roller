@@ -227,6 +227,10 @@ Checked 22 Dec 2026.
     `place this item on` no relic.
   - Ranges are searched as the item writes them, also the ones that run backwards: `\(7-6\)` found a relic with
     "6(7-6)% reduced Merchant Prices".
+- **The light follows the item** (tried in the game, 1.0.1, 23 Dec 2026, a rare ring and 4 Chaos Orbs): with a search in the box, an
+  item that starts or stops matching lights up or goes grey as soon as the roll shows, without typing again, also while the mouse is on
+  it, in a normal tab and in the crafting slot of the Currency tab. The search stays on when you change tabs, and orbs that don't
+  match look grey too, but still work. "Rarity: Rare" is searched as well: `rarity` alone finds every item.
 - Parts split at spaces outside quotes must all match; `|` means or, also between quoted parts; `!` in front of a part
   means must not match. Capitals don't matter. Each line is matched by itself: `^` and `$` are its ends
   (poewiki.net "Guide:Regex", poe.re issues 539 and 559).

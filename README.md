@@ -17,6 +17,11 @@ There are two editions. Pick one:
 - **RollsOfExile-Safe** has no automation at all. It never clicks, presses a key or moves your mouse: you copy
   an item with Ctrl+Alt+C and it reads that. Planner, odds, Vaal, Item and Price check, regex, prices, shop
   watch and map tracker all work the same. Replies and prices go on your clipboard to paste yourself.
+  Only in Safe: the live helper needs no second key, says the result out loud and checks your next orb (see below).
+
+**Is it safe?** Both editions have a page that says what the app does, which websites it contacts and what it tells them, and
+that checks your copy against the files on GitHub. There is no login, and it never reads the game's memory. Every release
+page shows a virus scan, and each file has its SHA-256 number next to it. The Safe download doesn't contain the part that clicks.
 
 Each edition updates itself to the same edition.
 
@@ -41,7 +46,10 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
 - **Transmute & Augment**: crafts magic bases in your inventory, a stash tab or a quad tab.
 - **Craft planner**: pick the stats you want and get the craft step by step: the cheapest, safest and simplest
   routes with chances and costs (estimates). The **live helper** reads your item once each time you press F6
-  (Safe edition: copy it with Ctrl+Alt+C first, then press F6) and tells you the next orb. When the craft is
+  and tells you the next orb. **Safe edition:** Ctrl+Alt+C is enough. It says the result out loud ("No.", "Got maximum
+  Life, tier 1.", "Stop, that's it."), and when you copy the orb or omen you're about to use, it says whether it's the
+  right one. **Copy search text** gives you a text for your stash's search box: the item then lights up in the game when
+  a stat you need lands, so you can roll without copying (game in English). When the craft is
   done it shows a **luck card** you can copy to Discord. **Loot filter** makes your base stand out on the ground.
 - **Custom route** (full edition): build your own route of orbs, essences and omens; **Run route** clicks
   through it on your item, stopping the moment your stats land.

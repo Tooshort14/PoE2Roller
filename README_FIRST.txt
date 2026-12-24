@@ -65,8 +65,9 @@ Transmute & Augment
 Craft planner
   Pick the stats you want: it finds the cheapest, safest and simplest routes, with chances and
   costs (estimates), and writes the craft step by step. "Live helper" reads your item once each
-  time you press F6 (Safe edition: copy the item with Ctrl+Alt+C first, then press F6) and says
-  the next orb. A finished craft shows a luck card you can copy to Discord. "Loot filter" makes a
+  time you press F6 and says the next orb. Safe edition: Ctrl+Alt+C on the item is enough, the
+  result is said out loud, an orb or omen you copy is checked before you use it, and "Copy search
+  text" lets the item light up in your stash when a stat you need lands. A finished craft shows a luck card you can copy to Discord. "Loot filter" makes a
   copy of your filter that shows the base you craft on in big text.
 
 Custom route (full edition)

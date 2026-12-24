@@ -793,3 +793,27 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   Augment runs that older versions logged keep the wrong stats.
 - Tests: tests/smoke_waits.py. 17,000 random runs with missed and late clicks, same rolls, stops, small stacks and a skill on Shift
   were compared with what the fake game used (not in the repo).
+
+## Safe's own helper, and "Is it safe?" (2026-12-23, owner picked 1, 2, 3 for Safe and 5 for both; local until the owner says push)
+
+- Why: a player lost 50+ Divine to a wrong omen click and a step in the wrong order (Reddit 1u7y0od, search preview); hard-to-read text and
+  sore hands are common complaints; GGG's own docs are wary of downloaded tools. Left out on purpose: blocking the click after a hit (a
+  forum answer, thread 4019179, says that gets you banned; from a player, not GGG).
+- `poe2_voice.py` (no GUI): `item_words` (what changed since the last copy, what comes next), `orb_words` (is the copied orb or omen the
+  one for this step), `light_text` (stash search by the mods' own names: `"r .(virile|of magma). \("`), `Voice` (Windows' SAPI through
+  ctypes, `say` on a Mac: newest sentence cuts off the last).
+- Hearing the key: `_key_filter` -> `_hear_copy` -> `_read_copy`. Only in Safe, on Windows, with the live helper open, PoE2 in front, and
+  only the player's own key (a press sent by another program is ignored). It waits for Windows' clipboard counter and reads once:
+  nothing copied, nothing read. That is GGG's rule: one read per manual key press. F6 still works; right after a copy it doesn't talk twice.
+- An omen's copied text is the same on or off, so the app can only ask "Is your omen on?".
+- Another item than the last one (many bases side by side) is seen by what no single orb can do (`another_item`), and starts fresh.
+- `poe2_trust.py`: SITES is the whole list of websites; `watch()` notes every request through urllib's opener, and a site that isn't on the
+  list shows up red. tests/smoke_trust.py fails when the code has a new address. **A new website goes into SITES** (and needs the owner's
+  yes). Full shows no click count (owner): a copyable count would be a confession. "Check my copy": the exe by its .sha256, the script
+  version file by file against the release's zip.
+- Tried on the owner's PC, 23 Dec 2026 (claude_test\\ears_pc.py, game 1.0.1): the voice starts in 6 ms (169 ms the first time), Ctrl+Alt+C
+  on a ring and on orbs is heard, read once and answered in about 0.1 s, nothing under the mouse reads nothing; the stash light follows
+  the rolls. The test pressed the keys itself with the "sent by a program" check off. Not tried: a real finger on the keys, the
+  finished "Copy search text" text in the game, other languages, a Mac.
+- Tests: tests/smoke_ears.py (every stat of every item type against every other mod), tests/smoke_trust.py (both editions).
+- Known, not changed: the luck card doesn't count the price of Hinekora's Lock.
