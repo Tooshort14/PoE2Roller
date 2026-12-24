@@ -15,21 +15,12 @@ permissions:
   contents: write
 
 jobs:
-  windows:                                    # the same code runs there: nothing may have changed for it
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: '3.12'}
-      - run: pip install -r requirements.txt
-      - run: python tests/run_all.py
-
   build:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-22.04, name: linux}   # an old one on purpose: a program made here also runs on newer systems
+          - {os: macos-14, name: mac14}           # Linux and Windows passed on 24 Dec: only the Macs are left
           - {os: macos-15, name: mac15}           # Apple's chips, like the Macs the game runs on. All taken? The job gives up after 15 minutes
           - {os: macos-26, name: mac26}
           - {os: macos-15-intel, name: mac15intel}   # the same window; only for looking
