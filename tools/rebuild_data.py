@@ -21,18 +21,25 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 GAME = os.path.join(ROOT, "game_data")
 SOURCE = "https://raw.githubusercontent.com/repoe-fork/poe2/master/"
-NEEDED = ("version.txt", "data/mods.json", "data/mods_by_base.json", "data/base_items.json", "data/uniques.json")
+NEEDED = ("data/mods.json", "data/mods_by_base.json", "data/base_items.json", "data/uniques.json")
 # later steps read what earlier ones write
 STEPS = ("build_tiers.py", "build_mod_pool.py", "build_mod_extra.py", "build_bloodforged.py", "build_corruption.py",
-         "build_essences.py", "build_rune_mods.py")
+         "build_essences.py", "build_rune_mods.py", "build_base_stats.py", "patch_weights.py")
 
 
 def fetch():
-    os.makedirs(os.path.join(GAME, "data"), exist_ok=True)
-    for name in NEEDED:
+    """The files in game_data/. The source names a new game version (version.txt) up to an hour before it has made that
+    version's files (exported-version.txt): until then this stops, or old numbers would be kept as the new patch's."""
+    def get(name):
         print("fetching", name, flush=True)
         with urllib.request.urlopen(SOURCE + name, timeout=300) as r:
-            blob = r.read()
+            return r.read()
+    version = get("version.txt")
+    live, made = version.decode().strip(), get("exported-version.txt").decode().strip()
+    if live != made:
+        sys.exit(f"The game is at {live}, but the source still has the files of {made}. Nothing was changed. Try again in an hour.")
+    os.makedirs(os.path.join(GAME, "data"), exist_ok=True)
+    for name, blob in [("version.txt", version)] + [(n, get(n)) for n in NEEDED]:
         with open(os.path.join(GAME, *name.split("/")), "wb") as f:
             f.write(blob)
 
@@ -104,6 +111,8 @@ def main():
             put_back(before)
             print(p.stdout.decode("utf-8", "replace")[-3000:])
             sys.exit(f"{step[0]} failed. data/ is back as it was.")
+        if step[0] == "patch_weights.py":
+            print(p.stdout.decode("utf-8", "replace").strip())       # it may ask for a check by hand
     if not list(report(before, snapshot())):
         print("Nothing changed in data/.")
     if not args.weights:

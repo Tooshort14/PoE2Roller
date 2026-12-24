@@ -5453,6 +5453,114 @@
 "57"
 ]
 ]
+},
+{
+"n": "Essence_of_the_Sanguar",
+"d": "Removes a random modifier",
+"r": [
+[
+"Staves",
+"Empowered Spells inflict Corrupted Blood on Hit equal to (20—30)% of Damage Dealt",
+"Suffix",
+"50"
+],
+[
+"Wands",
+"Empowered Spells inflict Corrupted Blood on Hit equal to (20—30)% of Damage Dealt",
+"Suffix",
+"50"
+]
+]
+},
+{
+"n": "Bloodbound_Essence",
+"d": "Removes a random modifier",
+"r": [
+[
+"One Hand Swords",
+"Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21—27)% of Damage Dealt",
+"Suffix",
+"50"
+],
+[
+"One Hand Axes",
+"Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21—27)% of Damage Dealt",
+"Suffix",
+"50"
+],
+[
+"One Hand Maces",
+"Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21—27)% of Damage Dealt",
+"Suffix",
+"50"
+],
+[
+"Two Hand Swords",
+"Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21—27)% of Damage Dealt",
+"Suffix",
+"50"
+],
+[
+"Two Hand Axes",
+"Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21—27)% of Damage Dealt",
+"Suffix",
+"50"
+],
+[
+"Two Hand Maces",
+"Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21—27)% of Damage Dealt",
+"Suffix",
+"50"
+],
+[
+"Spears",
+"Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21—27)% of Damage Dealt",
+"Suffix",
+"50"
+],
+[
+"Bows",
+"Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21—27)% of Damage Dealt",
+"Suffix",
+"50"
+],
+[
+"Quarterstaves",
+"Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21—27)% of Damage Dealt",
+"Suffix",
+"50"
+],
+[
+"Daggers",
+"Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21—27)% of Damage Dealt",
+"Suffix",
+"50"
+],
+[
+"Crossbows",
+"Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21—27)% of Damage Dealt",
+"Suffix",
+"50"
+],
+[
+"Flails",
+"Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21—27)% of Damage Dealt",
+"Suffix",
+"50"
+],
+[
+"Talismans",
+"Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21—27)% of Damage Dealt",
+"Suffix",
+"50"
+],
+[
+"Traps",
+"Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21—27)% of Damage Dealt",
+"Suffix",
+"50"
+]
+]
 }
 ],
 "alloy": [

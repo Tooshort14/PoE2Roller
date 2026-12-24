@@ -33,6 +33,7 @@ def main():
     mbb = json.load(open(D + "mods_by_base.json"))
     bases = json.load(open(D + "base_items.json"))
     pool = json.load(open(os.path.join(ROOT, "data", "PoE2_mod_pool.json")))
+    souls = json.load(open(os.path.join(ROOT, "data", "PoE2_mod_extra.json"), encoding="utf-8"))["desecrated_pools"]
     blood = {mid: m for mid, m in mods.items() if m.get("domain") == "conquerors" and m.get("generation_type") == "suffix"
              and m.get("text")}
     names = {mid: [m.get("name") or "", clean(m["text"])] for mid, m in blood.items()}
@@ -43,6 +44,8 @@ def main():
     keys, pools, by_base = {}, {}, {}
     for cls, blist in pool["bases"].items():
         want = {b[0] for b in blist}
+        # a stat is saved by its name: one that another stat of this item type has gets "blood:" in front
+        taken = {m[0] for pools_ in (pool["pools"].get(cls, {}), souls.get(cls, {})) for p in pools_.values() for m in p["suffix"]}
         per = {}
         for ts, v in mbb.get(cls, {}).items():
             rel = {bases[x]["name"] for x in v["bases"] if bases.get(x, {}).get("release_state") == "released"} & want
@@ -54,7 +57,8 @@ def main():
                 w = next((sw["weight"] for sw in m.get("spawn_weights", []) if sw["tag"] in tags), 0)
                 if w > 0:
                     facs = [t for t in m.get("implicit_tags", []) if t in VIALS]
-                    rows.append([m.get("type") or mid, mid, m["required_level"], w, m.get("groups") or [mid], facs])
+                    name = m.get("type") or mid
+                    rows.append(["blood:" + name if name in taken else name, mid, m["required_level"], w, m.get("groups") or [mid], facs])
             if not rows:
                 continue
             s = json.dumps(sorted(rows), sort_keys=True)

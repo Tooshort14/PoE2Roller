@@ -190,6 +190,21 @@ R["base_unknown"] = False
 a._g_found(1, R)
 check("Rolling it yourself is cheaper." in last(a.g_status) and "At least" not in last(a.g_status), last(a.g_status))
 
+# no route because the only essence that gives a stat has no price (1.0.1's two, on the day they came out): it says that, and not
+# that the stats don't fit together
+base_ = next(iter(a.pool.data["Wands"]))
+fam_ = next(f for f in a.affixes.families("Wands", True) if "inflict Corrupted Blood" in f.label())
+a._g_ess = GD.load_essences()
+a.guide_set("Wands", [(fam_, 1, "Must have")], base_, "", 1)
+GD.best_routes = lambda *x, **k: {"cheapest": None, "hard": []}
+GD.essence_routes, m.threading.Thread, a._g_trade_bases = lambda *x, **k: [], Now, lambda *x, **k: (50.0, None, "")
+for prices, said in (({"chaos orb": 0.04, "sovereign iron": 0.1}, "Essence of the Sanguar, and that has no price yet"),
+                     ({"chaos orb": 0.04, "sovereign iron": 0.1, "essence of the sanguar": 5.0}, "may not fit together")):
+    V["orb_prices"].set(json.dumps(prices)); V["g_base_price"].set("1")
+    a.g_find_btn = m.ttk.Button(); a._g_find()
+    check(said in last(a.g_status), (said, last(a.g_status)))
+GD.best_routes, GD.essence_routes, m.threading.Thread, a._g_trade_bases = _find, _ess, _thread, _bases
+
 # the Custom route: a step without a price made the route look cheap, "Worth it" and even "Cheapest"
 V["prices_when"].set(str(NOW)); V["chaos_per_div"].set("25"); V["ex_per_chaos"].set("10"); V["pl_base_price"].set("0")
 V["orb_prices"].set(json.dumps({"chaos orb": 0.04}))

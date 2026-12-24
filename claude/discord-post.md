@@ -4,6 +4,7 @@ The owner's fixed text for every announcement (23 Dec 2026). Only the part betwe
 
 ```
 :game_die: Rolls of Exile (formerly PoE2 Roller) – your crafting buddy for PoE2. Same app, new name: just click Update.
+:free: **Free to download and free to use, the whole time.**
 
 :speech_balloon: **Suggestions, questions or issues?** Post them below. Not comfortable posting here? PLEASE feel free to DM me!
 

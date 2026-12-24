@@ -82,8 +82,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   Rebuild: `python tools/rebuild_data.py` (2026-12-21; fetches the game files itself, all builders in order). The
   /home/claude/... folders named in these notes were in an old Claude workspace and may be gone. Weights:
   `--weights poec_data.json`, with COE_BETA_EXTRA=path for the packed beta file.
-  Every league also: `python tools/build_base_stats.py` (Build crafter stats box; not in rebuild_data.py yet), and
-  update Appraise's built-in stat lists (`WANTED` and `WANTED_REV` in poe2_appraise.py; the owner asked for this
+  Every league also: update Appraise's built-in stat lists (`WANTED` and `WANTED_REV` in poe2_appraise.py; the owner asked for this
   each league, 2026-12-20). tests/smoke_appraise.py checks every listed stat can still roll on its item type.
   `build_tiers.py` (moved into the repo from work/tiers.py) adds the Category column and now keeps Traps; the
   Coin class (league material, unnamed mods) is skipped. New item classes: Tower Shields, Crest Shields, Targes,
@@ -149,6 +148,13 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   - Game 1.0.0.5 (RePoE export 2026-12-17 06:33 UTC): rollable item mods identical to 1.0.0.2.8 (1,590, no
     changes); only the Upgrading Forgemark materials were renamed: `TL.FORGE_MATERIALS` 4th entries are now
     Sanguar Resin / Thread / Oil. The data files were not rebuilt (nothing in them changed).
+  - Game 1.0.1 (export 1.0.1.1.2, 2026-12-24 01:30 UTC; in 0.20.0): all data rebuilt. New: 22 ring and amulet value ranges, two amulets,
+    two essences (rows from poe2db in `PoE2_essences_raw.json`), Eldra's mods on shields and foci, two mods and two Bloodmark stats on
+    sceptres, runeforged daggers, swords and a crossbow, lich tags on dagger, sword and trap mods. `tools/patch_weights.py` puts GGG's
+    announced drop-rate changes on Craft of Exile's weights, once per patch. The source names a new version (version.txt) before its
+    files exist (exported-version.txt): `rebuild_data.py` stops until both agree. A Bloodmark stat that shares its name with another
+    stat of its item type is called "blood:..." (block chance on shields; the planner would have made the Well of Souls' one).
+    Compared with poe2db's 1.0.1 pages for ten item types: no difference in rollable mods. Not tried in the game: the new items.
   - Report a problem (Settings): `TL.problem_report` (version, PC, settings minus `REPORT_SECRET_KEYS`/webhooks,
     last 150 log lines, last item) -> clipboard + `problem_report.txt` + `TL.issue_url` new-issue link.
   - Run route on a grid: `pl_where` single/inventory/stash/quad, `CellGrid` `pl_cells`, shared corner positions,

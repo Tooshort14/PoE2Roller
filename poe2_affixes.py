@@ -473,6 +473,8 @@ def target_hit(target, info, data=None):
                 if not data or key in data.known.get(cls, ()) or said not in fam.template_sets() \
                         or (fam.affix, said) in data.ambiguous.get(cls, ()):
                     continue
+                if key not in data.souls.get(cls, ()) and fam.family not in data.named[cls].get(key, {}).get(said, {fam.family}):
+                    continue                          # a name it knows as another stat's: a Bloodmark's block chance
                 # the Well of Souls has its own version of some stats, better or worse than the tiers here: its numbers tell
                 if any(_fits(r["Mod"], b["lines"], over=True) for r in rows) if key in data.souls.get(cls, ()) else 0 < tier <= top:
                     return True

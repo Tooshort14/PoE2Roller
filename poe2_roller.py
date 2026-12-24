@@ -8994,6 +8994,16 @@ class App(tk.Tk):
             return "At least " + text.replace("≈ ", "", 1)
         return text
 
+    def _g_unpriced_essence(self, R):
+        """(stat, its essences) for a wanted stat that only essences give when none of them has a price, else None."""
+        if R.get("goal") is None:
+            return None
+        for w in GD.essence_only(R["goal"], R["pool"]):
+            names = [n for some in GD.essence_sources(R["goal"], R["pool"], R["cls"], self._g_essences(), w) for n in some]
+            if names and all(self._g_price(n) is None for n in names):
+                return w, names[:3]
+        return None
+
     def _g_found(self, seq, R):
         if seq != getattr(self, "_g_seq", 0):
             return
@@ -9005,7 +9015,12 @@ class App(tk.Tk):
             pass                                   # the build tile's estimate is extra: never block the routes
         if not R.get("cheapest"):
             hard = R.get("hard") or []
-            if hard:
+            costless = self._g_unpriced_essence(R)
+            if costless:
+                w, names = costless
+                tip = (f"No route: {w.label} only comes from {' or '.join(names)}, and that has no price yet, so the cost "
+                       f"can't be worked out. Press Load prices again later.")
+            elif hard:
                 w, p = hard[0]
                 tip = (f"No route finished: {w.label} at "
                        f"{'T1 only' if len(w.ids) == 1 else 'T1 to T' + str(len(w.ids))} is too rare "

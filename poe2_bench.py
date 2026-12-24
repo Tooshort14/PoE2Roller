@@ -17,7 +17,7 @@ LIQUIDS = ("Diluted Liquid Ire", "Diluted Liquid Guilt", "Diluted Liquid Greed",
            "Liquid Disgust", "Liquid Despair", "Concentrated Liquid Fear", "Concentrated Liquid Suffering",
            "Concentrated Liquid Isolation")
 NO_THIRD = "no three of them"
-NO_UPGRADE = ("Delirium", "Horror", "Hysteria", "Insanity", "the Abyss", "the Breach")          # Essence of ...
+NO_UPGRADE = ("Delirium", "Horror", "Hysteria", "Insanity", "the Abyss", "the Breach", "the Sanguar")   # Essence of ...
 _RARITIES = ("Normal", "Magic", "Rare", "Unique")
 
 

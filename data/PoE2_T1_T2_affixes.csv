@@ -21,8 +21,8 @@ Jewellery,Amulets,All,Prefix,T1,(7-8)% increased maximum Life,75,MaximumLifeIncr
 Jewellery,Amulets,All,Prefix,T2,(5-6)% increased maximum Life,60,MaximumLifeIncreasePercent,Optimistic,3,MaximumLifeIncrease2
 Jewellery,Amulets,All,Prefix,T1,(7-8)% increased maximum Mana,75,MaximumManaIncreasePercent,Mnemonic,3,MaximumManaIncrease3
 Jewellery,Amulets,All,Prefix,T2,(5-6)% increased maximum Mana,60,MaximumManaIncreasePercent,Perceptive,3,MaximumManaIncrease2
-Jewellery,Amulets,All,Prefix,T1,(39-45)% increased Spell Damage,75,SpellDamage,Incanter's,6,SpellDamage6
-Jewellery,Amulets,All,Prefix,T2,(33-38)% increased Spell Damage,60,SpellDamage,Occultist's,6,SpellDamage5
+Jewellery,Amulets,All,Prefix,T1,(42-48)% increased Spell Damage,75,SpellDamage,Incanter's,6,SpellDamage6
+Jewellery,Amulets,All,Prefix,T2,(35-41)% increased Spell Damage,60,SpellDamage,Occultist's,6,SpellDamage5
 Jewellery,Amulets,All,Suffix,T1,+(23-24) to all Attributes,82,AllAttributes,of the Infinite,9,AllAttributes9_
 Jewellery,Amulets,All,Suffix,T2,+(21-22) to all Attributes,75,AllAttributes,of the Multiverse,9,AllAttributes8
 Jewellery,Amulets,All,Suffix,T1,+(17-18)% to all Elemental Resistances,80,AllResistances,of the Span,6,AllResistances6
@@ -1586,6 +1586,8 @@ Weapons,Sceptres,All,Suffix,T1,35% reduced Attribute Requirements,60,LocalAttrib
 Weapons,Sceptres,All,Suffix,T2,30% reduced Attribute Requirements,52,LocalAttributeRequirements,of the Skilled,5,ReducedLocalAttributeRequirements4
 Weapons,Sceptres,All,Suffix,T1,(60-69)% increased Mana Regeneration Rate,79,ManaRegeneration,of Nirvana,6,ManaRegeneration6
 Weapons,Sceptres,All,Suffix,T2,(50-59)% increased Mana Regeneration Rate,55,ManaRegeneration,of Euphoria,6,ManaRegeneration5
+Weapons,Sceptres,All,Suffix,T1,(36-50)% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill,75,MinionGainPuppetMasterOnCommand,of the Master,2,PuppetMasterChance2
+Weapons,Sceptres,All,Suffix,T2,(20-35)% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill,55,MinionGainPuppetMasterOnCommand,of Manipulation,2,PuppetMasterChance1
 Weapons,Sceptres,All,Suffix,T1,Minions have (46-50)% increased maximum Life,80,MinionLife,of the Rector,6,MinionLife6
 Weapons,Sceptres,All,Suffix,T2,Minions have (41-45)% increased maximum Life,64,MinionLife,of the Administrator,6,MinionLife5
 Weapons,Sceptres,All,Suffix,T1,(66-80)% increased Presence Area of Effect,72,PresenceRadius,of Influence,4,PresenceRadius4

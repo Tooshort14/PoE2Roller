@@ -121,6 +121,9 @@ has a live market price**, with a setting to allow all.
   mod "of a higher tier" (poe2wiki). Fracturing with the Mark on the item: the Mark can't be... (see wiki) — used as a
   1-in-3 fracture trick by guides (mobalytics SSF crafting).
 - Essence of the Breach (1.0): +20% maximum quality as a fractured mod (rings/amulets).
+- Essence of the Sanguar (staves, wands) and Bloodbound Essence (martial weapons), new in 1.0.1: they work like the specials and add a
+  Corrupted Blood suffix, mod level 63 (game files; the item then needs level 50, poe2db, 23 Dec 2026). NOT confirmed: whether they
+  work on an item below item level 63.
 - Forgemaster's Bench (renamed from Reforging Bench in 1.0): 3 of the same essence → 1 of the next tier;
   3 Greater → 1 Perfect (poe2wiki Recipe).
 
@@ -281,6 +284,22 @@ Checked 22 Dec 2026.
   The 50 real items had 88 more: all as expected, "Energy Shield" and "Charm" among them. "Flask" is never shown.
   Never seen on an item: "Block", "Curse", "Aura", "Poison", and whether "% increased Elemental Damage with Attacks" shows
   "Attack". `poe2_regex` treats those as unknown.
+
+## Patch 1.0.1 (23 Dec 2026; GGG's notes as copied by maxroll.gg, checked against the game files)
+- Rings: the four lowest of the six tiers of increased Fire, Cold, Lightning and Chaos Damage have higher values (the lowest is
+  12-14%, was 8-12%; 29-34% and 35-40% stay), and every tier rolls "roughly 50% more often". Amulets: increased Spell Damage is
+  higher in all six tiers (14-18% up to 42-48%). A Divine Orb gives an older item the new values.
+- Rings and amulets: cast speed rolls 25% more often, life regeneration 20% less often. The app multiplies Craft of Exile's estimated
+  weights by these numbers (tools/patch_weights.py).
+- New bases: Enriched Crimson Amulet (regenerate 1.5-3% of maximum Life per second) and Enriched Bloodstone Amulet (5-7% increased
+  maximum Life), both level 65 (poe2db).
+- The Bloodvial of Eldra has mods for shields, bucklers and foci. Two Puppet Master mods can roll on sceptres;
+  Craft of Exile has no weight for them, so they count as a typical sceptre suffix.
+- The omens of the Blackblooded, Sovereign and Liege did nothing on swords, traps and daggers before this patch. They work now.
+- Sceptres marked with Komaki's Bloodmark couldn't be reforged before this patch. They can now.
+- "Reduced effect of tablet explicit modifiers" rounds up now.
+- The Currency tab has new art behind the slots. The slots didn't move: every position in poe2_calib.py was laid over a picture of the
+  owner's tab from before and after the patch.
 
 ## Sources
 poe2db.tw (item headers and essence/alloy tables), poe2wiki.net (Essence, Desecrated modifier, Mark of the

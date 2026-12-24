@@ -1,6 +1,6 @@
 """Build data/PoE2_essences.json: what every essence and alloy adds, per item type, as game mod ids.
 
-Input: data/PoE2_essences_raw.json (poe2db's per-class tables, fetched 2026-12-18) and the RePoE mods.json
+Input: data/PoE2_essences_raw.json (poe2db's per-class tables, fetched 2026-12-18; the two 1.0.1 essences 2026-12-23) and the RePoE mods.json
 (POE2_DATA, default /home/claude/data/repoe2/data). Each table row ("Body Armours", "+(100—119) to maximum Life",
 "Prefix", level) is matched to a game mod by its text and side: first among the item type's normal pool (so the
 mod's family and groups are the ones the simulator uses), then among every item mod (essence-only mods).
@@ -45,7 +45,7 @@ REPLACE = "Removes a random modifier and augments a Rare item with a new guarant
 BREACH = "Removes a random modifier and augments a Rare item with a new guaranteed Fractured Crafted modifier"
 
 SPECIAL = {"Essence of Hysteria", "Essence of Delirium", "Essence of Horror", "Essence of Insanity",
-           "Essence of the Abyss", "Essence of the Breach"}
+           "Essence of the Abyss", "Essence of the Breach", "Essence of the Sanguar", "Bloodbound Essence"}
 
 
 def main():
@@ -102,7 +102,7 @@ def main():
             else:
                 unmatched.append([name, cls, text])
     res = {"essences": out, "unmatched": unmatched,
-           "source": "poe2db.tw per-class tables (2026-12-18) + RePoE mods.json"}
+           "source": "poe2db.tw per-class tables (2026-12-18, 1.0.1's two essences 2026-12-23) + RePoE mods.json"}
     path = os.path.join(ROOT, "data", "PoE2_essences.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, separators=(",", ":"))

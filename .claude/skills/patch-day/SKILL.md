@@ -8,7 +8,8 @@ Bring `data/` up to the newest game version. Players spend currency on this data
 from the game before it is kept.
 
 1. **Rebuild.** Run `python tools/rebuild_data.py`. It fetches the game files, runs every builder in order and lists
-   the files that changed. If it says nothing changed, tell the owner and stop.
+   the files that changed. If it says nothing changed, tell the owner and stop. If it says the source still has the files of
+   an older version, wait: they came 48 minutes after the version number on 23 Dec 2026.
 2. **Explain every change.** Compare each CHANGED file with `git show HEAD:data/<file>` entry by entry, using a
    script. Sort the changes into added, removed and altered, and count them. Done when every changed entry belongs
    to a named cause: a new item type, a changed level, a mod that moved, a renamed text.
@@ -23,5 +24,7 @@ from the game before it is kept.
 7. **Report.** In plain words: the game version, what players will notice, how many new mods have no roll weight
    (they count as their type's median), and what was not checked in the game. Commit locally.
 
-Roll weights only change when Craft of Exile updates. Their file has to be saved by hand from craftofexile.com:
+When the patch notes say a mod rolls more or less often, add it to `PATCHES` in `tools/patch_weights.py`.
+
+Otherwise roll weights only change when Craft of Exile updates. Their file has to be saved by hand from craftofexile.com:
 ask the owner, then run `python tools/rebuild_data.py --no-fetch --weights <file>`.
