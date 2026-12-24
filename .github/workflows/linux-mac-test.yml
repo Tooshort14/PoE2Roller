@@ -30,7 +30,9 @@ jobs:
       matrix:
         include:
           - {os: ubuntu-22.04, name: linux}   # an old one on purpose: a program made here also runs on newer systems
-          - {os: macos-15-intel, name: mac15}      # Apple-chip Macs (macos-15, macos-26) are often all taken: an Intel one shows the same window
+          - {os: macos-15, name: mac15}           # Apple's chips, like the Macs the game runs on. All taken? The job gives up after 15 minutes
+          - {os: macos-26, name: mac26}
+          - {os: macos-15-intel, name: mac15intel}   # the same window; only for looking
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
