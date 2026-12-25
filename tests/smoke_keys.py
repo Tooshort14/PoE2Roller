@@ -141,4 +141,15 @@ check(KY.fill_keys(None) == [] and KY.fill_keys({}) == [], "no list")
 
 src = open(os.path.join(ROOT, "poe2_keys.py"), encoding="utf-8").read()
 check(not re.search(r"\bopen\([^)]*[\"'][wax+]", src) and "write" not in src.split('"""', 2)[2], "nothing in there can change the game's file")
+# has another program taken Ctrl+Alt+C for all of Windows? Asked for real where the tests run on Windows (the release build): this test takes it itself
+check(KY.copy_taken() is False, "nobody has it here")
+if sys.platform.startswith("win"):
+    import ctypes, threading
+    for mods in (3, 7):                                                    # with Ctrl and Alt, and with Shift too
+        have, let = threading.Event(), threading.Event()
+        def other():
+            u = ctypes.windll.user32; got.append(u.RegisterHotKey(None, 77, mods, 0x43)); have.set(); let.wait(20); u.UnregisterHotKey(None, 77)
+        got = []; t = threading.Thread(target=other); t.start(); have.wait(20)
+        check(got[0] and KY.copy_taken() is True and KY.copy_taken() is True, ("another program has it", mods, got))
+        let.set(); t.join(20); check(KY.copy_taken() is False, "free again, and the question itself keeps nothing")
 print(ok, "checks passed")

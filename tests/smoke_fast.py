@@ -92,8 +92,8 @@ def nap(s): Clock.now += s; GAME.tick()
 class Screen:
     """Chaos spam with a screen: the search box, the light, the item's box, the glow. lag: orb number -> seconds until its roll shows. hits: at which orbs
     the wanted mod is there. deaf: clicks the game misses. blink: does the box vanish for a moment when a roll comes?"""
-    def __init__(s, hits=(12,), stack=40, lag=None, deaf=(), blink=True, inventory=False, same=(), at=None, blind=False, short=False):
-        s.hits, s.stack, s.lag, s.deaf, s.blink, s.inventory, s.same, s.blind, s.short = set(hits), stack, lag or {}, set(deaf), blink, inventory, set(same), blind, short
+    def __init__(s, hits=(12,), stack=40, lag=None, deaf=(), blink=True, inventory=False, same=(), at=None, blind=False, short=False, taken=False):
+        s.taken = taken; s.alts = 0; s.hits, s.stack, s.lag, s.deaf, s.blink, s.inventory, s.same, s.blind, s.short = set(hits), stack, lag or {}, set(deaf), blink, inventory, set(same), blind, short
         s.at, s.keys, s.held, s.used, s.lefts, s.shown, s.wait = (0, 0), set(), False, 0, 0, 0, []
         s.search, s.box, s.focus, s.gone_until, s.glow_until, s.lifted, s.events = "", "", False, 0, 0, False, at or {}
         s.rolled_over = 0; s.times = []; s.searches = []; s.copies = 0; s.front = True
@@ -127,7 +127,8 @@ class Screen:
     def down(s, k):
         s.tick(); s.keys.add(k)
         if "ctrl" in s.keys and k == "f": s.focus = True
-        if k == "c" and {"ctrl", "alt"} <= s.keys:
+        if k == "c" and {"ctrl", "alt"} <= s.keys: s.alts += 1
+        if k == "c" and "ctrl" in s.keys and not (s.taken and "alt" in s.keys):         # taken: another program has Ctrl+Alt+C, the game never gets it
             s.copies += 1
             if s.at == ORB and s.stack > 0: clip["t"] = f"Item Class: Stackable Currency\nRarity: Currency\nChaos Orb\n--------\nStack Size: {s.stack}/20\n"
             elif s.at == ITEM and not s.lifted: clip["t"] = s.text()
@@ -262,13 +263,23 @@ goal = RX.Goal(RX.Search('"17\\d\\(170"'), lambda *x: None, a.extra.names, lambd
 goal.on = lambda t: type("On", (), {"blocked": lambda s: "", "can_finish": lambda *x: True})()
 a._cant_reach = lambda *x, **k: None
 check(run(Screen(hits=(14,)), targets=[goal]) == ("MATCH FOUND", 14, 14) and GAME.searches[-1] == '"17\\d\\(170"', (run.text, run.log, GAME.searches))
+# another program has Ctrl+Alt+C for itself in all of Windows (Claude's app on the owner's PC, 24 Dec 2026): then Ctrl+C copies the item, which gives the same text
+said = lambda: sum("Ctrl+C" in l for l in run.log)
+for fast in (True, False):
+    a._plain_copy = False; a._told_plain = False; m.KY.copy_taken = lambda: True
+    check(run(Screen(hits=(9,), taken=True), fast=fast) == ("MATCH FOUND", 9, 9) and GAME.alts == 0 and said() == 1, ("Windows says so: Ctrl+Alt+C isn't even pressed", fast, run.text, GAME.alts, run.log))
+    a._plain_copy = False; a._told_plain = False; m.KY.copy_taken = lambda: False
+    check(run(Screen(hits=(9,), taken=True), fast=fast) == ("MATCH FOUND", 9, 9) and GAME.alts <= 2 and said() == 1, ("Windows doesn't know: found out by trying", fast, run.text, GAME.alts, run.log))
+    check(run(Screen(hits=(9,), taken=True), fast=fast) == ("MATCH FOUND", 9, 9) and GAME.alts == 0 and said() == 0, ("remembered, and told once", GAME.alts, run.log))
+    a._plain_copy = False; a._told_plain = False
+    check(run(Screen(hits=(9,)), fast=fast) == ("MATCH FOUND", 9, 9) and GAME.alts == GAME.copies and said() == 0, ("everyone else: as before", GAME.alts, GAME.copies, run.log))
 # the Speed slider: never two orbs closer together than it says, whatever happens, and hardly slower than that
 def gaps(): return [b - c for c, b in zip(GAME.times, GAME.times[1:])]
 for speed in (1, 2, 3, 4, 5, 6):
     gap = FM.gap(speed); check(abs(gap - 1 / speed) < 1e-9, (speed, gap))
     check(run(Screen(hits=(33,)), gap=gap) == ("MATCH FOUND", 33, 33), (speed, run.text, run.log))
     check(min(gaps()) >= gap - 1e-6, (speed, "orbs a second at most, yet", min(gaps())))
-    check(sorted(gaps())[len(gaps()) // 2] < gap + .06, (speed, "it isn't much slower either", sorted(gaps())[len(gaps()) // 2]))
+    check(sorted(gaps())[len(gaps()) // 2] < gap + .012, (speed, "it isn't much slower either", sorted(gaps())[len(gaps()) // 2]))
     for game in (dict(hits=(9,), lag={6: 1.2}), dict(hits=(9,), lag={6: 1.7}), dict(hits=(9,), deaf=(4, 7)), dict(hits=(9,), same=(3, 5)), dict(hits=(9,), blink=False)):
         check(run(Screen(**game), gap=gap) == ("MATCH FOUND", 9, 9) and min(gaps()) >= gap - 1e-6, (speed, game, run.text, min(gaps())))
 for game in (dict(blind=True), dict(inventory=True)):                              # no Fast mode after all: the run goes on the normal way, no faster than the slider

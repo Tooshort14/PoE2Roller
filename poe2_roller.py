@@ -99,6 +99,7 @@ APP_VERSION = "0.22.0"
 IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform.startswith("win")
 COPY_KEYS = ("command", "alt", "c") if IS_MAC else ("ctrl", "alt", "c")   # PoE2's advanced item copy
+PLAIN_KEYS = ("command", "c") if IS_MAC else ("ctrl", "c")                # gives the same text (1.0.1): for when another program has the other one
 COPY_NAME = "Cmd+Option+C" if IS_MAC else "Ctrl+Alt+C"
 # How long the copy keys stay down. Pressed and let go with no gap, PoE2 misses the Alt going up and keeps the
 # hovered item's box pinned on screen until Alt is pressed again (seen in the game 2026-12-21; Exiled Exchange 2
@@ -218,14 +219,14 @@ def screen_part(x, y, half):
         return None
 
 
-def send_copy(hold=COPY_HOLD):
+def send_copy(hold=COPY_HOLD, plain=False):
     """Press the game's advanced item copy: each key down, a short hold, then each key up, last first. The keys always
-    go up, even after an error. Never in the Safe edition."""
+    go up, even after an error. Never in the Safe edition. plain: Ctrl+C, see App._plain."""
     if SAFE or pyautogui is None:
         raise RuntimeError("The Safe edition never presses keys.")
     down = []
     try:
-        for k in COPY_KEYS:
+        for k in PLAIN_KEYS if plain else COPY_KEYS:
             pyautogui.keyDown(k)
             down.append(k)
         time.sleep(hold)
@@ -5773,7 +5774,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     pyperclip.copy("")
                 except Exception:
                     pass
-                send_copy(hold)
+                send_copy(hold, self._plain())
                 text = ""
                 for _ in range(30):
                     time.sleep(0.03)
@@ -5904,7 +5905,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     pyperclip.copy("")
                 except Exception:
                     pass
-                send_copy(hold)
+                send_copy(hold, self._plain())
                 text = ""
                 for _ in range(30):
                     time.sleep(0.03)
@@ -13152,7 +13153,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._ears = SAFE and bool(self.__dict__.get("sw_on") or self._helper_open())
 
     def _hear_copy(self, down, flags):
-        """The C key went down or up. With Ctrl and Alt, in the game, with the live helper open, it is the player copying an item:
+        """The C key went down or up. With Ctrl and Alt (or only Ctrl, when another program has Ctrl+Alt+C: KY.copy_taken), in the game, with the live helper open, it is the player copying an item:
         then the clipboard is read once. Held down is one press, and a press that another program sent (flags) doesn't count:
         Grinding Gear Games allows one read per manual key press."""
         if not down:
@@ -13162,7 +13163,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return
         self._copy_held = True
         if (self.__dict__.get("_ears") and not self.__dict__.get("_copy_busy") and not flags & 0x12
-                and VO.key_down(0x11) and VO.key_down(0x12) and VO.game_in_front()):
+                and VO.key_down(0x11) and VO.game_in_front() and (VO.key_down(0x12) or KY.copy_taken())):
             self._copy_busy = True
             threading.Thread(target=self._read_copy, args=(VO.clip_count(),), daemon=True).start()
 
@@ -13238,9 +13239,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 raise _Stopped()
             time.sleep(0.01)
 
-    def _pace(self, cfg):
-        """Fast mode's speed limit, before every click that uses an orb: the one before is at least cfg["gap"] seconds old then. True: it had to wait."""
-        left = self.__dict__.get("_orb_time", 0) + cfg.get("gap", 0) - time.perf_counter()
+    def _pace(self, cfg, early=0):
+        """Fast mode's speed limit, before every click that uses an orb: the one before is at least cfg["gap"] seconds old then. early: seconds to be back
+        before that, for a look at the item. True: it had to wait."""
+        left = self.__dict__.get("_orb_time", 0) + cfg.get("gap", 0) - early - time.perf_counter()
         if left <= 0:
             return False
         self._sleep(1000 * left + 1)
@@ -13448,21 +13450,34 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self._in_hand = "maybe"                   # until the item shows a new roll: the game can miss the click
         self._sleep(cfg["action_ms"])
 
+    def _plain(self):
+        """Copy with Ctrl+C instead of Ctrl+Alt+C? When another program has that one for all of Windows, the game never gets it."""
+        if self.__dict__.get("_plain_copy") is None:
+            self._plain_copy = False
+        if not self._plain_copy and not KY.copy_taken():
+            return False
+        if not self.__dict__.get("_told_plain"):
+            self._told_plain = True
+            self.q.put(("log", "Another program on this PC uses Ctrl+Alt+C for itself, so the game doesn't get it. The app copies your items with Ctrl+C "
+                               "instead, which gives the same text. You don't have to do anything.", BLUE))
+        return True
+
     def _copy_at(self, x, y, cfg, quick=False):
-        """Hover a spot and copy the item there with Ctrl+Alt+C. Returns '' if nothing came.
-        quick: one try with a short wait, for scanning cells that may be empty."""
+        """Hover a spot and copy the item there with Ctrl+Alt+C, or with Ctrl+C (_plain). Returns '' if nothing came.
+        quick: one try with a short wait, for scanning cells that may be empty. Else three: the second one with the other keys."""
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
         pyautogui.moveTo(x, y)
         self._sleep(max(40, cfg.get("aim_ms", 30)))
-        self._item_lang = ""
+        self._item_lang, first = "", self._plain()
         for attempt in range(1 if quick else 3):
+            plain = first != (attempt == 1)
             marker = f"poe2roller-wait-{time.time_ns()}"
             try:
                 pyperclip.copy(marker)
             except Exception:
                 return ""                          # can't clear the clipboard: never risk reading an old item
-            send_copy(cfg.get("hold_ms", 50) / 1000)
+            send_copy(cfg.get("hold_ms", 50) / 1000, plain)
             waited = 0
             while waited < cfg["copy_ms"] + (150 if quick else 400):
                 self._sleep(25)
@@ -13474,6 +13489,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if text != marker and ("Rarity:" in text or LN.item_language(text)):
                     if waited < cfg["copy_ms"]:
                         continue
+                    if plain and not first:           # Ctrl+Alt+C brought nothing and Ctrl+C did: something is in the way that Windows doesn't know of
+                        self._plain_copy = True
+                        self._plain()
                     english = self._tr(text)
                     if "Rarity:" in english:
                         return english
@@ -13889,8 +13907,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             text, light = fast.look()
             while n < most:
                 alive()
-                if light == "grey" and n < FM.EVERY and not self.pause_event.is_set() and self._pace(cfg):
-                    light = fast.look()[1]            # it waited: is everything still as it was?
+                if light == "grey" and n < FM.EVERY and not self.pause_event.is_set() and self._pace(cfg, .05):
+                    light = fast.look()[1]            # it waited: is everything still as it was? (two pictures: .035 s)
                 if self.pause_event.is_set():
                     return n, "pause"
                 if light != "grey" or not fast.there(text) or tuple(pyautogui.position()) != (x, y):
@@ -13899,6 +13917,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     return n, "look"
                 if self._orb_left.get(at, 0) <= 0:
                     return n, "stack"
+                self._pace(cfg)                       # the last few milliseconds
                 self._orb_left[at] -= 1
                 self._orb_at, self._item_at = at, (x, y, cfg.get("aim_ms", 30), cfg["action_ms"], cfg.get("action_max", 0))
                 self._hold_orb()                      # again: had the player tapped Shift, this click would pick the item up

@@ -67,6 +67,7 @@ A mod type whose best tier for this item level is below the floor still rolls at
 - Shift+left-click on an item with nothing on the cursor does nothing. Without Shift the click picks the item up.
 - An orb on the cursor still counts in its stack, and the stack can be copied meanwhile. After a missed click the number is
   the same as before.
+- Ctrl+C copies the same advanced text as Ctrl+Alt+C, also while Shift is down (tried in the game, 1.0.1, 24 Dec 2026).
 - Ctrl+Alt+C copies the item under the mouse also while Shift is down and an orb is on the cursor. A new roll was in the copied
   text 0.4 s after the click.
 - A skill on Shift: one press of 0.1 s closes the stash and the inventory at once (Bone Cage, in the hideout). Players say the

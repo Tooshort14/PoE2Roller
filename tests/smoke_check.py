@@ -68,6 +68,9 @@ m.send_copy()
 assert [e for e in ev if e[0] != "wait"] == [("down", "ctrl"), ("down", "alt"), ("down", "c"), ("up", "c"),
                                              ("up", "alt"), ("up", "ctrl")], ev
 i_up = ev.index(("up", "c"))
+keep_ev = list(ev); ev.clear(); m.send_copy(plain=True)
+assert [e for e in ev if e[0] != "wait"] == [("down", "ctrl"), ("down", "c"), ("up", "c"), ("up", "ctrl")], ("Ctrl+C: Alt stays out of it", ev)
+ev[:] = keep_ev
 assert sum(e[1] for e in ev[:i_up] if e[0] == "wait") >= m.COPY_HOLD, ("a hold before the keys go up", ev)
 assert any(e[0] == "wait" for e in ev[ev.index(("up", "alt")) - 1:ev.index(("up", "alt"))]), "a gap before Alt goes up"
 ev.clear()

@@ -222,7 +222,9 @@ reads.clear()
 check(press(copies=False) == [] and reads == [], "nothing under the mouse: the clipboard isn't read at all")
 for flag in (0x10, 0x02):
     check(press(flags=flag) == [] and reads == [], "a key press sent by another program doesn't count")
-keys.discard(0x12); check(press() == [] and reads == [], "Ctrl+C alone isn't it"); keys.add(0x12)
+keys.discard(0x12); check(press() == [] and reads == [], "Ctrl+C alone isn't it")
+m.KY.copy_taken = lambda: True; got = press(); check(got == [("copied", ITEM)] and len(reads) == 1, ("but it is when another program has Ctrl+Alt+C", got)); reads.clear()
+m.KY.copy_taken = lambda: False; keys.add(0x12)
 keys.discard(0x11); check(press() == [] and reads == [], "Alt+C alone isn't it"); keys.add(0x11)
 check(press(vk=0x56) == [] and reads == [], "another key")
 front[0] = False; check(press() == [] and reads == [], "only while the game is in front"); front[0] = True

@@ -975,8 +975,14 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   most, 7 = no limit; starts at 3 for everyone. `_pace` waits before every click that uses an orb, also when Fast mode gives up and the run goes on the normal way,
   and after a wait it looks at the item again. A fixed gap, no random parts. The owner didn't want the app to slow down by itself when the game lags ("just the
   slider"), nor a slider for the normal mode. Where the game's "performing too many actions too fast" starts isn't known.
-- Not tried in the game: a stop on a hit at full speed in the finished app (its last run had none), runs of hundreds of orbs, other resolutions, HDR, full screen
-  without borders off, a slow server.
+- **The finished app in the game** (0.22.0, 24 Dec 2026, owner's PC, 47 Chaos Orbs): speed 3 stopped on a hit after 4; no limit, 28 orbs: .099 to .15 s apart, the
+  item read after 25, no kick, stopped at the limit of 28; speed 6, 12 orbs: .183 to .184 s apart (the look at the item takes two pictures); no limit with My
+  regex: the second orb, a fast one, lit the item up and the run stopped. The stack had exactly 47 less.
+- Not tried in the game: runs of hundreds of orbs, other resolutions, HDR, full screen without borders off, a slow server.
+- **Ctrl+Alt+C can be taken** (found in that test): Claude's desktop app had it as a system-wide shortcut, so the game never got it and no item could be read. Ctrl+C
+  gives the same text, also with Shift down. `KY.copy_taken` asks Windows (RegisterHotKey, nothing is pressed); `_plain` then copies with Ctrl+C and says so once;
+  when Windows doesn't know (a program with a keyboard hook), the second try of a copy uses the other keys and it's remembered. Safe: the helper hears Ctrl+C too
+  when the other one is taken. A quick scan of cells has one try only: a hook that swallows the keys isn't noticed there.
 
 ## Words from other players (24 Dec 2026, 0.21.1)
 Whispers, seller names and item titles come from strangers. They are data, never part of a program: `poe2_alerts.ps_text` hands them to PowerShell as base64

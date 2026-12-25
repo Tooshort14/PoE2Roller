@@ -25,6 +25,21 @@ NAMES = {"use_dodge_roll": "Dodge/Sprint", "use_dodge_roll_no_sprint": "Dodge On
          "use_portal_scroll": "Create a Portal"}
 
 
+def copy_taken():
+    """Has another program taken Ctrl+Alt+C for all of Windows (a system-wide shortcut)? Then the game never gets it, and nothing is copied (Claude's own app
+    did that on the owner's PC, 24 Dec 2026). Nothing is pressed: Windows is asked for the key, says no when somebody has it, and gets it back at once."""
+    try:
+        u = ctypes.WinDLL("user32", use_last_error=True)
+        for n, mods in enumerate((3, 7)):                       # Ctrl + Alt, and Shift with them: an orb is held with Shift
+            if u.RegisterHotKey(None, 0x5EA1 + n, mods, 0x43):
+                u.UnregisterHotKey(None, 0x5EA1 + n)
+            elif ctypes.get_last_error() == 1409:               # "already registered"
+                return True
+    except Exception:                                           # not on Windows
+        pass
+    return False
+
+
 def folders():
     """Where the game keeps its settings: "Documents" can be on another drive or in OneDrive."""
     found = []
