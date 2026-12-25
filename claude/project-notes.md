@@ -1151,7 +1151,8 @@ leaves less than that. `ItemCell` goes by the column's real width. tests/window_
 **Windows without the owner's PC** (25 Dec 2026, his wish): push to the branch `windows-test` and GitHub's own Windows machines open the Build and
 Upgrades pages in real windows with Windows text at 100, 125 and 150% and run every test (.github/workflows/windows-test.yml). Pictures are "artifacts" of the run, `gh api` gets them.
 The same pictures are in the job's log as text (base64), for a workspace that can't reach the download. Nothing is published. In the tests real windows open on Windows only
-where WINDOW_TESTS is set (tests/own_screen.py), as in the release build. It can't reach the game or the trade site; tests/window_bench.py has a stand-in for the game's window.
+where WINDOW_TESTS is set (tests/own_screen.py). The release build doesn't open them: its screen is 1024 x 768, and the first build of 0.23.0 stopped at that. So before a release:
+push to `windows-test` and wait until every job is green. It can't reach the game or the trade site; tests/window_bench.py has a stand-in for the game's window.
 Trap: Tk drops a click on a widget that was only just made, without a word (`own_screen.click` waits until it's on the screen).
 **A page that jumped up and down without end** (found there on 25 Dec 2026, before the release): with Windows text at 125% and the window's own size the Upgrades page never came to rest
 when only a guide was loaded. A text that wrapped at its own width needed one pixel more, asked for it, got the odd pixel of the two columns, fitted on one line, asked for less, lost it

@@ -50,7 +50,6 @@ jobs:
         env:
           PYTHONUTF8: "1"
           PYTHONIOENCODING: utf-8
-          WINDOW_TESTS: "1"                      # nobody sits here: the Build and Upgrades pages are tried in real windows, too
         run: |
           for f in tests/smoke_*.py; do
             python "$f" > /dev/null || { echo "FAILED $f"; exit 1; }
