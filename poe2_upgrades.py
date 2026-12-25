@@ -963,6 +963,13 @@ def jobs(rows, index, level, most, keep, attributes):
     return out
 
 
+def question(q):
+    """What a search asks for, as text: the same for two that only name their stats in another order."""
+    what = dict(q.get("query") or q)
+    what["stats"] = [dict(g, filters=sorted(g["filters"], key=lambda f: f["id"])) for g in what.get("stats") or ()]
+    return json.dumps(what, sort_keys=True)
+
+
 ASKS = 18                 # questions for one budget plan: the site allows 30 in ten minutes, and each item he opens in his browser afterwards takes two
 
 
@@ -973,7 +980,7 @@ def stock(client, league, jobs, asks, lean=0, tell=lambda slot, at, of: None):
     {"found": {slot: the site's entries}, "late": the places it didn't get to because the site was busy, "lean": how simple the questions had to be}"""
     found, lists, seen, late, used, broke, first, same = {}, {}, {}, [], 0, None, {}, {}
     for slot, make, query in jobs:
-        twin = first.setdefault(json.dumps([next((q for q in (make(n, lean) for n in (4, 3, 2, 1)) if q), slot), query], sort_keys=True), slot)
+        twin = first.setdefault((next((question(q) for q in (make(n, lean) for n in (4, 3, 2, 1)) if q), slot), json.dumps(query)), slot)
         if twin != slot:
             same[slot] = twin
     jobs = [j for j in jobs if j[0] not in same]
@@ -1219,8 +1226,8 @@ def evenly(ids, most):
 
 
 def mixed(ids, most):
-    """So many of a list sorted by price for a budget plan: one half are the cheapest, the others from all over the rest. With real items (nine places of one
-    character, 25 Dec 2026) ten like that brought as much as trying all of them for 10 Divine; the cheapest ten were as good for 10 and 7% worse for 100."""
+    """So many of a list sorted by price for a budget plan: one half are the cheapest, the others from all over the rest. Of seven ways to choose ten, tried with the
+    real items of nine places (25 Dec 2026), it's the one without a weak spot: the cheapest ten fall behind for 100 Divine, ten from all over the list for 10."""
     return ids[:most - most // 2] + evenly(ids[most - most // 2:], most // 2)
 
 

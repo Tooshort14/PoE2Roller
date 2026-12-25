@@ -88,6 +88,8 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
   piece of gear to replace next and which stats to go for, and never forgets what your build has to have: the last 6 Strength for a gem, capped
   resistances, Spirit. Want 82% fire resistance? Set your own goals. One click tries items from the trade site on your build (the site only allows 30 questions
   in ten minutes, your browser included: the app waits and goes on by itself), another prices the craft, and two bars show how far it still is to the guide (all estimates).
+  **Budget plan**: type how many Divine Orbs you want to spend, and it says what to buy and in which order, one item for sale right now for each place, tried on your
+  build together.
 - **Prices**: what anything is worth: currency, omens, essences and runes from poe.ninja, uniques and rares from
   the trade site (with how many different sellers the price comes from, rough under 3, and a warning when the
   cheapest look price-fixed), shown at the mouse. **3-to-1 that pays today** lists which swaps on the Forgemaster's Bench

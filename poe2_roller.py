@@ -5176,7 +5176,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     return c / cpd if c is not None else None
                 jobs, keys = UG.jobs(todo, index, level, money * cpd * epc, keep, now), {}
                 for slot, make, query in jobs:                       # the same question within ten minutes: not asked again
-                    keys[slot] = json.dumps([league, next((q for q in (make(n, 0) for n in (4, 3, 2, 1)) if q), None), query])
+                    keys[slot] = json.dumps([league, next((UG.question(q) for q in (make(n, 0) for n in (4, 3, 2, 1)) if q), None), query])
                 have = {slot: stock[slot] for slot in keys if slot in stock and stock[slot][0] == keys[slot] and time.time() - stock[slot][1] < 600}
                 jobs = [j for j in jobs if j[0] not in have]
 

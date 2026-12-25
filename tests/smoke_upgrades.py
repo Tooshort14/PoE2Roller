@@ -288,6 +288,8 @@ ids, n, late, asked, told = fill({c: {4: 60} for c in "ABCDEFGHI"}, asks=3); che
 ids, n, late, asked, told = fill({"A": {4: 20}, "B": {4: 20}, "C": {4: 20}}, tired=3); check(len(ids["A"]) == 10 and late == ["B", "C"] and "B" not in ids, ("the site gets tired: what was found before counts, and it says which places are missing", ids, late))
 ids, n, late, asked, told = fill({"A": {4: 40}, "B": {4: 60}, "A2": {}}, asks=5); check(n == 5 and [q[:2] for q in asked] == [("A", 4), ("B", 4)] and ids["A"] == ids["A2"] and len(ids["A"]) == 20 and len(ids["B"]) == 10 and told == [("A", 1, 2), ("B", 2, 2), ("A", 0, 2)], ("two maces: the same question is asked once, for both", ids, asked, told))
 ids, n, late, asked, told = fill({"A": {4: 20}, "B": {4: 20}, "B2": {}, "A2": {}}, tired=3); check(ids.keys() == {"A", "A2"} and late == ["B", "B2"], (ids.keys(), late))
+stat = lambda *ids, least=4: {"query": {"stats": [{"type": "count", "value": {"min": least}, "filters": [{"id": i, "value": {"min": v}} for i, v in ids]}], "filters": {}}, "sort": {"price": "asc"}}
+check(U.question(stat(("a", 5), ("b", 2))) == U.question(stat(("b", 2), ("a", 5))) and len({U.question(q) for q in (stat(("a", 5), ("b", 2)), stat(("a", 5), ("b", 3)), stat(("a", 5)), stat(("a", 5), ("b", 2), least=3))}) == 4, "two maces with the same stats, the second best one of the other place first: the same question")
 try: fill({"A": {4: 20}}, tired=0); check(False, "no error")
 except TR.RateLimited: check(True, "")
 ids, n, late, asked, told = fill({"A": {}, "B": {4: 5}}); check(ids == {"A": [], "B": ["4-0", "4-1", "4-2", "4-3", "4-4"]} and late == [], ("nobody sells one", ids))

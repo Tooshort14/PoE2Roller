@@ -1024,7 +1024,7 @@ His answers (one card at a time):
 3. Needed stats: found by the app, always asked for in suggestions and searches; a clearly better item without them is shown below with the fix. The player can
    lock more stats or take some off.
 4. Trade: only on a click. About 20 fitting items are tried on the build and ranked. This is his OK for these searches (he was told "about 3 requests"; it's 3 to 9).
-5. On top: a budget plan (second update, not built yet) and the progress to the guide. Gems and passives: idea list.
+5. On top: a budget plan (second update; built on the branch `budget-plan`, he hasn't seen it yet) and the progress to the guide. Gems and passives: idea list.
 6. After seeing the design: "an option that a person would be able to need over resistances", like 90% in PoE1: the boxes behind "Set your own goals".
 
 How it works: `poe2_upgrades.py` is the logic, `_up_*` in poe2_roller.py the page, `poe2_engine.py` answers slots, bases, rolls, try, switch, raise, gear and look.
@@ -1066,6 +1066,28 @@ How it works: `poe2_upgrades.py` is the logic, `_up_*` in poe2_roller.py the pag
 
 - Prices: a click on Find it on trade or Price the craft fetches poe.ninja's when the saved ones are more than an hour old (`_up_prices`, like a price check). It doesn't
   answer: the saved ones, with their age beside the result, or the league they are from (`prices_league`, on every page with costs); none at all: no search and no price.
+
+The budget plan (25 Dec 2026): so many Divine Orbs, what to buy with them and in which order. Card BUDGET PLAN (`_up_buy*`), logic at the end of poe2_upgrades.py.
+- `jobs()`: the question for every place of the list, the guide's unique where that one is better than a good rare. `stock()`: one question and ten items for each place, the
+  five cheapest and five from all over the rest of the 50 the site shows. 18 to 20 requests for nine places. Not more, because each "Open" afterwards takes two of the 30.
+- Two maces ask the same question: asked once (`question()` ignores the order of the stats: the second best stat of the one can be the third best of the other).
+- With a lot of money the cheap end is no use: from a tenth of what each place gets when all get the same (`least`), only from 100 Exalted Orbs up; fewer than five: again
+  without it, then with fewer good stats.
+- How that was chosen: seven ways to choose ten items, tried on the real lists of nine places of one character (about 650 items from pennies to 90 Divine; four markets drawn from them for
+  each budget). Against the best of the seven each time: this one 99.5% for 10 Divine, 96% for 30, 99% for 100. The others are close, but each has a weak spot: the ten cheapest
+  92% for 100 Divine, ten from all over the list 96% for 10, no lowest price 95% for 30 and 100. Trying every item (about 130 questions) would bring nothing more for 10 Divine
+  and about 8% more for 30 and 100.
+- A second look at dearer items (ten more from 5, 10, 25 or 50% of the money up, for four or eight places) brought 0 to 2% for 8 to 16 more questions: left out.
+- `shopping()`: always the move that brings the most for its price, also a better item in a place that has one; every place is looked at again with the others on
+  (one more fire resistance ring doesn't help when the first was enough). Then `another()`: the best sum of all places as if they didn't change each other, taken when the
+  engine agrees. Against the best possible choice in 160 made-up markets: 98.5% at worst, 99.95% on average. Then the order to buy in: what brings the most for its price first,
+  never one that breaks the build until the next is there, if there is such an order.
+- Every line counts the ones above it. "I got it" puts the item on, and the plan stays with "yours now". Another change of the build: "Something changed since".
+- `up_stock`: what the site said is good for ten minutes, for another budget only when the question is the same.
+- Checked: the character with all nine items loaded as a file of its own gives the same 46 numbers as the plan. On the owner's PC with the real site (first version, 26
+  questions): 10 Divine, 58 seconds, nine items for 9.4 Divine, damage +106%, survivability +136%. With the version of now and the same market here: 18 questions, +102% and
+  +143% for 10 Divine; 2 Divine: 62% of the guide's damage instead of 39%; 100 Divine: 114%.
+- Not tried on his PC: the version with 18 questions.
 
 Which builds gain from more than 75% (24 Dec 2026, from the data of Path of Building 0.27.0 and the app's mod data): Smith of Kitava (Forged in Flame: modifiers to maximum fire
 resistance also count for cold and lightning) and Acolyte of Chayula (+10% to maximum chaos resistance); anybody with a shield, jewels or the passives in
