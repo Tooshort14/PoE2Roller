@@ -66,6 +66,7 @@ def buttons(w): return ([w] if w.winfo_class() == "TButton" else []) + [b for c 
 def button(w, text): return next(b for b in buttons(w) if b.cget("text") == text)
 def label(w, text): return ([w] if w.winfo_class() == "Label" and str(w.cget("text")) == text else []) + [x for c in w.winfo_children() for x in label(c, text)]
 def click(w): w.event_generate("<Button-1>"); a.update()
+def every(w): return [w] + [x for c in w.winfo_children() for x in every(c)]
 page = {p["text"]: i for i, p in enumerate(a.tabs._pages)}
 site = a.trade_client = Site(); a._trade_index = TR.StatIndex(STATS); a._league_now = lambda: "Test"
 def route(goal, pool, cls, **k):
@@ -127,6 +128,10 @@ button(a.up_box, "Change it again").invoke(); check(done() and "You don't want t
 a._up_set_weight("survivability"); check(done() and v["up_weight"].get() == "survivability", ""); a._up_set_weight("both"); check(done(), "")
 real, EN.damage = EN.damage, lambda n: 0.0                         # a skill Path of Building has no number for
 a._up_set_weight("damage"); check(done() and "has no damage number for Spark" in a.up_status.cget("text") and "Unknown: no damage number" in words(a.up_list) and "Good as it is" not in words(a.up_list), (a.up_status.cget("text"), words(a.up_list)))
+a._up_set_weight("survivability"); check(done(), ""); first = next(w for w in every(a.up_list) if w.winfo_class() == "Label" and str(w.cget("text")) == "▸"); click(first)
+check(until(lambda: "YOUR NUMBERS" in words(a.up_list)), words(a.up_list)); box = words(a.up_list).split("NEW")[1].split("YOUR NUMBERS")[0]
+check(box.count("unknown") == box.count("%") - box.count("% to") >= 2 and "–" not in box and "Doesn't change damage" not in words(a.up_list), ("behind the arrow an unknown damage is unknown, too, not nothing", words(a.up_list)))
+click(next(w for w in every(a.up_list) if w.winfo_class() == "Label" and str(w.cget("text")) == "▾")); a.why_got.clear()
 EN.damage = real; a._up_set_weight("both"); check(done() and not a.up_status.winfo_ismapped(), a.up_status.cget("text"))
 
 # ---- his own goals
@@ -168,7 +173,7 @@ def arrows(w): return ([w] if w.winfo_class() == "Label" and str(w.cget("text"))
 shut = lambda w: "".join(str(x.cget("text")) for x in arrows(w))
 said = words(a.up_sale_box); check(shut(a.up_sale_box) == "▸" * 3 and "CHANGED" not in said and "click its arrow" in a.up_sale_note.cget("text"), (shut(a.up_sale_box), said))
 click(arrows(a.up_sale_box)[0]); check(until(lambda: "CHANGED" in words(a.up_sale_box)), words(a.up_sale_box)); said = words(a.up_sale_box)
-check(shut(a.up_sale_box) == "▾▸▸" and all(x in said for x in ("NEW", "40% increased Lightning Damage", "Adds 5 to 50 Lightning damage to Spells", "+40 → +60 to maximum Life", "+25% → +20% to Cold Resistance", "YOUR NUMBERS", "a second", "Each stat is counted on its own"))
+check(shut(a.up_sale_box) == "▾▸▸" and all(x in said for x in ("NEW", "40% increased Lightning Damage", "Adds 5 to 50 Lightning damage to Spells", "+40 → +60 to maximum Life", "+25% → +20% to Cold Resistance", "YOUR NUMBERS", "a second", "Each stat is counted on its own", f"{a.up_all['now']['TotalEHP']:,.0f} → "))
       and "GONE" not in said and "Keep it" not in said, ("the first one, the only one that is open", said))
 gain = next(r for r in a.up_found[("Ring 1", "rare")]["rows"] if r["name"] == "Good Loop"); got = next(x for k, x in a.why_got.items() if k[3] == gain["text"])
 check(abs(got["damage"] - gain["damage"]) < 1e-6 and abs(got["survivability"] - gain["survivability"]) < 1e-6, ("the same numbers as in the row", got["damage"], gain["damage"]))

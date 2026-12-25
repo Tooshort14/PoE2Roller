@@ -3890,8 +3890,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if not r:
             put("Working it out..." if r == "" else "Path of Building can't say which stats do it.", fg=MUTED)
             return f
-        still = [x for x in r["new"] if x[1] is not None or x[2] is not None]
-        for title, rows in (("NEW", [x for x in still if any(x[1:3])]), ("CHANGED", r["changed"]), ("GONE", r["gone"])):
+        none, odd = ([x for x in r["new"] if x[1:3] == same] for same in ([0.0, 0.0], [None, None]))           # of what comes: the stats without a row of their own
+        for title, rows in (("NEW", [x for x in r["new"] if x not in none + odd]), ("CHANGED", r["changed"]), ("GONE", r["gone"])):
             if not rows:
                 continue
             put(title, fg=ACCENT, font=("Segoe UI Semibold", 8), top=8 if at else 0)
@@ -3903,7 +3903,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if d is None and s is None:
                     put("not counted", 1, MUTED, span=2)
                 for j, x in enumerate((d, s) if (d, s) != (None, None) else (), 1):
-                    put(EN.percent(x) if x else "–", j, self._en_color(x), ("Segoe UI Semibold", 9))
+                    put(EN.percent(x) if x or x is None else "–", j, self._en_color(x), ("Segoe UI Semibold", 9))
                 if line and line in kept:
                     put("KEPT", 3, ACCENT, ("Segoe UI Semibold", 8))
                 elif line and keep:
@@ -3918,17 +3918,17 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             g = tk.Frame(f, bg=bg)
             g.grid(row=at, column=0, columnspan=4, sticky="w")
             at += 1
-            both = [(name, self._en_short(a), self._en_short(b), unit) for name, a, b, unit in (("Damage", EN.damage(r["now"]), EN.damage(r["with"]), self.en_unit or " a second"),
-                                                                                                ("Survivability", r["now"].get("TotalEHP") or 0, r["with"].get("TotalEHP") or 0, "")) if a or b]
+            both = [(name, f"{a:,.0f}", f"{b:,.0f}", unit) for name, a, b, unit in (("Damage", EN.damage(r["now"]), EN.damage(r["with"]), self.en_unit or " a second"),
+                                                                                    ("Survivability", r["now"].get("TotalEHP") or 0, r["with"].get("TotalEHP") or 0, "")) if a or b]
             for name, a, b, unit in both + [(name, f"{a:,}{u}", f"{b:,}{u}", "") for name, a, b, u in r["numbers"]]:
                 p = tk.Frame(g, bg=bg)
                 tk.Label(p, text=name, bg=bg, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(0, 6))
                 tk.Label(p, text=f"{a} → {b}{unit}" if a != b else f"{b}{unit}, as before", bg=bg, fg=TEXT, font=("Segoe UI", 9)).pack(side="left")
                 pairs.append(p)
         small = ("Segoe UI", 8)
-        for start, some in (("Doesn't change damage or survivability", [x[0] for x in still if not any(x[1:3])]), ("Path of Building doesn't count", [x[0] for x in r["new"] if x not in still])):
+        for start, some in (("Doesn't change damage or survivability", none), ("Path of Building doesn't count", odd)):
             if some:
-                put(f"{start}: {'; '.join(some)}.", fg=MUTED, font=small, span=4, top=8 if at else 0)
+                put(f"{start}: {'; '.join(x[0] for x in some)}.", fg=MUTED, font=small, span=4, top=8 if at else 0)
                 at += 1
         put((note + " " if note else "") + ("Each stat is counted on its own. Together they can bring more or less." if at else "It changes nothing."), fg=MUTED, font=small, span=4, top=4)
         seen = [0]

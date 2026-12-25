@@ -112,6 +112,11 @@ local function places(it)
   end
   return r
 end
+local function said(l)                         -- a line as the player reads it: "+(20-30)% to Cold Resistance" with its place in the range is "+26%"
+  if not l.range and not l.displayValueScalar then return StripEscapes(l.line) end
+  local more = l.displayValueScalar and (l.valueScalar or 1) * l.displayValueScalar or l.valueScalar
+  return StripEscapes(itemLib.applyRange(l.line, l.range or main.defaultItemAffixQuality, more, l.corruptedRange) or l.line)
+end
 local function gear(whole)                     -- what is worn, with the weapons of the main skill. whole: with each item's text
   local r = {}
   for _, name in ipairs(GEAR) do
@@ -124,7 +129,7 @@ local function unread(it, other)               -- its lines that the engine can'
   local function odd(i)
     local r = {}
     for _, kind in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
-      for _, l in ipairs(i and i[kind] or {}) do if l.extra then r[#r + 1] = StripEscapes(l.line) end end
+      for _, l in ipairs(i and i[kind] or {}) do if l.extra then r[#r + 1] = said(l) end end
     end
     return r
   end
@@ -210,7 +215,7 @@ function do_.lines(q)
   for i, l in ipairs(whole.explicitModLines) do
     local less = item_of(raw)
     table.remove(less.explicitModLines, i); less:BuildAndParseRaw()
-    r[#r + 1] = { line = StripEscapes(l.line), new = numbers(calc({ repSlotName = slot, repItem = less })), extra = l.extra and true or false }
+    r[#r + 1] = { line = said(l), new = numbers(calc({ repSlotName = slot, repItem = less })), extra = l.extra and true or false }
   end
   return { now = now, lines = r, name = it.name, base = it.baseName }
 end
@@ -271,7 +276,7 @@ function do_.slots(q)
       local function with(it) return valid(it, name) and numbers(calc({ repSlotName = real(name), repItem = it })) or nil end
       local one = { empty = numbers(calc({ repSlotName = real(name) })), at = real(name) }
       if old then
-        local d, texts = old.armourData or {}, function(ls) local t = {}; for i, l in ipairs(ls or {}) do t[i] = StripEscapes(l.line) end; return t end
+        local d, texts = old.armourData or {}, function(ls) local t = {}; for i, l in ipairs(ls or {}) do t[i] = said(l) end; return t end
         one.item = { name = old.name, title = old.title or old.name, base = old.baseName, type = old.type, rarity = old.rarity, lines = texts(old.explicitModLines), own = texts(old.implicitModLines),
           runes = texts(old.runeModLines), passive = texts(anointed(old.enchantModLines)), ar = d.Armour or 0, ev = d.Evasion or 0, es = d.EnergyShield or 0 }
       end
@@ -320,7 +325,7 @@ local function swapped(q) if q.dress then return dressed(q.text, q.slot) end ret
 local function by_line(it)
   local r = {}
   for _, kind in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
-    for i, l in ipairs(it[kind] or {}) do r[#r + 1] = { kind = kind, at = i, line = StripEscapes(l.line), extra = l.extra and true or false } end
+    for i, l in ipairs(it[kind] or {}) do r[#r + 1] = { kind = kind, at = i, line = said(l), extra = l.extra and true or false } end
   end
   return { base = it.baseName, lines = r }
 end
