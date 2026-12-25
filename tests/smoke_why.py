@@ -123,6 +123,15 @@ strong = "{ Corruption Enhancement }\n30(20-30)% increased Explicit Resistance M
 ask("load", {"xml": NEW}); X_ = W.answer(ask, {"slot": "Ring 2", "text": copied + strong, "dress": False}); one = {x[0]: x[1:3] for x in X_["new"]}; got = one["30% increased Explicit Resistance Modifier magnitudes"]
 check(near(got, minus(plain("Ring 2", copied + strong), plain("Ring 2", copied))) and got[1] > 1, ("the strength it gives to the others", one, plain("Ring 2", copied + strong), plain("Ring 2", copied)))
 got = one["+31% to Fire Resistance"]; check(near(got, minus(plain("Ring 2", copied + strong), plain("Ring 2", copied.replace("{ Suffix Modifier \"of the Drake\" (Tier: 5) — Elemental, Fire, Resistance }\n+24(21-25)% to Fire Resistance\n", "") + strong))), ("and each of the others with it", one))
+# ...also when his own item has it and a rune: the base alone is the base alone; and 20% of it against 30%
+helm = lambda name, base, *mods, rune="": f"Rarity: RARE\n{name}\n{base}\nCrafted: true\nItem Level: 80\n" + (f"Sockets: S\nRune: {rune}\n" if rune else "") + "Implicits: 0\n" + "\n".join(mods)
+MAGN = "{range:1}(20-30)% increased Explicit Resistance Modifier magnitudes"; FIRE_ = "{tags:elemental,fire,resistance}+24% to Fire Resistance"
+new_, his_ = helm("New Hat", "Soldier Greathelm", "+62 to maximum Life"), helm("Old Hat", "Rusted Greathelm", MAGN, FIRE_, "+62 to maximum Life", rune="Greater Storm Rune")
+ask("load", {"xml": U.wear(NEW, "Helmet", his_)}); X_ = W.answer(ask, {"slot": "Helmet", "text": new_, "dress": False}); one = {x[0]: x[1:3] for x in X_["changed"]}
+check(near(one["Soldier Greathelm instead of Rusted Greathelm"], minus(plain("Helmet", new_), plain("Helmet", new_.replace("Soldier", "Rusted")))), ("the base, without the rune of the old one", one, plain("Helmet", new_), plain("Helmet", new_.replace("Soldier", "Rusted"))))
+ring_ = lambda name, n: f"Rarity: RARE\n{name}\nRuby Ring\nCrafted: true\nItem Level: 80\nImplicits: 0\n{MAGN.replace('{range:1}', '{range:' + n + '}')}\n{FIRE_}\n+62 to maximum Life"
+ask("load", {"xml": U.wear(NEW, "Ring 2", ring_("Old Loop", "0"))}); X_ = W.answer(ask, {"slot": "Ring 2", "text": ring_("New Loop", "1"), "dress": False}); one = {x[0]: x[1:3] for x in X_["changed"]}
+got = next(v_ for k, v_ in one.items() if "magnitudes" in k); check(near(got, minus(plain("Ring 2", ring_("New Loop", "1")), plain("Ring 2", ring_("New Loop", "0")))) and got[1] > .2, ("20% against 30% of it", one))
 # a unique as a list writes it, with its ranges: Path of Building puts its lines in another order when it reads them again
 import re, zipfile
 rain = "Rarity: Unique\n" + next(t for t in re.findall(r"\[\[\s*(.*?)\]\]", zipfile.ZipFile(EN.FILE).read("Data/Uniques/helmet.lua").decode(), re.S) if t.startswith("The Bringer of Rain\n"))

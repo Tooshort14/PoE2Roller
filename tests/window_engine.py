@@ -63,6 +63,9 @@ now_, all_ = a.en_now, [x for k, x in a.why_got.items() if k[1] == "Spark" and x
 BARE = m.UG.wear(NEW, "Ring 1", "Rarity: RARE\nThin Loop\nSapphire Ring\nItem Level: 80\nImplicits: 0\n+5 to maximum Life"); before = words(a.vs_calc), words(a.en_box); check(a.vs_card.winfo_manager() == "grid" and "Thin Loop" not in a.vs_title.cget("text"), "")
 a.tabs.select(page["Build"]); a._bd_load(BARE); check(until(lambda: a.en_ready == a._en_key() and "Survivability" in words(a.en_box) and "Survivability" in words(a.vs_calc)), ("the items that are shown are worked out again for another build", words(a.en_box), words(a.vs_calc)))
 check("Thin Loop" in words(a.en_box) and "Thin Loop" in words(a.vs_calc) and "Thin Loop" in a.vs_title.cget("text") + words(a.vs_box) and (words(a.vs_calc), words(a.en_box)) != before, ("against what this one wears", words(a.en_box), a.vs_title.cget("text")))
+a.tabs.select(page["Item check"]); a._bd_load(TWO); check(until(lambda: "Old Loop" in words(a.vs_calc) and "Survivability" in words(a.vs_calc), 40) and "Old Loop" in a.vs_title.cget("text") + words(a.vs_box), ("also while the Build page isn't open (his file was saved again)", a.vs_title.cget("text"), words(a.vs_calc)))
+for w in (a.vs_calc, a.en_box): [x.destroy() for x in w.winfo_children()]
+a.en_shown = {}; a._bd_load(BARE); until(lambda: False, .5); check(a.en_ready != a._en_key(), "nothing is shown and nobody looks: the engine waits"); a.tabs.select(page["Build"]); check(until(lambda: a.en_ready == a._en_key() and "is ready" in a.en_note.cget("text"), 40), "the page is opened")
 a._bd_load(NEW); check(until(lambda: a.en_ready == a._en_key() and "is ready" in a.en_note.cget("text")), "another build")
 a._bd_clear(); check(str(a.en_go.cget("state")) == "disabled" and words(a.en_box).strip() == "" and not a.vs_card.winfo_manager(), "cleared")
 until(lambda: False, 1.0)

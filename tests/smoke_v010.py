@@ -175,8 +175,8 @@ check(fq["query"]["type"] == "Gemini Bow" and [f["value"]["min"] for f in st] ==
 fq1, _, _ = TR.finished_query("Bows", "Gemini Bow", 82, g + [TR.tier_line("(25-29)% increased Critical Hit Chance")],
                               1, idx, True)
 grp = fq1["query"]["stats"]
-check(len(grp) == 1 and grp[0]["type"] == "count" and grp[0]["value"]["min"] == 1 and len(grp[0]["filters"]) == 3,
-      "any 1 of 3 stats: one count group")
+check(len(grp) == 1 and grp[0]["type"] == "count" and grp[0]["value"]["min"] == 1 and [f["id"][-4:] for f in grp[0]["filters"]] == ["4228", "7635", "1675", "6951"],
+      "any 1 of 3 stats: one count group; the crit the site has twice with both, an item has one of them")
 bq = TR.base_query("Gemini Bow", 82)
 check(bq["query"]["filters"]["misc_filters"]["filters"]["ilvl"]["min"] == 82, "base query with item level")
 

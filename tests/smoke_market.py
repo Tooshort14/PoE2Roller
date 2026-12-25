@@ -55,6 +55,8 @@ f = Fake([20])
 e = MK.estimate_rare(RARE2, IDX, f, "L", conv)
 check(e["need"] == 2 and e["confidence"] == "good" and len(f.queries) == 1, "exact match is enough")
 check(MK.estimate_rare("Rarity: Rare\r\nX\r\nY\r\n", IDX, Fake([]), "L", conv).get("error"), "no stats -> error")
+twin = {"query": {"stats": [{"type": "and", "filters": [{"id": "a"}, {"id": "b"}]}, {"type": "count", "value": {"min": 1}, "filters": [{"id": "crit1"}, {"id": "crit2"}]}]}}
+check(MK.relaxed(twin, 2)["query"]["stats"] == [{"type": "count", "value": {"min": 2}, "filters": [{"id": x} for x in ("a", "b", "crit1", "crit2")]}], ("a stat the site has twice: either of the two", MK.relaxed(twin, 2)))
 for cls, sid in (("Bows", "explicit.stat_as_own"), ("Gloves", "explicit.stat_as")):                   # a bow's speed is its own, gloves give it to the character
     f = Fake([20]); MK.estimate_rare(f"Item Class: {cls}\r\nRarity: Rare\r\nDoom Song\r\nSome Base\r\n--------\r\nItem Level: 82\r\n--------\r\n10% increased Attack Speed\r\n", IDX, f, "L", conv)
     check([x["id"] for x in f.queries[0]["query"]["stats"][0]["filters"]] == [sid], (cls, f.queries[0]["query"]["stats"]))

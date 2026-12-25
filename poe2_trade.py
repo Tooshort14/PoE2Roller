@@ -140,8 +140,11 @@ def build_query(text, index, pct=90, category_weapon=False):
         for b in info["other"]:
             kind = "implicit" if b["affix"].lower() == "implicit" else "explicit"
             lines += [(re.sub(r"\s*[—–-]\s*Unscalable Value$", "", l), kind) for l in b["lines"]]
-    else:
-        lines = [(l, "explicit") for l in _mod_lines(info)]
+    else:                                         # copied without details: the mark behind a line says what it is
+        for l in _mod_lines(info):
+            flag = (re.search(r"\(([a-z]+)\)\s*$", l.lower()) or ["", ""])[1]
+            if flag not in ("implicit", "rune", "enchant"):      # the base's own line and what's in the sockets aren't mods; enchantments come below
+                lines.append((re.sub(r"\s*\([a-z]+\)\s*$", "", l, flags=re.I) if flag in TYPE_FOR_FLAG else l, TYPE_FOR_FLAG.get(flag, "explicit")))
     have = {l for l, _k in lines}
     for raw in (text or "").replace("\r", "").split("\n"):        # enchantments (Vaal corruption and others)
         s = raw.strip()
@@ -243,8 +246,8 @@ def finished_query(cls, base, ilvl, target_lines, need, index, local):
     q, used, skipped = build_query(finished_item_text(cls, base, ilvl, lines), index, 100, local)
     if need < len(target_lines):
         flat = list(q["query"]["stats"][0]["filters"])
-        for g in q["query"]["stats"][1:]:
-            flat += g["filters"][:1]
+        for g in q["query"]["stats"][1:]:         # a stat the site has twice with the same words: an item has one of the two
+            flat += g["filters"]
         q["query"]["stats"] = [{"type": "count", "value": {"min": need}, "filters": flat}]
     q["query"].setdefault("filters", {})["type_filters"] = {"filters": {"rarity": {"option": "nonunique"}}}
     q["query"]["status"] = {"option": MARKET_STATUS}

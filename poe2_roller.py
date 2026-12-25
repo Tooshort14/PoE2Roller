@@ -999,12 +999,12 @@ class SideNav(tk.Frame):
     AIR = ((4, (10, 2), 1), (2, (6, 1), 1), (0, (2, 0), 1), (0, (0, 0), 0))
 
     def _fit_height(self, e=None):
-        """As much air between the rows as the window has room for, so every page stays in view."""
+        """As much air between the rows as the window has room for, so every page stays in view, and the line that say() shows now and then."""
         for tight in range(len(self.AIR)):
             if tight not in self._needs:
                 self._set_air(tight)
                 self.update_idletasks()
-                self._needs[tight] = sum(w.winfo_reqheight() + self._pady(w) for w in self.side.pack_slaves() if w is not self.note)
+                self._needs[tight] = self.note.winfo_reqheight() + 8 + sum(w.winfo_reqheight() + self._pady(w) for w in self.side.pack_slaves() if w is not self.note)
             if self._needs[tight] <= self.winfo_height():
                 break
         self._set_air(tight)
@@ -1028,6 +1028,7 @@ class SideNav(tk.Frame):
 
     def finish(self):
         """Show the sections that have pages, in their order (call once all pages are added)."""
+        self._tight, self._needs = None, {}
         for key, _t, _c in NAV_SECTIONS:
             g = self.groups[key]
             if g["n"]:
@@ -3576,8 +3577,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._save_config(quiet=True)
         self.bd_note.config(text=f"Loaded: {len(b.slots)} equipped item(s)." + (" This is your own character; the build you follow is on Upgrades." if split else ""), foreground=GREEN)
         self.bd_char.config(text=f"{b.cls or 'Character'}  ·  level {b.level}")
-        if self.en_note.winfo_viewable():               # the page is open: start now, otherwise when it's needed
-            self._en_need()
+        if self.en_note.winfo_viewable() or any(x.winfo_exists() and x.winfo_children() for x in self.en_shown):
+            self._en_need()                             # the page is open, or an item is shown against his old build: start now, otherwise when it's needed
         for k, lbl in self.bd_tiles.items():
             v = b.stats.get(k)
             lbl.config(text=f"{v:,.0f}" + ("%" if "Resist" in k else "") if v is not None else "—")
@@ -14755,6 +14756,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self._tu_sites()
         if page == "Upgrades":
             self._up_changed()
+        if page == "Build":
+            self._en_need()
         k = self._visible_kind()
         if k in ("chaos", "ta", "wr", "pl", "sc", "bn") and not (self._running() or self._countdown_job):
             self.work_kind = k

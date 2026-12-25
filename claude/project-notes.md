@@ -1102,9 +1102,10 @@ Item check, one line with the three biggest in the small window in the game); Ke
 Texts that were cut off (25 Dec 2026, seen in a picture just before the release): the notes and marks of an item for sale had a fixed width, and a price like "100 ex (≈ 0.5 div)"
 leaves less than that. `ItemCell` goes by the column's real width. tests/window_upgrades.py now looks for cut-off texts itself (`cut`), in a window 1300 and 1240 wide.
 
-**Windows without the owner's PC** (25 Dec 2026, his wish): push to the branch `windows-test` and GitHub's own Windows machine opens the Build and
-Upgrades pages in real windows, runs every test and puts pictures and output on the same branch (`test-results/windows`, .github/workflows/windows-test.yml). Nothing is published. Real
-windows open on Windows only where WINDOW_TESTS is set (tests/own_screen.py), also in the release build. It can't reach the game or the trade site.
+**Windows without the owner's PC** (25 Dec 2026, his wish): push to the branch `windows-test` and GitHub's own Windows machines open the Build and
+Upgrades pages in real windows with Windows text at 100, 125 and 150% and run every test (.github/workflows/windows-test.yml). Pictures are "artifacts" of the run, `gh api` gets them.
+Nothing is published. In the tests real windows open on Windows only where WINDOW_TESTS is set (tests/own_screen.py), as in the release build. It can't reach the game or the trade site.
+Found with it on the first day: the letter for the little arrow is tiny on Windows (`triangle` draws it), and with text at 125% the menu's last page was cut off (`SideNav` measures now).
 
 Which builds gain from more than 75% (24 Dec 2026, from the data of Path of Building 0.27.0 and the app's mod data): Smith of Kitava (Forged in Flame: modifiers to maximum fire
 resistance also count for cold and lightning) and Acolyte of Chayula (+10% to maximum chaos resistance); anybody with a shield, jewels or the passives in

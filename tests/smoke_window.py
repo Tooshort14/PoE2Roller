@@ -122,6 +122,14 @@ for SCALE[0] in SCALES:
     # Fast mode's speed: the slider is there while Fast mode is ticked, and does what the mouse and the keys say
     app.geometry(f"{min(round(1300 * SCALE[0]), sw - 40)}x{min(round(940 * SCALE[0]), sh - 80)}")
     app.tabs.select(next(i for i, p in enumerate(app.tabs._pages) if p["text"] == "Chaos spam"))
+    # at the window's own size there's also room for the line that says how long the trade site has to wait
+    wait(app)
+    app.tabs.say(f"Trade site: waits {m.TR.how_long(599)}")
+    app.update()                                                  # looked at at once: the app takes it away again when nothing waits
+    ck(on_it(app, app.tabs.note) and app.tabs.note.winfo_height() >= app.tabs.note.winfo_reqheight() - 1 and app.tabs.note.winfo_rooty() + app.tabs.note.winfo_height() <= app.tabs.groups["bottom"]["frame"].winfo_rooty(),
+       ("room for the waiting line in the menu", SCALE[0], app.winfo_height(), app.tabs.note.winfo_height()))
+    ck(all(p["hidden"] or on_it(app, p["label"]) and p["label"].winfo_height() >= p["label"].winfo_reqheight() - 1 for p in app.tabs._pages), ("every page beside it", SCALE[0]))
+    app.tabs.say("")
     speed, box = app.vars["fast_speed"], app.speed_slider
     app.vars["fast"].set(False)
     wait(app)

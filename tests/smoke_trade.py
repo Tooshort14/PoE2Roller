@@ -57,8 +57,20 @@ def asked(cls, said=False):
     got = [[f["id"] for f in x["query"]["stats"][0]["filters"]] for x in (copied, made)]; check(got[0] == got[1], (cls, got)); return got[0]
 for cls, own in (("Gloves", "0011"), ("Helmets", "0011"), ("Body Armours", "0011"), ("Bucklers", "0011"), ("Quivers", "0000"), ("Rings", "0000"), ("Jewels", "0000"), ("Bows", "1111"), ("Two Hand Maces", "1111"), ("Spears", "1111")):
     check(asked(cls) == asked(cls, cls in TR.LOCAL_CLASSES or own == "1111") == [pair[int(o)] for pair, o in zip((SPEED, ACC, ARMOUR, BLOCK), own)], (cls, asked(cls)))
+# copied without details (Ctrl+C): the mark behind a line says what it is. The base's own line and the runes aren't mods: asked for as such, only 77 of 687 real items found themselves
+PLAIN = ("Item Class: Rings\nRarity: Rare\nDoom Loop\nTopaz Ring\n--------\nRequires: Level 60\n--------\nItem Level: 80\n--------\n+45% to Fire Resistance (implicit)\n--------\n+80 to maximum Life (fractured)\n+30 to maximum Mana\n")
+BOOTS_ = PLAIN.replace("Rings", "Boots").replace("Topaz Ring", "Rawhide Boots").replace("(implicit)", "(rune)")
+for text in (PLAIN, BOOTS_):
+    q, used, skipped = TR.build_query(text, idx, 90)
+    check([(f["id"], f["value"]["min"]) for f in q["query"]["stats"][0]["filters"]] == [("fractured.stat_3299347043", 72), ("explicit.stat_1050105434", 27)] and used == ["+80 to maximum Life", "+30 to maximum Mana"] and skipped == [], (used, skipped, q["query"]["stats"]))
+# any two of three, one of them a stat the site has twice with the same words: either of the two will do. A mace's own crit is the second one (every recorded mace has it)
+made = TR.finished_query("One Hand Maces", "Some Base", 82, [["30% increased Critical Hit Chance"], ["+100 to Accuracy Rating"], ["+80 to maximum Life"]], 2, idx, True)[0]["query"]["stats"]
+check(len(made) == 1 and made[0]["type"] == "count" and made[0]["value"] == {"min": 2} and sorted(f["id"] for f in made[0]["filters"]) == sorted(["explicit.stat_587431675", "explicit.stat_2375316951", "explicit.stat_691932474", "explicit.stat_3299347043"]), made)
 import poe2_affixes as AX
 KIND = {cls: next(r["Category"] for f in fams.values() for r in f.tiers.get("T1", [])[:1]) for cls, fams in AX.AffixData().classes.items()}
+import poe2_build as BD
+b = BD.Build(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "builds", "spark_027.xml"), encoding="utf-8").read()); b.slots = {"Weapon 1": "", "Weapon 2": "", "Ring 1": "", "Boots": ""}
+check({c for c in list(KIND) + ["Stackable Currency", "Waystones", None] if b.slots_for(c) == ["Weapon 1"]} == TR.WEAPON_CLASSES and b.slots_for("Rings") == ["Ring 1"] and b.slots_for("Quivers") == ["Weapon 2"] and b.slots_for("Waystones") == [], "a waystone isn't held against his weapon")
 check({c: TR.own_lines(c) for c in KIND} == {c: "weapon" if k == "Weapons" else "armour" if k == "Armour" or k == "Off-hand" and c != "Quivers" else "" for c, k in KIND.items()}, "every kind of item in the game's data")
 check(TR.line_value("Adds 10(8-12) to 20(18-22) Physical Damage") == 15, "two-number line uses the average")
 check(TR.line_value("+45(41-45)% to Fire Resistance") == 45, "rolled value, not the range")
