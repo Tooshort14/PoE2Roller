@@ -715,7 +715,7 @@ def plan(ask, job, tell=lambda kind, data: None, stopped=lambda: False):
                "bare": None, "score": None, "weights": [], "good": [], "sum": 0, "guide": None, "same": False, "skip": slot in job["skip"], "ilvl": ilvl}
         if his:
             row["guide"] = {"name": his["name"], "base": his["base"], "rarity": his["rarity"], "new": at.get("guide"),
-                            "bad": EN.warnings(now, at["guide"], goals) if at.get("guide") else []}
+                            "bad": _broken(his.get("text"), now, at["guide"], goals, job["keep"].get(slot), speed_of((worn or {}).get("lines"))) if at.get("guide") else []}
             if his["rarity"] == "unique" and at.get("guide") and not row["guide"]["bad"]:
                 row["guide"]["score"] = value(at["guide"]) - value(now)
             row["same"] = bool(worn) and his["rarity"] == "unique" and worn["rarity"] == "UNIQUE" and worn["title"] == his["name"]
@@ -743,7 +743,8 @@ def work_out(ask, job, row, at):
     must = on_item(ask, slot, base, False, now, must, goals, times, along, speed)
     row["keep"], row["left"], row["cant"] = cover(must, one, names, ilvl, room, locks)
     with_ = [l for s in row["keep"] for l in s.lines.split("\n")]
-    found = [s for s in stats_for(one, names, ilvl) if not any(s.fam is k.fam for k in row["keep"])]
+    kept = {(s.side, s.fam.family) for s in row["keep"]}
+    found = [s for s in stats_for(one, names, ilvl) if (s.side, s.fam.family) not in kept]
     r = ask("rolls", {"slot": slot, "base": base, "with": with_, "lines": [s.lines for s in found]})
     if not r["now"]:
         return
@@ -891,14 +892,20 @@ def some(ids, most):
     return ids if len(ids) <= most else ids[:most - most // 2] + ids[len(ids) - most // 2:]
 
 
+def pick(ids, most, enough):
+    """Which ones of a search() for `enough` good stats to try: it is sorted by price for three and more, by the best rolls for fewer."""
+    return some(ids, most) if enough > 2 else ids[:most]
+
+
 def offers(client, league, make, lean=0, want=20):
-    """Ask the trade site for items to try, those with the most of the good stats, in as few requests as possible: it allows about 30 in 5 minutes. First for
+    """Ask the trade site for items to try, those with the most of the good stats, in as few requests as possible: it allows 30 in ten minutes. First for
     four of the stats; with hundreds of those for five, with under ten for three, two, one. The ones with a stat less are only taken when there are under ten:
     of a hundred real items (25 Dec 2026) none of those came near the best ones. make(enough, lean): the query or None.
     The answer: {"found": the site's entries, those with more of the stats first, "total": how many the last search they are from found, "least": how many of
     the good stats that one asked for, "enough": the most any of them has, "by": the last ones are the cheapest and the dearest ("price") or have the best
-    "rolls" (search's order), "lean": how simple the questions had to be}. Mostly one search and two times ten items."""
-    hits, few = {}, want // 2
+    "rolls" (search's order), "lean": how simple the questions had to be, "cut": why there is more it didn't get to see, or ""}. Mostly one search and two
+    times ten items."""
+    hits, few, cut = {}, want // 2, ""
 
     def search_(enough):
         nonlocal lean
@@ -917,26 +924,28 @@ def offers(client, league, make, lean=0, want=20):
             search_(5)
         for enough in (3, 2, 1):
             n = n if n >= few else search_(enough)
-    except (TR.RateLimited, TR.TooComplex, OSError):                 # what it said before that counts
+    except (TR.RateLimited, TR.TooComplex, OSError) as e:            # what it said before that counts
         if not any(ids for _n, ids, _q in hits.values()):
             raise
+        cut = "" if isinstance(e, TR.TooComplex) else f"{e}" if isinstance(e, TR.RateLimited) else "it didn't answer"
     found, seen, last = [], set(), min(hits, default=0)
     for enough in sorted(hits, reverse=True):
         _n, ids, which = hits[enough]
         most = 0 if len(seen) >= few else few if seen else want
         ids = [i for i in ids if i not in seen]
-        ids = some(ids, most) if enough > 2 else ids[:most]
+        ids = pick(ids, most, enough)
         if ids:
             seen.update(ids)
             last = enough
         for i in range(0, len(ids), 10):
             try:
                 found += client.fetch(ids[i:i + 10], which)
-            except (TR.RateLimited, OSError):
+            except (TR.RateLimited, OSError) as e:
                 if not found:
                     raise
+                cut = cut or (f"{e}" if isinstance(e, TR.RateLimited) else "it didn't answer")
     return {"found": found, "total": hits[last][0] if hits else 0, "least": last, "enough": max([k for k, h in hits.items() if h[1]], default=0),
-            "by": "price" if last > 2 or not found else "rolls", "lean": lean}
+            "by": "price" if last > 2 or not found else "rolls", "lean": lean, "cut": cut}
 
 
 def jobs(rows, index, level, most, keep, attributes):
@@ -1151,10 +1160,10 @@ def listing(entry, to_div):
 
 
 def has_line(raw, line):
-    """Whether an item (Path of Building's text) has this line, at least as high."""
+    """Whether an item (Path of Building's text) has this line, at least as high. His runes don't count: they are on every item that is tried."""
     it, want, t = PC.PobItem("", raw), TR.line_value(line) or 0, template(line)
-    return sum(TR.line_value(text) or 0 for text, _f in it.mods + it.implicits if template(text) == t) >= want - 1e-6 and \
-        any(template(text) == t for text, _f in it.mods + it.implicits)
+    same = [TR.line_value(text) or 0 for text, f in it.mods + it.implicits if template(text) == t and "rune" not in f]
+    return bool(same) and sum(same) >= want - 1e-6
 
 
 def rate(ask, slot, found, now, goals, weight="both", locks=(), speed=0):
@@ -1189,8 +1198,10 @@ def fixed_again(rows, now, goals, weight="both", locks=(), speed=0):
 
 
 def _broken(raw, now, new, goals, locks, speed):
-    """What the player would lose with an item that he needs or wants to keep."""
-    bad = EN.warnings(now, new, goals) + [f"It doesn't have what you want to keep: {l}." for l in locks or [] if not has_line(raw, l)]
+    """What the player would lose with an item that he needs or wants to keep, and whether he can wear it yet."""
+    req = re.search(r"^LevelReq: (\d+)", raw or "", re.M)
+    bad = [f"It needs level {req[1]}: you are {now['Level']:.0f}."] if req and now.get("Level") and int(req[1]) > now["Level"] else []
+    bad += EN.warnings(now, new, goals) + [f"It doesn't have what you want to keep: {l}." for l in locks or [] if not has_line(raw, l)]
     slower = round(((now.get("EffectiveMovementSpeedMod") or 1) - (new.get("EffectiveMovementSpeedMod") or 1)) * 100)
     return bad + ([f"It makes you {slower}% slower."] if speed and slower > 0 else [])
 

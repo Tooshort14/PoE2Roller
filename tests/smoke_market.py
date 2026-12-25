@@ -95,6 +95,7 @@ check(total == 57 and [p["amount"] for p in ps] == [1, 3, 4, 5, 6, 7], ("each se
 check(sent[0]["query"]["filters"]["trade_filters"]["filters"]["collapse"] == {"option": "true"},
       "the search asks the site for one listing per seller")
 check(TR.price_summary([float(p["amount"]) for p in ps])["n"] == 6, "n counts sellers")
+check(TR.price_summary([1 / 33.4] * 3 + [5 / 33.4])["min"] * 33.4 > 0.99 and abs(TR.price_summary([5 / 33.4] * 5)["low"] * 33.4 - 5) < 0.01, ("a unique for 1 Exalted Orb isn't 0 Chaos", TR.price_summary([1 / 33.4] * 3 + [5 / 33.4])))
 # price fixing (Exiled Exchange 2's check): a full page of cheapest listings mostly in odd currencies
 odd = [{"amount": 1, "currency": "alch"}] * 8 + [{"amount": 1, "currency": "exalted"}] * 2
 check(TR.looks_price_fixed(odd), "mostly odd currencies on a full page: looks price-fixed")

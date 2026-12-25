@@ -214,9 +214,10 @@ m.GD.best_routes = lambda goal, pool, cls, **k: (routes_calls.append((cls, k["ba
 SELLERS = {"n": 4}
 
 
+rooms = []
 class FakeClient:
     def __init__(self, *x, **k): pass
-    def patient(self, stop=None): return self
+    def patient(self, stop=None, room=0): rooms.append(room); return self
 
     def listings(self, q, lg, n=20):
         searches.append(q)
@@ -245,6 +246,7 @@ prices = json.loads(a.vars["pb_prices"].get())
 check(len(prices) == len(rares) and len(routes_calls) == len(rares), (prices.keys(), routes_calls))
 p0 = a._pb_price_of(rares[0])
 check(p0["craft"] == 2.0 and p0["bad"] == 5.0 and p0["buy"] == 1.0 and p0["sellers"] == 4 and p0["listed"] == 9, p0)
+check(rooms == [6], ("a whole stage leaves room for checking a price in between", rooms))
 check(abs(routes_calls[0][1] - 100 / 250) < 1e-9, ("white base price 100 ex = 0.4 div goes into the craft", routes_calls))
 fin = [q for q in searches if q["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"] == "nonunique"]
 check(fin and fin[0]["query"]["type"] == rares[0].base and len(fin[0]["query"]["stats"][0]["filters"]) >= 1, fin[:1])
@@ -311,6 +313,24 @@ check("_g_buy_card" in inspect.getsource(m.App._g_show_routes), "the 4th card is
 for strip in (False, True):
     a._g_buy_card(rares[0], 3, strip=strip)                  # draws without errors as a card and as a strip
 a.g_routes = None
+big, facts, summ, cheaper = a._g_buy_info(rares[0]); allp[key].update(buy=None, sellers=0, listed=None, why_buy="trade site busy (x)"); a.vars["pb_prices"].set(json.dumps(allp))
+big, facts, summ, cheaper = a._g_buy_info(rares[0]); check(("Sellers", "?") in facts and ("Listed", "?") in facts and "busy" in summ, ("not asked isn't 0 sellers", facts))
+allp[key].update(listed=0, why_buy="nobody sells it"); a.vars["pb_prices"].set(json.dumps(allp)); check(("Sellers", "0") in a._g_buy_info(rares[0])[1], "asked, and nobody sells it")
+# the save-up box when nothing has a price: unknown, never 0 and never "nothing to craft"
+def box(): texts.clear(); a._pb_show_saveup(st); return dict(zip(texts[::2], texts[1::2]))
+texts, plain = [], m.tk.Label; m.tk.Label = lambda *x, **k: (texts.append(str(k.get("text"))), plain(*x, **k))[1]
+all_ = json.loads(a.vars["pb_prices"].get()); none = {a._pb_key(it): dict(allp[key], sig=a._pb_sig(a._pb_targets(it)), t=int(m.time.time()), craft=None, bad=None, buy=None, sellers=0, uses={}, unknown=[]) for it in rares}
+a.vars["pb_prices"].set(json.dumps(none)); got = box(); n = len(rares)
+check(all(got[k].startswith("unknown") and "≈" not in got[k] for k in ("Cheapest mix", "Bad run", "Craft all", "Buy all", "Collect")), ("nothing priced", got))
+one = dict(none); one[a._pb_key(rares[0])] = dict(none[a._pb_key(rares[0])], craft=2.0, bad=5.0, uses={"Exalted Orb": 40}); a.vars["pb_prices"].set(json.dumps(one)); got = box()
+if n > 1: check(got["Cheapest mix"].startswith("≈ 2.0 div") and "unknown" in got["Cheapest mix"] and "≈ 5.0 div" in got["Bad run"] and "unknown" in got["Bad run"] and got["Buy all"].startswith("unknown") and "Exalted Orb" in got["Collect"] and "unknown" in got["Collect"], ("one of them priced: that and the rest unknown", got))
+m.tk.Label = plain; a.vars["pb_prices"].set(json.dumps(all_))
+# a white base from one seller isn't a market price: the estimate says so
+FakeClient.listings_orig = FakeClient.listings
+FakeClient.listings = lambda self, q, lg, n=20: (1, [({"amount": 500, "currency": "exalted"}, "rich")]) if q["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"] == "normal" else self.listings_orig(q, lg, n)
+SELLERS["n"] = 4; m.TR.load_stats = lambda path, fetch=True: {"entries": [{"id": f"explicit.s{i}", "text": t, "type": "explicit"} for i, t in enumerate(TEXTS)]}
+a._pb_price_stage(only=rares[0]); got = a._pb_price_lines(rares[0]); check(any("only 1 seller" in t_ and c_ == m.ORANGE and "white" in t_ for t_, c_ in got), got); FakeClient.listings = FakeClient.listings_orig
+a._pb_price_stage(only=rares[0]); check(not any("white" in t_ for t_, c_ in a._pb_price_lines(rares[0])), a._pb_price_lines(rares[0]))
 # warnings on the tile and in the pick message
 corr = m.PC.PobItem("Helmet", ns["HELM"].replace("Implicits: 0", "Implicits: 1\n+1% to all maximum Resistances")
                     + "\nCorrupted")

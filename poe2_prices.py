@@ -172,9 +172,9 @@ def nw_history(folder, league=None):
 
 def nw_total(items, book, unique_div=None):
     """Value scanned items: [{"text":...}] -> snapshot dict. Exchange items by poe.ninja; uniques from
-    unique_div {name: Div} when given; the rest unpriced."""
+    unique_div {name: Div, or None when nobody sells it: unknown, not 0} when given; the rest unpriced."""
     unique_div = unique_div or {}
-    snap = {"divine": 0.0, "items": 0, "priced": 0, "currency_div": 0.0, "unique_div": 0.0, "other_div": 0.0,
+    snap = {"divine": 0.0, "items": 0, "priced": 0, "currency_div": 0.0, "unique_div": 0.0, "other_div": 0.0, "unknown": 0,
             "lines": []}
     for it in items:
         text = it.get("text") or ""
@@ -191,9 +191,13 @@ def nw_total(items, book, unique_div=None):
         info = AX.parse_item(text)
         if (info.get("rarity") or "").lower() == "unique" and info.get("name") in unique_div:
             v = unique_div[info["name"]]
+            if v is None:
+                snap["unknown"] += 1
+                snap["lines"].append((info["name"], 1, None, "unknown"))
+                continue
             snap["unique_div"] += v
             snap["lines"].append((info["name"], 1, v, "unique"))
             snap["priced"] += 1
     snap["divine"] = round(snap["currency_div"] + snap["unique_div"] + snap["other_div"], 3)
-    snap["lines"].sort(key=lambda x: -x[2])
+    snap["lines"].sort(key=lambda x: -(x[2] or 0))
     return snap

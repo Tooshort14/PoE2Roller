@@ -320,8 +320,9 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   route is worked out on those bases = card L, `R["lowil"]`), magic base with the hardest stat (card D). The value
   the lookup fills in is kept in setting g_base_auto so it is refreshed, never treated as typed.
   `_g_best_key` = cheapest of A/D/L (essence card excluded: it may accept a lower tier); picked first, marked.
-- Careful with the trade site: about 30 requests in 5 minutes lock the address out (see "The trade site's hidden limit").
-  The app makes at most 4 searches per Find routes.
+- Careful with the trade site: more than 30 requests in 10 minutes lock the address out (see "The trade site's hidden limit").
+  Find routes asks at most 4 questions (8 requests), and nothing twice within ten minutes. The white base's price only counts when every question it depends on was
+  answered: 500 ex at item level 82 says nothing when the level that is enough wasn't asked (it was used as the price until 25 Dec 2026).
 - Picker: base menu picks on press; the stat table now needs press+release on the same row (was a click-through).
   `_keeps` keeps Well/essence stats on a base change. Tooltips don't show when something covers their widget.
 - PC restart script (claude_test\restart_live.ps1) posts WM_CLOSE to every visible app window, dialogs first, then
@@ -347,16 +348,26 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
 - Trade site limits seen 2026-12-19 (X-Rate-Limit-Ip): search 5/10s, 15/60s, 30/300s, 600/6h; penalties 60s, 300s,
   1800s, 3600s. Fetch: 12/4s, 16/12s, 50/300s, 1000/6h. There is a tighter one that no header shows: the next heading.
 
-### The trade site's hidden limit (found 25 Dec 2026 on the owner's PC)
-About 30 requests within 5 minutes, searches and fetches together, counted per internet address: then every request gets 429 with only "Retry-After: 600", so 10
-minutes of nothing (his browser too). The X-Rate-Limit counters are at half of their limits then.
-- Seen: request 31 after 122 s, 30 after 73 s, 31 after 144 s (whatever the pace: once with 24 s between searches). The two lockouts of 19 Dec came earlier, but he was
-  awake and his browser counts, too. With the brake: 32 in 6 minutes, then 49 in 12 minutes, no lockout. Ruled out on the way: so many a minute, so many searches.
-- `poe2_trade.Brake`: 26 in 300 s, the worst case of Cloudflare's way of counting (the window before counts for the part still in reach). One for the whole app
-  (`BRAKE`), whatever client a page makes. 26 at once, a break of about 4.5 minutes, then one every 11 s. After a restart it starts from nothing.
-- `TradeClient.patience` 90 s: a price check of one item says "try again in 4 minutes". `patient(stop)`: a long list waits (Upgrades, Build crafter, Net worth) until
-  stop() says so. The sidebar shows "Trade site: waits 4 min 10 s" on every page.
-- So requests are the scarce thing: `listings()` takes 2 (ten sellers, each once: `one_per_seller`) instead of 3. My shop with 100 items takes 11 plus 2 for each comparison.
+### The trade site's hidden limit (worked out 25 Dec 2026 on the owner's PC)
+More than 30 requests in 10 minutes, searches and fetches together, counted per internet address (his browser counts, too): then every request gets 429 with only
+"Retry-After: 600", so ten minutes of nothing, in his browser as well. The X-Rate-Limit counters are at half of their limits then.
+- How it was worked out: 228 requests of one night with their times and four lockouts. Counted Cloudflare's way (the requests of this window, plus those of the window
+  before times the share of it that is still in reach) with windows of 600 s, all four lockouts are above 30 (the lowest 30.9) and everything else is at 30.03 or less.
+  Windows of 300 to 900 s were tried: nothing else fits. The windows began at about minute x9:03 that night; it can be another minute for another address.
+- The first theory of that night, "30 in 5 minutes" with a brake of 26 in 300 s, held for an hour (32 in 6 minutes, 49 in 12) and then failed: 26 requests, 8 minutes of
+  nothing, 12 more: locked out. So don't trust a limit because nothing happened for an hour: count all requests against all lockouts.
+- `poe2_trade.Brake`: at most 26 in 600 s, counted for the worst moment a window could begin. One for the whole app (`BRAKE`), whatever client a page makes. 26 at once,
+  a break of about ten minutes, then one every 23 s: 50 requests take 19 minutes, 100 take 40. tests/smoke_trade.py lets players use it for 48 made-up hours against a
+  site that counts like that; with the first numbers they get locked out.
+- `TradeClient.patience` 90 s: a price check of one item says "try again in 8 minutes". `patient(stop, room)`: a long list waits until stop() says so and leaves `room`
+  requests for a price check in between (Net worth and Build crafter 6). The sidebar shows "Trade site: waits 4 min 10 s" on every page. `book(n)`: a check that needs n
+  answers to say anything (Appraise 9) is refused at the start instead of half way.
+- `_open_url`: a search opened in his browser counts as two (`Brake.opened`), and he is asked before one that could lock him out (`risky`). By hotkey (F7 with "also open the
+  trade site") it stays closed and the note says why.
+- `trade_at` in the settings: the times of the last 20 minutes, because the site doesn't forget when the app is started again.
+- Requests are the scarce thing: `prices`, `listings` and `items` remember their answers for ten minutes (`Brake.known`, for all pages); searches for something to buy
+  (`entries`, `search`) are always asked. A price takes 2 requests, Net worth 2 for each unique (it was 4), Appraise 9, My shop 1 for each ten listings plus 2 for each comparison.
+- What wasn't asked is unknown (number check of 25 Dec 2026): not 0 sellers, not "nobody sells it", not OK, not "Not worth it". tests/smoke_limits.py and the tests of each page.
 
 ### Roll weight calibration, second pass (2026-12-20)
 12 more stats measured (4 paced rounds, 52 searches, no limit hit). Method changed: compare each top tier with the next
@@ -1043,7 +1054,11 @@ How it works: `poe2_upgrades.py` is the logic, `_up_*` in poe2_roller.py the pag
   and the ten dearest it got: the best body armour, boots and second ring were among the dear ones, "most for its price" among the cheap ones.
 - Fewer than 20 with all needs: one more search without the needs that attribute passives can give (2 requests).
 - Places wait in line (`up_line`); a change of the build or a wish drops the line. Nothing fits: the best three with what each would cost him.
-- "not all counted": lines of an item, its base's included, that Path of Building can't calculate, and the ones he would lose ("Breaks 249 Armour on Hit").
+- "not all counted": lines of an item, its base's included, that Path of Building can't calculate, and the ones he would lose ("Breaks 249 Armour on Hit"). Charm slots and a
+  skill that the old item grants are taken away without a number showing it, too (`taken` in the engine): "You'd lose: 1 of your 2 charm slots." under the item.
+- The sentence above the items has to be true for every way a search can end: "that fit" because the search asks for his needs, "of the 109" only from the first search, the ones
+  from the search without an attribute apart, "The trade site got busy on the way" when a request was refused (`offers`' "cut"), and "doesn't know its base yet" when there are
+  items the engine can't read.
 - Craft price: all five stats at a good tier on one item cost 1,000 Divine and more in the planner and take it 2 to 3 minutes. So: everything it has to keep and any 1, 2 ...
   of the stats to go for, starting with the fewest that bring 40% of the gain (`easiest`), on the highest item level he can use (cheaper than the lowest one that fits:
   the ring 7.7 instead of 27 Divine).
@@ -1063,6 +1078,8 @@ Found and fixed on the way:
   cheapest were tried; a white base without a price counted as free in the unlucky cost; old prices, those of another league and the rates the app comes with used without a
   word; the maximum above 75% that a shield gives not kept; 42 to 45% of a resistance, or three resistances on one ring, called impossible. All fixed and in the tests.
   Afterwards 1,000 random places (Smith, Kalandra's Touch, increased attributes): what the page asks for was always enough and never a point too much.
+- A third one the same night found: only two of three losses shown; "As good for sale: from" the dear end of a list (now "the cheapest of the 20 tried"); a cut run that read
+  like a whole one; "Fix: switch passives" beside a kept line that was missing, too; a unique he can't wear yet; his own runes counting for a line he keeps.
 - A campaign reward of two lines lost the second one (`carry_over`; XML readers turn a line break in an attribute into a space: `tree()`).
 
 Tried on the owner's PC on 25 Dec 2026 (Windows 11, Python 3.14, a copy of its own): the launcher fetches lupa by itself, nine places in 6 s with the same numbers as here, 126
