@@ -242,21 +242,24 @@ check(a.up_buy_card.winfo_ismapped() and "What to buy with it" in a.up_buy_note.
 check("Type how much you want to spend" in buy("x") and len(site.asked) == n and a.up_buy_plan is None, plan_says())
 said = buy("8"); n = len(site.asked); rows = a.up_buy_plan["rows"]
 check(sorted(got()) == ["Good Loop", "Life Cord"] and [x["paid"] for x in rows] in ([2, 7], [5, 7]) and "2 items for ≈ 7.0 div" in said and "Dear Cord" not in said and "Found at " in said, (got(), said))
-check("5 div" in said and "2 div" in said and rows[-1]["survivability"] > rows[0]["survivability"] and EN.percent(rows[-1]["survivability"]) in said and "of the guide's damage (now " in said and all(x["bad"] == [] for x in rows), said)
+check("5 div" in said and "2 div" in said and "≈ 7.0 div" in words(a.up_buy_box) and " ex " not in words(a.up_buy_box) and rows[-1]["survivability"] > rows[0]["survivability"] and EN.percent(rows[-1]["survivability"]) in said and "of the guide's damage (now " in said and all(x["bad"] == [] for x in rows), said)
 check("Nobody sells one with what your build needs for that money: Boots." in said and "Amulet" not in said, ("the amulet is good as it is: not asked for", said)); check("cost extra on a new item" in said and "Counted with" not in said, said)
 check(buy("8") and len(site.asked) == n and sorted(got()) == ["Good Loop", "Life Cord"], "the same money within ten minutes: nothing is asked twice")
 said = buy("3"); check(len(site.asked) > n and sorted(got()) == ["Cheap Loop", "Life Cord"] and "≈ 2.5 div" in said, (got(), said))
+said = buy("0.6"); check(got() in (["Cheap Loop", "Thin Cord"], ["Thin Cord", "Cheap Loop"]) and "≈ 0.5 div" in said and ("≈ 0.1 div" in said or "≈ 0.6 div" in said), ("all of it in Divine Orbs, not the first ones in Exalted", said))
 said = buy("0.02"); check("Nothing for sale for that money makes your build better." in said and "I got it" not in said and "Nobody sells one" in said, said)
 said = buy("8"); opened.clear(); button(a.up_buy_box, "Open").invoke(); check(len(opened) == 1 and ("Me%231" in opened[0] or "B%231" in opened[0]), opened)
-first = a.up_buy_plan["rows"][0]; button(a.up_buy_box, "I got it").invoke(); check(done() and a.up_rows[first["slot"]]["worn"]["title"] == first["item"]["name"], "he bought the first one")
+seen = lambda w: 0 <= w.winfo_rooty() - a.winfo_rooty() < 900
+a.geometry("1300x600+0+0"); a.update(); a._up_scroll(a.up_buy_card); a.update(); check(seen(a.up_buy_card), "the card is in view")
+first = a.up_buy_plan["rows"][0]; button(a.up_buy_box, "I got it").invoke(); check(done() and until(lambda: seen(a.up_buy_card) and seen(a.up_buy_note), 5), ("back at the plan when the page is worked out again", a.up_buy_card.winfo_rooty())); a.geometry("1300x940+0+0"); a.update(); check(done() and a.up_rows[first["slot"]]["worn"]["title"] == first["item"]["name"], "he bought the first one")
 said = plan_says(); check(said.count("yours now") == 1 and said.count("I got it") == 1 and "changed since" not in said and len(a.up_buy_plan["rows"]) == 2, ("the rest of the list stays", said))
 a._up_set_weight("damage"); check(done() and "Something changed since" in plan_says(), plan_says()); a._up_set_weight("both"); check(done() and "changed since" not in plan_says(), plan_says())
 a._up_pick(first["slot"]); button(a.up_box, "Take it off again").invoke(); check(done() and "yours now" not in plan_says() and "changed since" not in plan_says(), plan_says())
 a._up_got("Boots", it("Fast Trail", "Rawhide Boots", "30% increased Movement Speed")); check(done() and "Something changed since" in plan_says(), plan_says()); a._up_wear([]); check(done() and "changed since" not in plan_says(), plan_says())
 was = v["league"].get(); v["league"].set("A fourth one"); a._up_still_true(); check(a.up_buy_plan is None and "Good Loop" not in plan_says(), "items of another league"); v["league"].set(was)
 a.up_stock.clear(); a.trade_client = Slow(); a.up_buy_btn.invoke(); a.update(); check(a.up_buy_btn.cget("text") == "Stop" and until(lambda: "Asking the trade site: " in a.up_buy_note.cget("text") and "1 of " in a.up_buy_note.cget("text"), 5), plan_says()); a.up_buy_btn.invoke()
-check(not a.up_buy_busy and a.up_buy_btn.cget("text") == "Make a plan" and "What to buy with it" in plan_says(), plan_says())
-a.up_buy_btn.invoke(); a.update(); a._up_set_weight("damage"); check(not a.up_buy_busy and "You changed something, so the plan was stopped." in plan_says(), plan_says()); a._up_set_weight("both"); check(done(), ""); time.sleep(0.7); a.update()
+check(not a.up_buy_busy and a.up_buy_btn.cget("text") == "Make a plan" and "What to buy with it" in plan_says(), plan_says()); a.trade_client = Bazaar(); buy("8"); a.up_stock.clear(); a.trade_client = Slow(); time.sleep(0.7)
+a.up_buy_btn.invoke(); a.update(); a._up_set_weight("damage"); check(not a.up_buy_busy and "You changed something, so the plan was stopped.\nSomething changed since" in plan_says() and "I got it" in plan_says(), ("the one from before is still there", plan_says())); a._up_set_weight("both"); check(done(), ""); time.sleep(0.7); a.update()
 site.answer = TR.RateLimited("too many requests: try again in 10 minutes"); a.trade_client = site; check("The trade site is busy (too many requests: try again in 10 minutes)." in buy("8") and str(a.up_buy_note.cget("fg")) == m.RED, plan_says()); site.answer = OSError("x"); check("The trade site didn't answer" in buy(), plan_says()); site.answer = None
 class Half(Bazaar):                                                 # the site gets tired after the first place
     def look(self, q):
@@ -269,7 +272,7 @@ check("Counted with prices 3 days old: press Load prices" in buy("8"), plan_says
 class Waits(Bazaar):
     def look(self, q): self.brake.pause = self.clock() + 200; time.sleep(1.4); self.brake.pause = 0; return super().look(q)
 a.up_stock.clear(); a.trade_client = Waits(); a.up_buy_btn.invoke(); check(until(lambda: "It allows only so many questions in five minutes: going on in 3 min" in a.up_buy_note.cget("text"), 9), plan_says()); a.up_buy_btn.invoke(); until(lambda: False, 2)
-a.up_found.clear(); a.trade_client = Bazaar(); a.up_stock.clear(); site.answer = None; a._up_pick("Ring 1"); a.trade_client = site; find(); a.trade_client = Bazaar(); check(buy("8") and a.up_buy_plan["tried"] >= 3 + 2, ("what he found for one place counts, too", a.up_buy_plan["tried"]))
+a.up_found.clear(); a.trade_client = Bazaar(); a.up_stock.clear(); site.answer = None; a._up_pick("Ring 1"); a.trade_client = site; find(); a.trade_client = Bazaar(); check(buy("8") and a.up_buy_plan["tried"] == 3 + 1 + 2, ("what he found for one place counts, too", a.up_buy_plan["tried"]))
 a.trade_client = site
 
 # ---- he got it, and takes it off again
