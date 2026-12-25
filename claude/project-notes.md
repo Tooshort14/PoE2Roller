@@ -1075,7 +1075,7 @@ The budget plan (25 Dec 2026): so many Divine Orbs, what to buy with them and in
   without it, then with fewer good stats.
 - How that was chosen: seven ways to choose ten items, tried on the real lists of nine places of one character (about 650 items from pennies to 90 Divine; four markets drawn from them for
   each budget). Against the best of the seven each time: this one 99.5% for 10 Divine, 96% for 30, 99% for 100. The others are close, but each has a weak spot: the ten cheapest
-  92% for 100 Divine, ten from all over the list 96% for 10, no lowest price 95% for 30 and 100. Trying every item (about 130 questions) would bring nothing more for 10 Divine
+  92% for 100 Divine, ten from all over the list 96% for 10, no lowest price 95% for 30 and 100. Trying every item (about 80 questions) would bring nothing more for 10 Divine
   and about 8% more for 30 and 100.
 - A second look at dearer items (ten more from 5, 10, 25 or 50% of the money up, for four or eight places) brought 0 to 2% for 8 to 16 more questions: left out.
 - `shopping()`: always the move that brings the most for its price, also a better item in a place that has one; every place is looked at again with the others on
