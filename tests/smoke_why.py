@@ -92,6 +92,11 @@ check(B["changed"] == [["10% → 30% increased Movement Speed", 0.0, 0.0, ""]] a
 # a resistance he has more than enough of: it says why it does nothing
 ask("load", {"xml": U.wear(U.wear(own, "Boots", it("Cold Trail", "Rawhide Boots", "+150% to Cold Resistance")), "Belt", it("Cold Cord", "Linen Belt", "+150% to Cold Resistance"))}); E = W.answer(ask, {"slot": "Ring 1", "text": it("New Loop", "Topaz Ring", "+90 to maximum Life"), "dress": True})
 check(["+25% to Cold Resistance (you have enough)", 0.0, 0.0, ""] in E["gone"], (E["gone"], {k: v for k, v in E["now"].items() if "Cold" in k}))
+# copied in the game with its ranges: Path of Building keeps the base's own line as a range with a place in it. The page says the amount
+GAME = "Item Class: Rings\nRarity: Rare\nGame Loop\nSapphire Ring\n--------\nItem Level: 80\n--------\n{ Implicit Modifier — Elemental, Cold, Resistance }\n+28(20-30)% to Cold Resistance (implicit)\n--------\n{ Suffix Modifier \"of the Bear\" (Tier: 5) — Attribute }\n+23(21-24) to Strength\n"
+ask("load", {"xml": own}); G_ = W.answer(ask, {"slot": "Ring 1", "text": GAME, "dress": False}); check([x[0] for x in G_["new"]] == ["+23 to Strength"] and "+25% → +28% to Cold Resistance" in str(G_["changed"]) and "(20-30)" not in str(G_), (G_["new"], G_["changed"], G_["gone"]))
+odd = it("Odd Loop", "Sapphire Ring", "{range:0.5}+(40-60) to maximum Life", imp=["{range:0.6}+(20-30)% to Cold Resistance"]); ask("load", {"xml": U.wear(own, "Ring 1", odd)}); one = ask("slots", {})["slots"]["Ring 1"]["item"]
+check((one["own"], one["lines"]) == (["+26% to Cold Resistance"], ["+50 to maximum Life"]) and [x["line"] for x in ask("lines", {"slot": "Ring 1"})["lines"]] == ["+50 to maximum Life"], ("his own item in Path of Building, too", one["own"], one["lines"]))
 # a weapon for both hands: the line of the base says what else goes
 weapon = lambda name, base, *lines: it(name, base, *lines)
 ask("load", {"xml": U.wear(U.wear(own, "Weapon 1", weapon("Old Stick", "Withered Wand", "60% increased Spell Damage")), "Weapon 2", weapon("Old Orb", "Twig Focus", "50% increased Spell Damage", "+60 to maximum Energy Shield"))})
