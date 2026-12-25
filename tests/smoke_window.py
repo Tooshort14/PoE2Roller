@@ -118,6 +118,44 @@ for SCALE[0] in SCALES:
     for bar in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):       # a list that fits had a white one
         for state in ((), ("disabled",), ("active",)):
             ck(m.ttk.Style(app).lookup(bar, "background", state) in (m.FIELD, m.CARD, m.BORDER), (bar, state))
+    # Fast mode's speed: the slider is there while Fast mode is ticked, and does what the mouse and the keys say
+    app.geometry(f"{min(round(1300 * SCALE[0]), sw - 40)}x{min(round(940 * SCALE[0]), sh - 80)}")
+    app.tabs.select(next(i for i, p in enumerate(app.tabs._pages) if p["text"] == "Chaos spam"))
+    speed, box = app.vars["fast_speed"], app.speed_slider
+    app.vars["fast"].set(False)
+    wait(app)
+    ck(not box.winfo_ismapped() and speed.get() == 3, ("no slider without Fast mode", SCALE[0], speed.get()))
+    app.vars["max_chaos"].set(500)
+    app.vars["fast"].set(True)
+    settle(app, app.speed_row)
+    ck(on_it(app, app.speed_row) and on_it(app, box) and on_it(app, app.speed_note) and on_it(app, app.speed_word), ("the whole slider is on the page", SCALE[0]))
+    ck((app.speed_word["text"], app.speed_note["text"]) == ("3 orbs a second", "500 orbs in about 3 minutes (estimate)"), app.speed_note["text"])
+    wide, mid = box.winfo_width(), box.winfo_height() // 2
+    ck([box.at(x) for x in (0, wide // 2, wide)] == [1, 4, 7], ("the places", [box.at(x) for x in (0, wide // 2, wide)]))
+    seen = []
+    box.event_generate("<Button-1>", x=2, y=mid)
+    for x in range(0, wide + 30, 3):                              # dragged to the right, and past the end
+        box.event_generate("<B1-Motion>", x=x, y=mid)
+        app.update()
+        seen.append(speed.get())
+    ck(sorted(set(seen)) == list(range(1, 8)) and seen == sorted(seen), ("dragged through all places", seen))
+    ck(app.speed_word["text"] == "No limit" and "80 seconds" in app.speed_note["text"] and on_it(app, app.speed_note), app.speed_note["text"])
+    box.focus_force()
+    app.update()
+    for key, want in (("<Left>", 6), ("<Home>", 1), ("<Left>", 1), ("<Right>", 2), ("<End>", 7), ("<Right>", 7)):
+        box.event_generate(key)
+        app.update()
+        ck(speed.get() == want, ("the arrow keys", key, speed.get(), want))
+    for ev in ("<Button-4>", "<Button-5>", "<MouseWheel>"):
+        box.event_generate(ev, x=5, y=mid)
+        app.update()
+        ck(speed.get() == 7, ("the wheel scrolls the page, it doesn't change the speed", ev, speed.get()))
+    app.vars["max_chaos"].set(100000)                             # the longest line still fits
+    speed.set(1)
+    settle(app, app.speed_row)
+    ck("28 hours" in app.speed_note["text"] and on_it(app, app.speed_note), app.speed_note["text"])
+    speed.set(3)
+    app.vars["fast"].set(False)
     fam = app.affixes.family("Bows", "Prefix", "LocalPhysicalDamagePercent")
     for mode in ("chaos", "ta", "guide"):
         app.set_targets("Bows", [m.AX.Target(fam, ("T1", "T2"))], "Fanatic Bow")

@@ -96,7 +96,7 @@ class Screen:
         s.hits, s.stack, s.lag, s.deaf, s.blink, s.inventory, s.same, s.blind, s.short = set(hits), stack, lag or {}, set(deaf), blink, inventory, set(same), blind, short
         s.at, s.keys, s.held, s.used, s.lefts, s.shown, s.wait = (0, 0), set(), False, 0, 0, 0, []
         s.search, s.box, s.focus, s.gone_until, s.glow_until, s.lifted, s.events = "", "", False, 0, 0, False, at or {}
-        s.rolled_over = 0; s.searches = []; s.copies = 0; s.front = True
+        s.rolled_over = 0; s.times = []; s.searches = []; s.copies = 0; s.front = True
     def text(s, k=None):
         k = s.shown if k is None else k
         k = k - 1 if k in s.same else k
@@ -115,7 +115,7 @@ class Screen:
         if b == "right":
             s.held = s.at == ORB and s.stack > 0 and not s.held
             return
-        s.lefts += 1
+        s.lefts += 1; s.times.append(Clock.now)
         s.events.get(s.lefts, lambda: None)()
         if s.at != ITEM: return
         if s.held and s.lefts not in s.deaf:
@@ -262,6 +262,39 @@ goal = RX.Goal(RX.Search('"17\\d\\(170"'), lambda *x: None, a.extra.names, lambd
 goal.on = lambda t: type("On", (), {"blocked": lambda s: "", "can_finish": lambda *x: True})()
 a._cant_reach = lambda *x, **k: None
 check(run(Screen(hits=(14,)), targets=[goal]) == ("MATCH FOUND", 14, 14) and GAME.searches[-1] == '"17\\d\\(170"', (run.text, run.log, GAME.searches))
+# the Speed slider: never two orbs closer together than it says, whatever happens, and hardly slower than that
+def gaps(): return [b - c for c, b in zip(GAME.times, GAME.times[1:])]
+for speed in (1, 2, 3, 4, 5, 6):
+    gap = FM.gap(speed); check(abs(gap - 1 / speed) < 1e-9, (speed, gap))
+    check(run(Screen(hits=(33,)), gap=gap) == ("MATCH FOUND", 33, 33), (speed, run.text, run.log))
+    check(min(gaps()) >= gap - 1e-6, (speed, "orbs a second at most, yet", min(gaps())))
+    check(sorted(gaps())[len(gaps()) // 2] < gap + .06, (speed, "it isn't much slower either", sorted(gaps())[len(gaps()) // 2]))
+    for game in (dict(hits=(9,), lag={6: 1.2}), dict(hits=(9,), lag={6: 1.7}), dict(hits=(9,), deaf=(4, 7)), dict(hits=(9,), same=(3, 5)), dict(hits=(9,), blink=False)):
+        check(run(Screen(**game), gap=gap) == ("MATCH FOUND", 9, 9) and min(gaps()) >= gap - 1e-6, (speed, game, run.text, min(gaps())))
+for game in (dict(blind=True), dict(inventory=True)):                              # no Fast mode after all: the run goes on the normal way, no faster than the slider
+    check(run(Screen(hits=(9,), **game), gap=1) == ("MATCH FOUND", 9, 9) and min(gaps()) >= 1 - 1e-6, (game, run.text, min(gaps())))
+check(FM.gap(7) == 0 == FM.gap(99) and FM.gap(0) == 1, "all the way to the right: no limit")
+run(Screen(hits=(33,)), gap=0); check(sorted(gaps())[len(gaps()) // 2] < .16, ("no limit is as fast as before", sorted(gaps())[len(gaps()) // 2]))
+# F8, a pause and a hand on the mouse during the wait: not one click more
+def during(n, what):
+    """what happens .3 s after the n-th click, in the middle of the wait"""
+    due = []
+    def tick(real=Screen.tick):
+        real(GAME)
+        if due and Clock.now >= due[0]: due.clear(); what()
+    GAME_ = Screen(hits=(), at={n: lambda: due.append(Clock.now + .3)}); GAME_.tick = tick
+    return GAME_
+check(run(during(6, a.stop_event.set), gap=1)[0] == "STOPPED" and GAME.lefts == 6, ("stopped while it waits", GAME.lefts))
+def moved(): pg.moveTo(900, 500); GAME.moved_at = GAME.lefts, len(GAME.times)
+got = run(during(6, moved), gap=1, max_chaos=12); check(got[1:] == (12, 12) and GAME.moved_at[0] == 6, ("the mouse was moved while it waits: it looks again", got, run.text, run.log))
+real_wait, a._wait_if_paused = a._wait_if_paused, resume
+got = run(during(6, pause), gap=1, max_chaos=12); a._wait_if_paused = real_wait
+check(got[1:] == (12, 12) and GAME.paused_at == 6 and min(gaps()) >= 1 - 1e-6, ("paused while it waits", got, GAME.paused_at, min(gaps())))
+# how long the player's orbs take, in words
+for n, speed, want in ((500, 3, "500 orbs in about 3 minutes"), (500, 7, "500 orbs in about 80 seconds"), (1, 1, "1 orb in a few seconds"), (20, 2, "20 orbs in about 10 seconds"),
+                       (300, 1, "300 orbs in about 5 minutes"), (100000, 1, "100,000 orbs in about 28 hours"), (10000, 2, "10,000 orbs in about 1.5 hours")):
+    check(FM.how_long(n, speed) == want, (n, speed, FM.how_long(n, speed)))
+check([FM.speed_words(i) for i in (1, 3, 7)] == ["1 orb a second", "3 orbs a second", "No limit"], "the slider's words")
 # the craft log: orbs that weren't read count as used, but not as rolls (only hits would be read: the real odds would come out too good)
 a.clog.enabled = True; rolls = []
 a.clog.run = {"uses": 0}; real_roll = a.clog.roll
@@ -282,6 +315,11 @@ for on, dry, keys, want in ((False, False, [], False), (True, False, [], True), 
     a.vars["fast"].set(on); a.vars["keep_orb"].set(False); a.vars["dry_run"].set(dry); busy[:] = keys
     a._launch(); check(started["cfg"]["fast"] is want, (on, dry, keys, started["cfg"]["fast"]))
     if want: check(started["cfg"]["keep_orb"], "Fast mode holds the orb")
+    check(started["cfg"].get("gap", 0) == (1 / 3 if want else 0), ("3 orbs a second to start with, and only Fast mode has a limit", started["cfg"].get("gap")))
+check(m.DEFAULTS["fast_speed"] == 3, "nobody gets the highest speed by accident")
+for speed, gap in ((1, 1), (6, 1 / 6), (7, 0), (0, 1), (50, 0)):
+    a.vars["fast_speed"].set(speed); a.vars["fast"].set(True); a.vars["dry_run"].set(False); busy[:] = []; a._launch(); check(started["cfg"]["gap"] == gap, (speed, started["cfg"]["gap"]))
+a.vars["fast_speed"].set(3)
 # a skill slot on Shift can be empty, and the game's file doesn't say so: the player can. A dodge on Shift is never empty
 slot, dodge = ("Use Bound Skill 4", "Shift"), ("Dodge/Sprint", "Shift")
 check(m.KY.slots([slot, dodge]) == [slot], m.KY.slots([slot, dodge]))

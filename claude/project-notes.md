@@ -971,6 +971,10 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   to players who have one there. The owner took Bone Cage off his Shift slot for this.
 - Craft log: orbs that weren't read count as used (`clog.unread`), but not as rolls: only the hits are read, and the odds seen would come out too good.
 - Off by default, with "Higher ban risk" under it. Full only, Windows only.
+- **Speed slider** (0.22.0, owner's idea, 24 Dec 2026: "whoever wants to run at whatever speed"; a hunch, no player's report): `fast_speed` 1 to 6 orbs a second at
+  most, 7 = no limit; starts at 3 for everyone. `_pace` waits before every click that uses an orb, also when Fast mode gives up and the run goes on the normal way,
+  and after a wait it looks at the item again. A fixed gap, no random parts. The owner didn't want the app to slow down by itself when the game lags ("just the
+  slider"), nor a slider for the normal mode. Where the game's "performing too many actions too fast" starts isn't known.
 - Not tried in the game: a stop on a hit at full speed in the finished app (its last run had none), runs of hundreds of orbs, other resolutions, HDR, full screen
   without borders off, a slow server.
 

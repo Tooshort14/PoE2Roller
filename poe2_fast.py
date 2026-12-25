@@ -18,6 +18,29 @@ _BRIGHT = bytes(1 if i > 110 else 0 for i in range(256))
 _HIGH, _LOW = bytes(1 if i >= 150 else 0 for i in range(256)), bytes(1 if i <= 100 else 0 for i in range(256))
 
 
+# ---------------------------------------------------------------- the speed the player picked
+NO_LIMIT = 7                  # the slider's last place. Before it: that many orbs a second at most
+ORB, READ = .13, .5           # seconds: an orb as fast as the game answers (measured), reading the item (about)
+
+
+def gap(speed):
+    """Seconds from one orb to the next, at least."""
+    return 0 if speed >= NO_LIMIT else 1 / max(1, speed)
+
+
+def speed_words(speed):
+    return "No limit" if speed >= NO_LIMIT else "1 orb a second" if speed <= 1 else f"{speed} orbs a second"
+
+
+def how_long(orbs, speed):
+    """What all the player's orbs take: an estimate, for a game that answers quickly."""
+    t = orbs * max(gap(speed), ORB) + orbs // EVERY * READ
+    half = round(t / 1800) / 2
+    return f"{orbs:,} orb{'' if orbs == 1 else 's'} in " + (
+        "a few seconds" if t < 8 else f"about {round(t / 10) * 10} seconds" if t < 90 else f"about {t / 60:.0f} minutes" if t < 3600 else
+        f"about {half:g} hour{'' if half == 1 else 's'}" if half < 10 else f"about {t / 3600:.0f} hours")
+
+
 # ---------------------------------------------------------------- the search
 def _word(name):
     return re.escape(name.lower()).replace("\\ ", " ").replace("\\'", "'").replace("\\-", "-")

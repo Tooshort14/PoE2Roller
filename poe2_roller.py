@@ -95,7 +95,7 @@ except Exception as _e:          # pragma: no cover - depends on the PC
 APP_NAME = "Rolls of Exile Safe" if SAFE else "Rolls of Exile"
 TAGLINE = "Your crafting buddy for PoE2."
 FORMERLY = "Formerly PoE2 Roller"           # shown for a few releases after the rename (2026-12-20)
-APP_VERSION = "0.21.1"
+APP_VERSION = "0.22.0"
 IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform.startswith("win")
 COPY_KEYS = ("command", "alt", "c") if IS_MAC else ("ctrl", "alt", "c")   # PoE2's advanced item copy
@@ -370,6 +370,7 @@ DEFAULTS = {
     "stall_limit": 3,                # stop after this many uses in a row change nothing
     "shift_empty": False,            # the player says that his skill slot on Shift is empty: the game's file only tells the key
     "fast": False,                   # Chaos spam: the stash search's light says when an orb hit, see poe2_fast
+    "fast_speed": 3,                 # Fast mode: orbs a second at most, 1 to 6; 7 = no limit (poe2_fast.gap)
     "keep_orb": False,               # Chaos spam: one right-click, then hold Shift so that the orb stays on the cursor
     "aim_ms": 30,                    # wait before each click: the mouse has to rest on the orb or item
     "action_ms": 120,                # wait after each click ...
@@ -813,6 +814,55 @@ class InfoIcon(tk.Canvas):
             self.itemconfigure(self._oval, outline=color)
             self.itemconfigure(self._txt, fill=color)
         except Exception:
+            pass
+
+
+class Slider(tk.Canvas):
+    """A slider with a dot for each place, for a tk.IntVar: click, drag, or the arrow keys. The mouse wheel scrolls the page, as over every field."""
+
+    def __init__(self, parent, var, lo, hi, bg=CARD, width=280):
+        s = ui_scale(parent)
+        super().__init__(parent, width=round(width * s), height=round(24 * s), bg=bg, highlightthickness=1, highlightbackground=bg,
+                         highlightcolor=ACCENT, cursor="hand2", takefocus=1)
+        self.s, self.var, self.lo, self.hi = s, var, lo, hi
+        for ev in ("<Button-1>", "<B1-Motion>"):
+            self.bind(ev, lambda e: (self.focus_set(), self.pick(self.at(e.x))))
+        for key, step in (("<Left>", -1), ("<Down>", -1), ("<Right>", 1), ("<Up>", 1), ("<Home>", lo - hi), ("<End>", hi - lo)):
+            self.bind(key, lambda e, d=step: self.pick(self.value() + d))
+        self.bind("<Configure>", lambda e: self.draw())
+        var.trace_add("write", lambda *a: self.draw())
+        self.draw()
+
+    def value(self):
+        try:
+            return max(self.lo, min(self.hi, int(self.var.get())))
+        except Exception:
+            return self.lo
+
+    def pick(self, v):
+        v = max(self.lo, min(self.hi, v))
+        if v != self.value():
+            self.var.set(v)
+
+    def _x(self, v):
+        edge, w = 11 * self.s, max(self.winfo_width(), 40)
+        return edge + (v - self.lo) * (w - 2 * edge) / (self.hi - self.lo)
+
+    def at(self, x):
+        """The place next to this point."""
+        return min(range(self.lo, self.hi + 1), key=lambda v: abs(self._x(v) - x))
+
+    def draw(self):
+        try:
+            now, s = self.value(), self.s
+            y = max(self.winfo_height(), 10) / 2
+            self.delete("all")
+            for end, color in ((self.hi, BORDER), (now, ACCENT)):
+                self.create_line(self._x(self.lo), y, self._x(end), y, fill=color, width=round(5 * s), capstyle="round")
+            for v in range(self.lo, self.hi + 1):
+                self.create_oval(self._x(v) - 2 * s, y - 2 * s, self._x(v) + 2 * s, y + 2 * s, fill=BG if v < now else MUTED, width=0)
+            self.create_oval(self._x(now) - 8 * s, y - 8 * s, self._x(now) + 8 * s, y + 8 * s, fill=ACCENT, outline=BG, width=round(2 * s))
+        except Exception:                            # the window is closing
             pass
 
 
@@ -2128,14 +2178,31 @@ class App(tk.Tk):
                text="Keep the orb in hand (hold Shift)",
                variable=self.vars["keep_orb"]).grid(row=5, column=0, columnspan=7, sticky="w", pady=(6, 0))
         tipped(f2, ttk.Checkbutton, "The game's own stash search finds the hit. The app types a search for your stats, holds the orb with Shift, "
-                                    "and uses orb after orb: about 0.13 seconds each instead of 0.8. It reads the item when it lights up, and once "
+                                    "and uses orb after orb: up to about 7 a second instead of 1. It reads the item when it lights up, and once "
                                     f"every {FM.EVERY} orbs. The item has to be in your stash: a normal tab, or the big slot in the middle of the "
                                     "Currency tab. In your inventory nothing lights up. When the app can't see the light, the run goes on the "
                                     "normal way and tells you why. Clicking this fast is easier for GGG to notice than the normal way.",
-               text="Fast mode (about 6 times faster)",
+               text="Fast mode (up to 6 times faster)",
                variable=self.vars["fast"]).grid(row=6, column=0, columnspan=7, sticky="w", pady=(6, 0))
         tk.Label(f2, text="Higher ban risk. The item has to be in your stash.", bg=CARD, fg=ACCENT,
                  font=("Segoe UI", 9)).grid(row=7, column=0, columnspan=7, sticky="w", padx=(24, 0))
+        self.speed_row = sp = tk.Frame(f2, bg=CARD)
+        top = tk.Frame(sp, bg=CARD)
+        top.pack(fill="x")
+        ttk.Label(top, text="Speed", style="TLabel").pack(side="left")
+        InfoIcon(top, "The most Fast mode uses in a second. A slow game or connection makes it slower, never faster. The game can throw you out for "
+                      "\"performing too many actions too fast\", and nobody outside GGG knows where that starts: slower is safer. All the way to the right "
+                      "there is no limit: the next orb goes as soon as the new roll shows, about 7 a second on the PC where it was measured. A change "
+                      "counts from the next start.").pack(side="left", padx=(6, 0))
+        self.speed_word = tk.Label(top, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10))
+        self.speed_word.pack(side="right")
+        self.speed_slider = Slider(sp, self.vars["fast_speed"], 1, FM.NO_LIMIT)
+        self.speed_slider.pack(fill="x", pady=(2, 0))
+        self.speed_note = tk.Label(sp, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w")
+        self.speed_note.pack(fill="x")
+        for k in ("fast", "fast_speed", "max_chaos"):
+            self.vars[k].trace_add("write", lambda *a: self._speed_show())
+        self._speed_show()
         self.shift_row = tipped(f2, ttk.Checkbutton, "In the game, a skill slot is on your Shift key. With a skill in it, holding Shift would use the skill "
                                                      "and close your stash, so the app doesn't hold Shift. The game doesn't tell the app whether the "
                                                      "slot is empty. If it is, tick this.",
@@ -12978,6 +13045,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             busy = [b for b in busy if b not in KY.slots(busy)]
         cfg["keep_orb"] = cfg["keep_orb"] and not busy
         cfg["fast"] = cfg["fast"] and cfg["keep_orb"]
+        cfg["gap"] = FM.gap(self._num("fast_speed", 1, FM.NO_LIMIT)) if cfg["fast"] else 0
         self.stop_event.clear()
         self.pause_event.clear()
         self.used = 0
@@ -13012,7 +13080,17 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         """Shows the "slot is empty" switch to players who have a skill slot on Shift."""
         row = self.__dict__.get("shift_row")
         if row is not None and busy and KY.slots(busy):
-            row.grid(row=8, column=0, columnspan=7, sticky="w", pady=(6, 0))
+            row.grid(row=9, column=0, columnspan=7, sticky="w", pady=(6, 0))
+
+    def _speed_show(self):
+        """Fast mode's speed: only on the page while Fast mode is ticked, and what the player's orbs take with it."""
+        if not self.vars["fast"].get():
+            self.speed_row.grid_remove()
+            return
+        speed = self._num("fast_speed", 1, FM.NO_LIMIT)
+        self.speed_word.config(text=FM.speed_words(speed))
+        self.speed_note.config(text=FM.how_long(self._num("max_chaos", 1, 100000), speed) + " (estimate)")
+        self.speed_row.grid(row=8, column=0, columnspan=7, sticky="ew", padx=(24, 0), pady=(8, 0))
 
     def stop(self):
         if self._countdown_job:
@@ -13159,6 +13237,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if self.stop_event.is_set():
                 raise _Stopped()
             time.sleep(0.01)
+
+    def _pace(self, cfg):
+        """Fast mode's speed limit, before every click that uses an orb: the one before is at least cfg["gap"] seconds old then. True: it had to wait."""
+        left = self.__dict__.get("_orb_time", 0) + cfg.get("gap", 0) - time.perf_counter()
+        if left <= 0:
+            return False
+        self._sleep(1000 * left + 1)
+        return True
 
     def _hold_orb(self):
         """Hold Shift after the right-click on an orb: the game keeps it on the cursor, every left-click on the item uses one, the
@@ -13555,10 +13641,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     cfg["shift_works"] = True
         pyautogui.moveTo(cfg["item_x"], cfg["item_y"])
         self._sleep(cfg.get("aim_ms", 30))
+        self._pace(cfg)
         if not cfg["dry_run"]:
             if self.__dict__.get("_orb_held"):
                 self._hold_orb()                      # again: had the player tapped Shift, this click would pick the item up
             pyautogui.click(button="left")
+            self._orb_time = time.perf_counter()
             self._in_hand = "maybe"                   # until the item shows a new roll: the game can miss the click
 
     def _without_shift(self, cfg):
@@ -13762,7 +13850,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except LookupError as e:
             return off(str(e))
         fast.rect = rect
-        self.q.put(("log", "Fast mode is on: the app reads the item when the stash search lights it up, and once every "
+        most = f", at most {round(1 / cfg['gap'])} orb{'' if cfg['gap'] == 1 else 's'} a second" if cfg.get("gap") else ", with no speed limit"
+        self.q.put(("log", f"Fast mode is on{most}: the app reads the item when the stash search lights it up, and once every "
                            f"{FM.EVERY} orbs. Leave the search box alone until the run is over.", GREEN))
         return fast
 
@@ -13800,6 +13889,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             text, light = fast.look()
             while n < most:
                 alive()
+                if light == "grey" and n < FM.EVERY and not self.pause_event.is_set() and self._pace(cfg):
+                    light = fast.look()[1]            # it waited: is everything still as it was?
                 if self.pause_event.is_set():
                     return n, "pause"
                 if light != "grey" or not fast.there(text) or tuple(pyautogui.position()) != (x, y):
@@ -13812,6 +13903,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 self._orb_at, self._item_at = at, (x, y, cfg.get("aim_ms", 30), cfg["action_ms"], cfg.get("action_max", 0))
                 self._hold_orb()                      # again: had the player tapped Shift, this click would pick the item up
                 pyautogui.click(button="left")
+                self._orb_time = time.perf_counter()
                 self._in_hand = "maybe"
                 got = fast.next_roll(text, time.perf_counter, cfg.get("verify_ms", 1500) / 1000, alive)
                 if not got:
