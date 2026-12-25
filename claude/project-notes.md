@@ -988,3 +988,27 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 Whispers, seller names and item titles come from strangers. They are data, never part of a program: `poe2_alerts.ps_text` hands them to PowerShell as base64
 (it also ends a text at curly quotes, so doubling ' wasn't enough: 0.10.0 to 0.21.0), `mac_note` gives them to osascript as arguments, and Discord messages go
 out with `allowed_mentions` empty. `tests/smoke_v010.py` checks it, with the real PowerShell when it runs on Windows (the release build does).
+
+## Upgrades page (planned, 24 Dec 2026, owner's idea; design shown, nothing built yet)
+
+Owner: load the guide's PoB and the player's own character, say what to upgrade and which stats to go for, never lose a stat the build has to have (his
+example: a ring's 6 Strength), use the same information for trade searches, and let the player price the craft of the suggested item.
+
+His answers (one card at a time):
+1. Goal: the best next step for the player's own character, with the guide as the end goal. Not a copy of the guide's item.
+2. Own gear: the build file Path of Building 2 saves after an import (the app reads it and notices a new save); a pasted code works too. GGG takes no new apps, so
+   ours can't log in, and Path of Building's own import must not be started by us (its issue #2928).
+3. Needed stats: found by the app, always asked for in suggestions and searches; a clearly better item without them is shown below with the fix. The player can
+   lock more stats or take some off.
+4. Trade: only on a click. About 20 fitting items are read (1 search, 2 fetches), tried on the build and ranked by gain for the price. This is his OK for these searches.
+5. On top: a budget plan (after the basics) and the progress to the guide. Gems and passives: idea list.
+
+Tried in throwaway scripts on a real Titan guide and a weaker copy of it that I made up:
+- What a slot has to keep = the numbers with the slot empty against what the build needs: Str/Dex/Int against ReqStr/ReqDex/ReqInt, Missing<Fire|Cold|Lightning>Resist,
+  SpiritUnreserved. It gives amounts ("at least 6 Strength"), not the old item's lines. All 10 slots: 0.4 s. 7 of the guide's 10 items would have broken the copy.
+- A good rare for a slot: the needed stats at the lowest tier that covers them, then the best stats one by one at the third best tier, up to five: 13 s for nine slots
+  one question at a time (`worth` first would be quicker). Gains there put the slots in order.
+- The fix: SwitchAttributeNode on attribute passives (+5 each) that aren't needed; costs Gold (maxroll, 11 Dec 2026: attribute passives refund at half price).
+- A set of items at once: worn for real and calculated, 0.7 s each as first tried, so a plan needs about 40 s; to be made quicker.
+Found on the way: poe2_engine.warnings asks for FireResistMax, which Path of Building doesn't give, so it always counts from 75%: a build with a higher maximum gets no
+warning until it falls below 75%, and the amount is too small. Missing<...>Resist is the right number.
