@@ -39,6 +39,26 @@ def size(window, wide, high):
         time.sleep(0.02)
 
 
+def until(window, done, seconds):
+    """Lets the window work until done() is true. As update() does, but it looks at least every 0.3 s: on Windows update() comes back only when nothing at
+    all is left to do, and what was true for a second in between is gone by then."""
+    end = time.time() + seconds
+    while time.time() < end and not done():
+        look = time.time() + 0.3
+        while time.time() < look and window.tk.dooneevent(2):                # 2: don't wait for one (_tkinter.DONT_WAIT)
+            pass
+        time.sleep(0.005)
+    return done()
+
+
+def click(w):
+    """A left click on it, once it is on the screen: a widget that was only just made isn't there yet, and Tk drops a click on it without a word."""
+    w.update_idletasks()
+    if not w.winfo_ismapped():
+        raise RuntimeError(f"not on the screen: {w.winfo_class()} {w}")
+    w.event_generate("<Button-1>")
+
+
 def cut_off(box):
     """The texts in it that don't get the room they need, or aren't shown at all for lack of it."""
     out = []

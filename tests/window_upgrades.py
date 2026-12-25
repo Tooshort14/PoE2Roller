@@ -5,13 +5,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("POE2ROLLER_EDITION", "safe")
 sys.path.insert(0, ROOT); sys.dont_write_bytecode = True
 def check(ok, what):
-    if not ok:
-        print("FAILED:", what, flush=True); os._exit(1)
+    if not ok:                                                     # it may have run on a machine far away: all there is to know
+        now = {k: getattr(a, k, None) for k in ("up_state", "up_sel", "why_open", "up_after", "up_trading", "up_line", "en_label")} if "a" in globals() else ""
+        log = open(m.ERROR_LOG, encoding="utf-8").read()[-1500:] if "m" in globals() and os.path.exists(m.ERROR_LOG) else "no errors"
+        print("LAST:", *(told[-14:] if "told" in globals() else ()), sep="\n   ")
+        print(f"FAILED at line {sys._getframe(1).f_lineno} (from {sys._getframe(1).f_back.f_lineno if sys._getframe(1).f_back else 0}):", what, "\nNOW:", now, a.vars["up_keep"].get() if now else "", "\nLOG:", log, flush=True); os._exit(1)
 import urllib.request
 def no_net(*a, **k): raise OSError("no network in the tests")
 urllib.request.urlopen = no_net
 import poe2_build as BD, poe2_engine as EN, poe2_trade as TR, poe2_upgrades as U
 import poe2_roller as m
+import own_screen
 from own_screen import cut_off, larger_text, shot, size
 DIR, AGAIN = sys.argv[1], len(sys.argv) > 2
 m.DATA_DIR = DIR; m.CONFIG_FILE = os.path.join(DIR, "c.json"); m.ERROR_LOG = os.path.join(DIR, "errors.log")
@@ -57,18 +61,18 @@ class Route:                                                       # what the ro
 goals_asked = []
 
 larger_text(m.tk); a = m.App(); size(a, 1300, 940)
-def until(done, s=90):
-    t = time.time()
-    while time.time() - t < s and not done():
-        a.update(); time.sleep(0.01)
-    return done()
+until = lambda done, s=90: own_screen.until(a, done, s)
 words = lambda w: " ".join([str(w.cget("text"))] if w.winfo_class() in ("Label", "TLabel", "TButton") else []) + " ".join(words(c) for c in w.winfo_children())
 def buttons(w): return ([w] if w.winfo_class() == "TButton" else []) + [b for c in w.winfo_children() for b in buttons(c)]
 def button(w, text): return next(b for b in buttons(w) if b.cget("text") == text)
 def label(w, text): return ([w] if w.winfo_class() == "Label" and str(w.cget("text")) == text else []) + [x for c in w.winfo_children() for x in label(c, text)]
-def click(w): w.event_generate("<Button-1>"); a.update()
+told = []                                                          # what happened last, for a check that fails far away
+def click(w):
+    said_, was = str(w.cget("text"))[:40], (a.vars["up_keep"].get(), sorted(map(str, a.why_open)))
+    own_screen.click(w); now = (a.vars["up_keep"].get(), sorted(map(str, a.why_open))); told.append(("click", said_, "changed" if now != was else "NOTHING", a.up_state)); a.update()
 def every(w): return [w] + [x for c in w.winfo_children() for x in every(c)]
 page = {p["text"]: i for i, p in enumerate(a.tabs._pages)}
+a.vars["up_keep"].trace_add("write", lambda *x: told.append(("up_keep", a.vars["up_keep"].get(), " < ".join(f"{f.name}:{f.lineno}" for f in reversed(__import__("traceback").extract_stack()[-7:-1])))))
 site = a.trade_client = Site(); a._trade_index = TR.StatIndex(STATS); a._league_now = lambda: "Test"
 def route(goal, pool, cls, **k):
     goals_asked.append([(n, len(w)) for n, w in goal.groups]); k["progress"](1, 2); time.sleep(0.4); return {"cheapest": Route()}
@@ -200,7 +204,7 @@ for i, row in enumerate(todo):
     check(abs(one["damage"] - d) < 1e-6 and abs(one["survivability"] - s) < 1e-6 and "An example of a good one, with middle rolls." in words(a.up_list), ("what the list says for a good rare", row["slot"], one["damage"], d)); click(arrows(a.up_list)[i]); check("YOUR NUMBERS" not in words(a.up_list), "closed")
 site.answer = [entry(1, "Thin Loop", *FIT, "Adds 5 to 50 Lightning damage to Spells", "40% increased Lightning Damage")]; find(); click(arrows(a.up_sale_box)[0]); check(until(lambda: "GONE" in words(a.up_sale_box)) and "+40 to maximum Life" in words(a.up_sale_box).split("GONE")[1], words(a.up_sale_box))
 shot(a, "upgrades_keep", a.up_sale_box)
-click(arrows(a.up_list)[0]); check(until(lambda: "YOUR NUMBERS" in words(a.up_list)), ""); n = len(site.asked); places = len(arrows(a.up_list)); button(a.up_sale_box, "Keep it").invoke(); a.update()
+click(arrows(a.up_list)[0]); check(until(lambda: "YOUR NUMBERS" in words(a.up_list)), ""); n = len(site.asked); places = len(arrows(a.up_list)); button(a.up_sale_box, "Keep it").invoke(); a.update_idletasks()
 check(json.loads(v["up_keep"].get()) == {"Ring 1": ["+40 to maximum Life"]} == a.up_after, (v["up_keep"].get(), a.up_after))
 check(a.up_state != "done" and a.up_card.winfo_ismapped() and a.up_sale.winfo_ismapped() and len(arrows(a.up_list)) == places and "Good as it is" in words(a.up_list) and str(a.up_find_btn.cget("state")) == str(a.up_craft_btn.cget("state")) == "disabled",
       ("while it works everything out again, what was there stays on the page", a.up_state, len(arrows(a.up_list)), places, words(a.up_list)))
@@ -256,7 +260,7 @@ a.up_lean, a.trade_client = 0, Strict(); n = len(site.asked); check("Good Loop" 
 a.up_lean, a.trade_client, site.answer = 0, site, None
 class Slow(Site):                                                   # he changes his mind while the site is thinking
     def look(self, q): time.sleep(0.6); return []
-a.trade_client = Slow(); a._up_find(); a.update(); a._up_set_weight("damage"); check(until(lambda: not a.up_trading) and done() and "Asking" not in a.up_sale_note.cget("text"), a.up_sale_note.cget("text")); a._up_set_weight("both"); check(done(), "")
+a.trade_client = Slow(); a._up_find(); a.update_idletasks(); a._up_set_weight("damage"); check(until(lambda: not a.up_trading) and done() and "Asking" not in a.up_sale_note.cget("text"), a.up_sale_note.cget("text")); a._up_set_weight("both"); check(done(), "")
 class Tired(Site):                                                  # the last search is one too many: what was found before counts
     def look(self, q):
         if "pseudo.pseudo_total_intelligence" not in json.dumps(q): raise TR.RateLimited("later")

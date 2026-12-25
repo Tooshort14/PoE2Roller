@@ -11,16 +11,13 @@ ring = lambda *mods, base="Topaz Ring": ("Item Class: Rings\nRarity: Rare\nDoom 
                                          + "\n".join('{ Prefix Modifier "X" (Tier: 1) — Life }\n' + m for m in mods) + "\n")
 import tempfile
 import poe2_roller as m
+import own_screen
 from own_screen import cut_off, larger_text, shot, size
 if m.INPUT_ERROR:
     print("no pynput"); sys.exit(0)
 m.DATA_DIR = tempfile.mkdtemp(); m.CONFIG_FILE = os.path.join(m.DATA_DIR, "c.json"); m.ERROR_LOG = os.path.join(m.DATA_DIR, "errors.log")
 larger_text(m.tk); a = m.App(); a._save_config = lambda **k: None
-def until(done, s=60):
-    t = time.time()
-    while time.time() - t < s and not done():
-        a.update(); time.sleep(0.01)
-    return done()
+until = lambda done, s=60: own_screen.until(a, done, s)
 words = lambda w: " ".join([str(w.cget("text"))] if w.winfo_class() == "Label" else []) + " ".join(words(c) for c in w.winfo_children())
 page = {p["text"]: i for i, p in enumerate(a.tabs._pages)}
 a.vars["check_updates"].set(False) if "check_updates" in a.vars else None
@@ -38,10 +35,10 @@ check(until(lambda: "Survivability" in words(a.en_box)) and "Ring 2" in words(a.
 def arrows(box): return [w for w in every(box) if w.winfo_class() == "Label" and str(w.cget("text")) in ("▸", "▾")]
 def every(w): return [w] + [x for c in w.winfo_children() for x in every(c)]
 one = arrows(a.en_box); check([str(w.cget("text")) for w in one] == ["▸"] * 2 and "NEW" not in words(a.en_box), ("one for each ring, closed", words(a.en_box)))
-one[0].event_generate("<Button-1>"); check(until(lambda: "NEW" in words(a.en_box)) and [str(w.cget("text")) for w in arrows(a.en_box)] == ["▾", "▸"], words(a.en_box))
+own_screen.click(one[0]); check(until(lambda: "NEW" in words(a.en_box)) and [str(w.cget("text")) for w in arrows(a.en_box)] == ["▾", "▸"], words(a.en_box))
 said = words(a.en_box); check("to maximum Life" in said and "to Lightning Resistance" in said and "Each stat is counted on its own" in said and "Keep it" not in said and "YOUR NUMBERS" not in said, ("the numbers stand above it already, and there is nothing to keep here", said))
-arrows(a.en_box)[0].event_generate("<Button-1>"); a.update(); check("NEW" not in words(a.en_box) and [str(w.cget("text")) for w in arrows(a.en_box)] == ["▸"] * 2, "closed again")
-arrows(a.en_box)[1].event_generate("<Button-1>"); check(until(lambda: "GONE" in words(a.en_box)), ("the other ring has something to lose", words(a.en_box)))
+own_screen.click(arrows(a.en_box)[0]); a.update(); check("NEW" not in words(a.en_box) and [str(w.cget("text")) for w in arrows(a.en_box)] == ["▸"] * 2, "closed again")
+own_screen.click(arrows(a.en_box)[1]); check(until(lambda: "GONE" in words(a.en_box)), ("the other ring has something to lose", words(a.en_box)))
 shot(a, "build_arrow", a.en_box)
 for wide in (1240, 1300): size(a, wide, 940); check("GONE" in words(a.en_box) and not cut_off(a.en_box), (f"cut off in a window {wide} wide", cut_off(a.en_box)))
 m.pyperclip.copy("hello"); a._en_clip(); check("isn't an item" in words(a.en_box), words(a.en_box))
@@ -57,7 +54,7 @@ for _ in range(2):
 check(seen[0] == seen[1] and a.en_label == "Spark (2)" and "is ready. It gives the same numbers" in a.en_note.cget("text"), ("the first answer is for that skill, too", seen, a.en_label, a.en_note.cget("text"))); top.destroy()
 check(until(lambda: a.en_skill.get().startswith("Spark (2)")), a.en_skill.get())
 m.pyperclip.copy(ring("40% increased Lightning Damage")); a._en_clip(); check(until(lambda: "Survivability" in words(a.en_box)), ""); a.check_text(ring("40% increased Lightning Damage"), popup=False); check(until(lambda: "Survivability" in words(a.vs_calc)), "")
-was = words(a.en_box); arrows(a.en_box)[0].event_generate("<Button-1>"); check(until(lambda: "NEW" in words(a.en_box)), "")
+was = words(a.en_box); own_screen.click(arrows(a.en_box)[0]); check(until(lambda: "NEW" in words(a.en_box)), "")
 a._en_use("Spark"); check(until(lambda: a.en_skill.get().startswith("Spark  ") and "NEW" in words(a.en_box)) and until(lambda: "Survivability" in words(a.vs_calc)), ("taken by the Upgrades page: the list goes along", a.en_skill.get(), words(a.en_box)))
 now_, all_ = a.en_now, [x for k, x in a.why_got.items() if k[1] == "Spark" and x]; check(all_ and all(x["now"] == now_ for x in all_) and all(f"{m.EN.percent(x['damage'])}" in words(a.en_box) for x in all_), ("and the item that's shown: its total and what's behind the arrow", words(a.en_box)))
 BARE = m.UG.wear(NEW, "Ring 1", "Rarity: RARE\nThin Loop\nSapphire Ring\nItem Level: 80\nImplicits: 0\n+5 to maximum Life"); before = words(a.vs_calc), words(a.en_box); check(a.vs_card.winfo_manager() == "grid" and "Thin Loop" not in a.vs_title.cget("text"), "")
