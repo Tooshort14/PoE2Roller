@@ -321,7 +321,10 @@ Checked 22 Dec 2026.
 - 75% counts unless something raises the maximum, and never more than 90% (Path of Building 2 0.27.0: Data.lua, MaxResistCap; -200% is the floor).
 - What raises it (the same version's data, and the app's mod data for item level 82): shields of all kinds (+1 to 3% to one maximum, or +1 to 2% to all three
   elemental ones), jewels (+1%), Soul Core of Puhuarte in gloves (+2% fire), passives such as Unnatural Resilience, Molten Carapace and Crystalline Resistance. Smith of
-  Kitava's Forged in Flame gives cold and lightning what fire gets; Acolyte of Chayula has +10% to maximum chaos resistance.
+  Kitava's Forged in Flame gives cold and lightning what the maximum of fire gets, and Coal Stoker half of the fire resistance itself (tree 1.0); Acolyte of Chayula has
+  +10% to maximum chaos resistance.
+- Trade site: a highest price without a currency counts in Exalted Orbs, whatever the seller asks for (Path of Building 2 0.27.0, TradeQueryGenerator.lua: "Exalted Orb
+  Equivalent" is the choice that names none).
 - An attribute passive gives +5 to Strength, Dexterity or Intelligence and can be changed later for Gold (maxroll.gg, 11 Dec 2026: at half the usual price).
 
 ## Sources

@@ -434,15 +434,22 @@ class TradeClient:
                 out.append((lst.get("price"), (lst.get("account") or {}).get("name") or "?", lines))
         return res.get("total", len(ids)), out
 
+    def search(self, query, league):
+        """(total listings, the ids of the first 100, the search's own id for fetch)"""
+        res = self._req(f"{TRADE_API}/search/poe2/{urllib.parse.quote(league)}", query)
+        ids = res.get("result") or []
+        return res.get("total", len(ids)), ids, res.get("id", "")
+
+    def fetch(self, ids, search):
+        """The site's own answer for up to ten listings of a search."""
+        got = self._req(f"{TRADE_API}/fetch/{','.join(ids[:10])}?query={search}&realm=poe2")
+        return [it for it in got.get("result") or [] if it]
+
     def entries(self, query, league, n=20):
         """(total listings, the site's own answer for the first n): the Upgrades page puts whole items on the player's build."""
-        lg = urllib.parse.quote(league)
-        res = self._req(f"{TRADE_API}/search/poe2/{lg}", query)
-        ids, out = (res.get("result") or [])[:n], []
-        for i in range(0, len(ids), 10):
-            got = self._req(f"{TRADE_API}/fetch/{','.join(ids[i:i + 10])}?query={res.get('id', '')}&realm=poe2")
-            out += [it for it in got.get("result") or [] if it]
-        return res.get("total", len(ids)), out
+        total, ids, which = self.search(query, league)
+        ids = ids[:n]
+        return total, [it for i in range(0, len(ids), 10) for it in self.fetch(ids[i:i + 10], which)]
 
     def prices(self, query, league, n=10):
         """(total listings, [price dicts]): the cheapest copy of each of the first n sellers, so a summary of them

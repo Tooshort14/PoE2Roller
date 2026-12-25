@@ -30,7 +30,8 @@ check(EN.warnings(now, now) == [] and EN.warnings(dict(now, FireResist=20), dict
 hot = {"FireResist": 82, "MissingFireResist": 0, "FireResistTotal": 100, "ChaosResist": 60, "MissingChaosResist": 15, "Str": 210, "ReqStr": 90, "SpiritUnreserved": 40}
 less = dict(hot, FireResist=78, MissingFireResist=0, FireResistTotal=95)
 check(EN.highest(hot, "Fire") == 82 and EN.highest(hot, "Chaos") == 75, "the build's own maximum")
-check(EN.warnings(hot, less) == [] and EN.warnings(hot, less, {"Fire": 82}) == ["Your fire resistance falls to 78% (4% under your goal)."], (EN.warnings(hot, less), EN.warnings(hot, less, {"Fire": 82})))
+check(EN.warnings(hot, less) == ["Your fire resistance falls from 82% to 78%: its maximum gets lower."] and EN.warnings(hot, less, {"Fire": 82}) == ["Your fire resistance falls to 78% (4% under your goal)."], (EN.warnings(hot, less), EN.warnings(hot, less, {"Fire": 82})))
+check(EN.warnings(hot, less, {"Fire": 75}) == [] and EN.warnings(less, hot) == [] and EN.warnings(dict(hot, FireResist=60, MissingFireResist=22), dict(hot, FireResist=60, MissingFireResist=15)) == [], "75% is enough for him, a higher one, or a maximum he doesn't reach anyway")
 check(EN.warnings(hot, dict(hot, FireResistTotal=90), {"spare": 15}) == ["Only 8% spare fire resistance is left, you want 15%."] and EN.warnings(hot, dict(hot, FireResistTotal=98), {"spare": 15}) == []
       and EN.warnings(dict(hot, FireResistTotal=85), dict(hot, FireResistTotal=90), {"spare": 15}) == [], "to spare: only when it gets worse")
 check(EN.warnings(hot, dict(hot, ChaosResist=40, MissingChaosResist=35)) == [] and "40% (15% under your goal)" in EN.warnings(hot, dict(hot, ChaosResist=40, MissingChaosResist=35), {"Chaos": 55})[0], "chaos only when he wants it")

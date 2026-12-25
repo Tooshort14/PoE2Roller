@@ -75,7 +75,9 @@ g = {"Fire": 82, "spare": 10, "Str": 160, "Chaos": 10, "Spirit": 0}
 check(U.needs(now, bare, g) == {"Str": 6, "Fire": 14, "Cold": 26, "Lightning": 12, "Chaos": 6, "Spirit": 25}, ("his own goals", U.needs(now, bare, g)))
 hot = dict(now, FireResist=82, FireResistTotal=100); cold = dict(bare, FireResist=79, MissingFireResist=0, FireResistTotal=90)
 check(U.needs(hot, cold, {"Fire": 82}) == dict(U.needs(hot, cold), MaxFire=3) and "Fire" in U.needs(hot, dict(cold, FireResistTotal=70), {"Fire": 82}), ("3% of the maximum come from it", U.needs(hot, cold, {"Fire": 82})))
-check(U.needs(hot, cold).get("MaxFire") is None, "without a goal the maximum may go down: the survivability counts that")
+check(U.needs(hot, cold)["MaxFire"] == 3 and U.needs(hot, dict(cold, FireResistTotal=70))["Fire"] == 12 and "MaxFire" not in U.needs(hot, cold, {"Fire": 79}) and U.needs(hot, dict(cold, FireResistTotal=70), {"Fire": 75})["Fire"] == 5,
+      ("a maximum above 75% that comes from this item is kept, until he asks for less", U.needs(hot, cold), U.needs(hot, cold, {"Fire": 79})))
+check("Your maximum Fire Resistance is 82%, and 3% of it comes from this item. If you don't need that much, set your own goal to 79." == U.why("MaxFire", 3, hot, cold), U.why("MaxFire", 3, hot, cold))
 check([U.need_words(k, n) for k, n in (("Str", 6), ("Cold", 16), ("Spirit", 25), ("Speed", 30), ("MaxFire", 3))] == ["6 Strength", "16% Cold Resistance", "25 Spirit", "30% Movement Speed", "3% maximum Fire Resistance"], "words")
 check(U.why("Str", 6, now, bare) == "Your gear and gems need 163 Strength. You have exactly 163, and 6 of it comes from this item.", U.why("Str", 6, now, bare))
 check(U.why("Cold", 16, now, bare) == "You have 86% Cold Resistance altogether for the 76% that count, and 26% comes from this item.", U.why("Cold", 16, now, bare))
@@ -97,6 +99,8 @@ for cls, bases in P.data.items():
     for one in list(bases.values())[:1]:
         for s in U.stats_for(one, X.names, 82):
             check(cls not in U.CATEGORY or s.name and "#" not in s.name and s.lines and "(" not in s.lines, (cls, s.name, s.text, s.lines))
+wall = {s.name: s for s in U.stats_for(P.data["Targes"][next(iter(P.data["Targes"]))], X.names, 82)}
+check([wall["all Maximum Elemental Resistances"].serves(k) for k in (["MaxCold"], ["Cold"], ["MaxChaos"])] == [True, False, False] and S["all Elemental Resistances"].serves(["Fire"]) and S["all Attributes"].serves(["Int"]) and not S["Life"].serves(["Int"]), "what brings him closer to a goal")
 check(U.in_words(["increased Armour", "Life"]) == "Increased Armour, Life" and U.in_words([]) == "", "a list for the player")
 check(U.in_words(["Fire damage to Attacks", "Chaos Resistance", "Lightning damage to Attacks", "Cold damage to Attacks"]) == "Fire, Lightning and Cold damage to Attacks, Chaos Resistance"
       and U.in_words(["Fire Resistance (your goal)", "Cold Resistance", "Lightning Resistance (your goal)", "Fire Damage"]) == "Fire and Lightning Resistance (your goal), Cold Resistance, Fire Damage",
@@ -110,6 +114,27 @@ got, left, cant = U.cover({"Str": 6, "Fire": 10, "Cold": 12, "Lightning": 8}, ri
 check([s.name for s in got] == ["all Elemental Resistances", "Strength"] and got[0].low >= 12 and not left, ("one line for three resistances when they don't all fit", [s.text for s in got], left))
 got, left, cant = U.cover({"Str": 6, "Fire": 40, "Cold": 40, "Lightning": 40, "Speed": 25}, ring, X.names, 82, room)
 check(len(got) == 3 and left == ["40% Lightning Resistance", "25% Movement Speed"], ("what a ring can't hold", left))
+# a line he wants to keep that is needed as well: on the new item once, and what it brings isn't asked for again
+check([U.brings(l) for l in ("+31% to Lightning Resistance", "+15% to all Elemental Resistances", "+12% to Fire and Chaos Resistances", "+9 to all Attributes", "+2% to all Maximum Elemental Resistances", "+3% to Maximum Chaos Resistance", "30% increased Movement Speed", "+30 to Spirit", "+40 to maximum Life", "Allies in your Presence have +5% to all Elemental Resistances")]
+      == [{"Lightning": 31}, {"Fire": 15, "Cold": 15, "Lightning": 15}, {"Fire": 12, "Chaos": 12}, {"Str": 9, "Dex": 9, "Int": 9}, {"MaxFire": 2, "MaxCold": 2, "MaxLightning": 2}, {"MaxChaos": 3}, {"Speed": 30}, {"Spirit": 30}, {}, {}], "what a line gives of what a build can need")
+least = lambda got: [(s.name, s.least) for s in got]
+got, left, cant = U.cover({"Lightning": 25, "Str": 6}, ring, X.names, 82, room, ["+31% to Lightning Resistance"])
+check(least(got) == [("Lightning Resistance", 31), ("Strength", 6)] and got[0].low >= 31 and not left and not cant, ("needed and kept: once", least(got), left))
+got, left, cant = U.cover({"Lightning": 40}, ring, X.names, 82, room, ["+31% to Lightning Resistance"]); check(least(got) == [("Lightning Resistance", 40)] and not left, ("the build needs more than the line he keeps", least(got)))
+got, left, cant = U.cover({"Fire": 35, "Cold": 15, "Lightning": 15}, ring, X.names, 82, room, ["+15% to all Elemental Resistances"])
+check(least(got) == [("all Elemental Resistances", 15), ("Fire Resistance", 20)] and not left, ("what the line for all three brings doesn't have to come again", least(got), left))
+got, left, cant = U.cover({"Lightning": 25}, ring, X.names, 82, room, ["+60% to Lightning Resistance"]); check(least(got) == [("Lightning Resistance", 25)] and left == ["+60% to Lightning Resistance"] and not cant, ("a line no new one can have, but what the build needs of it", least(got), left))
+got, left, cant = U.cover({"Fire": 30, "Cold": 30, "Lightning": 30}, ring, X.names, 82, room, ["+33% to Lightning Resistance", "+10 to Strength"])
+check(sorted(least(got)) == [("Cold Resistance", 30), ("Fire Resistance", 30), ("Lightning Resistance", 33)] and left == ["+10 to Strength"], ("three suffixes, all of them used", least(got), left))
+# the best tier goes from 41 to 45: 44 is possible, and the item to go for has that much
+got, left, cant = U.cover({"Fire": 44, "Str": 5}, ring, X.names, 82, room); check(got[0].floor == 1 and got[0].value == 44 and got[0].least == 44 and not left, ("a good roll of the best tier", got[0].text, got[0].lines, left))
+got, left, cant = U.cover({"Fire": 46}, ring, X.names, 82, room); check(left == ["46% Fire Resistance"] and cant == {"Fire"} and not got, ("more than any roll", left, cant))
+amulet = P.data["Amulets"]["Amber Amulet"]
+got, left, cant = U.cover({"Fire": 12, "Cold": 12, "Str": 6, "Spirit": 30}, amulet, X.names, 82, room); check(sorted(least(got)) == [("Cold Resistance", 12), ("Fire Resistance", 12), ("Spirit", 30), ("Strength", 6)] and not left, ("Spirit is a prefix: everything fits as it is", least(got), left))
+got, left, cant = U.cover({"Fire": 40, "Cold": 40, "Str": 6, "Int": 9}, amulet, X.names, 82, room); check(sorted(least(got)) == [("Cold Resistance", 40), ("Fire Resistance", 40), ("all Attributes", 9)] and not left, ("one line for two attributes", least(got), left))
+targe = next(iter(P.data["Targes"].values()))
+got, left, cant = U.cover({"MaxFire": 1, "MaxCold": 1, "MaxLightning": 1, "Fire": 20}, targe, X.names, 82, room); check(least(got) == [("all Maximum Elemental Resistances", 1), ("Fire Resistance", 20)] and not left, ("one line for the maximum of all three", least(got), left))
+got, left, cant = U.cover({"MaxFire": 3}, targe, X.names, 82, room); check(least(got) == [("Maximum Fire Resistance", 3)] and not left, least(got))
 got, left, cant = U.cover({}, ring, X.names, 82, room, ["+15% increased Rarity of Items found".replace("+", ""), "Something odd"])
 check([s.name for s in got] == ["increased Rarity of Items found"] and left == ["Something odd"], ("lines he wants to keep", [s.name for s in got], left))
 for n, gain in (("Fire damage to Attacks", .16), ("Lightning damage to Attacks", .14), ("Cold damage to Attacks", .12), ("Physical Damage to Attacks", .1), ("Chaos Resistance", .15), ("Dexterity", .01), ("Life", .05), ("Mana", 0)): S[n].gain = gain
@@ -131,7 +156,7 @@ better = base("Rawhide Boots", None, n=dict(now, Dex=300)); check(set(BASES[bett
 
 # ---- the trade site
 STATS = {"entries": [{"id": i, "text": t, "type": "explicit"} for i, t in (("explicit.life", "# to maximum Life"), ("explicit.fire", "Adds # to # Fire damage to Attacks"), ("explicit.chaos", "#% to Chaos Resistance"),
-                     ("explicit.spirit", "# to Spirit"), ("explicit.maxfire", "#% to Maximum Fire Resistance"), ("explicit.str", "# to Strength"), ("explicit.cold", "#% to Cold Resistance"), ("explicit.rarity", "#% increased Rarity of Items found"), ("explicit.ar", "#% increased Armour"), ("explicit.arlocal", "#% increased Armour (Local)"))]}
+                     ("explicit.spirit", "# to Spirit"), ("explicit.maxfire", "#% to Maximum Fire Resistance"), ("explicit.maxall", "#% to all Maximum Elemental Resistances"), ("explicit.str", "# to Strength"), ("explicit.cold", "#% to Cold Resistance"), ("explicit.rarity", "#% increased Rarity of Items found"), ("explicit.ar", "#% increased Armour"), ("explicit.arlocal", "#% increased Armour (Local)"))]}
 index = TR.StatIndex(STATS)
 W = U.weights(list(S.values()))
 check([l for l, _w in W][:2] == [S["Fire damage to Attacks"].lines, S["Chaos Resistance"].lines] and abs(W[0][1] - 160 / S["Fire damage to Attacks"].value) < 1e-9 and not any("Mana" in l for l, _w in W), W[:3])
@@ -142,7 +167,7 @@ q = U.search(row, index, 90, most=1234.5, locks=["15% increased Rarity of Items 
 check(Q["stats"][0]["type"] == "count" and Q["stats"][0]["value"] == {"min": 2} and [(f["id"], f["value"]) for f in Q["stats"][0]["filters"]] == [("explicit.fire", {"min": 20}), ("explicit.chaos", {"min": 16}), ("explicit.life", {"min": 80})], (Q["stats"][0], row["good"]))
 check("weight" not in json.dumps(q) and q["sort"] == {"stat.explicit.fire": "desc"} and U.search(row, index, 90, enough=3)["sort"] == {"price": "asc"} and U.search(row, index, 90, enough=4) is None, "two of them: the best rolls first; three: the cheapest first; four: there are only three")
 check([(f["id"], f["value"]["min"]) for f in Q["stats"][1]["filters"]] == [("pseudo.pseudo_total_strength", 6), ("pseudo.pseudo_total_cold_resistance", 16), ("explicit.spirit", 30), ("explicit.maxfire", 2), ("explicit.rarity", 15)], Q["stats"][1])
-F = Q["filters"]; check(F["type_filters"]["filters"] == {"category": {"option": "accessory.ring"}, "rarity": {"option": "nonunique"}} and F["trade_filters"]["filters"]["price"] == {"max": 1234} and F["req_filters"]["filters"] == {"lvl": {"max": 90}} and Q["status"]["option"] == "securable", F)
+F = Q["filters"]; check(F["type_filters"]["filters"] == {"category": {"option": "accessory.ring"}, "rarity": {"option": "nonunique"}} and F["trade_filters"]["filters"]["price"] == {"max": 1235} and F["req_filters"]["filters"] == {"lvl": {"max": 90}} and Q["status"]["option"] == "securable", F)
 plain = U.search(row, index, 90, enough=2, lean=1); check("pseudo" not in json.dumps(plain) and [(f["id"], f["value"]["min"]) for f in plain["query"]["stats"][1]["filters"]] == [("explicit.str", 6), ("explicit.cold", 16), ("explicit.spirit", 30), ("explicit.maxfire", 2)], plain["query"]["stats"][1])
 check(len(U.search(row, index, 90, enough=2, lean=2)["query"]["stats"][1]["filters"]) == 2, "simpler still: the first two needs, the engine looks at the rest")
 check("strength" not in json.dumps(U.search(dict(row, cant={"Str"}), index, 90, enough=1)) and "strength" not in json.dumps(U.best_first(dict(row, cant={"Str"}), index, 90)), "never for a stat this kind of item can't have")
@@ -151,7 +176,11 @@ check(U.search(dict(row, good=[]), index, 90) is None and U.search(dict(row, goo
 q = U.best_first(row, index, 90, most=1234.5, locks=["15% increased Rarity of Items found"], attributes=now); Q = q["query"]
 check(q["sort"] == {"statgroup.0": "desc"} and Q["stats"][0]["type"] == "weight" and Q["stats"][0]["value"] == {"min": 100} and [f["id"] for f in Q["stats"][0]["filters"]] == ["explicit.fire", "explicit.chaos", "explicit.life"], Q["stats"][0])
 check([(f["id"], f["value"]["min"]) for f in Q["stats"][1]["filters"]] == [("pseudo.pseudo_total_strength", 6), ("pseudo.pseudo_total_cold_resistance", 16), ("explicit.spirit", 30), ("explicit.maxfire", 2), ("explicit.rarity", 15)], Q["stats"][1])
-F = Q["filters"]; check(F["type_filters"]["filters"] == {"category": {"option": "accessory.ring"}, "rarity": {"option": "nonunique"}} and F["trade_filters"]["filters"]["price"] == {"max": 1234} and F["req_filters"]["filters"] == {"lvl": {"max": 90}} and Q["status"]["option"] == "securable", F)
+F = Q["filters"]; check(F["type_filters"]["filters"] == {"category": {"option": "accessory.ring"}, "rarity": {"option": "nonunique"}} and F["trade_filters"]["filters"]["price"] == {"max": 1235} and F["req_filters"]["filters"] == {"lvl": {"max": 90}} and Q["status"]["option"] == "securable", F)
+asks = lambda needs, **k: [(f["id"], f["value"]["min"]) for f in U.search(dict(row, needs=needs), index, 90, enough=1, **k)["query"]["stats"][1]["filters"]]
+check(asks({"Str": 6, "Cold": 16}, locks=["+20% to Cold Resistance"]) == [("pseudo.pseudo_total_strength", 6), ("explicit.cold", 20)] and asks({"Cold": 26}, locks=["+20% to Cold Resistance"]) == [("pseudo.pseudo_total_cold_resistance", 26), ("explicit.cold", 20)],
+      ("a need that a kept line covers isn't asked for twice", asks({"Str": 6, "Cold": 16}, locks=["+20% to Cold Resistance"])))
+check(asks({"MaxFire": 1, "MaxCold": 2, "MaxLightning": 1, "Str": 6}) == [("explicit.maxall", 2), ("pseudo.pseudo_total_strength", 6)] and asks({"MaxFire": 3}) == [("explicit.maxfire", 3)], asks({"MaxFire": 1, "MaxCold": 2, "MaxLightning": 1, "Str": 6}))
 check([f["id"] for f in U.search(row, index, 90, leave_out={"Str"}, enough=1)["query"]["stats"][1]["filters"]][0] == "pseudo.pseudo_total_cold_resistance", "a need that comes from passives")
 helm = dict(row, cls="Helmets", needs={}, weights=[("90% increased Armour", 2.0)], good=["80% increased Armour"], worn={"base": "Iron Hat", "ar": 1000, "ev": 20, "es": 0})
 for lean, reqs, gear in ((0, {"lvl", "str", "dex", "int"}, True), (1, {"lvl"}, True), (2, {"lvl"}, False)):
@@ -164,26 +193,42 @@ many = TR.StatIndex({"entries": [{"id": f"explicit.s{i}", "text": f"# to Thing{'
 check(len(U.search(dict(row, good=[f"+5 to Thing{'x' * i}" for i in range(60)]), many, 90, enough=3)["query"]["stats"][0]["filters"]) == 6, "never too many")
 Q = U.best_first(dict(row, weights=[(f"+5 to Thing{'x' * i}", 1) for i in range(60)]), many, 90, most=5)["query"]
 check(54 + 4 * len(Q["stats"][0]["filters"]) + 4 * len(Q["stats"][1]["filters"]) + 3 * 2 + 8 <= 200 and len(Q["stats"][0]["filters"]) > 25, len(Q["stats"][0]["filters"]))
-# one search after the other until there are enough: first the ones with three good stats
+# more good stats while there are more items than can be tried, fewer when there are too few: a higher price finds better ones
 class Shop:
-    def __init__(self, have, simple=0): self.have, self.simple, self.asked = have, simple, []
-    def entries(self, q, league, n=20):
+    def __init__(self, have, simple=0): self.have, self.simple, self.asked, self.got = have, simple, [], []       # have: {so many good stats: so many items}, each one also has fewer
+    def search(self, q, league):
         self.asked.append(q)
         if q["lean"] < self.simple: raise TR.TooComplex("Query is too complex.")
-        k = self.have.get(q["enough"], 0); return k, [{"item": {"n": (q["enough"], i)}, "listing": {}} for i in range(min(k, n))]
-def look(have, simple=0, lean=0, top=3):
+        ids = [f"{n}-{i}" for n in range(9, q["enough"] - 1, -1) for i in range(self.have.get(n, 0))]
+        return len(ids), sorted(ids, key=lambda x: -int(x.split("-")[1]))[:100], f"q{q['enough']}"                 # by price, whatever stats they have
+    def fetch(self, ids, search): self.got.append((search, len(ids))); return [{"id": i} for i in ids]
+def look(have, simple=0, lean=0, top=6):
     shop = Shop(have, simple); got = U.offers(shop, "x", lambda enough, lean: {"enough": enough, "lean": lean} if enough <= top else None, lean)
-    return [q["enough"] for q in shop.asked], len(got["found"]), got["lean"], got["total"]
-check(look({3: 50}) == ([3], 20, 0, 50), look({3: 50}))
-check(look({3: 4, 2: 90}) == ([3, 2], 14, 0, 90) and look({2: 2, 1: 7}) == ([3, 2, 1], 9, 0, 7) and look({}) == ([3, 2, 1], 0, 0, 0), (look({3: 4, 2: 90}), look({2: 2, 1: 7})))
-twice = Shop({3: 4, 2: 9}); twice.entries = lambda q, league, n: (9, [{"id": f"id{i}", "item": {}} for i in range(4 if q["enough"] == 3 else 9)])
-check([x["id"] for x in U.offers(twice, "x", lambda enough, lean: {"enough": enough})["found"]] == [f"id{i}" for i in range(9)], "the second search finds those of the first again: once each")
-check(look({2: 90}, top=2) == ([2], 20, 0, 90) and look({1: 9}, top=1) == ([1], 9, 0, 9) and look({}, top=0) is not None, "fewer good stats than three")
-check(look({3: 50}, simple=1) == ([3, 3], 20, 1, 50) and look({3: 50}, simple=2, lean=1) == ([3, 3], 20, 2, 50), ("too complex: asked again in a simpler way, and it says which way worked", look({3: 50}, simple=1)))
+    ids = [x["id"] for x in got["found"]]; check(len(ids) == len(set(ids)) <= 20, ("each once", ids))
+    return [q["enough"] for q in shop.asked], [sum(i.startswith(f"{n}-") for i in ids) for n in range(6, 0, -1)], got["lean"], got["total"], got["enough"]
+check(look({3: 30}) == ([3], [0, 0, 0, 20, 0, 0], 0, 30, 3), look({3: 30}))
+check(look({3: 900, 4: 30}) == ([3, 4], [0, 0, 20, 0, 0, 0], 0, 930, 4) and look({3: 900, 4: 200, 5: 6, 6: 1}) == ([3, 4, 5], [1, 6, 13, 0, 0, 0], 0, 1107, 5), ("many: those with more of the good stats", look({3: 900, 4: 200, 5: 6, 6: 1})))
+check(look({3: 900, 4: 4}) == ([3, 4], [0, 0, 4, 16, 0, 0], 0, 904, 4) and look({3: 900}) == ([3, 4], [0, 0, 0, 20, 0, 0], 0, 900, 3) and look({3: 900}, top=3) == ([3], [0, 0, 0, 20, 0, 0], 0, 900, 3), ("the rest with one less", look({3: 900, 4: 4})))
+check(look({3: 4, 2: 90}) == ([3, 2], [0, 0, 0, 4, 16, 0], 0, 94, 3) and look({2: 2, 1: 7}) == ([3, 2, 1], [0, 0, 0, 0, 2, 7], 0, 9, 2) and look({}) == ([3, 2, 1], [0] * 6, 0, 0, 0), ("few: also with fewer", look({3: 4, 2: 90}), look({2: 2, 1: 7}), look({})))
+check(look({2: 90}, top=2) == ([2], [0, 0, 0, 0, 20, 0], 0, 90, 2) and look({1: 9}, top=1) == ([1], [0, 0, 0, 0, 0, 9], 0, 9, 1) and look({}, top=0) == ([], [0] * 6, 0, 0, 0), "fewer good stats than three")
+check(look({3: 30}, simple=1) == ([3, 3], [0, 0, 0, 20, 0, 0], 1, 30, 3) and look({3: 30}, simple=2, lean=1) == ([3, 3], [0, 0, 0, 20, 0, 0], 2, 30, 3), ("too complex: asked again in a simpler way, and it says which way worked", look({3: 30}, simple=1)))
 try: look({3: 50}, simple=3); check(False, "no error")
 except TR.TooComplex: check(True, "")
+shop = Shop({3: 900, 4: 200, 5: 6}); U.offers(shop, "x", lambda enough, lean: {"enough": enough, "lean": lean}); check(shop.got == [("q5", 6), ("q4", 10), ("q4", 4)], ("ten at a time, each from its own search", shop.got))
+class Dry(Shop):                                                    # the site gets tired half way: what was found before counts
+    def search(self, q, league):
+        if q["enough"] != 3: raise TR.RateLimited("later")
+        return super().search(q, league)
+check([len(U.offers(Dry(h), "x", lambda enough, lean: {"enough": enough, "lean": lean})["found"]) for h in ({3: 900}, {3: 5})] == [20, 5], "a search too many")
+class Picky(Shop):                                                  # or finds the next question too complex, however simple
+    def search(self, q, league):
+        if q["enough"] != 3: raise TR.TooComplex("Query is too complex.")
+        return super().search(q, league)
+check(len(U.offers(Picky({3: 900}), "x", lambda enough, lean: {"enough": enough, "lean": lean})["found"]) == 20, "a question too complex after a good one")
+try: U.offers(Dry({}), "x", lambda enough, lean: {"enough": enough, "lean": lean}); check(False, "no error")
+except TR.RateLimited: check(True, "")
 check(all(c in U.CATEGORY for c in P.data if c not in ("Charms", "Jewels", "Life Flasks", "Mana Flasks", "Relics", "Tablet", "Waystones")), "every item type that is worn has its name on the site")
-Q = U.unique_search("Mageblood", "Utility Belt", 5.25); check(Q["query"]["name"] == "Mageblood" and Q["query"]["type"] == "Utility Belt" and Q["query"]["filters"]["trade_filters"]["filters"]["price"]["max"] == 5.2 and Q["sort"] == {"price": "asc"}, Q)
+Q = U.unique_search("Mageblood", "Utility Belt", 5.25); check(Q["query"]["name"] == "Mageblood" and Q["query"]["type"] == "Utility Belt" and Q["query"]["filters"]["trade_filters"]["filters"]["price"]["max"] == 5.3 and Q["sort"] == {"price": "asc"}, Q)
 check(U.seller_search({"seller": "Me#1", "base": "Topaz Ring"})["query"]["filters"]["trade_filters"]["filters"]["account"] == {"input": "Me#1"}, "one seller's items")
 
 # ---- a listed item: the site's shape since December 2026 (mods with marks) and the older one (only text)
@@ -284,6 +329,32 @@ check(U.fix(ask, "Ring 1", out[0]["raw"], now, out[0]["new"], spare) is None and
 none = U.rate(ask, "Ring 1", [U.listing(sale(mods("+5 to maximum Life", name="Bad Loop")), div)], now, {})[0]; check(U.fix(ask, "Ring 1", none["raw"], now, none["new"], spare) is None, "resistances are missing, too: passives don't help")
 # he got it
 mine = U.wear(own, "Ring 1", out[0]["raw"]); again = ask("load", {"xml": mine}); check(again["slots"]["Ring 1"]["name"].startswith("Good Loop") and abs(EN.damage(again["now"]) - EN.damage(out[0]["new"])) < 0.01 * EN.damage(again["now"]), "put on: the numbers it promised")
+# the anointed passive goes on a new amulet, what a Vaal Orb put on the old one doesn't, and a listed one's own stays when it has to
+charm = "Rarity: RARE\nMind Charm\nAmber Amulet\nItem Level: 80\nImplicits: 3\n{enchant}Allocates Unnatural Resilience\n{enchant}+30 to Strength\n+12 to Strength\n+124 to Intelligence\nCorrupted"
+ask("load", {"xml": U.wear(NEW, "Amulet", charm)}); A_ = ask("slots", {})["slots"]["Amulet"]
+check(A_["item"]["passive"] == ["Allocates Unnatural Resilience"] and A_["item"]["own"] == ["+12 to Strength"] and A_["bare"]["Str"] == A_["empty"]["Str"] and A_["bare"]["FireResistTotal"] > A_["empty"]["FireResistTotal"], ("the passive, not the Strength", A_["item"], A_["bare"]["Str"], A_["empty"]["Str"]))
+listed = lambda *own, end="": "Rarity: RARE\nNew One\nAmber Amulet\nItem Level: 80\nImplicits: %d\n" % len(own) + "".join("{enchant}%s\n" % l for l in own) + "+50 to maximum Life" + end
+raws = lambda *t: [[l for l in x["raw"].split("\n") if l.startswith("{enchant}")] for x in ask("try", {"slot": "Amulet", "items": list(t)})["each"]]
+check(raws(listed(), listed("Allocates Molten Carapace"), listed("+20 to Dexterity", end="\nCorrupted")) == [["{enchant}Allocates Unnatural Resilience"]] * 2 + [["{enchant}+20 to Dexterity"]], raws(listed(), listed("Allocates Molten Carapace"), listed("+20 to Dexterity", end="\nCorrupted")))
+check("+30 to Strength" in ask("gear", {})["slots"]["Amulet"]["raw"], "his own amulet stays as it is")
+ask("load", {"xml": U.wear(NEW, "Amulet", charm.replace("{enchant}Allocates Unnatural Resilience\n", "").replace("Implicits: 3", "Implicits: 2"))}); check(raws(listed("Allocates Molten Carapace")) == [["{enchant}Allocates Molten Carapace"]], "his has none: a listed one keeps its own")
+
+# above 75%: a Smith of Kitava, whose fire resistance and its maximum count for cold and lightning, too (tree 1_0: Coal Stoker, Forged in Flame), with a shield that gives 3% of it
+SMITH = "Modifiers to Fire Resistance also grant Cold and Lightning Resistance at 50% of their value\nModifiers to Maximum Fire Resistance also grant Maximum Cold and Lightning Resistance"
+smith = NEW.replace("</ConfigSet>", f'<CustomModifierBlock title="Smith" enabled="true">{SMITH}</CustomModifierBlock></ConfigSet>', 1)
+for place, x in (("Amulet", it("Mind Charm", "Amber Amulet", "+124 to Intelligence", "+80% to Fire Resistance", "+60% to Cold Resistance", "+60% to Lightning Resistance")), ("Ring 1", it("Old Loop", "Sapphire Ring", "+40 to maximum Life", "+40% to Fire Resistance")),
+                 ("Weapon 2", it("Old Wall", "Leather Buckler", "+3% to Maximum Fire Resistance", "+20% to Fire Resistance"))): smith = U.wear(smith, place, x)
+r = ask("load", {"xml": smith}); hot = r["now"]; check([round(hot[k + "Resist"]) for k in U.ELEMENTS] == [78, 70, 78], [hot[k + "Resist"] for k in U.ELEMENTS])
+J = dict(job, worn=r["slots"], guide={}, now=hot); S_ = {x["slot"]: x for x in U.plan(ask, J)}
+check(S_["Weapon 2"]["needs"] == {"MaxFire": 3, "Fire": 20} and S_["Ring 1"]["needs"] == {"Fire": 40}, ("one line of fire brings all three", S_["Weapon 2"]["needs"], S_["Ring 1"]["needs"]))
+check(len(U.needs(hot, ask("slots", {})["slots"]["Weapon 2"]["bare"])) > 2 and [w[0] for w in S_["Weapon 2"]["why"]] == ["MaxFire", "Fire"] and S_["Weapon 2"]["bad"] == [] and S_["Weapon 2"]["cant"] == set(), S_["Weapon 2"]["why"])
+low = {x["slot"]: x for x in U.plan(ask, dict(J, goals={k: 75 for k in U.ELEMENTS}))}; check("MaxFire" not in low["Weapon 2"]["needs"] and low["Weapon 2"]["score"] >= S_["Weapon 2"]["score"], ("75% is enough for him", low["Weapon 2"]["needs"]))
+wall = it("New Wall", "Leather Buckler", "+99 to maximum Life", "+25% to Fire Resistance"); lost = U.rate(ask, "Weapon 2", [{"text": wall}], hot, {})[0]
+check(lost["bad"][0] == "Your fire resistance falls from 78% to 75%: its maximum gets lower." and U.rate(ask, "Weapon 2", [{"text": wall}], hot, {k: 75 for k in U.ELEMENTS})[0]["bad"] == [], ("a shield without the maximum", lost["bad"]))
+check(U.rate(ask, "Weapon 2", [{"text": wall + "\n+3% to Maximum Fire Resistance"}], hot, {})[0]["bad"] == [], "and one with it")
+kept = {x["slot"]: x for x in U.plan(ask, dict(J, keep={"Weapon 2": ["+3% to Maximum Fire Resistance"], "Ring 1": ["+40% to Fire Resistance"]}))}
+check([(s.name, s.least) for s in kept["Weapon 2"]["keep"]] == [("Maximum Fire Resistance", 3), ("Fire Resistance", 20)] and [(s.name, s.least) for s in kept["Ring 1"]["keep"]] == [("Fire Resistance", 40)] and not kept["Ring 1"]["left"], ("needed, and kept by him as well: once", [(s.name, s.least) for s in kept["Ring 1"]["keep"]]))
+ask("load", {"xml": own})
 r = ask("raise", {"kind": "Fire"}); check(any(x["name"] == "Soul Core of Puhuarte" for x in r["sockets"]) and all(not x["line"].startswith("-") for x in r["sockets"] + r["passives"]) and ask("raise", {"kind": "Chaos"})["sockets"] == [], r)
 
 # ---- the page in the real window, in the Safe edition; then started again with what it saved, in the Full one (Linux with Xvfb)

@@ -7,6 +7,9 @@ sys.path.insert(0, ROOT); sys.dont_write_bytecode = True
 def check(ok, what):
     if not ok:
         print("FAILED:", what); os._exit(1)
+import urllib.request
+def no_net(*a, **k): raise OSError("no network in the tests")
+urllib.request.urlopen = no_net
 import poe2_build as BD, poe2_engine as EN, poe2_trade as TR, poe2_upgrades as U
 import poe2_roller as m
 DIR, AGAIN = sys.argv[1], len(sys.argv) > 2
@@ -16,7 +19,7 @@ m.DATA_DIR = DIR; m.CONFIG_FILE = os.path.join(DIR, "c.json"); m.ERROR_LOG = os.
 NEW = open(os.path.join(ROOT, "tests", "builds", "spark_027.xml"), encoding="utf-8").read()
 it = lambda name, base, *lines, imp=(): f"Rarity: RARE\n{name}\n{base}\nItem Level: 80\nImplicits: {len(imp)}\n" + "\n".join(list(imp) + list(lines))
 OWN = NEW.replace('nodes="50459"', 'nodes="50459,13828,1140,15507,48401,56651,38143,43746,16460"', 1).replace('dexNodes=""', 'dexNodes="1140,15507,48401,38143,43746,16460"', 1)
-OWN = U.wear(OWN, "Amulet", it("Mind Charm", "Amber Amulet", "+124 to Intelligence", "+115% to Fire Resistance", "+115% to Cold Resistance", "+104% to Lightning Resistance"))
+OWN = U.wear(OWN, "Amulet", it("Mind Charm", "Amber Amulet", "+124 to Intelligence", imp=["{enchant}Allocates Sturdy Mind"]) + "\n" + "\n".join(( "+115% to Fire Resistance", "+115% to Cold Resistance", "+104% to Lightning Resistance")))
 OWN = U.wear(OWN, "Ring 1", it("Old Loop", "Sapphire Ring", "+40 to maximum Life", "+6 to Intelligence", "+20% to Fire Resistance", imp=["+25% to Cold Resistance"]))
 GUIDE = U.wear(OWN.replace('level="80"', 'level="95"', 1), "Ring 1", it("Guide Loop", "Ruby Ring", "+100 to maximum Life", "Adds 20 to 90 Lightning damage to Spells", "50% increased Lightning Damage", imp=["+28% to Fire Resistance"]))
 GUIDE = U.wear(GUIDE, "Belt", it("Guide Cord", "Plate Belt", "+150 to maximum Life", "+40 to Strength"))
@@ -31,18 +34,25 @@ def entry(price, name, *lines, base="Topaz Ring", cur="divine", who="Me"):
 FIT = ("+10 to Intelligence", "+30% to Fire Resistance", "+20% to Cold Resistance")
 SALE = [entry(5, "Good Loop", "+60 to maximum Life", *FIT, "Adds 5 to 50 Lightning damage to Spells", "40% increased Lightning Damage"), entry(100, "Cheap Loop", "+70 to maximum Life", *FIT, "20% increased Lightning Damage", cur="exalted", who="You"),
         entry(3, "Dumb Loop", "+80 to maximum Life", "+30% to Fire Resistance", "+20% to Cold Resistance", "Adds 5 to 60 Lightning damage to Spells", "50% increased Lightning Damage"), entry(1, "Weak Loop", *FIT)]
-class Site:
-    asked, answer = [], None
-    def entries(self, q, league, n=20):
-        self.asked.append(q)
+class Site(TR.TradeClient):                                          # the app's own client, only the requests end here
+    asked, answer, whites = [], None, 3
+    def __init__(self): super().__init__("0"); self.have = []
+    def _req(self, url, body=None, max_wait=90):
+        if "/fetch/" in url: return {"result": [self.have[int(i)] for i in url.split("/fetch/")[1].split("?")[0].split(",")]}
+        if body["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"] == "normal":
+            if isinstance(self.whites, Exception): raise self.whites
+            self.have = [entry(2, "", cur="exalted", who=f"s{i}") for i in range(self.whites)]
+        else:
+            self.asked.append(body); self.have = self.look(body)
+        return {"id": "q", "total": len(self.have), "result": [str(i) for i in range(len(self.have))]}
+    def look(self, q):
         if isinstance(self.answer, Exception): raise self.answer
-        return (len(SALE), SALE[:n]) if self.answer is None else (len(self.answer), self.answer)
-    def listings(self, q, league, n=20): return 3, [({"amount": 2, "currency": "exalted"}, f"s{i}") for i in range(3)]
+        return SALE if self.answer is None else self.answer
 class Route:                                                       # what the route search answers
-    cost_unknown, uses = set(), {"Exalted Orb": 3}
+    cost_unknown, uses = set(), {"Exalted Orb": 3, m.GD.BASE: 24}
     def mean_cost(self): return 2.5
     def pct_cost(self, q=0.9): return 6.0
-    def per_item(self, n): return 1
+    def per_item(self, n): return self.uses[n]
 goals_asked = []
 
 a = m.App(); a.geometry("1300x940+0+0")
@@ -80,7 +90,7 @@ if AGAIN:                                                          # the app was
     a._close(); print("window ok"); os._exit(0)
 
 # ---- nothing loaded, then only a guide
-v["chaos_per_div"].set("20"); v["ex_per_chaos"].set("10"); v["orb_prices"].set(json.dumps({"exalted orb": 0.005, "chaos orb": 0.05}))
+v["chaos_per_div"].set("20"); v["ex_per_chaos"].set("10"); v["orb_prices"].set(json.dumps({"exalted orb": 0.005, "chaos orb": 0.05})); v["prices_when"].set(str(time.time()))
 if "check_updates" in v: v["check_updates"].set(False)
 a.tabs.select(page["Upgrades"]); a.update()
 check("Load your character" in a.up_status.cget("text") and a.up_gname.cget("text") == a.up_oname.cget("text") == "Not loaded yet" and not a.up_card.winfo_ismapped() and a.en is None, words(a.up_list))
@@ -104,15 +114,28 @@ check("NEEDED" in words(a.up_box) and "KEEP" in words(a.up_box) and a.up_sale.wi
 # ---- a line he keeps, a place he leaves out, what matters most
 click(label(a.up_box, "+40 to maximum Life")[0]); check(json.loads(v["up_keep"].get()) == {"Ring 1": ["+40 to maximum Life"]} and done() and "KEPT" in words(a.up_box) and "at least +40 to maximum Life" in words(a.up_box), words(a.up_box))
 click(label(a.up_box, "+40 to maximum Life")[0]); check(v["up_keep"].get() == "{}" and done() and "KEPT" not in words(a.up_box), "and lets go again")
+click(label(a.up_box, "+6 to Intelligence")[0]); check(done() and "KEPT" in words(a.up_box) and [s.name for s in a.up_rows["Ring 1"]["keep"]].count("Intelligence") == 1 and words(a.up_list).count("6 Intelligence") == 0
+                                                         and "+6 to Intelligence" in words(a.up_list), ("needed and kept: on the new ring once", words(a.up_list)))
+click(label(a.up_box, "+6 to Intelligence")[0]); check(done() and "anointed" not in words(a.up_box), "")
+a._up_pick("Amulet"); a.update(); check("Counted with your anointed passive, Sturdy Mind. A new amulet has to be anointed for it again" in words(a.up_box), words(a.up_box)); a._up_pick("Ring 1"); a.update()
 button(a.up_box, "Don't change this one").invoke(); check(done() and "You don't want to change it." in words(a.up_list), words(a.up_list))
 click(label(a.up_list, "You don't want to change it.")[0]); check(a.up_sel == "Ring 1" and not a.up_sale.winfo_ismapped() and not a.up_craft_card.winfo_ismapped(), "it can still be looked at")
 button(a.up_box, "Change it again").invoke(); check(done() and "You don't want to change it." not in words(a.up_list), "back again")
 a._up_set_weight("survivability"); check(done() and v["up_weight"].get() == "survivability", ""); a._up_set_weight("both"); check(done(), "")
+real, EN.damage = EN.damage, lambda n: 0.0                         # a skill Path of Building has no number for
+a._up_set_weight("damage"); check(done() and "has no damage number for Spark" in a.up_status.cget("text") and "Unknown: no damage number" in words(a.up_list) and "Good as it is" not in words(a.up_list), (a.up_status.cget("text"), words(a.up_list)))
+EN.damage = real; a._up_set_weight("both"); check(done() and not a.up_status.winfo_ismapped(), a.up_status.cget("text"))
 
 # ---- his own goals
 check(not a.up_goal["Fire"].winfo_ismapped() and a.up_goal["Fire"].get() == "75" and a.up_have["Int"].cget("text") == "137", (a.up_goal["Fire"].get(), a.up_have["Int"].cget("text")))
 a.up_goal_btn.invoke(); a.update(); check(a.up_goal["Fire"].winfo_ismapped() and a.up_goal_btn.cget("text") == "Done", "the boxes")
 def goal(k, text): a.up_goal[k].delete(0, "end"); a.up_goal[k].insert(0, text); a._up_set_goal(k)
+goal("Fire", "75"); check(json.loads(v["up_goals"].get()) == {"Fire": 75}, ("what he types is his, also when it's what he has", v["up_goals"].get())); goal("Fire", ""); goal("Str", "0"); goal("spare", "0"); check(v["up_goals"].get() == "{}" and done(), v["up_goals"].get())
+box = a.up_goal["Cold"]; box.focus_force(); a.update(); box.delete(0, "end")
+for c in "81": box.event_generate(f"<Key-{c}>"); a.update()
+a._up_show_needs(); check(box.get() == "81" and "Cold" in a.up_typed, ("nothing overwrites a number while he types it", box.get()))
+a.up_goal["Fire"].focus_force(); until(lambda: v["up_goals"].get() != "{}", 5); check(json.loads(v["up_goals"].get()) == {"Cold": 81} and not a.up_typed, ("he went to another box", v["up_goals"].get()))
+box.focus_force(); a.update(); a.up_goal["Fire"].focus_force(); a.update(); check(json.loads(v["up_goals"].get()) == {"Cold": 81}, "only looked at: nothing changes"); goal("Cold", ""); check(done(), "")
 goal("Fire", "95"); check(v["up_goals"].get() == "{}" and a.up_goal["Fire"].get() == "75", "95% can't be reached by anyone")
 goal("Fire", "82%"); goal("spare", "30"); check(json.loads(v["up_goals"].get()) == {"Fire": 82, "spare": 30} and done(), v["up_goals"].get())
 check(until(lambda: "A higher maximum of fire comes from: a shield" in a.up_goal_note.cget("text"), 20) and "7% maximum Fire Resistance" in a.up_goal_note.cget("text") and "(your goal)" in words(a.up_list), (a.up_goal_note.cget("text"), words(a.up_list)))
@@ -125,39 +148,58 @@ a._up_auto(); check(v["up_goals"].get() == "{}" and done() and not a.up_auto.win
 def find(kind="rare"): a._up_find(kind); check(until(lambda: not a.up_trading), "no answer"); return a.up_sale_note.cget("text") + " | " + words(a.up_sale_box)
 a._up_pick("Ring 1"); v["up_budget"].set("x"); check("Type the most you want to pay" in find() and not site.asked, "no price"); v["up_budget"].set("5")
 said = find(); n = len(site.asked)
-check(n == 4 and "The 4 most promising of 4 on the trade site for up to 5 Divine" in said and "5 div" in said and "100 ex (≈ 0.5 div)" in said and "most for its price" in said and "Weak Loop" not in said, (n, said))
+check(n == 4 and ": all 4 on the trade site for up to 5 Divine." in said and "Tried on your build at " in said and "Counted with" not in said and "5 div" in said and "100 ex (≈ 0.5 div)" in said and "most for its price" in said and "Weak Loop" not in said, (n, said))
 told = [json.dumps(q) for q in site.asked]; groups = [q["query"]["stats"][0] for q in site.asked]
 check([(g["type"], g["value"]["min"]) for g in groups] == [("count", 3), ("count", 2), ("count", 1), ("count", 3)] and not any("weight" in t for t in told), ("no weighted sum: the site refuses it without a login", groups))
 check(site.asked[0]["query"]["filters"]["trade_filters"]["filters"]["price"] == {"max": 1000} and ["pseudo.pseudo_total_intelligence" in t for t in told] == [True, True, True, False], "the last search is without what passives can give")
 check(said.index("Good Loop") < said.index("Cheap Loop") < said.index("Dumb Loop") and "Fix: switch 2 attribute passives from Dexterity to Intelligence" in said, said)
 opened = []; a._open_url = opened.append; button(a.up_sale_box, "Open").invoke(); button(a.up_sale_box, "Open the whole list").invoke(); check(len(opened) == 2 and "Me%231" in opened[0] and "statgroup.0" in opened[1], opened)
 a._up_set_weight("damage"); check(done() and "Good Loop" in words(a.up_sale_box) and len(site.asked) == n, "another wish: the same items, put in order again, no new request"); a._up_set_weight("both"); check(done(), "")
+keep = {k: v[k].get() for k in ("prices_when", "orb_prices")}
+v["prices_when"].set(""); v["orb_prices"].set("{}"); n = len(site.asked); check("There are no prices yet and poe.ninja doesn't answer" in find() and len(site.asked) == n, ("the rates the app came with aren't prices", a.up_sale_note.cget("text")))
+v["orb_prices"].set(keep["orb_prices"]); check("Counted with old prices" in find(), a.up_sale_note.cget("text"))
+v["prices_when"].set(str(time.time() - 12.5 * 86400)); check("Counted with prices 12 days old: press Load prices" in find(), a.up_sale_note.cget("text"))
+for k, x in keep.items(): v[k].set(x)
+site.answer = SALE[:2]; said = find(); check("Good Loop" in said, said); v["league"].set("Another"); a._up_same_league(); check("Good Loop" not in words(a.up_sale_box) and "Click Find it on trade" in a.up_sale_note.cget("text"), ("items of another league", a.up_sale_note.cget("text")))
+many = [entry(1 + i / 10, f"Loop {i}", "+60 to maximum Life", *FIT, "Adds 5 to 50 Lightning damage to Spells", who=f"m{i}") for i in range(50)]; site.answer = many; n = len(site.asked); said = find()
+check("20 of the 50 on the trade site for up to 5 Divine, the cheapest of those with the most stats that help you." in said and len(site.asked) == n + 2, (said[:300], len(site.asked) - n))
+site.answer = [SALE[0]]; check(": the only one on the trade site for up to 5 Divine." in find(), a.up_sale_note.cget("text"))
 site.answer = []; check("Nobody sells one" in find(), a.up_sale_note.cget("text"))
 site.answer = TR.RateLimited("wait 60 seconds"); check("busy" in find(), a.up_sale_note.cget("text")); site.answer = OSError("x"); check("didn't answer" in find(), a.up_sale_note.cget("text"))
+class Lost(Site):                                                   # nobody has the Intelligence as well
+    def look(self, q): return [] if "pseudo.pseudo_total_intelligence" in json.dumps(q) else [SALE[2]]
+a.trade_client = Lost(); check("Nobody sells one with everything your build needs for up to 5 Divine. This one needs a few passives switched for it." in find() and "Fix: switch 2" in words(a.up_sale_box), a.up_sale_note.cget("text")); a.trade_client = site
 site.answer = [SALE[2]]; check("It needs a few passives switched, too." in find() and "Fix: switch 2" in words(a.up_sale_box), a.up_sale_note.cget("text"))
 site.answer = [entry(1, "Cold Loop", "+90 to maximum Life", "+10 to Intelligence", "Adds 5 to 60 Lightning damage to Spells")]; check("None fits: the best would cost you something. Your fire resistance falls" in find(), a.up_sale_note.cget("text"))
 site.answer = TR.TooComplex("x"); n = len(site.asked); check("too complex" in find() and len(site.asked) == n + 3 and "pseudo" not in json.dumps(site.asked[-1]), ("asked in simpler ways first", a.up_sale_note.cget("text")))
 class Strict(Site):                                                 # a site that only takes simple searches
-    def entries(self, q, league, n=20):
-        self.asked.append(q)
+    def look(self, q):
         if "pseudo" in json.dumps(q): raise TR.TooComplex("x")
-        return len(SALE), SALE[:n]
+        return SALE
 a.up_lean, a.trade_client = 0, Strict(); n = len(site.asked); check("Good Loop" in find() and a.up_lean == 1, a.up_lean); k = len(site.asked) - n; check("Good Loop" in find() and len(site.asked) - n == 2 * k - 1, "the next time it asks in the simpler way at once")
 a.up_lean, a.trade_client, site.answer = 0, site, None
 class Slow(Site):                                                   # he changes his mind while the site is thinking
-    def entries(self, q, league, n=20): time.sleep(0.6); return 0, []
+    def look(self, q): time.sleep(0.6); return []
 a.trade_client = Slow(); a._up_find(); a.update(); a._up_set_weight("damage"); check(until(lambda: not a.up_trading) and done() and "Asking" not in a.up_sale_note.cget("text"), a.up_sale_note.cget("text")); a._up_set_weight("both"); check(done(), "")
 class Tired(Site):                                                  # the last search is one too many: what was found before counts
-    def entries(self, q, league, n=20):
+    def look(self, q):
         if "pseudo.pseudo_total_intelligence" not in json.dumps(q): raise TR.RateLimited("later")
-        return len(SALE), SALE[:n]
+        return SALE
 a.trade_client = Tired(); check("Good Loop" in find(), a.up_sale_note.cget("text")); a.trade_client = site
 
 # ---- or craft it
-a._up_craft(); busy = lambda: a.up_crafts["Ring 1"]["busy"]; check(until(lambda: not busy()), busy()); said = words(a.up_craft_box); go = len(a.up_rows["Ring 1"]["go"]); k = a.up_crafts["Ring 1"]["n"]
+a._up_craft(); busy = lambda: a.up_crafts["Ring 1"]["busy"]; check(until(lambda: not busy()), busy()); said = words(a.up_craft_box); check(goals_asked, (said, open(m.ERROR_LOG).read()[-900:] if os.path.exists(m.ERROR_LOG) else "")); go = len(a.up_rows["Ring 1"]["go"]); k = a.up_crafts["Ring 1"]["n"]
 check("≈ 2.5 div" in said and "Unlucky: ≈ 6.0 div" in said and "Damage: " in said and goals_asked[-1] == [(len(a.up_rows["Ring 1"]["keep"]), len(a.up_rows["Ring 1"]["keep"])), (k, go)] and 1 <= k < go, (said, goals_asked[-1], k, go))
+check("With about 24 white" in said and "≈ 40 ex each." not in said and "≈ 2 ex each." in said and "None of the" not in said, said)
 click(label(a.up_craft_box, f"all {go}")[0]); check(until(lambda: not busy()) and a.up_crafts["Ring 1"]["n"] == go and len(goals_asked) == 2 and len(goals_asked[-1]) == 1 and "with all of them" in words(a.up_craft_box), goals_asked)
 click(label(a.up_craft_box, f"any {k}")[0]); check(a.up_crafts["Ring 1"]["n"] == k and len(goals_asked) == 2, "worked out already")
+def craft(n=None): a._up_craft(n); check(until(lambda: not busy()), busy()); return words(a.up_craft_box)
+site.answer = SALE; find(); said = words(a.up_craft_box); check("As good for sale: from ≈" in said or "None of the 4 tried is as good." in said, said)
+site.answer = [SALE[3]]; find(); check("The one tried isn't as good." in words(a.up_craft_box), words(a.up_craft_box)); site.answer = None
+v["prices_when"].set(str(time.time() - 3 * 86400)); n = len(goals_asked); said = craft(k); check(len(goals_asked) == n + 1 and "The costs use prices 3 days old: press Load prices on the Craft planner" in said and not any(x != k for x in a.up_crafts["Ring 1"]["res"]), ("other prices: worked out again, and it says how old they are", said))
+v["prices_when"].set(str(time.time())); site.whites = 1; said = craft(k); check("from only 1 seller: not a market price" in said and "days old" not in said, said)
+v["prices_when"].set(str(time.time() + 1)); site.whites = OSError("x"); said = craft(k); check("≈ 2.5 div + about 24 white" in said and "(no price)" in said and "Unlucky: unknown without that price" in said and "6.0 div" not in said, ("a base without a price is never free", said))
+v["prices_when"].set(""); keep = v["orb_prices"].get(); v["orb_prices"].set("{}"); check("there are no prices yet" in craft(k), words(a.up_craft_box)); v["orb_prices"].set(keep); v["prices_when"].set(str(time.time())); site.whites = 3; said = craft(k); check("≈ 2.5 div" in said, said)
 button(a.up_craft_box, "Open in Craft planner").invoke(); a.update()
 rows = json.loads(v["g_targets"].get()); check(v["g_class"].get() == "Rings" and sum(x["group"] == "Any of" for x in rows) == go and int(v["g_any_need"].get()) == k and any(x["family"] == "Intelligence" and x["group"] == "Must have" for x in rows), rows)
 a.tabs.select(page["Upgrades"]); a.update(); check(a.up_state == "done", "nothing changed: no work again")
@@ -175,7 +217,11 @@ os.remove(FILE); check(until(lambda: "isn't there any more" in a.up_onote.cget("
 
 # ---- the Build page shows him, the planner the guide
 a.tabs.select(page["Build"]); a.update(); check("New Trail" in words(a.bd_gear) and a.en_plan.cget("text") == "Plan the guide's item" and until(lambda: "What each line gives you" in words(a.en_lines)), words(a.bd_gear))
-a.tabs.select(page["Upgrades"]); a._up_got("Ring 1", U.listing_text(SALE[0]["item"])); check(done(), ""); a._save_config(quiet=True)
+check("your own character" in str(a.bd_note.cget("text")), a.bd_note.cget("text"))
+a._clip_get = lambda: BD.encode(OWN.replace('level="80"', 'level="81"', 1)); a.bd_text.delete("1.0", "end"); a._bd_paste(); a.update()
+check(a.build.level == 81 and a.pb.level == 95 and v["own_file"].get() == "" and "From a pasted code" in a.up_onote.cget("text"), ("a code pasted on the Build page is his character, too, and the file isn't read any more", a.build.level, a.pb.level, v["own_file"].get()))
+a.tabs.select(page["Upgrades"]); check(done(), ""); a._up_mine(BD.encode(OWN)); check(done(), "")
+a._up_got("Ring 1", U.listing_text(SALE[0]["item"])); check(done(), ""); a._save_config(quiet=True)
 check(not os.path.exists(m.ERROR_LOG), open(m.ERROR_LOG).read()[-900:] if os.path.exists(m.ERROR_LOG) else "")
 a._close(); time.sleep(0.5); check(a.en.p is None, "the engine ends with the app")
 print("window ok"); os._exit(0)

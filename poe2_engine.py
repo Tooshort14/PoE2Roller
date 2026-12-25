@@ -208,10 +208,18 @@ local function bare(base, own)                 -- a rare of this base without an
   table.insert(r, 1, head .. #r)
   return table.concat(r, "\n")
 end
+local function anointed(lines)                 -- the passive on an amulet. Not what a Vaal Orb put there: that doesn't go on another one
+  local r = {}
+  for _, l in ipairs(lines or {}) do if l.line:find("^Allocates ") then r[#r + 1] = l end end
+  return r
+end
 local function dressed(text, name)             -- as the player would wear it: full quality, and the runes and the amulet's passive of the one it replaces
-  local it = item_of(text)
+  local it, old = item_of(text), worn(name)
   if it then
-    pcall(function() it:NormaliseQuality(); build.itemsTab:CopyAnointsAndAugments(it, true, it.type == "Amulet", real(name)); it:BuildModList() end)
+    local all, passive = old and old.enchantModLines, anointed(old and old.enchantModLines)
+    if old then old.enchantModLines = passive end
+    pcall(function() it:NormaliseQuality(); build.itemsTab:CopyAnointsAndAugments(it, true, it.type == "Amulet" and #passive > 0, real(name)); it:BuildModList() end)
+    if old then old.enchantModLines = all end
   end
   return it
 end
@@ -236,7 +244,7 @@ function do_.slots(q)
       if old then
         local d, texts = old.armourData or {}, function(ls) local t = {}; for i, l in ipairs(ls or {}) do t[i] = StripEscapes(l.line) end; return t end
         one.item = { name = old.name, title = old.title or old.name, base = old.baseName, type = old.type, rarity = old.rarity, lines = texts(old.explicitModLines), own = texts(old.implicitModLines),
-          runes = texts(old.runeModLines), ar = d.Armour or 0, ev = d.Evasion or 0, es = d.EnergyShield or 0 }
+          runes = texts(old.runeModLines), passive = texts(anointed(old.enchantModLines)), ar = d.Armour or 0, ev = d.Evasion or 0, es = d.EnergyShield or 0 }
       end
       local b = q.bases and q.bases[name] or old and old.baseName
       if b then one.bare, one.base = with(dressed(bare(b), name)), with(dressed(bare(b, true), name)) end
@@ -257,8 +265,8 @@ function do_.bases(q)
   return { each = r }
 end
 function do_.rolls(q)
-  -- a new item of this base with the lines of q.with (text: how it's written), and that with each of q.lines on top
-  local calc, head, r = build.calcsTab:GetMiscCalculator(), bare(q.base, true), {}
+  -- a new item of this base with the lines of q.with (text: how it's written), and that with each of q.lines on top. q.plain: without the base's own line
+  local calc, head, r = build.calcsTab:GetMiscCalculator(), bare(q.base, not q.plain), {}
   for _, l in ipairs(q.with or {}) do head = head .. "\n" .. l end
   local function try(text)
     local it = dressed(text, q.slot)
@@ -700,16 +708,18 @@ def highest(n, kind):
 
 def warnings(now, new, goals=None):
     """What the player loses that a percentage hides. goals: what he wants to have at least (poe2_upgrades): {"Fire": 82, "Str": 200, "Spirit": 30} and
-    "spare", the percent over it that all three elements keep. Without one the build's own maximum counts and what gear and gems need."""
+    "spare", the percent over it that all three elements keep. Without one the build's own maximum counts, the one it has now, and what gear and gems need."""
     goals, out = goals or {}, []
     for k, name in (("Fire", "fire"), ("Cold", "cold"), ("Lightning", "lightning"), ("Chaos", "chaos")):
         if k == "Chaos" and goals.get(k) is None:
             continue
-        aim, r, was = goals.get(k), new.get(k + "Resist") or 0, now.get(k + "Resist") or 0
-        want = highest(new, k) if aim is None else aim
+        aim, r, was, top = goals.get(k), new.get(k + "Resist") or 0, now.get(k + "Resist") or 0, highest(new, k)
+        want = top if aim is None else aim
         total, spare = new.get(k + "ResistTotal"), 0 if k == "Chaos" else goals.get("spare") or 0
         if round(r) < want and r < was:
             out.append(f"Your {name} resistance falls to {r:.0f}% ({want - r:.0f}% under {'the cap' if aim is None else 'your goal'}).")
+        elif aim is None and round(r) < round(was) and round(top) < round(highest(now, k)):
+            out.append(f"Your {name} resistance falls from {was:.0f}% to {r:.0f}%: its maximum gets lower.")
         elif spare and total is not None and round(total) < want + spare and total < (now.get(k + "ResistTotal") or 0):
             out.append(f"Only {total - want:.0f}% spare {name} resistance is left, you want {spare}%.")
     for k, name in (("Str", "Strength"), ("Dex", "Dexterity"), ("Int", "Intelligence")):
