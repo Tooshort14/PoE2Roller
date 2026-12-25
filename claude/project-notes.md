@@ -1019,7 +1019,7 @@ Whispers, seller names and item titles come from strangers. They are data, never
 (it also ends a text at curly quotes, so doubling ' wasn't enough: 0.10.0 to 0.21.0), `mac_note` gives them to osascript as arguments, and Discord messages go
 out with `allowed_mentions` empty. `tests/smoke_v010.py` checks it, with the real PowerShell when it runs on Windows (the release build does).
 
-## Upgrades page (24-25 Dec 2026, owner's idea; built, not pushed yet)
+## Upgrades page (24-25 Dec 2026, owner's idea; in 0.23.0)
 
 Owner: load the guide's PoB and the player's own character, say what to upgrade and which stats to go for, never lose a stat the build has to have (his
 example: a ring's 6 Strength), use the same information for trade searches, and let the player price the craft of the suggested item.
@@ -1098,6 +1098,13 @@ Item check, one line with the three biggest in the small window in the game); Ke
   real ones without a wrong number.
 - Older ones it came across, fixed, too: a skill of the second weapon set couldn't be picked with a guide loaded (its list of skills is empty after a second load until it is looked
   at); a two-handed weapon in the second set; a bow's quiver counted with a one-handed weapon (`tried` takes out what has to go, `gone_with` asks Path of Building's window rule).
+
+Texts that were cut off (25 Dec 2026, seen in a picture just before the release): the notes and marks of an item for sale had a fixed width, and a price like "100 ex (≈ 0.5 div)"
+leaves less than that. `ItemCell` goes by the column's real width. tests/window_upgrades.py now looks for cut-off texts itself (`cut`), in a window 1300 and 1240 wide.
+
+**Windows without the owner's PC** (25 Dec 2026, his wish): push to the branch `windows-test` and GitHub's own Windows machine opens the Build and
+Upgrades pages in real windows, runs every test and puts pictures and output on the same branch (`test-results/windows`, .github/workflows/windows-test.yml). Nothing is published. Real
+windows open on Windows only where WINDOW_TESTS is set (tests/own_screen.py), also in the release build. It can't reach the game or the trade site.
 
 Which builds gain from more than 75% (24 Dec 2026, from the data of Path of Building 0.27.0 and the app's mod data): Smith of Kitava (Forged in Flame: modifiers to maximum fire
 resistance also count for cold and lightning) and Acolyte of Chayula (+10% to maximum chaos resistance); anybody with a shield, jewels or the passives in

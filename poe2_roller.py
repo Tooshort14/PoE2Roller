@@ -1104,6 +1104,44 @@ class SideNav(tk.Frame):
                 p["badge"].configure(text=mark)
 
 
+class ItemCell(tk.Frame):
+    """The item in a list of items: .head (for the arrow and the name), small marks beside it, notes under it. All of it keeps to the width of its column (grid it with
+    sticky="ew" in a column with weight): marks without room beside the name go to the next line, notes get more lines."""
+
+    def __init__(self, master, bg=CARD):
+        super().__init__(master, bg=bg)
+        self.line, self.notes, self.seen = tk.Frame(self, bg=bg, height=grown(22)), [], 0
+        self.line.pack(fill="x")
+        self.head = tk.Frame(self.line, bg=bg)
+        self.bind("<Configure>", self._fit)
+
+    def mark(self, text, fg=MUTED, bg=None, **k):
+        tk.Label(self.line, text=text, bg=bg or self.cget("bg"), fg=fg, font=("Segoe UI", 8), **k)
+
+    def note(self, text, fg=ORANGE):
+        self.notes.append(tk.Label(self, text=text, bg=self.cget("bg"), fg=fg, font=("Segoe UI", 9), wraplength=grown(300), justify="left"))
+        self.notes[-1].pack(anchor="w")
+
+    def _fit(self, e):
+        if abs(e.width - self.seen) < 3:
+            return
+        self.seen, rows, x, y = e.width, [[]], 0, 0
+        for t in self.notes:
+            t.config(wraplength=max(grown(110), e.width - 4))
+        for w in self.line.winfo_children():
+            if rows[-1] and x + w.winfo_reqwidth() > e.width:
+                rows.append([])
+                x = 0
+            rows[-1].append((w, x))
+            x += w.winfo_reqwidth() + 8
+        for row in rows:
+            tall = max(w.winfo_reqheight() for w, _x in row)
+            for w, x in row:
+                w.place(x=x, y=y + (tall - w.winfo_reqheight()) // 2)
+            y += tall + 2
+        self.line.config(height=y - 2)
+
+
 class ScrollFrame(tk.Frame):
     """A frame whose content scrolls vertically when the window is too short for it, instead
     of being cut off. Put widgets in .inner."""
@@ -5198,32 +5236,29 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         for i, r_ in enumerate(shown + fixed):
             at, key = 3 * i + 1, ("sale", slot, r_["text"])
             tk.Frame(box, bg=BORDER, height=1).grid(row=at, column=0, columnspan=5, sticky="ew")
-            who = tk.Frame(box, bg=CARD)
-            who.grid(row=at + 1, column=0, sticky="w", pady=5)
-            top = tk.Frame(who, bg=CARD)
-            top.pack(anchor="w")
-            self._why_arrow(top, key, self._up_show_found)
-            name = tk.Label(top, text=r_["name"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10))
+            who = ItemCell(box)
+            who.grid(row=at + 1, column=0, sticky="ew", padx=(0, 10), pady=5)
+            self._why_arrow(who.head, key, self._up_show_found)
+            name = tk.Label(who.head, text=r_["name"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10))
             name.pack(side="left")
             if r_ is value and len(good) > 1 or r_ is most and len(fixed) > 1 and not value:
-                tk.Label(top, text="most for its price", bg="#1d3a28", fg="#7fd79a", font=("Segoe UI", 8), padx=6).pack(side="left", padx=(8, 0))
+                who.mark("most for its price", fg="#7fd79a", bg="#1d3a28", padx=6)
             if r_["corrupted"]:
-                tk.Label(top, text="corrupted", bg=CARD, fg=MUTED, font=("Segoe UI", 8)).pack(side="left", padx=(8, 0))
+                who.mark("corrupted")
             if r_["unread"] or r_["lost"]:
-                tk.Label(top, text="not all counted", bg=CARD, fg=ORANGE, font=("Segoe UI", 8)).pack(side="left", padx=(8, 0))
+                who.mark("not all counted", fg=ORANGE)
             tip = [UG.readable(r_["text"]), "\n".join(f"{n} {a:,}{u} → {b:,}{u}" for n, a, b, u in r_["rows"])] + [t + "; ".join(x) + "." for t, x in (
                 ("Path of Building doesn't count: ", r_["unread"]), ("You would lose this, and that isn't counted either: " if r_["unread"] else "You would lose this, and it isn't counted: ", r_["lost"])) if x]
             Tooltip(name, "\n\n".join(x for x in tip if x))
             if r_.get("fix"):
                 f, names = r_["fix"], dict(UG.ATTRIBUTES)
-                tk.Label(who, text=f"{' '.join(r_['bad'])} Fix: switch {f['n']} attribute passive{'s' if f['n'] != 1 else ''} from {names[f['from']]} to {names[f['to']]}, for some Gold.",
-                         bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(300), justify="left").pack(anchor="w")
+                who.note(f"{' '.join(r_['bad'])} Fix: switch {f['n']} attribute passive{'s' if f['n'] != 1 else ''} from {names[f['from']]} to {names[f['to']]}, for some Gold.")
             elif r_["bad"]:
-                tk.Label(who, text=" ".join(r_["bad"]), bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(300), justify="left").pack(anchor="w")
+                who.note(" ".join(r_["bad"]))
             if r_["hand"]:
-                tk.Label(who, text=f"Your {r_['hand']} has to go for it, that's counted.", bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(300), justify="left").pack(anchor="w")
+                who.note(f"Your {r_['hand']} has to go for it, that's counted.")
             if r_["lost"]:
-                tk.Label(who, text=f"You'd lose: {'; '.join(r_['lost'])}.", bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(300), justify="left").pack(anchor="w")
+                who.note(f"You'd lose: {'; '.join(r_['lost'])}.")
             tk.Label(box, text=self._up_price(r_), bg=CARD, fg=TEXT, font=("Segoe UI", 10)).grid(row=at + 1, column=1, sticky="e", padx=(0, 10))
             for j, x in enumerate((r_["damage"], r_["survivability"])):
                 tk.Label(box, text=EN.percent(x), bg=CARD, fg=self._en_color(x), font=("Segoe UI Semibold", 11)).grid(row=at + 1, column=2 + j, sticky="e", padx=(0, 10))

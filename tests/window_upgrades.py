@@ -12,6 +12,7 @@ def no_net(*a, **k): raise OSError("no network in the tests")
 urllib.request.urlopen = no_net
 import poe2_build as BD, poe2_engine as EN, poe2_trade as TR, poe2_upgrades as U
 import poe2_roller as m
+from own_screen import cut_off, shot
 DIR, AGAIN = sys.argv[1], len(sys.argv) > 2
 m.DATA_DIR = DIR; m.CONFIG_FILE = os.path.join(DIR, "c.json"); m.ERROR_LOG = os.path.join(DIR, "errors.log")
 
@@ -110,6 +111,7 @@ check(done(), (a.up_state, a.up_status.cget("text")))
 check(set(a.up_rows) == {"Boots", "Amulet", "Ring 1", "Belt"} and a.build.level == 80 and a.pb.level == 95, "his gear, next to the guide's")
 check(a.up_guide["label"] == "Spark" and 0 < float(a.up_bars["Damage"][1].cget("text").rstrip("%")) < 100, a.up_bars["Damage"][1].cget("text"))
 check(until(lambda: a.up_skill.get().startswith("Spark   ·")), "every skill's damage comes afterwards")
+shot(a, "upgrades")
 a._up_pick("Ring 1"); a.update()
 check("6 Intelligence" in words(a.up_list) and "You have exactly 137, and 6 of it comes from this item" in words(a.up_box) and "at least +6 to Intelligence" in words(a.up_box), words(a.up_box))
 check("The guide wears Guide Loop here" in words(a.up_box) and "6 Intelligence short" in words(a.up_box), "the guide's own ring would break his build")
@@ -168,6 +170,13 @@ keep = {k: v[k].get() for k in ("prices_when", "orb_prices")}
 v["prices_when"].set(""); v["orb_prices"].set("{}"); n = len(site.asked); check("There are no prices yet and poe.ninja doesn't answer" in find() and len(site.asked) == n, ("the rates the app came with aren't prices", a.up_sale_note.cget("text")))
 v["orb_prices"].set(keep["orb_prices"]); check("Counted with old prices" in find(), a.up_sale_note.cget("text"))
 
+# ---- nothing is cut off: with a long name and all that can stand beside it, a price in Exalted Orbs, and the smallest window
+site.answer = [entry(80, "Pandemonium Spiral", "+70 to maximum Life", *FIT, "20% increased Lightning Damage", "Nobody has seen this line before", cur="exalted", who="L"), *SALE]; site.answer[0]["item"]["corrupted"] = True; find()
+for wide in (1300, 1240):
+    a.geometry(f"{wide}x940+0+0"); until(lambda: False, .6); said = words(a.up_sale_box); check(all(x in said for x in ("Pandemonium Spiral", "most for its price", "corrupted", "not all counted", "Fix: switch 2 attribute passives")), said); shot(a, f"upgrades_long_{wide}", a.up_sale_box)
+    check(not any(cut_off(x) for x in (a.up_sale_box, a.up_list, a.up_box, a.up_craft_box)), (f"cut off in a window {wide} wide", [cut_off(x) for x in (a.up_sale_box, a.up_list, a.up_box, a.up_craft_box)]))
+a.geometry("1300x940+0+0"); site.answer = None; find()
+
 # ---- the arrow: which stats bring that, and one he doesn't want to lose
 def arrows(w): return ([w] if w.winfo_class() == "Label" and str(w.cget("text")) in ("▸", "▾") else []) + [x for c in w.winfo_children() for x in arrows(c)]
 shut = lambda w: "".join(str(x.cget("text")) for x in arrows(w))
@@ -175,6 +184,7 @@ said = words(a.up_sale_box); check(shut(a.up_sale_box) == "▸" * 3 and "CHANGED
 click(arrows(a.up_sale_box)[0]); check(until(lambda: "CHANGED" in words(a.up_sale_box)), words(a.up_sale_box)); said = words(a.up_sale_box)
 check(shut(a.up_sale_box) == "▾▸▸" and all(x in said for x in ("NEW", "40% increased Lightning Damage", "Adds 5 to 50 Lightning damage to Spells", "+40 → +60 to maximum Life", "+25% → +20% to Cold Resistance", "YOUR NUMBERS", "a second", "Each stat is counted on its own", f"{a.up_all['now']['TotalEHP']:,.0f} → "))
       and "GONE" not in said and "Keep it" not in said, ("the first one, the only one that is open", said))
+shot(a, "upgrades_arrow", a.up_sale_box)
 gain = next(r for r in a.up_found[("Ring 1", "rare")]["rows"] if r["name"] == "Good Loop"); got = next(x for k, x in a.why_got.items() if k[3] == gain["text"])
 check(abs(got["damage"] - gain["damage"]) < 1e-6 and abs(got["survivability"] - gain["survivability"]) < 1e-6, ("the same numbers as in the row", got["damage"], gain["damage"]))
 click(arrows(a.up_sale_box)[2]); check(until(lambda: "GONE" in words(a.up_sale_box)) and "2 attribute passives: Dexterity → Intelligence" in words(a.up_sale_box) and "+6 to Intelligence" in words(a.up_sale_box).split("GONE")[1], ("the one that needs passives", words(a.up_sale_box)))
@@ -183,9 +193,13 @@ click(arrows(a.up_sale_box)[0]); check("CHANGED" in words(a.up_sale_box) and len
 todo = U.order(list(a.up_rows.values()))[0]; was = a.up_sel; check(shut(a.up_list) == "▸" * len(todo) and "or its arrow" in a.up_rest.cget("text"), (shut(a.up_list), len(todo)))
 for i, row in enumerate(todo):
     click(arrows(a.up_list)[i]); check(until(lambda: "YOUR NUMBERS" in words(a.up_list)) and a.up_sel == was, ("the arrow doesn't pick the place", row["slot"], words(a.up_list))); his = row["guide"] and row["guide"].get("score") is not None
+    if not i: shot(a, "upgrades_next", a.up_list)
+    for wide in (1240, 1300) if i < 2 else ():
+        a.geometry(f"{wide}x940+0+0"); until(lambda: a.winfo_width() == wide, 5); until(lambda: False, .4); check("YOUR NUMBERS" in words(a.up_list) and not cut_off(a.up_list), (f"cut off in a window {wide} wide", cut_off(a.up_list)))
     got = next(x for k, x in a.why_got.items() if k[2:5] == (row["slot"], row["text"], True)); one = m.WY.with_passives(got, "", row["new"]) if row.get("fix") else got; d, s = EN.verdict(a.up_all["now"], row["new"])
     check(abs(one["damage"] - d) < 1e-6 and abs(one["survivability"] - s) < 1e-6 and "An example of a good one, with middle rolls." in words(a.up_list), ("what the list says for a good rare", row["slot"], one["damage"], d)); click(arrows(a.up_list)[i]); check("YOUR NUMBERS" not in words(a.up_list), "closed")
 site.answer = [entry(1, "Thin Loop", *FIT, "Adds 5 to 50 Lightning damage to Spells", "40% increased Lightning Damage")]; find(); click(arrows(a.up_sale_box)[0]); check(until(lambda: "GONE" in words(a.up_sale_box)) and "+40 to maximum Life" in words(a.up_sale_box).split("GONE")[1], words(a.up_sale_box))
+shot(a, "upgrades_keep", a.up_sale_box)
 click(arrows(a.up_list)[0]); check(until(lambda: "YOUR NUMBERS" in words(a.up_list)), ""); n = len(site.asked); places = len(arrows(a.up_list)); button(a.up_sale_box, "Keep it").invoke(); a.update()
 check(json.loads(v["up_keep"].get()) == {"Ring 1": ["+40 to maximum Life"]} == a.up_after, (v["up_keep"].get(), a.up_after))
 check(a.up_state != "done" and a.up_card.winfo_ismapped() and a.up_sale.winfo_ismapped() and len(arrows(a.up_list)) == places and "Good as it is" in words(a.up_list) and str(a.up_find_btn.cget("state")) == str(a.up_craft_btn.cget("state")) == "disabled",

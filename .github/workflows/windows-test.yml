@@ -1,0 +1,46 @@
+name: Windows test
+
+# Opens the app's windows on GitHub's own Windows machine and tries them there, so nobody has to lend a PC for it (the owner, 25 Dec 2026).
+# Runs only for the branch windows-test, never for main. It publishes no download: the pictures and what the tests said go on the same branch,
+# in test-results. It can't reach the game or the trade site: the windows get made-up items.
+on:
+  push:
+    branches: [windows-test]
+
+concurrency:
+  group: windows-test
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    if: github.repository == 'Tooshort14/RollsOfExile'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r requirements.txt pillow pywin32
+      - name: A screen as large as a player's
+        run: |
+          python -c "import win32api as w; d = w.EnumDisplaySettings(None, -1); print('was', d.PelsWidth, d.PelsHeight); d.PelsWidth, d.PelsHeight, d.Fields = 1920, 1080, 0x180000; print('answer', w.ChangeDisplaySettings(d, 0)); d = w.EnumDisplaySettings(None, -1); print('is', d.PelsWidth, d.PelsHeight)"
+      - name: The pages in real windows, one after the other
+        shell: bash
+        env: {PYTHONUTF8: "1", PYTHONIOENCODING: utf-8, WINDOW_TESTS: "1", SHOTS: "${{ github.workspace }}/test-results/windows"}
+        run: |
+          mkdir -p test-results/windows
+          for t in smoke_engine smoke_upgrades; do python tests/$t.py 2>&1 | tee -a test-results/windows/windows.txt; done
+      - name: Every test
+        if: always()
+        shell: bash
+        env: {PYTHONUTF8: "1", PYTHONIOENCODING: utf-8}
+        run: python tests/run_all.py 2>&1 | tee test-results/windows/all_tests.txt
+      - name: Pictures and test output, on the same branch
+        if: always()
+        shell: bash
+        run: |
+          git add -A -f test-results
+          git -c user.name=github-actions -c user.email=github-actions@github.com commit -qm "Windows results of $(git rev-parse --short HEAD)"
+          git push -q

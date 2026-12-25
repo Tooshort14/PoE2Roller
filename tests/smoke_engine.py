@@ -241,10 +241,10 @@ for when, q in (("starting", b""), ("working", json.dumps({"id": 1, "do": "load"
     check(code == 0 and "Error" not in said, (f"closed while {when}", code, said[-300:]))
 bad = EN.Engine([sys.executable, "-c", "import sys; sys.exit(3)"]); a, err = ask(bad.ask, "skills", {}); check(a is None and "stopped" in err, ("an engine that can't start says so", err))
 
-# ---- the real window, on a screen of its own (Linux with Xvfb)
-import shutil, subprocess
-left = "" if sys.platform.startswith("linux") and shutil.which("xvfb-run") else "no Xvfb"
+# ---- the real window, on a screen of its own (Linux with Xvfb, GitHub's Windows machine)
+import subprocess, own_screen
+screen = own_screen.before("1300x1700"); left = "no screen for it" if screen is None else ""
 if not left:
-    r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1300x1700x24", sys.executable, os.path.join(ROOT, "tests", "window_engine.py")], capture_output=True, text=True, timeout=240)
+    r = subprocess.run(screen + [sys.executable, os.path.join(ROOT, "tests", "window_engine.py")], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
     check(r.returncode == 0, ("the window", (r.stdout + r.stderr)[-1500:])); left = "" if "window ok" in r.stdout else r.stdout.strip()
 print(f"smoke_engine: {checks} checks OK" + (f" (without the window: {left})" if left else ""))

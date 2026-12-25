@@ -11,6 +11,7 @@ ring = lambda *mods, base="Topaz Ring": ("Item Class: Rings\nRarity: Rare\nDoom 
                                          + "\n".join('{ Prefix Modifier "X" (Tier: 1) — Life }\n' + m for m in mods) + "\n")
 import tempfile
 import poe2_roller as m
+from own_screen import cut_off, shot
 if m.INPUT_ERROR:
     print("no pynput"); sys.exit(0)
 m.DATA_DIR = tempfile.mkdtemp(); m.CONFIG_FILE = os.path.join(m.DATA_DIR, "c.json"); m.ERROR_LOG = os.path.join(m.DATA_DIR, "errors.log")
@@ -41,10 +42,13 @@ one[0].event_generate("<Button-1>"); check(until(lambda: "NEW" in words(a.en_box
 said = words(a.en_box); check("to maximum Life" in said and "to Lightning Resistance" in said and "Each stat is counted on its own" in said and "Keep it" not in said and "YOUR NUMBERS" not in said, ("the numbers stand above it already, and there is nothing to keep here", said))
 arrows(a.en_box)[0].event_generate("<Button-1>"); a.update(); check("NEW" not in words(a.en_box) and [str(w.cget("text")) for w in arrows(a.en_box)] == ["▸"] * 2, "closed again")
 arrows(a.en_box)[1].event_generate("<Button-1>"); check(until(lambda: "GONE" in words(a.en_box)), ("the other ring has something to lose", words(a.en_box)))
+shot(a, "build_arrow", a.en_box)
+for wide in (1240, 1300): a.geometry(f"{wide}x940"); until(lambda: a.winfo_width() == wide, 5); until(lambda: False, .4); check("GONE" in words(a.en_box) and not cut_off(a.en_box), (f"cut off in a window {wide} wide", cut_off(a.en_box)))
 m.pyperclip.copy("hello"); a._en_clip(); check("isn't an item" in words(a.en_box), words(a.en_box))
 a.check_text(ring("+110(100-119) to maximum Life"), popup=True)
 check(until(lambda: "Survivability" in words(a.vs_calc) and "Survivability" in words(a.chk_pop)), (words(a.vs_calc), words(a.chk_pop)))
 check(until(lambda: "Mostly: " in words(a.chk_pop), 20) and "to maximum Life" in words(a.chk_pop).split("Mostly: ")[1] and not arrows(a.chk_pop) and len(arrows(a.vs_calc)) == 2, ("the popup says it in one line, Item check has the arrows", words(a.chk_pop)))
+shot(a.chk_pop, "popup"); check(not cut_off(a.chk_pop), ("cut off in the popup", cut_off(a.chk_pop)))
 a._bd_load(NEW); check(until(lambda: a.en_ready == a._en_key() and "is ready" in a.en_note.cget("text")), "another build")
 a._bd_clear(); check(str(a.en_go.cget("state")) == "disabled" and words(a.en_box).strip() == "", "cleared")
 until(lambda: False, 1.0)
