@@ -257,6 +257,8 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   Chaos Orbs.
   0.23.0 (Upgrades page with the arrow and Keep it; right price questions for speed, accuracy and items copied without details; full cells that
   looked empty) pushed 2026-12-25 on the owner's go, after tries in real windows on GitHub's Windows machine.
+  Its first build stopped in the window tests (the build machine's small screen), so it was built by hand (workflow_dispatch) from the branch windows-test: main plus one
+  commit that only changes the test setup. That commit goes to main with the next push.
   0.14.0 (step-by-step Craft planner: desecration, Forgemarks, Bloodmarks, Arcane Flux, upgrades, live base prices,
   faster Find routes) released 2026-12-19 on the owner's go.
 - 2026-12-17 evening, after v0.11.0 (not pushed): **My shop** page (Trade & Maps, `poe2_shop.py`, test
@@ -1027,6 +1029,9 @@ run over many cells (Bench, Stash scanner, Waystone roller, Transmute & Augment)
 - **The text only said "look empty".** Now also: the game in front, a skill of his on Ctrl, a language without word list, and in the log a game started as administrator.
 Tests: smoke_bench_runs, smoke_route, and tests/window_bench.py with a real mouse, keys and clipboard on GitHub's Windows machine, where a second program plays the game.
 Not tried in the game.
+
+**A late answer on the wrong cell** (found by the check of that change with a game that hiccups; fixed after 0.23.0): one cell looked empty and its text landed in the next one, so the
+Waystone roller could roll over a finished waystone. An item after a cell that looked empty is now read until it says the same twice (`cfg["blank"]` in `_copy_at`).
 
 ## Words from other players (24 Dec 2026, 0.21.1)
 Whispers, seller names and item titles come from strangers. They are data, never part of a program: `poe2_alerts.ps_text` hands them to PowerShell as base64
