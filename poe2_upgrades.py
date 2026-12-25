@@ -846,7 +846,7 @@ def _most(price):
     return math.ceil(price * 10 - 1e-6) / 10 if price < 10 else math.ceil(price - 1e-6)
 
 
-def _filters(row, level, most, attributes, lean=0):
+def _filters(row, level, most, attributes, lean=0, least=0):
     """The site's own filters: the kind of item, nothing the character is too low for, armour of the same kind and not a much worse one, the price."""
     local, worn = row["cls"] not in JEWELLERY, row["worn"] or {}
     out = {"type_filters": {"filters": {"category": {"option": CATEGORY[row["cls"]]}, "rarity": {"option": "nonunique"}}},
@@ -858,7 +858,7 @@ def _filters(row, level, most, attributes, lean=0):
     if armour and worn.get("base") and row["cls"] in TR.LOCAL_CLASSES and lean < 2:
         out["equipment_filters"] = {"filters": {k: {"min": v} for k, v in armour.items()}}
     if most:
-        out["trade_filters"] = {"filters": {"price": {"max": _most(most)}}}
+        out["trade_filters"] = {"filters": {"price": {**({"min": int(least)} if least else {}), "max": _most(most)}}}
     return out
 
 
@@ -867,11 +867,11 @@ def good_lines(found):
     return [TR.tier_line(s.text)[0] for s in sorted(found, key=lambda s: -s.gain) if s.gain >= LEAST and " / " not in s.text]
 
 
-def search(row, index, level, most=None, locks=(), leave_out=(), attributes=None, enough=2, lean=0):
+def search(row, index, level, most=None, locks=(), leave_out=(), attributes=None, enough=2, lean=0, least=0):
     """The trade query for a place, one the site takes without a login: items with at least `enough` of the stats that help most (each at its good tier or
     better) and with the needs. A weighted sum would be the better question, but without a login the site refuses every one ("Query is too complex", even
     with a single stat: measured by another tool's author on 22 Dec 2026), so that one is for the browser: best_first().
-    most: the highest price in Exalted Orbs (the site counts every currency at its rate). leave_out: needs that come from somewhere else. attributes: the
+    most, least: the highest and the lowest price in Exalted Orbs (the site counts every currency at its rate). leave_out: needs that come from somewhere else. attributes: the
     character's, for armour and weapons. lean: 1 or 2 for a simpler question. None: there aren't that many stats to look for."""
     good, seen = [], set()
     for line in row["good"]:
@@ -883,7 +883,7 @@ def search(row, index, level, most=None, locks=(), leave_out=(), attributes=None
         return None
     must = _need_filters(row["needs"], index, locks, set(leave_out) | set(row.get("cant") or ()), lean)
     stats = [{"type": "count", "value": {"min": enough}, "filters": [f for g in good for f in g]}] + ([{"type": "and", "filters": must}] if must else [])
-    return {"query": {"status": {"option": TR.MARKET_STATUS}, "filters": _filters(row, level, most, attributes, lean), "stats": stats},
+    return {"query": {"status": {"option": TR.MARKET_STATUS}, "filters": _filters(row, level, most, attributes, lean, least), "stats": stats},
             "sort": {"price": "asc"} if enough > 2 else {f"stat.{good[0][0]['id']}": "desc"}}       # three good ones: the cheapest of them first; fewer: the best rolls
 
 
@@ -950,22 +950,26 @@ def offers(client, league, make, lean=0, want=20):
 
 def jobs(rows, index, level, most, keep, attributes):
     """What a budget plan asks the trade site for: [(slot, make, query)] for stock(). rows: the places, the best first. most: his money in Exalted Orbs.
-    keep: {slot: lines he keeps}. query: the guide's unique, where that one is better than a good rare."""
-    out = []
+    keep: {slot: lines he keeps}. query: the guide's unique, where that one is better than a good rare. make(enough, lean, low): with low, only from a tenth of
+    what every place gets when all get the same; None when that is less than 100 Exalted Orbs."""
+    out, least = [], most / max(len(rows), 1) / 10
     for row in rows:
         his, known = row["guide"], bool(row["weights"]) and row["cls"] in CATEGORY
         better = bool(his) and his["rarity"] == "unique" and not row["same"] and his.get("score") is not None and his["score"] > (row["score"] or 0)
-        make = (lambda enough, lean, row=row: search(row, index, level, most, keep.get(row["slot"], ()), attributes=attributes, enough=enough, lean=lean)) if known else lambda enough, lean: None
+        make = (lambda enough, lean, low=0, row=row: None if low and least < 100 else
+                search(row, index, level, most, keep.get(row["slot"], ()), attributes=attributes, enough=enough, lean=lean, least=low and least)) if known else lambda *_: None
         if known or better:
             out.append((row["slot"], make, unique_search(his["name"], his["base"], most) if better else None))
     return out
 
 
+ASKS = 18                 # questions for one budget plan: the site allows 30 in ten minutes, and each item he opens in his browser afterwards takes two
+
+
 def stock(client, league, jobs, asks, lean=0, tell=lambda slot, at, of: None):
-    """What is for sale for a budget plan. Every place gets its turn; what is left of `asks` questions goes to those that can bring the most. jobs: [(slot, make,
-    query)], the best first; make(enough, lean) as for offers(), query: the search for the guide's unique item, or None. Ten items of every place, evenly from the
-    cheapest to the dearest. The site shows the 50 cheapest of a list: of a longer one also the dear end, and with hundreds those with five good stats. Then ten more.
-    Two places with the same question (two maces, and nothing they have to keep) share the answer. tell: the place, which one of how many (0: a second look).
+    """What is for sale for a budget plan: one question and ten items (mixed()) for every place; what is left of `asks` questions goes to ten more of the places
+    that can bring the most. jobs: [(slot, make, query)] as from jobs(), the best first; query: the search for the guide's unique item, or
+    None. Two places with the same question (two maces, and nothing they have to keep) share the answer. tell: the place, which one of how many (0: ten more).
     {"found": {slot: the site's entries}, "late": the places it didn't get to because the site was busy, "lean": how simple the questions had to be}"""
     found, lists, seen, late, used, broke, first, same = {}, {}, {}, [], 0, None, {}, {}
     for slot, make, query in jobs:
@@ -974,13 +978,13 @@ def stock(client, league, jobs, asks, lean=0, tell=lambda slot, at, of: None):
             same[slot] = twin
     jobs = [j for j in jobs if j[0] not in same]
 
-    def search_(slot, make, enough, **sort):
+    def search_(slot, make, enough, low):
         nonlocal lean, used
-        while make(enough, lean) is not None:
+        while make(enough, lean, low) is not None:
             used += 1
             try:
-                n, ids, which = client.search(dict(make(enough, lean), **sort), league)
-                lists[slot].insert(0 if enough > 4 or sort else 9, (ids, which))
+                n, ids, which = client.search(make(enough, lean, low), league)
+                lists[slot].append((ids, which))
                 return n
             except TR.TooComplex:
                 if lean > 1:
@@ -991,12 +995,11 @@ def stock(client, league, jobs, asks, lean=0, tell=lambda slot, at, of: None):
     def take(slot, most=10):
         nonlocal used
         for ids, which in lists[slot]:
-            ids = evenly([i for i in ids if i not in seen[slot]], most)
+            ids = mixed([i for i in ids if i not in seen[slot]], most)
             if ids:
                 used, most = used + 1, most - len(ids)
                 seen[slot].update(ids)
                 found[slot] += client.fetch(ids, which)
-    long_ = {}
     for at, (slot, make, query) in enumerate(jobs, 1):
         if isinstance(broke, (TR.RateLimited, OSError)):
             late.append(slot)
@@ -1004,9 +1007,8 @@ def stock(client, league, jobs, asks, lean=0, tell=lambda slot, at, of: None):
         tell(slot, at, len(jobs))
         found[slot], lists[slot], seen[slot], n = [], [], set(), 0
         try:
-            for enough in (4, 3, 2, 1):                              # five to choose from are enough
-                n = n if n >= 5 else search_(slot, make, enough)
-            long_[slot] = n
+            for enough, low in ((4, 1), (4, 0), (3, 1), (3, 0), (2, 0), (1, 0)):             # five to choose from are enough; low: without the ones for pennies
+                n = n if n >= 5 else search_(slot, make, enough, low)
             take(slot)
             if query:
                 used += 1
@@ -1022,15 +1024,11 @@ def stock(client, league, jobs, asks, lean=0, tell=lambda slot, at, of: None):
     if broke and not found:
         raise broke
     try:
-        for slot, make, _query in jobs if not broke else ():
-            if used + 2 <= asks and long_[slot] > 50:
-                tell(slot, 0, len(jobs))
-                if long_[slot] > 300 and search_(slot, make, 5) or used + 2 <= asks and search_(slot, make, 4, sort={"price": "desc"}):
-                    take(slot)
         for slot, _make, _query in jobs if not broke else ():
-            if used < asks and len(seen[slot]) == 10 and any(i not in seen[slot] for ids, _which in lists[slot] for i in ids):
+            if used < asks and any(i not in seen[slot] for ids, _which in lists[slot] for i in ids):
+                tell(slot, 0, len(jobs))
                 take(slot)
-    except (TR.RateLimited, TR.TooComplex, OSError):                 # every place had its turn
+    except (TR.RateLimited, OSError):                                # every place had its turn
         pass
     found.update({slot: found[twin] for slot, twin in same.items() if twin in found})
     return {"found": found, "late": late + [slot for slot, twin in same.items() if twin in late], "lean": lean}
@@ -1216,8 +1214,14 @@ def best_value(rows):
 # the budget plan: what to buy with so many Divine Orbs, and in which order
 # ---------------------------------------------------------------------------------------------------------------
 def evenly(ids, most):
-    """So many of a list sorted by price, from all over it: a plan needs cheap ones, dear ones and those in between."""
+    """So many of a list sorted by price, from all over it."""
     return ids if len(ids) <= most else ids[:max(most, 0)] if most < 2 else [ids[i * (len(ids) - 1) // (most - 1)] for i in range(most)]
+
+
+def mixed(ids, most):
+    """So many of a list sorted by price for a budget plan: one half are the cheapest, the others from all over the rest. With real items (nine places of one
+    character, 25 Dec 2026) ten like that brought as much as trying all of them for 10 Divine; the cheapest ten were as good for 10 and 7% worse for 100."""
+    return ids[:most - most // 2] + evenly(ids[most - most // 2:], most // 2)
 
 
 def shopping(ask, places, now, money, goals=None, weight="both", locks=None, speeds=None, tick=lambda: None):

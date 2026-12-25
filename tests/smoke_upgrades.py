@@ -257,9 +257,10 @@ class Market(Shop):                                                 # have: {pla
     def search(self, q, league):
         self.asked.append(q)
         have, slot = self.have[q["slot"]], q["slot"]
-        ids = [f"{slot}:{n}-{i}" for n in ([0] if q["enough"] == "u" else range(9, q["enough"] - 1, -1)) for i in range(have.get(n, 0))]
+        ids = [f"{slot}:{n}-{i}" for n in ([0] if q["enough"] == "u" else range(9, q["enough"] - 1, -1)) for i in range(q.get("low", 0), have.get(n, 0))]   # "low": so many are too cheap
         return len(ids), sorted(ids, key=lambda x: int(x.split("-")[1]), reverse=q.get("sort") == {"price": "desc"})[:50], (slot, q["enough"], len(self.asked))
-def fill(have, asks=26, tired=None, **k):
+shop_asked = []
+def fill(have, asks=18, tired=None, **k):
     shop, told = Market(have), []
     if tired is not None:
         real = shop.fetch
@@ -267,22 +268,25 @@ def fill(have, asks=26, tired=None, **k):
             if len(shop.asked) + len(shop.got) >= tired: raise TR.RateLimited("later")
             return real(ids, which)
         shop.fetch = fetch
-    make = lambda slot: lambda enough, lean: {"slot": slot[0], "enough": enough, "lean": lean}                                                       # "A" and "A2": two places with the same question
+    make = lambda slot: lambda enough, lean, low=0: None if low and "low" not in have[slot] else {"slot": slot[0], "enough": enough, "lean": lean, **({"low": have[slot]["low"]} if low else {})}  # "A" and "A2": two places with the same question
     got = U.stock(shop, "x", [(slot, make(slot), {"slot": slot, "enough": "u"} if 0 in h else None) for slot, h in have.items()], asks, tell=lambda *x: told.append(x), **k)
     ids = {slot: [e["id"].split(":")[1] for e in es] for slot, es in got["found"].items()}
     check(all(len(x) == len(set(x)) for x in ids.values()) and all(len(i) <= 10 for _w, i in shop.got), ("each item once, ten in a question", ids))
+    shop_asked[:] = shop.asked
     return ids, len(shop.asked) + len(shop.got), got["late"], [(q["slot"], q["enough"], q.get("sort")) for q in shop.asked], told
 ids, n, late, asked, told = fill({"A": {4: 14}, "B": {4: 40}}, asks=4)
-check(n == 4 and late == [] and [len(x) for x in ids.values()] == [10, 10] and ids["B"][0] == "4-0" and ids["B"][-1] == "4-39" and told == [("A", 1, 2), ("B", 2, 2)], ("one search and ten items from the cheapest to the dearest", ids, asked))
+check(n == 4 and late == [] and len(ids["A"]) == 10 and ids["B"] == ["4-0", "4-1", "4-2", "4-3", "4-4", "4-5", "4-13", "4-22", "4-30", "4-39"] and told == [("A", 1, 2), ("B", 2, 2)], ("one search and ten items: the five cheapest and five from all over the rest", ids, asked))
 ids, n, late, asked, told = fill({"A": {4: 14}, "B": {4: 40}}); check(n == 6 and [len(x) for x in ids.values()] == [14, 20], ("questions to spare: ten more of each", ids, n))
-ids, n, late, asked, told = fill({"A": {4: 109}, "B": {4: 13}}, asks=6)
-check(asked == [("A", 4, None), ("B", 4, None), ("A", 4, {"price": "desc"})] and n == 6 and len(ids["A"]) == 20 and "4-108" in ids["A"] and "4-0" in ids["A"] and len(ids["B"]) == 10, ("the site shows the 50 cheapest: also the dear end of a longer list", ids["A"], asked))
-ids, n, late, asked, told = fill({"A": {4: 900, 5: 12}}, asks=4); check(asked == [("A", 4, None), ("A", 5, None)] and sum(i.startswith("5-") for i in ids["A"]) >= 9, ("hundreds: those with five good stats instead", ids))
+ids, n, late, asked, told = fill({"A": {4: 900, 5: 12}, "B": {4: 109}}); check(asked == [("A", 4, None), ("B", 4, None)] and n == 6 and "4-49" in ids["B"] and [len(x) for x in ids.values()] == [20, 20], ("the site shows the 50 cheapest: the dear end isn't worth a question", ids, asked))
+ids, n, late, asked, told = fill({"A": {4: 40, "low": 25}, "B": {4: 40, "low": 38}, "C": {4: 3, 3: 40, "low": 2}, "D": {4: 0, 3: 4, 2: 9, "low": 1}}, asks=0)
+check([q[0] + str(q[1]) for q in asked] == ["A4", "B4", "B4", "C4", "C4", "C3", "D4", "D4", "D3", "D3", "D2"] and [("low" in q) for q in shop_asked] == [True, True, False, True, False, True, True, False, True, False, False], ("from a lowest price on; few of them: the cheaper ones, too", asked))
+check(ids["A"][0] == "4-25" and len(ids["A"]) == 10 and {"4-38", "4-39", "4-0"} < set(ids["B"]) and len(ids["B"]) == 10 and {"4-0", "4-1", "4-2", "3-2"} < set(ids["C"]) and len(ids["C"]) == 10, ids)
 ids, n, late, asked, told = fill({"A": {4: 2, 3: 30}, "B": {4: 0, 1: 3}}, asks=4); check([q[:2] for q in asked] == [("A", 4), ("A", 3), ("B", 4), ("B", 3), ("B", 2), ("B", 1)] and {"4-0", "4-1"} < set(ids["A"]) and len(ids["A"]) == 10 and len(ids["B"]) == 3, ("few with four: with three, every place gets its turn", ids, asked))
 ids, n, late, asked, told = fill({"A": {4: 20, 0: 300}}, asks=4); check([q[1] for q in asked] == [4, "u"] and [i for i in ids["A"] if i.startswith("0-")] == [f"0-{i}" for i in range(10)] and n == 4, ("the guide's unique: the ten cheapest", ids))
-ids, n, late, asked, told = fill({c: {4: 60} for c in "ABCDEFGHI"}); check(n == 26 and all(len(x) == 20 for c, x in ids.items() if c in "ABCD") and all(len(x) == 10 for c, x in ids.items() if c in "EFGHI"), ("nine places: 26 questions, the second look where it can bring the most", n, {c: len(x) for c, x in ids.items()}))
+ids, n, late, asked, told = fill({c: {4: 60} for c in "ABCDEFGH"}); check(n == 18 and [len(x) for x in ids.values()] == [20, 20] + 6 * [10], ("eight places: 18 questions, ten more where they can bring the most", n, {c: len(x) for c, x in ids.items()}))
+ids, n, late, asked, told = fill({c: {4: 60} for c in "ABCDEFGHI"}, asks=3); check(n == 18 and all(len(x) == 10 for x in ids.values()), ("two questions for every place, also when there is room for less: the client waits then", n))
 ids, n, late, asked, told = fill({"A": {4: 20}, "B": {4: 20}, "C": {4: 20}}, tired=3); check(len(ids["A"]) == 10 and late == ["B", "C"] and "B" not in ids, ("the site gets tired: what was found before counts, and it says which places are missing", ids, late))
-ids, n, late, asked, told = fill({"A": {4: 40}, "B": {4: 60}, "A2": {}}, asks=6); check(n == 6 and [q[:2] for q in asked] == [("A", 4), ("B", 4), ("B", 4)] and ids["A"] == ids["A2"] and len(ids["A"]) == 10 and told == [("A", 1, 2), ("B", 2, 2), ("B", 0, 2)], ("two maces: the same question is asked once, for both", ids, asked, told))
+ids, n, late, asked, told = fill({"A": {4: 40}, "B": {4: 60}, "A2": {}}, asks=5); check(n == 5 and [q[:2] for q in asked] == [("A", 4), ("B", 4)] and ids["A"] == ids["A2"] and len(ids["A"]) == 20 and len(ids["B"]) == 10 and told == [("A", 1, 2), ("B", 2, 2), ("A", 0, 2)], ("two maces: the same question is asked once, for both", ids, asked, told))
 ids, n, late, asked, told = fill({"A": {4: 20}, "B": {4: 20}, "B2": {}, "A2": {}}, tired=3); check(ids.keys() == {"A", "A2"} and late == ["B", "B2"], (ids.keys(), late))
 try: fill({"A": {4: 20}}, tired=0); check(False, "no error")
 except TR.RateLimited: check(True, "")
@@ -293,6 +297,10 @@ got = U.jobs([place("Belt", .1, uni(.3)), place("Ring 1", .2, uni(.1)), place("R
               place("Body Armour", .2, uni(.5), good=[], weights=[]), dict(place("Helmet", .2), weights=[], good=[]), dict(place("Weapon 1", .2, uni(.5)), cls="Something")], index, 90, 1234.5, {"Ring 1": ["15% increased Rarity of Items found"]}, now)
 check([(slot, q and q["query"]["name"]) for slot, _m, q in got] == [("Belt", "Mageblood"), ("Ring 1", None), ("Ring 2", "Mageblood"), ("Amulet", None), ("Boots", None), ("Gloves", None), ("Body Armour", "Mageblood"), ("Weapon 1", "Mageblood")], [(slot, bool(q)) for slot, _m, q in got])
 check("explicit.rarity" in json.dumps(got[1][1](2, 0)) and "explicit.rarity" not in json.dumps(got[0][1](2, 0)) and got[0][1](2, 0)["query"]["filters"]["trade_filters"]["filters"]["price"] == got[0][2]["query"]["filters"]["trade_filters"]["filters"]["price"] == {"max": 1235} and got[6][1](1, 0) is None and got[7][1](1, 0) is None, "each with the lines he keeps there, for no more than he has")
+price = lambda q: q["query"]["filters"]["trade_filters"]["filters"]["price"]
+check(got[0][1](2, 0, 1) is None and got[6][1](1, 0, 1) is None, "a lowest price of pennies isn't worth a question")
+dear = U.jobs([place("Belt", .1), place("Ring 1", .2), place("Body Armour", .2, uni(.5), good=[], weights=[])], index, 90, 9000, {}, now)
+check(price(dear[0][1](2, 0, 1)) == {"min": 300, "max": 9000} and price(dear[0][1](2, 0)) == {"max": 9000} and price(dear[2][2]) == {"max": 9000} and dear[2][1](1, 0, 1) is None, ("with a lot of money: from a tenth of what each place gets when all get the same", price(dear[0][1](2, 0, 1))))
 check(all(c in U.CATEGORY for c in P.data if c not in ("Charms", "Jewels", "Life Flasks", "Mana Flasks", "Relics", "Tablet", "Waystones")), "every item type that is worn has its name on the site")
 Q = U.unique_search("Mageblood", "Utility Belt", 5.25); check(Q["query"]["name"] == "Mageblood" and Q["query"]["type"] == "Utility Belt" and Q["query"]["filters"]["trade_filters"]["filters"]["price"]["max"] == 5.3 and Q["sort"] == {"price": "asc"}, Q)
 check(U.seller_search({"seller": "Me#1", "base": "Topaz Ring"})["query"]["filters"]["trade_filters"]["filters"]["account"] == {"input": "Me#1"}, "one seller's items")
