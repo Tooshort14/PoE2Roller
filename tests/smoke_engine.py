@@ -165,6 +165,13 @@ a, err = ask(e.ask, "skills", {}); b, err2 = ask(e.ask, "skills", {"names": True
 check([(x["index"], x["label"]) for x in a["skills"]] == [(1, "Spark"), (2, "Spark (2)")] == [(x["index"], x["label"]) for x in b["skills"]] and "now" not in b["skills"][0] and a["main"] == b["main"] == 1, (a["skills"], b["skills"]))
 check(EN.damage(a["skills"][0]["now"]) > EN.damage(a["skills"][1]["now"]) > 0, "each with its own numbers")
 a, err = ask(e.pick_skill, 2); check(a["set"] == 1 and "Weapon 1" not in a["slots"], ("another skill, another weapon set", a["set"]))
+# all his skills are on the list, those of the other weapon set, too, however often a build is loaded; and a two-handed weapon there empties the hand of its own set
+BOTH = TWO[:j] + TWO[i:j].replace('set1="false"', 'set1="true"').replace('level="18"', 'level="3"') + TWO[j:]
+for _again in range(3): loaded(BOTH, {}); b, err2 = ask(e.ask, "skills", {"names": True}); check([(x["index"], x["label"]) for x in b["skills"]] == [(1, "Spark"), (2, "Spark (2)")] and b["main"] == 1, ("loaded again", b["skills"]))
+SETS = U.wear(BOTH, "Weapon 2 Swap", "Rarity: RARE\nSecond Orb\nTwig Focus\nItem Level: 80\nImplicits: 0\n+60 to maximum Energy Shield").replace("mainSocketGroup=\"1\"", "mainSocketGroup=\"2\"")
+ev = threading.Event(); e.load(SETS, lambda r, err: (box.__setitem__("r", (r, err)), ev.set()), {}, lambda x: U.wear(x, "Weapon 1 Swap", "Rarity: RARE\nNew Staff\nAshen Staff\nItem Level: 80\nImplicits: 0\n120% increased Spell Damage")); check(ev.wait(90), "no answer")
+a, err = ask(e.pick_skill, 1); check(a["set"] == 2 and "Weapon 1" in a["slots"] and "Weapon 2" not in a["slots"], ("the other set's hand", a["set"], sorted(a["slots"])))
+loaded(BOTH, {}); ask(e.pick_skill, 2)
 a, err = ask(e.ask, "item", {"text": stick(150)}); check([x["old"] for x in a["places"] if x["slot"] == "Weapon 1"] == [""], "nothing is worn in that one")
 r = loaded(NEW.replace(' weaponSet="1"', ' useSecondWeaponSet="true"'), {}); check(r["set"] == 2, "an older code says it in other words")
 # the guide's numbers, once, for one skill; then the player's own build is there again
@@ -204,6 +211,22 @@ for i, kind in enumerate(("Fire", "Cold", "Lightning"), 1):
 CHARMS = EN.ET.tostring(root, encoding="unicode"); loaded(CHARMS); plain, err = ask(e.ask, "try", q); one, err = ask(e.ask, "try", dict(q, worn={"Belt": cord(1)})); full = lambda n: [round(n[k + "ResistTotal"]) for k in ("Fire", "Cold", "Lightning")]
 check(sum(x < y for x, y in zip(full(one["now"]), full(plain["now"]))) == 2, ("two of three charms are off", full(one["now"]), full(plain["now"])))
 three, err = ask(e.ask, "try", dict(q, worn={"Belt": cord(3, "+20 to Strength")})); again, err = ask(e.ask, "try", q); check(full(three["now"]) == full(plain["now"]) and again["now"] == plain["now"], ("and on again", full(three["now"]), full(again["now"])))
+# a weapon his skill can't use sends it to the other weapon set: afterwards it's back, too
+ARROW = NEW.replace("SkillGemSpark", "SkillGemLightningArrow").replace('nameSpec="Spark"', 'nameSpec="Lightning Arrow"').replace('"SparkPlayer"', '"LightningArrowPlayer"').replace('variantId="Spark"', 'variantId="LightningArrow"')
+loaded(U.wear(U.wear(ARROW, "Weapon 1", thing("Old Bow", "Crude Bow", "Adds 20 to 40 Lightning Damage")), "Weapon 1 Swap", thing("Second Bow", "Crude Bow", "Adds 1 to 2 Lightning Damage"))); plain, err = ask(e.ask, "try", q); one, err = ask(e.ask, "try", dict(q, worn={"Weapon 1": wand})); again, err = ask(e.ask, "try", q)
+check(0 < EN.damage(one["now"]) < EN.damage(plain["now"]) and again["now"] == plain["now"], ("the other set's bow only as long as the wand is on", EN.damage(plain["now"]), EN.damage(one["now"]), EN.damage(again["now"])))
+# a sceptre is for one hand: the shield stays, while it's only tried and when it's on. (Path of Building's table of weapons for one hand has no sceptre.)
+rod_ = lambda name, n: f"Rarity: RARE\n{name}\nRattling Sceptre\nItem Level: 80\nImplicits: 1\nGrants Skill: Level 18 Skeletal Warrior Minion\n{n}% increased Spell Damage"
+WALL = U.wear(U.wear(NEW, "Weapon 1", rod_("Old Rattle", 40)), "Weapon 2", thing("Old Wall", "Vaal Tower Shield", "+60 to maximum Life", "+30% to Fire Resistance", "50% increased Armour"))
+def changed(xml, change): ev = threading.Event(); e.load(xml, lambda r, err: (box.__setitem__("r", (r, err)), ev.set()), BD.Build(xml).stats, change); check(ev.wait(90), "no answer"); check(not box["r"][1], box["r"][1]); return box["r"][0]
+plain = loaded(WALL)["now"]; a, err = ask(e.ask, "try", {"slot": "Weapon 1", "items": [rod_("New Rattle", 90), rod_("Old Rattle", 40)]}); on_ = loaded(U.wear(WALL, "Weapon 1", rod_("New Rattle", 90)))["now"]
+check(a["each"][1]["new"]["TotalEHP"] == plain["TotalEHP"] and a["each"][0]["new"]["TotalEHP"] == on_["TotalEHP"] and EN.damage(a["each"][0]["new"]) == EN.damage(on_) > EN.damage(plain) and "hand" not in a["each"][0], ("tried", [x["new"]["TotalEHP"] for x in a["each"]], plain["TotalEHP"]))
+r = changed(WALL, other_fight); check("Weapon 2" in r["slots"], ("in the guide's fight", sorted(r["slots"]))); r = changed(WALL, lambda x: U.wear(x, "Weapon 1", rod_("New Rattle", 90))); check("Weapon 2" in r["slots"] and r["now"]["TotalEHP"] == on_["TotalEHP"], "and when he has it")
+# a bow's quiver is no use with anything else
+SHOT = U.wear(U.wear(NEW, "Weapon 1", thing("Old Bow", "Crude Bow")), "Weapon 2", thing("Old Quiver", "Broadhead Quiver", "+80 to maximum Life")); loaded(SHOT)
+a, err = ask(e.ask, "try", {"slot": "Weapon 1", "items": [wand, thing("New Bow", "Crude Bow", "+20 to Dexterity")]}); alone = loaded(U.wear(NEW, "Weapon 1", wand))["now"]
+check([x.get("hand", "")[:10] for x in a["each"]] == ["Old Quiver", ""] and a["each"][0]["new"]["Life"] == alone["Life"] == a["each"][1]["new"]["Life"] - 80, ([x.get("hand") for x in a["each"]], [x["new"]["Life"] for x in a["each"]], alone["Life"])); loaded(SHOT)
+b, err = ask(e.ask, "slots", {}); check(b["slots"]["Weapon 2"]["item"]["title"] == "Old Quiver", "the quiver is back")
 loaded(HANDS)
 for new, both in ((staff, False), (wand, True)):                     # and when he has it now
     ev = threading.Event(); e.load(HANDS, lambda r, err: (box.__setitem__("r", (r, err)), ev.set()), BD.Build(HANDS).stats, lambda x: U.wear(x, "Weapon 1", new)); check(ev.wait(90), "no answer"); a, err = box["r"]

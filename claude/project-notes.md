@@ -1122,6 +1122,14 @@ Item check, one line with the three biggest in the small window in the game); Ke
 - Found on the way: a two-handed weapon he "got" was counted together with what was still in the other hand (+25% instead of +4% in the test's example). Path of Building leaves the other
   hand out while an item is only tried, not in a build that has both; now the engine empties it (`gone_with`), and every page says what has to go.
 - Found on the way, too: a place looked for again while its old search was still ending got lost.
+- The check of the numbers (another recalculation: Path of Building's own line objects moved by hand, about 3,000 made-up and 1,900 real items) found, all fixed: a rune's or soul
+  core's line came back from the rune's name when it was taken off (so `without` moves the lines themselves now and never reads the item again); a sceptre emptied the other hand
+  (Path of Building's table of one-handed weapons has none: while a sceptre is only tried it even drops the shield itself, so the engine adds one to `weaponTypeInfo`); Keep it on
+  armour and weapons asked the site for the character's stat instead of the item's own "(Local)" one (`_need_groups`); a line kept and let go at once was still looked for; "Open in
+  Craft planner" with the stats from before; "(you have enough)" against his own goals; lines of a unique's other versions. Afterwards: 1,204 made-up items with runes and 705
+  real ones without a wrong number.
+- Older ones it came across, fixed, too: a skill of the second weapon set couldn't be picked with a guide loaded (its list of skills is empty after a second load until it is looked
+  at); a two-handed weapon in the second set; a bow's quiver counted with a one-handed weapon (`tried` takes out what has to go, `gone_with` asks Path of Building's window rule).
 
 Which builds gain from more than 75% (24 Dec 2026, from the data of Path of Building 0.27.0 and the app's mod data): Smith of Kitava (Forged in Flame: modifiers to maximum fire
 resistance also count for cold and lightning) and Acolyte of Chayula (+10% to maximum chaos resistance); anybody with a shield, jewels or the passives in

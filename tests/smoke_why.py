@@ -33,6 +33,10 @@ for text, a, b, said in (("+26% → +40% to Cold Resistance", full, full, True),
                          ("+12% to all Elemental Resistances", full, full, True), ("+12% to all Elemental Resistances", full, short, False), ("+1% to Maximum Cold Resistance", full, full, False), ("+20 to maximum Life", full, full, False),
                          ("Damage Penetrates 10% Fire Resistance", full, full, False), ("Enemies in your Presence have -25% to Fire Resistance", full, full, False), ("-10% to Chaos Resistance", full, full, True)):
     check(W.enough(text, a, b) == said, ("a resistance that is full anyway", text, a, b))
+# with goals of his own: only what is over them is enough
+tot = lambda total, top=75, **k: {"ColdResist": min(top, total), "MissingColdResist": max(0, top - total), "ColdResistTotal": total, **k}
+for goals, a, b, said in (({}, tot(80), tot(76), True), ({"spare": 20}, tot(99), tot(94), False), ({"spare": 20}, tot(99), tot(95), True), ({"Cold": 82}, tot(99), tot(80), False), ({"Cold": 82}, tot(99), tot(82), True), ({"Cold": 60}, tot(80), tot(76), True), ({"Fire": 82}, tot(80), tot(76), True)):
+    check(W.enough("+14% to Cold Resistance", a, b, goals=goals) == said, ("his own goals", goals, a, b))
 if EN.missing():
     print(f"smoke_why: {checks} checks OK (without the engine: {EN.missing()})"); sys.exit()
 
@@ -95,8 +99,26 @@ check(["+25% to Cold Resistance (you have enough)", 0.0, 0.0, ""] in E["gone"], 
 # copied in the game with its ranges: Path of Building keeps the base's own line as a range with a place in it. The page says the amount
 GAME = "Item Class: Rings\nRarity: Rare\nGame Loop\nSapphire Ring\n--------\nItem Level: 80\n--------\n{ Implicit Modifier — Elemental, Cold, Resistance }\n+28(20-30)% to Cold Resistance (implicit)\n--------\n{ Suffix Modifier \"of the Bear\" (Tier: 5) — Attribute }\n+23(21-24) to Strength\n"
 ask("load", {"xml": own}); G_ = W.answer(ask, {"slot": "Ring 1", "text": GAME, "dress": False}); check([x[0] for x in G_["new"]] == ["+23 to Strength"] and "+25% → +28% to Cold Resistance" in str(G_["changed"]) and "(20-30)" not in str(G_), (G_["new"], G_["changed"], G_["gone"]))
-odd = it("Odd Loop", "Sapphire Ring", "{range:0.5}+(40-60) to maximum Life", imp=["{range:0.6}+(20-30)% to Cold Resistance"]); ask("load", {"xml": U.wear(own, "Ring 1", odd)}); one = ask("slots", {})["slots"]["Ring 1"]["item"]
-check((one["own"], one["lines"]) == (["+26% to Cold Resistance"], ["+50 to maximum Life"]) and [x["line"] for x in ask("lines", {"slot": "Ring 1"})["lines"]] == ["+50 to maximum Life"], ("his own item in Path of Building, too", one["own"], one["lines"]))
+odd = it("Odd Loop", "Sapphire Ring", "{range:0.5}+(40-60) to maximum Life", "2.5% of Damage taken Recouped as Life", imp=["{range:0.6}+(20-30)% to Cold Resistance"]); ask("load", {"xml": U.wear(own, "Ring 1", odd)}); one = ask("slots", {})["slots"]["Ring 1"]["item"]
+check((one["own"], one["lines"]) == (["+26% to Cold Resistance"], ["+50 to maximum Life", "2.5% of Damage taken Recouped as Life"]) and [x["line"] for x in ask("lines", {"slot": "Ring 1"})["lines"]] == one["lines"], ("his own item in Path of Building, too", one["own"], one["lines"]))
+# lines of runes and soul cores: taken off themselves, they don't come back with the rune's name
+core = lambda name, *lines, base="Rawhide Boots", rune="Soul Core of Tacati": it(name, base, *lines, head=f"Sockets: S\nRune: {rune}\n" if rune else "")
+ask("load", {"xml": own}); plain = lambda slot, text: next(EN.verdict(r_["now"], p["new"]) for r_ in [ask("item", {"text": text})] for p in r_["places"] if p["slot"] == slot)
+S_ = W.answer(ask, {"slot": "Boots", "text": core("Core Trail", "+90 to maximum Life"), "dress": False}); one = {x[0]: x[1:3] for x in S_["new"]}
+check(near(one["+13% to Chaos Resistance"], minus(plain("Boots", core("Core Trail", "+90 to maximum Life")), plain("Boots", core("Core Trail", "+90 to maximum Life", rune="")))) and one["+13% to Chaos Resistance"][1] > 0.5, ("what the soul core brings", one))
+ask("load", {"xml": U.wear(own, "Boots", core("Core Trail", "+90 to maximum Life"))}); S_ = W.answer(ask, {"slot": "Boots", "text": it("Plain Trail", "Rawhide Boots", "+20 to maximum Life"), "dress": False}); one = {x[0]: x[1:3] for x in S_["gone"]}
+check(near(one["+13% to Chaos Resistance"], plain("Boots", core("Core Trail", "+90 to maximum Life", rune=""))) and one["+13% to Chaos Resistance"][1] < -0.5 and S_["changed"][0][0] == "+90 → +20 to maximum Life", ("and what he loses with it", one, S_["changed"]))
+vest = lambda name, base, *lines, rune="": it(name, base, *lines, head="Quality: 20\n" + (f"Sockets: S S\nRune: {rune}\nRune: {rune}\n" if rune else ""))
+mine = vest("Old Vest", "Warlord Cuirass", "+180 to maximum Life", "40% increased Armour", rune="Iron Rune"); ask("load", {"xml": U.wear(own, "Body Armour", mine)}); new_ = vest("New Vest", "Chieftain Cuirass", "+120 to maximum Life", "90% increased Armour")
+now = ask("gear", {}) and ask("try", {"slot": "Ring 1", "items": []})["now"]; v = lambda text: EN.verdict(now, ask("try", {"slot": "Body Armour", "items": [text]})["each"][0]["new"]); S_ = W.answer(ask, {"slot": "Body Armour", "text": new_, "dress": True}); one = {x[0]: x[1:3] for x in S_["changed"]}
+check(near(one["Chieftain Cuirass instead of Warlord Cuirass"], minus(v(new_), v(new_.replace("Chieftain", "Warlord")))) and near(one["+180 → +120 to maximum Life"], minus(v(new_), v(new_.replace("+120", "+180")))) and not any("Rune" in x[0] for x in S_["new"] + S_["gone"]),
+      ("another base for an armour with runes", one, v(new_), v(new_.replace("Chieftain", "Warlord"))))
+# a unique with lines of its other versions: only those of the one it is
+old_ = "Rarity: UNIQUE\nQuick Trail\nRawhide Boots\nVariant: Pre 0.1.0\nVariant: Current\nSelected Variant: 2\nImplicits: 0\n{variant:1}25% increased Movement Speed\n{variant:2}30% increased Movement Speed\n+50 to maximum Life"
+ask("load", {"xml": U.wear(own, "Boots", it("Slow Trail", "Rawhide Boots"))}); V_ = W.answer(ask, {"slot": "Boots", "text": old_, "dress": False}); check("25%" not in str(V_["new"]) and "30% increased Movement Speed" in str(V_["new"]) and "53%" not in str(V_), V_["new"])
+# his own goals: 14% more than the cap isn't enough for somebody who wants 20% to spare
+ask("load", {"xml": U.wear(U.wear(own, "Boots", it("Cold Trail", "Rawhide Boots", "+150% to Cold Resistance")), "Belt", it("Cold Cord", "Linen Belt", "+150% to Cold Resistance"))}); q = {"slot": "Ring 1", "text": it("New Loop", "Topaz Ring", "+90 to maximum Life"), "dress": True}
+check("you have enough" in str(W.answer(ask, dict(q, goals={}))["gone"]) and "you have enough" not in str(W.answer(ask, dict(q, goals={"spare": 900}))["gone"]), "with goals of his own")
 # a weapon for both hands: the line of the base says what else goes
 weapon = lambda name, base, *lines: it(name, base, *lines)
 ask("load", {"xml": U.wear(U.wear(own, "Weapon 1", weapon("Old Stick", "Withered Wand", "60% increased Spell Damage")), "Weapon 2", weapon("Old Orb", "Twig Focus", "50% increased Spell Damage", "+60 to maximum Energy Shield"))})

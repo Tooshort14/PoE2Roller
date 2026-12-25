@@ -48,11 +48,15 @@ def between(old, new):
     return f"{new} (before: {old})"
 
 
-def enough(text, *numbers):
-    """Whether a line is about resistances that are full anyway, with each of these numbers (now, and with the new item): then more or less of it does nothing."""
+def enough(text, *numbers, goals=None):
+    """Whether a line is about resistances that are full anyway, with each of these numbers (now, and with the new item): then more or less of it does nothing.
+    goals: what the player wants to have at least, as in poe2_engine.warnings; he may want some to spare."""
     m = re.match(r"[+-]?\d[\d.%+→ -]*% to (.*)Resistances?$", text)
     kinds = [k for k in ("Fire", "Cold", "Lightning", "Chaos") if m and (k in m[1] or "all Elemental" in m[1] and k != "Chaos")]
-    return bool(kinds) and "Maximum" not in m[1] and not any((n.get(f"Missing{k}Resist") or 0) > 0 for n in numbers for k in kinds)
+    if not kinds or "Maximum" in m[1] or any((n.get(f"Missing{k}Resist") or 0) > 0 for n in numbers for k in kinds):
+        return False
+    want = lambda n, k: max(EN.highest(n, k), goals.get(k) or 0) + (0 if k == "Chaos" else goals.get("spare") or 0)
+    return not goals or all(round(n.get(k + "ResistTotal") or 0) >= want(n, k) for n in numbers for k in kinds)
 
 
 def _less(old, new):
@@ -69,8 +73,10 @@ def plan(p):
         for l in (item or {}).get("lines") or []:
             stats.setdefault(kind(l["line"]), ([], []))[i].append(dict(l, line=words(l["line"])))
 
+    where = lambda lines: [[l["kind"], l["at"]] for l in lines]
+
     def ask(new, drop, add=()):
-        each.append({"new": new, "drop": [[l["kind"], l["at"]] for l in drop], "add": list(add)})
+        each.append({"new": new, "drop": where(drop), "add": where(add)})
         return len(each) - 1
     for old, new in stats.values():
         was, is_ = sorted(l["line"] for l in old), sorted(l["line"] for l in new)
@@ -80,19 +86,19 @@ def plan(p):
         row = {"group": "changed" if old and new else "new" if new else "gone", "keep": was[0] if len(old) == 1 and old[0]["kind"] == "explicitModLines" and _less(was, is_) else "", "ask": None,
                "text": between(summed(was), summed(is_)) if old and new else summed(was or is_)}
         if not odd:
-            row["ask"] = ask(bool(new), new or old, was if new else ())
+            row["ask"] = ask(bool(new), new or old, old if new else ())
         rows.append(row)
     a, b, all_ = (p["old"] or {}).get("base"), p["new"]["base"], p["new"].get("lines") or []
     gone = " and ".join(x for x in (a, p.get("hand")) if x)                                 # a weapon for both hands: what was in the other one goes, too
     # the base itself, its armour, its damage, its quality: the new item's stats on the old one's base. Nothing there before: the new base alone
     rows.append({"group": "changed" if a else "new", "keep": "", "base": True,
                  "text": f"{b} instead of {gone}" if gone and gone != b else "Quality and base values" if a else b,
-                 "ask": ask(False, p["old"].get("lines") or [], [words(l["line"]) for l in all_]) if a else ask(True, all_)})
+                 "ask": ask(False, p["old"].get("lines") or [], all_) if a else ask(True, all_)})
     return rows, each
 
 
 def answer(ask, with_):
-    """ask: the engine. with_: {"slot", "text": the new item, "dress": whether it gets his runes and quality first}. None for an item the engine can't read or that can't
+    """ask: the engine. with_: {"slot", "text": the new item, "dress": whether it gets his runes and quality first, "goals": his own goals}. None for an item the engine can't read or that can't
     be worn there. {"damage", "survivability": all of it in percent, "new", "changed", "gone": [[text, damage, survivability, his line, to keep it]] with what does the most
     first, "numbers": EN.rows, "now", "with"}. A percentage is what the stat brings on its own, against what he has today: of a new item what it is less without it, of his own what
     he loses with it. 0.0: it changes neither. Two times None: Path of Building can't count it."""
@@ -110,7 +116,7 @@ def answer(ask, with_):
         brings = list(at(row["ask"])) if alone else less(whole, at(row["ask"]))
         brings = [x if x is None or abs(x) >= SMALL else 0.0 for x in brings]
         if not row.get("base") or any(brings):                                               # a base that does the same isn't worth a line
-            full = brings == [0.0, 0.0] and enough(row["text"], now, p["with"])
+            full = brings == [0.0, 0.0] and enough(row["text"], now, p["with"], goals=with_.get("goals"))
             out[row["group"]].append([row["text"] + " (you have enough)" * full, *brings, row["keep"]])
     return _sorted(out)
 
