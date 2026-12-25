@@ -1153,6 +1153,10 @@ Upgrades pages in real windows with Windows text at 100, 125 and 150% and run ev
 The same pictures are in the job's log as text (base64), for a workspace that can't reach the download. Nothing is published. In the tests real windows open on Windows only
 where WINDOW_TESTS is set (tests/own_screen.py), as in the release build. It can't reach the game or the trade site; tests/window_bench.py has a stand-in for the game's window.
 Trap: Tk drops a click on a widget that was only just made, without a word (`own_screen.click` waits until it's on the screen).
+**A page that jumped up and down without end** (found there on 25 Dec 2026, before the release): with Windows text at 125% and the window's own size the Upgrades page never came to rest
+when only a guide was loaded. A text that wrapped at its own width needed one pixel more, asked for it, got the odd pixel of the two columns, fitted on one line, asked for less, lost it
+again, and so on. `wraps_in(label)` is the way to do it: such a label asks for no room of its own (width=1). `own_screen.restless` tries 160 widths one by one in tests/window_upgrades.py,
+because the width at which it happens depends on the letters. The other pages wrap with `_fit_wrap`, which stops at the second flip.
 Found with it on the first day: the letter for the little arrow is tiny on Windows (`triangle` draws it), and with text at 125% the menu's last page was cut off (`SideNav` measures now).
 
 Which builds gain from more than 75% (24 Dec 2026, from the data of Path of Building 0.27.0 and the app's mod data): Smith of Kitava (Forged in Flame: modifiers to maximum fire

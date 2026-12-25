@@ -59,6 +59,31 @@ def click(w):
     w.event_generate("<Button-1>")
 
 
+def restless(window, widths, high):
+    """The widths of the window at which the page never comes to rest: a text that needs one pixel more asks for it, gets it from the column beside it, asks for less, loses it again,
+    and the page jumps up and down without end. Each width depends on the letters, so all of them are tried."""
+    moved, out = [0], []
+    window.bind_all("<Configure>", lambda e: moved.__setitem__(0, moved[0] + 1), add="+")
+
+    def rests(most):
+        end, last, was = time.time() + most, time.time(), moved[0]
+        while time.time() < end:
+            if not window.tk.dooneevent(2):
+                time.sleep(0.002)
+            if moved[0] != was:
+                was, last = moved[0], time.time()
+            elif time.time() - last > 0.03:
+                return True
+        return False
+    for w in widths:
+        window.geometry(f"{round(w * TEXT)}x{min(round(high * TEXT), window.winfo_screenheight())}")
+        if not rests(3):
+            out.append(round(w * TEXT))
+            window.geometry(f"{round(w * TEXT) + 9}x{high}")
+            rests(3)
+    return out
+
+
 def cut_off(box):
     """The texts in it that don't get the room they need, or aren't shown at all for lack of it."""
     out = []

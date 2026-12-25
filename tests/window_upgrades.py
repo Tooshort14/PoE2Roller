@@ -105,6 +105,8 @@ a.tabs.select(page["Upgrades"]); a.update()
 check("Load your character" in a.up_status.cget("text") and a.up_gname.cget("text") == a.up_oname.cget("text") == "Not loaded yet" and not a.up_card.winfo_ismapped() and a.en is None, words(a.up_list))
 a._pb_load(BD.encode(GUIDE), quiet=True); a.update()
 check(a.up_gname.cget("text") == "Ranger, level 95" and a.up_mine_btn.winfo_ismapped() and a.en is None and a.build.level == 95, "one build: it's the guide, and it may be his own")
+wide_ = [n / own_screen.TEXT for n in range(round(1240 * own_screen.TEXT), min(round(1240 * own_screen.TEXT) + 160, a.winfo_screenwidth()))]
+bad_ = own_screen.restless(a, wide_, 940); check(not bad_, ("the page jumps up and down without end in a window this wide", bad_)); size(a, 1300, 940)
 a._up_mine("nonsense"); check("isn't a Path of Building 2 code" in a.up_onote.cget("text") and not v["own_split"].get(), a.up_onote.cget("text"))
 open(FILE, "w", encoding="utf-8").write(OWN[:3000]); check(a._up_open(FILE) is False and "being saved" in a.up_onote.cget("text"), a.up_onote.cget("text"))
 open(FILE, "w", encoding="utf-8").write(OWN)

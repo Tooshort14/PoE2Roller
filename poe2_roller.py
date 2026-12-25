@@ -1155,6 +1155,13 @@ def triangle(app, bg, down, color=ACCENT):
     return made[(w, bg, down, color)]
 
 
+def wraps_in(lbl, less=4, least=200):
+    """The label's text wraps at the room the label gets. width=1: so it never asks for more room itself. A text that needs one pixel more than its column has would ask for it, get it
+    from the column beside it, fit, ask for less and lose it again, and the whole page would jump up and down without end (seen on Windows with text at 125%, 25 Dec 2026)."""
+    lbl.config(width=1)
+    lbl.bind("<Configure>", lambda e: lbl.config(wraplength=max(least, e.width - less)))
+
+
 class ItemCell(tk.Frame):
     """The item in a list of items: .head (for the arrow and the name), small marks beside it, notes under it. All of it keeps to the width of its column (grid it with
     sticky="ew" in a column with weight): marks without room beside the name go to the next line, notes get more lines."""
@@ -3626,8 +3633,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         b = getattr(self, "build", None)
         if card is None:
             return
-        slots = b.slots_for(res.get("item_class")) if (b and "Rarity:" in (text or "")) else []
-        if not slots:
+        if not (b and "Rarity:" in (text or "") and b.wears(res.get("item_class"))):
             card.grid_remove()
             return
         card.grid(row=4, column=0, sticky="ew", pady=(0, 12))
@@ -3638,9 +3644,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         else:
             for w in self.vs_calc.winfo_children():
                 w.destroy()
+        slot = next(iter(b.slots_for(res.get("item_class"))), "")
+        self.vs_title.grid() if slot else self.vs_title.grid_remove()
+        if not slot:                                             # a jewel: nothing to hold it against line by line
+            return
         info = AX.parse_item(text)
         new = [l for bl in info.get("blocks", []) + info.get("other", []) for l in bl["lines"]] or TR._mod_lines(info)
-        slot = slots[0]
         rows = BD.compare(new, BD.mod_lines(b.slots[slot]))
         better = sum(1 for r in rows if r[3] > 0)
         worse = sum(1 for r in rows if r[3] < 0)
@@ -4383,7 +4392,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         name.grid(row=1, column=0, sticky="w")
         note = tk.Label(f, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=grown(420))
         note.grid(row=2, column=0, sticky="ew")
-        note.bind("<Configure>", lambda e: note.config(wraplength=max(200, e.width - 4)))
+        wraps_in(note)
         return name, note
 
     @staticmethod
@@ -4391,7 +4400,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         """A line of helper text over the whole card. Empty: it takes no room."""
         t = tk.Label(f, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=grown(700))
         t.grid(row=row, column=0, columnspan=span, sticky="ew", pady=(4, 4))
-        t.bind("<Configure>", lambda e: t.config(wraplength=max(240, e.width - 6)))
+        wraps_in(t, 6, 240)
         t.grid_remove()
         return t
 
@@ -5080,7 +5089,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         def para(text, fg=TEXT, pad=(0, 6)):
             t = tk.Label(side, text=text, bg=CARD, fg=fg, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=grown(300))
             t.pack(fill="x", pady=pad)
-            t.bind("<Configure>", lambda e: t.config(wraplength=max(200, e.width - 4)))
+            wraps_in(t)
         for k, n, text in row["why"]:
             para(f"{UG.need_words(k, n)}: {text[0].lower() + text[1:] if text.startswith('Your ') or text.startswith('You ') else text}")
         if row.get("fix"):
@@ -8061,7 +8070,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             for bad in wc["nogo"][:3]:          # (not x: x and y hold the popup's position)
                 tk.Label(inner, text="✗ " + bad["text"][:60], bg=CARD, fg=RED, font=("Segoe UI", 9)).pack(anchor="w")
         b = getattr(self, "build", None)
-        if b is not None and b.slots_for(res.get("item_class")):
+        if b is not None and b.wears(res.get("item_class")):
             fr = tk.Frame(inner, bg=CARD)
             fr.pack(anchor="w", pady=(6, 0))
             self._en_compare(getattr(self, "chk_text", "") or "", fr, small=True)

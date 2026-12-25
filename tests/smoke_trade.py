@@ -71,6 +71,7 @@ KIND = {cls: next(r["Category"] for f in fams.values() for r in f.tiers.get("T1"
 import poe2_build as BD
 b = BD.Build(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "builds", "spark_027.xml"), encoding="utf-8").read()); b.slots = {"Weapon 1": "", "Weapon 2": "", "Ring 1": "", "Boots": ""}
 check({c for c in list(KIND) + ["Stackable Currency", "Waystones", None] if b.slots_for(c) == ["Weapon 1"]} == TR.WEAPON_CLASSES and b.slots_for("Rings") == ["Ring 1"] and b.slots_for("Quivers") == ["Weapon 2"] and b.slots_for("Waystones") == [], "a waystone isn't held against his weapon")
+check(b.wears("Jewels") and not b.slots_for("Jewels") and b.wears("Rings") and not any(b.wears(c) for c in ("Waystones", "Tablet", "Life Flasks", "Charms", "Stackable Currency", None)), "a jewel's place is in the tree")
 check({c: TR.own_lines(c) for c in KIND} == {c: "weapon" if k == "Weapons" else "armour" if k == "Armour" or k == "Off-hand" and c != "Quivers" else "" for c, k in KIND.items()}, "every kind of item in the game's data")
 check(TR.line_value("Adds 10(8-12) to 20(18-22) Physical Damage") == 15, "two-number line uses the average")
 check(TR.line_value("+45(41-45)% to Fire Resistance") == 45, "rolled value, not the range")
