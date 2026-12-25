@@ -82,6 +82,9 @@ if AGAIN:                                                          # the app was
     check(a.up_oname.cget("text") == "Ranger, level 80" and a.up_gname.cget("text") == "Ranger, level 95", (a.up_oname.cget("text"), a.up_gname.cget("text")))
     a._bd_clear(); a.update(); check(a._up_what() is None and a.up_state == "idle" and a.up_oname.cget("text") == "Not loaded yet" and v["build_code"].get() and not a._own_got(), "his character is forgotten, the guide stays")
     check("Load your character" in a.up_status.cget("text") and not a.up_card.winfo_ismapped(), a.up_status.cget("text"))
+    # he only imported half of it: the passives, not the gear
+    bare = EN.tree(OWN); [bare.find("Items").remove(x) for x in list(bare.find("Items"))]; a._up_mine(BD.encode(EN.ET.tostring(bare, encoding="unicode")))
+    check(done() and "There is no gear in it" in a.up_status.cget("text") and "Items and Skills" in a.up_status.cget("text") and "Nothing here" not in a.up_status.cget("text"), a.up_status.cget("text"))
     a._up_mine(v["build_code"].get()); check(done() and not a._own_got(), "a pasted code")
     # a guide from a file has gear but no numbers
     st = a._up_stage(); st.code = ""; a._up_changed(); check(done() and a.up_guide is None and a.up_rows["Ring 1"]["guide"]["name"] == "Guide Loop", a.up_state)

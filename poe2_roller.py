@@ -4435,9 +4435,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _up_done(self):
         self.up_state = "done"
         todo, _fine = UG.order(list(self.up_rows.values()))
-        self._up_say(self.up_status, f"Path of Building has no damage number for {self.en_label or 'this skill'}, so what brings more of it is unknown. Pick your main skill above, or "
-                                     "Survivability." if self._up_blind() else "" if todo else "Nothing here that a good rare would make better. To go on: better rolls of the "
-                                     "same stats, passives and gems.", ORANGE if self._up_blind() else MUTED)
+        text, col = "" if todo else "Nothing here that a good rare would make better. To go on: better rolls of the same stats, passives and gems.", MUTED
+        if not self.en_slots:                                        # half an import is easy to do: the passives have a button of their own
+            text, col = "There is no gear in it. In Path of Building, import Items and Skills as well, then save it again.", ORANGE
+        elif self._up_blind():
+            text, col = f"Path of Building has no damage number for {self.en_label or 'this skill'}, so what brings more of it is unknown. Pick your main skill above, or Survivability.", ORANGE
+        self._up_say(self.up_status, text, col)
         if self.up_sel not in self.up_rows:
             self.up_sel = todo[0]["slot"] if todo else None
         self._up_show()
