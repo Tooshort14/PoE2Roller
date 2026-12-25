@@ -47,6 +47,15 @@ check(idx.find("12% increased Attack Speed") == "explicit.stat_681332047", "glov
 check(idx.find_all("25% increased Critical Hit Chance") == ["explicit.stat_587431675", "explicit.stat_2375316951"],
       "same text twice: both ids")
 check(idx.find("+120(100-129) to maximum Life", "fractured") == "fractured.stat_3299347043", "fractured stat")
+# the site's other marks: a few stats are there once more for a jewel, or only for charms or flasks, and one says "(Global)" (from the live list, 25 Dec 2026)
+marks = TR.StatIndex({"entries": [{"id": i, "text": t, "type": i.split(".")[0]} for i, t in (("explicit.jewel", "Recover #% of maximum Mana on Kill (Jewel)"), ("explicit.other", "Recover #% of maximum Mana on Kill"),
+                      ("desecrated.jewel", "Recover #% of maximum Mana on Kill (Jewel)"), ("explicit.charm", "#% increased Duration (Charm)"), ("explicit.flask", "#% increased Duration (Flask)"), ("explicit.slot", "# Charm Slot (Global)"))]})
+of = lambda line, cls, kind="explicit": marks.find_all(line, kind, TR.own_lines(cls))
+MANA, LONG = "Recover 2% of maximum Mana on Kill", "25% increased Duration"
+check([of(MANA, c) for c in ("Jewels", "Wands", "Rings", "Gloves", None)] == [["explicit.jewel"]] + [["explicit.other"]] * 4 and of(MANA, "Jewels", "desecrated") == of(MANA, "Rings", "desecrated") == ["desecrated.jewel"],
+      "a jewel's own; desecrated there is only that one, and a real Topaz Ring has it")
+check([of(LONG, c) for c in ("Charms", "Life Flasks", "Mana Flasks")] == [["explicit.charm"], ["explicit.flask"], ["explicit.flask"]], "a charm's and a flask's own")
+check(of("+1 Charm Slot", "Belts") == of("+1 Charm Slot", "Body Armours") == ["explicit.slot"], "(Global)")
 # which of its lines are the item's own: a weapon's speed and accuracy, armour's defences and block. Speed and accuracy on gloves, helmets and quivers are the
 # character's (25 Dec 2026: eight real gloves had their speed as 681332047, none as the local one; asked for as local, the site finds nothing)
 SPEED, ACC, ARMOUR, BLOCK = ("explicit.stat_681332047", "explicit.stat_210067635"), ("explicit.stat_803737631", "explicit.stat_691932474"), ("explicit.stat_809229260", "explicit.stat_3484657501"), ("explicit.stat_4147897060", "explicit.stat_2481353198")
@@ -63,16 +72,28 @@ BOOTS_ = PLAIN.replace("Rings", "Boots").replace("Topaz Ring", "Rawhide Boots").
 for text in (PLAIN, BOOTS_):
     q, used, skipped = TR.build_query(text, idx, 90)
     check([(f["id"], f["value"]["min"]) for f in q["query"]["stats"][0]["filters"]] == [("fractured.stat_3299347043", 72), ("explicit.stat_1050105434", 27)] and used == ["+80 to maximum Life", "+30 to maximum Mana"] and skipped == [], (used, skipped, q["query"]["stats"]))
+# ...and a mod without a number: the site's own list tells it from the text under a unique or a hint of the game. It was left out without a word, and the price was for less than he has
+CRY = TR.StatIndex({"entries": [{"id": "explicit.cry", "text": "Warcries Empower an additional Attack", "type": "explicit"}, {"id": "fractured.cry", "text": "Warcries Empower an additional Attack", "type": "fractured"},
+                                {"id": "explicit.life", "text": "# to maximum Life", "type": "explicit"}]})
+for mark_, sid in (("", "explicit.cry"), (" (fractured)", "fractured.cry")):
+    q, used, skipped = TR.build_query(PLAIN.replace("+80 to maximum Life (fractured)", f"Warcries Empower an additional Attack{mark_}").replace("+30 to maximum Mana", "+30 to maximum Life") + "--------\nThe loop hums at night\n--------\nCorrupted\n", CRY, 90)
+    check([f["id"] for f in q["query"]["stats"][0]["filters"]] == [sid, "explicit.life"] and "value" not in q["query"]["stats"][0]["filters"][0] and used == ["Warcries Empower an additional Attack", "+30 to maximum Life"] and not skipped, (mark_, used, skipped))
 # any two of three, one of them a stat the site has twice with the same words: either of the two will do. A mace's own crit is the second one (every recorded mace has it)
 made = TR.finished_query("One Hand Maces", "Some Base", 82, [["30% increased Critical Hit Chance"], ["+100 to Accuracy Rating"], ["+80 to maximum Life"]], 2, idx, True)[0]["query"]["stats"]
 check(len(made) == 1 and made[0]["type"] == "count" and made[0]["value"] == {"min": 2} and sorted(f["id"] for f in made[0]["filters"]) == sorted(["explicit.stat_587431675", "explicit.stat_2375316951", "explicit.stat_691932474", "explicit.stat_3299347043"]), made)
+# a mod with two lines is one of the three, not two: that mod alone met "any 2 of 3", and the finished item looked cheaper than it is (found 25 Dec 2026)
+two_ = [["33% increased Energy Shield", "+33 to maximum Life"], ["+40% to Fire Resistance"], ["+100 to Accuracy Rating"]]
+made, used, skip = TR.finished_query("Gloves", "Some Base", 82, two_, 2, idx, False); made = made["query"]["stats"]
+check(len(made) == 1 and made[0]["value"] == {"min": 2} and used == [g[0] for g in two_] and not skip and len(made[0]["filters"]) == len(idx.find_all(two_[0][0], "explicit", "armour")) + 2, (made, used, skip))
+made, used, skip = TR.finished_query("Gloves", "Some Base", 82, [["Nobody knows 5 of this", "+33 to maximum Life"]] + two_[1:], 2, idx, False); check(used[0] == "+33 to maximum Life" and not skip and len(made["query"]["stats"][0]["filters"]) == 3, ("the line the site knows", used, skip))
+check(len(TR.finished_query("Gloves", "Some Base", 82, two_, 3, idx, False)[1]) == 4, "all of them: both lines, as before")
 import poe2_affixes as AX
 KIND = {cls: next(r["Category"] for f in fams.values() for r in f.tiers.get("T1", [])[:1]) for cls, fams in AX.AffixData().classes.items()}
 import poe2_build as BD
 b = BD.Build(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "builds", "spark_027.xml"), encoding="utf-8").read()); b.slots = {"Weapon 1": "", "Weapon 2": "", "Ring 1": "", "Boots": ""}
 check({c for c in list(KIND) + ["Stackable Currency", "Waystones", None] if b.slots_for(c) == ["Weapon 1"]} == TR.WEAPON_CLASSES and b.slots_for("Rings") == ["Ring 1"] and b.slots_for("Quivers") == ["Weapon 2"] and b.slots_for("Waystones") == [], "a waystone isn't held against his weapon")
 check(b.wears("Jewels") and not b.slots_for("Jewels") and b.wears("Rings") and not any(b.wears(c) for c in ("Waystones", "Tablet", "Life Flasks", "Charms", "Stackable Currency", None)), "a jewel's place is in the tree")
-check({c: TR.own_lines(c) for c in KIND} == {c: "weapon" if k == "Weapons" else "armour" if k == "Armour" or k == "Off-hand" and c != "Quivers" else "" for c, k in KIND.items()}, "every kind of item in the game's data")
+check({c: TR.own_lines(c) for c in KIND} == {c: "weapon" if k == "Weapons" else "armour" if k == "Armour" or k == "Off-hand" and c != "Quivers" else {"Jewels": "jewel", "Charms": "charm", "Life Flasks": "flask", "Mana Flasks": "flask"}.get(c, "") for c, k in KIND.items()}, "every kind of item in the game's data")
 check(TR.line_value("Adds 10(8-12) to 20(18-22) Physical Damage") == 15, "two-number line uses the average")
 check(TR.line_value("+45(41-45)% to Fire Resistance") == 45, "rolled value, not the range")
 BOW = ("Item Class: Bows\nRarity: Rare\nDoom Song\nWarmonger Bow\n--------\nItem Level: 82\n--------\n"

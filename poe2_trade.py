@@ -29,16 +29,19 @@ TYPE_FOR_FLAG = {"fractured": "fractured", "desecrated": "desecrated", "crafted"
                  "implicit": "implicit", "enchant": "enchant"}
 
 
+OWN_MARK = {"Jewels": "jewel", "Charms": "charm", "Life Flasks": "flask", "Mana Flasks": "flask"}          # a few stats are there once more for these: "(Jewel)"
+_MARK = re.compile(r"\s*\((local|global|jewel|charm|flask)\)$", re.I)
+
+
 def own_lines(cls):
-    """Which lines of this kind of item are its own for find_all(): "weapon", "armour" (its defences and block) or "" (none: jewellery, quivers, jewels)."""
-    return "weapon" if cls in WEAPON_CLASSES else "armour" if cls in LOCAL_CLASSES else ""
+    """Which lines of this kind of item are its own for find_all(): "weapon", "armour" (its defences and block), "jewel", "charm", "flask" (the few the site marks) or ""
+    (none: jewellery, quivers)."""
+    return "weapon" if cls in WEAPON_CLASSES else "armour" if cls in LOCAL_CLASSES else OWN_MARK.get(cls, "")
 
 
 def _norm(text):
-    """Mod text without numbers, sign or "(Local)": the trade list writes "# to maximum Life" for "+12 to ..."."""
-    t = AX.template(text)
-    t = re.sub(r"\s*\(local\)$", "", t)
-    return re.sub(r"[+-](?=#)", "", t)
+    """Mod text without numbers, sign or the site's mark: the trade list writes "# to maximum Life" for "+12 to ..."."""
+    return re.sub(r"[+-](?=#)", "", _MARK.sub("", AX.template(text)))
 
 
 def load_stats(cache_path, fetch=True, now=None):
@@ -90,14 +93,11 @@ class StatIndex:
         """Every filter id that can stand for one mod line ([] if none). local: what own_lines() says, or True: prefer
         a "(Local)" stat. The live list has some texts twice with no "(Local)" mark (e.g. local and global
         "#% increased Critical Hit Chance"); then all of them come back and the search takes any one."""
-        cands = self.by.get((kind, _norm(line))) or (self.by.get(("explicit", _norm(line))) if kind != "explicit"
-                                                      else None)
-        if not cands:
-            return []
-        loc = [c for c in cands if c["text"].lower().endswith("(local)")]
-        glob = [c for c in cands if c not in loc]
-        pick = (loc or glob) if local and (local != "armour" or ARMOUR_OWN.search(line)) else (glob or loc)
-        return [c["id"] for c in pick]
+        t = _norm(line)
+        cands = [(c["id"], (_MARK.search(c["text"]) or ["", ""])[1].lower()) for c in self.by.get((kind, t)) or self.by.get(("explicit", t)) or ()]
+        own = local if local in OWN_MARK.values() else "local" if local and (local != "armour" or ARMOUR_OWN.search(line)) else None
+        return ([i for i, mark in cands if mark == own] or [i for i, mark in cands if mark in ("", "global")]
+                or [i for i, mark in cands if mark != "local"] or [i for i, _mark in cands])
 
     def other_words(self, line, kind="explicit", local=False):
         """(ids, sign) for a line the site only has in other words: "15% reduced ..." is -15 of "#% increased ..." there (sign -1; its own items say so,
@@ -141,10 +141,11 @@ def build_query(text, index, pct=90, category_weapon=False):
             kind = "implicit" if b["affix"].lower() == "implicit" else "explicit"
             lines += [(re.sub(r"\s*[—–-]\s*Unscalable Value$", "", l), kind) for l in b["lines"]]
     else:                                         # copied without details: the mark behind a line says what it is
-        for l in _mod_lines(info):
+        bare = lambda l: re.sub(r"\s*\((?:" + "|".join(TYPE_FOR_FLAG) + r")\)\s*$", "", l, flags=re.I)
+        for l in _mod_lines(info, lambda l: index.find_all(bare(l), "explicit", local)):
             flag = (re.search(r"\(([a-z]+)\)\s*$", l.lower()) or ["", ""])[1]
             if flag not in ("implicit", "rune", "enchant"):      # the base's own line and what's in the sockets aren't mods; enchantments come below
-                lines.append((re.sub(r"\s*\([a-z]+\)\s*$", "", l, flags=re.I) if flag in TYPE_FOR_FLAG else l, TYPE_FOR_FLAG.get(flag, "explicit")))
+                lines.append((bare(l), TYPE_FOR_FLAG.get(flag, "explicit")))
     have = {l for l, _k in lines}
     for raw in (text or "").replace("\r", "").split("\n"):        # enchantments (Vaal corruption and others)
         s = raw.strip()
@@ -193,11 +194,11 @@ def _base_type(info, text):
     return None                                  # magic names wrap the base in affixes; search by stats only
 
 
-def _mod_lines(info):
-    """Without advanced headers: lines after the last section that look like mods (have a number)."""
+def _mod_lines(info, known=lambda l: False):
+    """Without advanced headers: lines after the last section that look like mods: they have a number, or the trade site's list has them (known)."""
     out = []
     for l in info.get("lines", []):
-        if ":" in l or l.startswith("{") or not re.search(r"\d", l):
+        if ":" in l or l.startswith("{") or not re.search(r"\d", l) and not known(l):
             continue
         out.append(l)
     return out
@@ -241,7 +242,11 @@ def finished_item_text(cls, base, ilvl, lines):
 
 def finished_query(cls, base, ilvl, target_lines, need, index, local):
     """Trade query for the finished item: the base, and each chosen stat at the lowest accepted tier's lowest
-    roll. need < number of stats: any `need` of them (a "count" group)."""
+    roll. need < number of stats: any `need` of them (a "count" group). A stat with two lines counts once there:
+    only one of them is asked for."""
+    if need < len(target_lines):
+        own = own_lines(cls) or ("weapon" if local else "")
+        target_lines = [[next((l for l in g if index.find_all(l, "explicit", own)), g[0])] for g in target_lines]
     lines = [l for group in target_lines for l in group]
     q, used, skipped = build_query(finished_item_text(cls, base, ilvl, lines), index, 100, local)
     if need < len(target_lines):
