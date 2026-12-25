@@ -952,12 +952,18 @@ def jobs(rows, index, level, most, keep, attributes):
     return out
 
 
-def stock(client, league, jobs, asks, lean=0, tell=lambda slot: None):
+def stock(client, league, jobs, asks, lean=0, tell=lambda slot, at, of: None):
     """What is for sale for a budget plan. Every place gets its turn; what is left of `asks` questions goes to those that can bring the most. jobs: [(slot, make,
     query)], the best first; make(enough, lean) as for offers(), query: the search for the guide's unique item, or None. Ten items of every place, evenly from the
     cheapest to the dearest. The site shows the 50 cheapest of a list: of a longer one also the dear end, and with hundreds those with five good stats. Then ten more.
+    Two places with the same question (two maces, and nothing they have to keep) share the answer. tell: the place, which one of how many (0: a second look).
     {"found": {slot: the site's entries}, "late": the places it didn't get to because the site was busy, "lean": how simple the questions had to be}"""
-    found, lists, seen, late, used, broke = {}, {}, {}, [], 0, None
+    found, lists, seen, late, used, broke, first, same = {}, {}, {}, [], 0, None, {}, {}
+    for slot, make, query in jobs:
+        twin = first.setdefault(json.dumps([next((q for q in (make(n, lean) for n in (4, 3, 2, 1)) if q), slot), query], sort_keys=True), slot)
+        if twin != slot:
+            same[slot] = twin
+    jobs = [j for j in jobs if j[0] not in same]
 
     def search_(slot, make, enough, **sort):
         nonlocal lean, used
@@ -982,11 +988,11 @@ def stock(client, league, jobs, asks, lean=0, tell=lambda slot: None):
                 seen[slot].update(ids)
                 found[slot] += client.fetch(ids, which)
     long_ = {}
-    for slot, make, query in jobs:
+    for at, (slot, make, query) in enumerate(jobs, 1):
         if isinstance(broke, (TR.RateLimited, OSError)):
             late.append(slot)
             continue
-        tell(slot)
+        tell(slot, at, len(jobs))
         found[slot], lists[slot], seen[slot], n = [], [], set(), 0
         try:
             for enough in (4, 3, 2, 1):                              # five to choose from are enough
@@ -1009,7 +1015,7 @@ def stock(client, league, jobs, asks, lean=0, tell=lambda slot: None):
     try:
         for slot, make, _query in jobs if not broke else ():
             if used + 2 <= asks and long_[slot] > 50:
-                tell(slot)
+                tell(slot, 0, len(jobs))
                 if long_[slot] > 300 and search_(slot, make, 5) or used + 2 <= asks and search_(slot, make, 4, sort={"price": "desc"}):
                     take(slot)
         for slot, _make, _query in jobs if not broke else ():
@@ -1017,7 +1023,8 @@ def stock(client, league, jobs, asks, lean=0, tell=lambda slot: None):
                 take(slot)
     except (TR.RateLimited, TR.TooComplex, OSError):                 # every place had its turn
         pass
-    return {"found": found, "late": late, "lean": lean}
+    found.update({slot: found[twin] for slot, twin in same.items() if twin in found})
+    return {"found": found, "late": late + [slot for slot, twin in same.items() if twin in late], "lean": lean}
 
 
 MOST = 200                # points the site takes for one query of somebody who is logged in

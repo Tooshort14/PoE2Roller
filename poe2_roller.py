@@ -5159,11 +5159,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 for slot, make, query in jobs:                       # the same question within ten minutes: not asked again
                     keys[slot] = json.dumps([league, next((q for q in (make(n, 0) for n in (4, 3, 2, 1)) if q), None), query])
                 have = {slot: stock[slot] for slot in keys if slot in stock and stock[slot][0] == keys[slot] and time.time() - stock[slot][1] < 600}
-                jobs, turns = [j for j in jobs if j[0] not in have], []
+                jobs = [j for j in jobs if j[0] not in have]
 
-                def tell(slot):
-                    turns.append(slot)
-                    text = f"Asking the trade site: {slot}, {len(turns)} of {len(jobs)} places..." if len(turns) <= len(jobs) else f"Asking the trade site: a second look for {slot}..."
+                def tell(slot, at, of):
+                    text = f"Asking the trade site: {slot}, {at} of {of}..." if at else f"Asking the trade site: a second look for {slot}..."
                     post(lambda: busy(text))
                 got = UG.stock(client, league, jobs, max(2 * len(jobs), client.brake.free(client.clock())), self.up_lean, tell) if jobs else {"found": {}, "late": [], "lean": self.up_lean}
                 have.update({slot: (keys[slot], time.time(), entries) for slot, entries in got["found"].items()})

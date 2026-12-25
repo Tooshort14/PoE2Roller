@@ -260,13 +260,13 @@ def fill(have, asks=26, tired=None, **k):
             if len(shop.asked) + len(shop.got) >= tired: raise TR.RateLimited("later")
             return real(ids, which)
         shop.fetch = fetch
-    make = lambda slot: lambda enough, lean: {"slot": slot, "enough": enough, "lean": lean}
-    got = U.stock(shop, "x", [(slot, make(slot), {"slot": slot, "enough": "u"} if 0 in h else None) for slot, h in have.items()], asks, tell=told.append, **k)
+    make = lambda slot: lambda enough, lean: {"slot": slot[0], "enough": enough, "lean": lean}                                                       # "A" and "A2": two places with the same question
+    got = U.stock(shop, "x", [(slot, make(slot), {"slot": slot, "enough": "u"} if 0 in h else None) for slot, h in have.items()], asks, tell=lambda *x: told.append(x), **k)
     ids = {slot: [e["id"].split(":")[1] for e in es] for slot, es in got["found"].items()}
     check(all(len(x) == len(set(x)) for x in ids.values()) and all(len(i) <= 10 for _w, i in shop.got), ("each item once, ten in a question", ids))
     return ids, len(shop.asked) + len(shop.got), got["late"], [(q["slot"], q["enough"], q.get("sort")) for q in shop.asked], told
 ids, n, late, asked, told = fill({"A": {4: 14}, "B": {4: 40}}, asks=4)
-check(n == 4 and late == [] and [len(x) for x in ids.values()] == [10, 10] and ids["B"][0] == "4-0" and ids["B"][-1] == "4-39" and told == ["A", "B"], ("one search and ten items from the cheapest to the dearest", ids, asked))
+check(n == 4 and late == [] and [len(x) for x in ids.values()] == [10, 10] and ids["B"][0] == "4-0" and ids["B"][-1] == "4-39" and told == [("A", 1, 2), ("B", 2, 2)], ("one search and ten items from the cheapest to the dearest", ids, asked))
 ids, n, late, asked, told = fill({"A": {4: 14}, "B": {4: 40}}); check(n == 6 and [len(x) for x in ids.values()] == [14, 20], ("questions to spare: ten more of each", ids, n))
 ids, n, late, asked, told = fill({"A": {4: 109}, "B": {4: 13}}, asks=6)
 check(asked == [("A", 4, None), ("B", 4, None), ("A", 4, {"price": "desc"})] and n == 6 and len(ids["A"]) == 20 and "4-108" in ids["A"] and "4-0" in ids["A"] and len(ids["B"]) == 10, ("the site shows the 50 cheapest: also the dear end of a longer list", ids["A"], asked))
@@ -275,6 +275,8 @@ ids, n, late, asked, told = fill({"A": {4: 2, 3: 30}, "B": {4: 0, 1: 3}}, asks=4
 ids, n, late, asked, told = fill({"A": {4: 20, 0: 300}}, asks=4); check([q[1] for q in asked] == [4, "u"] and [i for i in ids["A"] if i.startswith("0-")] == [f"0-{i}" for i in range(10)] and n == 4, ("the guide's unique: the ten cheapest", ids))
 ids, n, late, asked, told = fill({c: {4: 60} for c in "ABCDEFGHI"}); check(n == 26 and all(len(x) == 20 for c, x in ids.items() if c in "ABCD") and all(len(x) == 10 for c, x in ids.items() if c in "EFGHI"), ("nine places: 26 questions, the second look where it can bring the most", n, {c: len(x) for c, x in ids.items()}))
 ids, n, late, asked, told = fill({"A": {4: 20}, "B": {4: 20}, "C": {4: 20}}, tired=3); check(len(ids["A"]) == 10 and late == ["B", "C"] and "B" not in ids, ("the site gets tired: what was found before counts, and it says which places are missing", ids, late))
+ids, n, late, asked, told = fill({"A": {4: 40}, "B": {4: 60}, "A2": {}}, asks=6); check(n == 6 and [q[:2] for q in asked] == [("A", 4), ("B", 4), ("B", 4)] and ids["A"] == ids["A2"] and len(ids["A"]) == 10 and told == [("A", 1, 2), ("B", 2, 2), ("B", 0, 2)], ("two maces: the same question is asked once, for both", ids, asked, told))
+ids, n, late, asked, told = fill({"A": {4: 20}, "B": {4: 20}, "B2": {}, "A2": {}}, tired=3); check(ids.keys() == {"A", "A2"} and late == ["B", "B2"], (ids.keys(), late))
 try: fill({"A": {4: 20}}, tired=0); check(False, "no error")
 except TR.RateLimited: check(True, "")
 ids, n, late, asked, told = fill({"A": {}, "B": {4: 5}}); check(ids == {"A": [], "B": ["4-0", "4-1", "4-2", "4-3", "4-4"]} and late == [], ("nobody sells one", ids))
