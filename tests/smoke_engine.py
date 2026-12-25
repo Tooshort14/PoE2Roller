@@ -175,6 +175,18 @@ check(not err and a["own"] == base and a["now"]["TotalEHP"] != base["TotalEHP"] 
 def broken(x): raise ValueError("no")
 ev = threading.Event(); e.load(OLD, lambda r, err: (box.__setitem__("r", (r, err)), ev.set()), BD.Build(OLD).stats, broken); check(ev.wait(90), "no answer"); a, err = box["r"]
 check(not err and a["now"] == a["own"] == base, "a change that doesn't work: the build as it is")
+# a weapon for both hands: what is in the other one has to go, and it says so. A wand leaves it where it is
+thing = lambda name, kind, *l: "\n".join([f"Rarity: RARE\n{name}\n{kind}\nItem Level: 80\nImplicits: 0", *l])
+HANDS = U.wear(U.wear(NEW, "Weapon 1", thing("Old Stick", "Withered Wand", "60% increased Spell Damage")), "Weapon 2", thing("Old Orb", "Twig Focus", "50% increased Spell Damage", "+60 to maximum Energy Shield"))
+staff, wand = thing("New Staff", "Ashen Staff", "120% increased Spell Damage"), thing("New Stick", "Withered Wand", "90% increased Spell Damage")
+loaded(HANDS); a, err = ask(e.ask, "try", {"slot": "Weapon 1", "items": [staff, wand]}); tried = [x["new"] for x in a["each"]]
+r = loaded(U.wear(NEW, "Weapon 1", staff)); check(abs(EN.damage(r["now"]) - EN.damage(tried[0])) < 1e-6, "tried: without the thing in the other hand")
+loaded(HANDS); a, err = ask(e.ask, "slots", {"guide": {"Weapon 1": staff}}); check(a["slots"]["Weapon 1"]["guide_hand"].startswith("Old Orb"), a["slots"]["Weapon 1"].get("guide_hand"))
+a, err = ask(e.ask, "slots", {"guide": {"Weapon 1": wand}}); check("guide_hand" not in a["slots"]["Weapon 1"], a["slots"]["Weapon 1"].get("guide_hand"))
+a, err = ask(e.ask, "item", {"text": staff}); check([x.get("hand", "")[:7] for x in a["places"]] == ["Old Orb"], a["places"]); a, err = ask(e.ask, "item", {"text": wand}); check("hand" not in a["places"][0], a["places"][0])
+for new, both in ((staff, False), (wand, True)):                     # and when he has it now
+    ev = threading.Event(); e.load(HANDS, lambda r, err: (box.__setitem__("r", (r, err)), ev.set()), BD.Build(HANDS).stats, lambda x: U.wear(x, "Weapon 1", new)); check(ev.wait(90), "no answer"); a, err = box["r"]
+    check(not err and ("Weapon 2" in a["slots"]) == both and abs(EN.damage(a["now"]) - EN.damage(tried[0 if new is staff else 1])) < 1e-6, ("on his character the numbers it was tried with", new[:30], a["slots"], EN.damage(a["now"]), [EN.damage(x) for x in tried]))
 loaded(OLD)
 # ---- skills, and starting again
 a, err = ask(e.ask, "skills", {}); check(not err and a["skills"][0]["label"].startswith("Spark") and a["main"] == 1, a)

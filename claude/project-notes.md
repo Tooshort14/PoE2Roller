@@ -1034,7 +1034,7 @@ His answers (one card at a time):
 5. On top: a budget plan (second update, not built yet) and the progress to the guide. Gems and passives: idea list.
 6. After seeing the design: "an option that a person would be able to need over resistances", like 90% in PoE1: the boxes behind "Set your own goals".
 
-How it works: `poe2_upgrades.py` is the logic, `_up_*` in poe2_roller.py the page, `poe2_engine.py` answers slots, bases, rolls, try, switch, raise, gear and look.
+How it works: `poe2_upgrades.py` is the logic, `_up_*` in poe2_roller.py the page, `poe2_engine.py` answers slots, bases, rolls, try, switch, raise, gear, look, parts and without.
 - Two builds. `own_split`: the player's character is `own_code` (from `own_file`, read again whenever it is saved, or pasted); the guide stays `build_code` (My build on
   the planner). The Build page, Item check and F6 then go by his character. `own_got`: what he put on with "I got it" ([place, text]), put on after the engine has settled
   the campaign's rewards, forgotten when the file is saved again.
@@ -1073,6 +1073,23 @@ How it works: `poe2_upgrades.py` is the logic, `_up_*` in poe2_roller.py the pag
 
 - Prices: a click on Find it on trade or Price the craft fetches poe.ninja's when the saved ones are more than an hour old (`_up_prices`, like a price check). It doesn't
   answer: the saved ones, with their age beside the result, or the league they are from (`prices_league`, on every page with costs); none at all: no search and no price.
+
+The arrow: which stats do it (25 Dec 2026, owner's idea: "a drop down arrow opening that shows what stats are being changed to better help users understand what stats being changed
+got the increase or decrease"). His choices: every stat with what it brings and his numbers before and after; in all four places (items for sale, What to upgrade next, Build page and
+Item check, one line with the three biggest in the small window in the game); Keep it beside what goes; the design as drawn, all arrows closed at first.
+- `poe2_why.py` decides what to ask and makes the list, the engine answers `parts` (both items line by line, the numbers now and with the new one) and `without` (the numbers without
+  some lines, or with others). A new stat = the new item minus the same without it. A changed one = minus the same with the old amount. One that goes = his own item without it, against today.
+  The base = minus the new item's stats on the old base. Each on its own, so they don't add up exactly: the page says so. Under 0.05% is "–", a line the engine can't count "not
+  counted". Two lines of one stat (the base's own and a mod) are one. A resistance that is full anyway says "(you have enough)".
+- The same texts and dressing (his runes, quality, anointed passive) as the numbers in the row, so the total is the same: tested for every place. Passives that are switched for an item
+  (`fix`) are a line of their own (`with_passives`).
+- About 0.3 s an item, asked when the arrow is opened, remembered until another build is loaded (`why_got`); what is open stays open when the page is worked out again (`why_open`).
+- Keep it = the line is kept (as with a click on the line of his item), then the place is looked for again with it (`up_after`): 3 to 5 questions to the trade site, the click is his OK.
+  Only beside what goes or gets less, on a line of his own item, not when a unique is shown. What was found before stays on the page meanwhile (`was`), and so do the places
+  (`up_was`): everything used to vanish for five seconds with every click on a line.
+- Found on the way: a two-handed weapon he "got" was counted together with what was still in the other hand (+25% instead of +4% in the test's example). Path of Building leaves the other
+  hand out while an item is only tried, not in a build that has both; now the engine empties it (`gone_with`), and every page says what has to go.
+- Found on the way, too: a place looked for again while its old search was still ending got lost.
 
 Which builds gain from more than 75% (24 Dec 2026, from the data of Path of Building 0.27.0 and the app's mod data): Smith of Kitava (Forged in Flame: modifiers to maximum fire
 resistance also count for cold and lightning) and Acolyte of Chayula (+10% to maximum chaos resistance); anybody with a shield, jewels or the passives in

@@ -33,9 +33,18 @@ a.en_slot.current(1); a._en_slot_show()
 check(until(lambda: "Lightning Damage" in words(a.en_lines) and "What to look for on a new Sapphire Ring" in words(a.en_look)), (words(a.en_lines), words(a.en_look)))
 m.pyperclip.copy(ring("+110(100-119) to maximum Life")); a._en_clip()
 check(until(lambda: "Survivability" in words(a.en_box)) and "Ring 2" in words(a.en_box) and "nothing there yet" in words(a.en_box) and "Life 1,166" in words(a.en_box), words(a.en_box))
+# the arrow: which stats bring that
+def arrows(box): return [w for w in every(box) if w.winfo_class() == "Label" and str(w.cget("text")) in ("▸", "▾")]
+def every(w): return [w] + [x for c in w.winfo_children() for x in every(c)]
+one = arrows(a.en_box); check([str(w.cget("text")) for w in one] == ["▸"] * 2 and "NEW" not in words(a.en_box), ("one for each ring, closed", words(a.en_box)))
+one[0].event_generate("<Button-1>"); check(until(lambda: "NEW" in words(a.en_box)) and [str(w.cget("text")) for w in arrows(a.en_box)] == ["▾", "▸"], words(a.en_box))
+said = words(a.en_box); check("to maximum Life" in said and "to Lightning Resistance" in said and "Each stat is counted on its own" in said and "Keep it" not in said and "YOUR NUMBERS" not in said, ("the numbers stand above it already, and there is nothing to keep here", said))
+arrows(a.en_box)[0].event_generate("<Button-1>"); a.update(); check("NEW" not in words(a.en_box) and [str(w.cget("text")) for w in arrows(a.en_box)] == ["▸"] * 2, "closed again")
+arrows(a.en_box)[1].event_generate("<Button-1>"); check(until(lambda: "GONE" in words(a.en_box)), ("the other ring has something to lose", words(a.en_box)))
 m.pyperclip.copy("hello"); a._en_clip(); check("isn't an item" in words(a.en_box), words(a.en_box))
 a.check_text(ring("+110(100-119) to maximum Life"), popup=True)
 check(until(lambda: "Survivability" in words(a.vs_calc) and "Survivability" in words(a.chk_pop)), (words(a.vs_calc), words(a.chk_pop)))
+check(until(lambda: "Mostly: " in words(a.chk_pop), 20) and "to maximum Life" in words(a.chk_pop).split("Mostly: ")[1] and not arrows(a.chk_pop) and len(arrows(a.vs_calc)) == 2, ("the popup says it in one line, Item check has the arrows", words(a.chk_pop)))
 a._bd_load(NEW); check(until(lambda: a.en_ready == a._en_key() and "is ready" in a.en_note.cget("text")), "another build")
 a._bd_clear(); check(str(a.en_go.cget("state")) == "disabled" and words(a.en_box).strip() == "", "cleared")
 until(lambda: False, 1.0)

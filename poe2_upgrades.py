@@ -714,7 +714,7 @@ def plan(ask, job, tell=lambda kind, data: None, stopped=lambda: False):
         row = {"slot": slot, "at": at.get("at") or slot, "worn": worn, "base": use.get(slot), "cls": of.get(use.get(slot)), "needs": {}, "along": False, "why": [], "go": [], "keep": [], "left": [], "cant": set(), "bad": [], "new": None,
                "bare": None, "score": None, "weights": [], "good": [], "sum": 0, "guide": None, "same": False, "skip": slot in job["skip"], "ilvl": ilvl}
         if his:
-            row["guide"] = {"name": his["name"], "base": his["base"], "rarity": his["rarity"], "new": at.get("guide"),
+            row["guide"] = {"name": his["name"], "base": his["base"], "rarity": his["rarity"], "text": his.get("text"), "hand": at.get("guide_hand"), "new": at.get("guide"),
                             "bad": _broken(his.get("text"), now, at["guide"], goals, job["keep"].get(slot), speed_of((worn or {}).get("lines"))) if at.get("guide") else []}
             if his["rarity"] == "unique" and at.get("guide") and not row["guide"]["bad"]:
                 row["guide"]["score"] = value(at["guide"]) - value(now)
@@ -756,7 +756,7 @@ def work_out(ask, job, row, at):
     row["go"] = choose([s for s in found if (s.side, s.fam.family) not in least], row["keep"], room)
     row["sum"] = sum(1000 * s.gain for s in row["go"])
     r = ask("rolls", {"slot": slot, "base": base, "with": with_ + [l for s in row["go"] for l in s.lines.split("\n")], "lines": []})
-    row["new"] = r["now"] or None
+    row["new"], row["text"] = r["now"] or None, r["text"]
     if row["new"]:
         row["bad"] = EN.warnings(now, row["new"], goals)
         spare = spare_passives(now, at["bare"], row["needs"], job["passives"], goals) if row["bad"] and row["cant"] else {}
@@ -1091,7 +1091,7 @@ def rate(ask, slot, found, now, goals, weight="both", locks=(), speed=0):
         new = got["new"]
         d, s = EN.verdict(now, new)
         out.append(dict(f, raw=got["raw"], damage=d, survivability=s, score=value(new) - value(now), bad=_broken(got["raw"], now, new, goals, locks, speed), rows=EN.rows(now, new), unread=got["left"],
-                        lost=got["lost"], new=new))
+                        lost=got["lost"], hand=got.get("hand"), new=new))
     return sorted(out, key=lambda x: (bool(x["bad"]), -x["score"]))
 
 
