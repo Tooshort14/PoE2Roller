@@ -1,0 +1,297 @@
+"""The Upgrades page's logic (poe2_upgrades.py): the player's build next to the guide, what a new item has to keep, what to go for, the trade query,
+listed items on the build, attribute passives instead, and the page itself (window_upgrades.py). The characters and items are made up. Without the library
+"lupa" the engine's part is left out.
+Usage: python tests/smoke_upgrades.py"""
+import json, os, sys, tempfile, time
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT); sys.dont_write_bytecode = True
+import poe2_affixes as AX, poe2_build as BD, poe2_engine as EN, poe2_pobcraft as PC, poe2_trade as TR, poe2_upgrades as U
+checks = 0
+def check(ok, what):
+    global checks
+    checks += 1
+    if not ok:
+        print("FAILED:", what); sys.exit(1)
+P, X, BASES = AX.ModPool(), AX.ModExtra(), PC.load_base_stats()
+NEW = open(os.path.join(ROOT, "tests", "builds", "spark_027.xml"), encoding="utf-8").read()
+
+# ---- the player's build file
+tmp = tempfile.mkdtemp(); docs = os.path.join(tmp, "Documents"); pob = os.path.join(docs, "Path of Building (PoE2)"); other = os.path.join(tmp, "my & builds")
+os.makedirs(os.path.join(pob, "Builds", "League")); os.makedirs(other)
+check(U.build_folders([docs]) == [os.path.join(pob, "Builds")] and U.build_folders([os.path.join(tmp, "nothing")]) == [], U.build_folders([docs]))
+open(os.path.join(pob, "Settings.xml"), "w").write(f'<PathOfBuilding2><Misc buildPath="{other.replace("&", "&amp;")}/" x="1"/></PathOfBuilding2>')
+check(U.build_folders([docs]) == [other, os.path.join(pob, "Builds")], ("the folder he chose first", U.build_folders([docs])))
+a, b = os.path.join(pob, "Builds", "old.xml"), os.path.join(pob, "Builds", "League", "mine.xml")
+for p, t in ((a, 1000), (b, 2000)):
+    open(p, "w", encoding="utf-8").write(NEW); os.utime(p, (t, t))
+open(os.path.join(pob, "Builds", "~~temp~~.xml"), "w").write("x")
+check(U.newest_build(os.path.join(pob, "Builds")) == b and U.newest_build(other) == "", "the one saved last, not Path of Building's own temporary file")
+check(BD.Build(U.read_file(b)).cls == "Ranger", "a build file")
+def says(text, *words, name="x.xml"):
+    p = os.path.join(tmp, name); open(p, "w", encoding="utf-8").write(text)
+    try:
+        U.read_file(p)
+    except ValueError as e:
+        return all(w in str(e) for w in words) or check(False, str(e))
+    return False
+check(says("<PathOfBuilding>x</PathOfBuilding>", "first Path of Exile") and says("hello", "isn't a Path of Building file") and says(NEW[:2000], "being saved") and says("<a/>", "isn't a Path of Building 2 file"), "what's wrong with a file")
+try: U.read_file(os.path.join(tmp, "gone.xml")); check(False, "no error")
+except ValueError as e: check("Couldn't open gone.xml" in str(e), str(e))
+
+# ---- stages, the guide's settings, a new item in the build
+guide = """<PathOfBuilding2><Build level="97"/><Tree activeSpec="1"><Spec title="Early"/><Spec title="Late {2}"/></Tree><Skills activeSkillSet="1"><SkillSet id="1" title="Early"/><SkillSet id="7" title="Bossing {2,3}"/></Skills>
+<Items activeItemSet="1"><ItemSet id="1" title="Early"/><ItemSet id="4" title="Late gear {2}"/></Items><Config activeConfigSet="1"><ConfigSet id="1" title="Early"><Input name="enemyIsBoss" string="Boss"/></ConfigSet><ConfigSet id="2" title="x {2}">
+<Input name="conditionEnemyShocked" boolean="true"/><Input name="questAct 1" string="+5 to Dexterity"/><Input name="resistancePenalty" number="-60"/><Placeholder name="enemyLevel" number="80"/><CustomModifierBlock title="More">10% more Damage</CustomModifierBlock><CustomModifierBlock title="Campaign">+30 to Spirit</CustomModifierBlock></ConfigSet></Config></PathOfBuilding2>"""
+late = EN.tree(U.at_stage(guide, "Late gear"))
+check([late.find(t).get(k) for t, k in (("Items", "activeItemSet"), ("Tree", "activeSpec"), ("Skills", "activeSkillSet"), ("Config", "activeConfigSet"))] == ["4", "2", "7", "2"], "a stage's gear with its passives, skills and settings")
+check(EN.tree(U.at_stage(guide, "Early")).find("Tree").get("activeSpec") == "1" and U.at_stage(guide, "nothing") == guide, "the same title, and a stage that isn't there")
+own = """<PathOfBuilding2><Build level="60"/><Config activeConfigSet="1"><ConfigSet id="1"><Input name="questAct 2" string="30% increased Charm Effect Duration
+	+1 Charm Slot"/><Input name="resistancePenalty" number="-40"/><Input name="conditionLowLife" boolean="true"/><Placeholder name="enemyLevel" number="60"/><CustomModifierBlock title="Campaign">+30 to Spirit</CustomModifierBlock><CustomModifierBlock title="Mine">x</CustomModifierBlock></ConfigSet></Config></PathOfBuilding2>"""
+cfg = EN.tree(U.same_fight(own, U.at_stage(guide, "Late gear"))).find("Config/ConfigSet")
+got = {(e.tag, e.get("name") or e.get("title")): e.get("string") or e.get("number") or e.get("boolean") or e.text for e in cfg}
+check(got == {("Input", "questAct 2"): "30% increased Charm Effect Duration\n\t+1 Charm Slot", ("Input", "resistancePenalty"): "-40", ("CustomModifierBlock", "Campaign"): "+30 to Spirit",
+              ("Input", "conditionEnemyShocked"): "true", ("CustomModifierBlock", "More"): "10% more Damage", ("Input", "enemyLevel"): "80"}, ("his own rewards, the guide's fight, the same enemy", got))
+check("enemyIsBoss" in U.same_fight("<PathOfBuilding2><Build level='60'/></PathOfBuilding2>", guide) and U.same_fight(own, "<PathOfBuilding2/>") == own, "no settings of his own, and a guide without any")
+check(EN.tree(U.same_fight(own, guide)).find("Config/ConfigSet/Input[@name='enemyLevel']").get("number") == "82", "a guide that doesn't say: the endgame's enemy")
+moved = EN.carry_over('<PathOfBuilding2><Config><ConfigSet id="1"><Input name="questX" string="30% increased Charm Effect Duration\n\t+1 Charm Slot"/></ConfigSet></Config></PathOfBuilding2>', [["questX", ""]])
+check("Duration\n+1 Charm Slot" in moved, ("a reward of two lines stays two", moved))
+RING = "Rarity: RARE\nNew Loop\nTopaz Ring\nItem Level: 80\nImplicits: 0\n+99 to maximum Life"
+b2 = BD.Build(U.wear(NEW, "Ring 1", RING)); check(b2.item_name("Ring 1") == "New Loop · Topaz Ring" and b2.item_name("Boots") == BD.Build(NEW).item_name("Boots"), b2.slots)
+check(BD.Build(U.wear(U.wear(NEW, "Belt", RING), "Belt", RING.replace("New", "Newer"))).item_name("Belt").startswith("Newer Loop"), "a place that was empty, twice")
+check(BD.Build(U.wear("<PathOfBuilding2><Build level='1'/></PathOfBuilding2>", "Belt", RING)).slots.keys() == {"Belt"}, "a build without items")
+check("Weapon 1" not in BD.Build(U.wear(NEW, "Weapon 1 Swap", RING)).slots and "Weapon 1 Swap" in BD.Build(U.wear(NEW, "Weapon 1 Swap", RING)).slots, "a weapon of the second set")
+gear = U.guide_gear({"Belt": {"title": "Mageblood", "name": "Mageblood, Utility Belt", "base": "Utility Belt", "rarity": "RELIC", "raw": "x"}, "Ring 1": {"title": "Old Loop", "base": "Topaz Ring", "rarity": "RARE", "raw": "y"}})
+check(gear == {"Belt": {"text": "x", "name": "Mageblood", "base": "Utility Belt", "rarity": "unique"}, "Ring 1": {"text": "y", "name": "Old Loop", "base": "Topaz Ring", "rarity": "rare"}}, ("the guide's gear as the engine read it", gear))
+
+# ---- what the build has to have
+now = {"Str": 163, "ReqStr": 163, "Dex": 77, "ReqDex": 25, "Int": 12, "ReqInt": 10, "FireResist": 76, "MissingFireResist": 0, "FireResistTotal": 91, "ColdResist": 76, "MissingColdResist": 0, "ColdResistTotal": 86,
+       "LightningResist": 60, "MissingLightningResist": 16, "LightningResistTotal": 60, "ChaosResist": 16, "MissingChaosResist": 59, "ChaosResistTotal": 16, "SpiritUnreserved": 5, "TotalEHP": 1000, "CombinedDPS": 100}
+bare = dict(now, Str=157, FireResistTotal=77, ColdResist=60, MissingColdResist=16, ColdResistTotal=60, LightningResist=48, MissingLightningResist=28, LightningResistTotal=48, ChaosResist=4, MissingChaosResist=71, ChaosResistTotal=4, SpiritUnreserved=-25)
+check(U.needs(now, bare) == {"Str": 6, "Cold": 16, "Lightning": 12, "Spirit": 25}, ("exactly what's missing; under the cap: what the old one gave; no chaos resistance", U.needs(now, bare)))
+check(U.needs(now, now) == {} and U.needs(now, bare, speed=25)["Speed"] == 25, "an item nobody needs, and boots")
+check(U.needs(dict(now, Str=150), dict(bare, Str=144))["Str"] == 6 and U.needs(dict(now, SpiritUnreserved=-10), dict(bare, SpiritUnreserved=-40))["Spirit"] == 30, "short already: it only has to bring what the old one did")
+check(U.needs(now, dict(bare, ReqStr=170))["Str"] == 13, "a base that asks for more Strength itself")
+g = {"Fire": 82, "spare": 10, "Str": 160, "Chaos": 10, "Spirit": 0}
+check(U.needs(now, bare, g) == {"Str": 6, "Fire": 14, "Cold": 26, "Lightning": 12, "Chaos": 6, "Spirit": 25}, ("his own goals", U.needs(now, bare, g)))
+hot = dict(now, FireResist=82, FireResistTotal=100); cold = dict(bare, FireResist=79, MissingFireResist=0, FireResistTotal=90)
+check(U.needs(hot, cold, {"Fire": 82}) == dict(U.needs(hot, cold), MaxFire=3) and "Fire" in U.needs(hot, dict(cold, FireResistTotal=70), {"Fire": 82}), ("3% of the maximum come from it", U.needs(hot, cold, {"Fire": 82})))
+check(U.needs(hot, cold).get("MaxFire") is None, "without a goal the maximum may go down: the survivability counts that")
+check([U.need_words(k, n) for k, n in (("Str", 6), ("Cold", 16), ("Spirit", 25), ("Speed", 30), ("MaxFire", 3))] == ["6 Strength", "16% Cold Resistance", "25 Spirit", "30% Movement Speed", "3% maximum Fire Resistance"], "words")
+check(U.why("Str", 6, now, bare) == "Your gear and gems need 163 Strength. You have exactly 163, and 6 of it comes from this item.", U.why("Str", 6, now, bare))
+check(U.why("Cold", 16, now, bare) == "You have 86% Cold Resistance altogether for the 76% that count, and 26% comes from this item.", U.why("Cold", 16, now, bare))
+check("less than the 76% that count" in U.why("Lightning", 12, now, bare) and "your goal of 82% and 10% to spare" in U.why("Fire", 14, now, bare, g) and "3% of the maximum" in U.why("MaxFire", 3, hot, cold, {"Fire": 82}), U.why("Fire", 14, now, bare, g))
+check(U.to_go(now, g) == [("MaxFire", 6), ("Fire", 1), ("Lightning", 26)], ("how far to his goals", U.to_go(now, g)))
+check(U.to_go(now, {}) == [] and U.to_go(now, {"Str": 200, "Spirit": 30}) == [("Str", 37), ("Spirit", 25)], "nothing asked, and other goals")
+check(U.to_go(dict(now, SpiritUnreserved=-30, Str=-5), {"Dex": 5}) == [], "a build that uses more Spirit than it has, and no goal for it")
+check(U.goals_from('{"Fire": 82, "Cold": 95, "Str": -1, "spare": true, "x": 3, "Chaos": 60.0}') == {"Fire": 82, "Chaos": 60} and U.goals_from("no") == U.goals_from("[1]") == U.goals_from("") == {}, U.goals_from('{"Fire": 82}'))
+
+# ---- what to go for
+check([U.short_name(t) for t in ("Adds (13-19) to (27-32) Fire damage to Attacks", "+(16-19)% to Chaos Resistance", "(39-42)% increased Armour / +(42-49) to maximum Life", "+2 to Level of all Melee Skills", "+(26-31)% of Armour also applies to Elemental Damage", "Leech (6-6.9)% of Physical Attack Damage as Life", "Gain (19-28) Life per enemy killed", "(40-60) to (61-92) Physical Thorns damage")]
+      == ["Fire damage to Attacks", "Chaos Resistance", "increased Armour + Life", "Level of all Melee Skills", "Armour also applies to Elemental Damage", "Leech Physical Attack Damage as Life", "Life per enemy killed", "Physical Thorns damage"], [U.short_name(t) for t in ("(39-42)% increased Armour / +(42-49) to maximum Life",)])
+ring = P.data["Rings"]["Sapphire Ring"]
+S = {s.name: s for s in U.stats_for(ring, X.names, 82)}
+check(len(S) > 20 and S["Life"].floor == 3 and S["Fire damage to Attacks"].side == "prefix" and "\n" not in S["Chaos Resistance"].lines and all(n and "#" not in n for n in S), sorted(S)[:9])
+low = {s.name: s for s in U.stats_for(ring, X.names, 20)}
+check(low["Life"].fam.tiers[low["Life"].floor - 1][1] <= 20 and U.item_level(60) == 75 and U.item_level(97) == 82 and U.item_level(0) == 82, "a low character gets tiers he can use")
+for cls, bases in P.data.items():
+    for one in list(bases.values())[:1]:
+        for s in U.stats_for(one, X.names, 82):
+            check(cls not in U.CATEGORY or s.name and "#" not in s.name and s.lines and "(" not in s.lines, (cls, s.name, s.text, s.lines))
+check(U.in_words(["increased Armour", "Life"]) == "Increased Armour, Life" and U.in_words([]) == "", "a list for the player")
+check(U.in_words(["Fire damage to Attacks", "Chaos Resistance", "Lightning damage to Attacks", "Cold damage to Attacks"]) == "Fire, Lightning and Cold damage to Attacks, Chaos Resistance"
+      and U.in_words(["Fire Resistance (your goal)", "Cold Resistance", "Lightning Resistance (your goal)", "Fire Damage"]) == "Fire and Lightning Resistance (your goal), Cold Resistance, Fire Damage",
+      ("the same stat of several elements once", U.in_words(["Fire damage to Attacks", "Chaos Resistance", "Lightning damage to Attacks", "Cold damage to Attacks"])))
+check([U.kind_name(*x) for x in (("Ring 2", "Rings"), ("Weapon 2", "Targes"), ("Weapon 1", "Bows"), ("Body Armour", "Body Armours"))] == ["ring", "shield", "weapon", "body armour"], "what a player calls it")
+check(U.words("+(20-30)% to [Resistances|Cold Resistance]") == "+(20-30)% to Cold Resistance", "a base's own line without the game's marks")
+room = {"prefix": 3, "suffix": 3}
+got, left, cant = U.cover({"Str": 6, "Cold": 16}, ring, X.names, 82, room)
+check([s.text for s in got] == ["+(9-12) to Strength", "+(16-20)% to Cold Resistance"] and not left, ([s.text for s in got], left))
+got, left, cant = U.cover({"Str": 6, "Fire": 10, "Cold": 12, "Lightning": 8}, ring, X.names, 82, room)
+check([s.name for s in got] == ["all Elemental Resistances", "Strength"] and got[0].low >= 12 and not left, ("one line for three resistances when they don't all fit", [s.text for s in got], left))
+got, left, cant = U.cover({"Str": 6, "Fire": 40, "Cold": 40, "Lightning": 40, "Speed": 25}, ring, X.names, 82, room)
+check(len(got) == 3 and left == ["40% Lightning Resistance", "25% Movement Speed"], ("what a ring can't hold", left))
+got, left, cant = U.cover({}, ring, X.names, 82, room, ["+15% increased Rarity of Items found".replace("+", ""), "Something odd"])
+check([s.name for s in got] == ["increased Rarity of Items found"] and left == ["Something odd"], ("lines he wants to keep", [s.name for s in got], left))
+for n, gain in (("Fire damage to Attacks", .16), ("Lightning damage to Attacks", .14), ("Cold damage to Attacks", .12), ("Physical Damage to Attacks", .1), ("Chaos Resistance", .15), ("Dexterity", .01), ("Life", .05), ("Mana", 0)): S[n].gain = gain
+keep, _l, _c = U.cover({"Str": 6}, ring, X.names, 82, room)
+pick = U.choose(list(S.values()), keep, room)
+check([s.name for s in pick] == ["Fire damage to Attacks", "Chaos Resistance", "Lightning damage to Attacks", "Cold damage to Attacks"], ("three prefixes at most, five mods, nothing tiny", [s.name for s in pick]))
+of = {b: c for c, bs in P.data.items() for b in bs}
+bases = lambda worn, g, level=90, n=now: U.bases_for({"base": worn} if worn else None, g, of, BASES, level, n)
+base = lambda *a, **k: (bases(*a, **k) or [None])[0]
+got = bases("Sapphire Ring", None); check(got[0] == "Sapphire Ring" and {"Ruby Ring", "Topaz Ring", "Amethyst Ring", "Prismatic Ring"} <= set(got) and not {"Ring", "Breach Ring", "Unset Ring"} & set(got), ("rings: his own and the plain ones", got))
+check("Ring" not in bases("Ring", None) and "Prismatic Ring" not in bases("Iron Ring", None, level=20) and bases("Sapphire Ring", "Ruby Ring") == ["Ruby Ring"], ("a base only a unique has is no base for a rare, none he is too low for, and the guide's when it has one", bases("Ring", None)))
+for b, level in (("Rawhide Boots", 100), ("Massive Mitts", 100), ("Iron Hat", 100)): check(b not in of or not base(b, None, level, dict(now, Str=400, Dex=400, Int=400)).startswith("Rune"), ("no base that can't be found", base(b, None, level)))
+strong = dict(now, Str=200); got = bases("Wooden Club", None, n=strong); check({"Marauding Mace", "Fortified Hammer", "Wooden Club"} <= set(got) and not any(b.startswith("Rune") for b in got), got)
+check("Fortified Hammer" not in bases("Wooden Club", None, level=78, n=strong) and "Marauding Mace" not in bases("Wooden Club", None, n=dict(now, Str=100, ReqStr=90)) and len(bases("Attuned Wand", None, n=dict(now, Int=300))) == 1, "a mace he can swing; a wand's base also gives a skill, so it stays")
+check(base("Sapphire Ring", "Topaz Ring") == "Topaz Ring" and base("Sapphire Ring", "Rawhide Boots") == "Sapphire Ring" and base("Sapphire Ring", None) == "Sapphire Ring" and base(None, "Topaz Ring") == "Topaz Ring" and base(None, "Nobody knows") is None, "the guide's base when it's the same kind of item")
+top = max((b for b in P.data["Boots"] if set((BASES.get(b) or {}).get("def") or ()) == {"ar"}), key=lambda b: BASES[b]["req"][0])
+check(base("Rawhide Boots", top, level=20) != top and base("Rawhide Boots", top, n=dict(now, Str=20, ReqStr=10)) != top and base("Rawhide Boots", top) == top, "not one he can't wear")
+better = base("Rawhide Boots", None, n=dict(now, Dex=300)); check(set(BASES[better]["def"]) == {"ev"} and sum(BASES[better]["def"].values()) > 3 * sum(BASES["Rawhide Boots"]["def"].values()), ("old boots: the best ones of their kind", better))
+
+# ---- the trade site
+STATS = {"entries": [{"id": i, "text": t, "type": "explicit"} for i, t in (("explicit.life", "# to maximum Life"), ("explicit.fire", "Adds # to # Fire damage to Attacks"), ("explicit.chaos", "#% to Chaos Resistance"),
+                     ("explicit.spirit", "# to Spirit"), ("explicit.maxfire", "#% to Maximum Fire Resistance"), ("explicit.str", "# to Strength"), ("explicit.cold", "#% to Cold Resistance"), ("explicit.rarity", "#% increased Rarity of Items found"), ("explicit.ar", "#% increased Armour"), ("explicit.arlocal", "#% increased Armour (Local)"))]}
+index = TR.StatIndex(STATS)
+W = U.weights(list(S.values()))
+check([l for l, _w in W][:2] == [S["Fire damage to Attacks"].lines, S["Chaos Resistance"].lines] and abs(W[0][1] - 160 / S["Fire damage to Attacks"].value) < 1e-9 and not any("Mana" in l for l, _w in W), W[:3])
+row = {"cls": "Rings", "needs": {"Str": 6, "Cold": 16, "Spirit": 30, "MaxFire": 2}, "weights": W, "sum": 400, "worn": {"base": "Sapphire Ring", "ar": 0}, "good": U.good_lines(list(S.values()))}
+check(row["good"][:2] == ["Adds 13 to 27 Fire damage to Attacks", "+16% to Chaos Resistance"] and "Mana" not in " ".join(row["good"]), ("the stats that help most, each at the lowest roll of its good tier", row["good"]))
+# without a login the site refuses every weighted sum: at least so many of the good stats instead
+q = U.search(row, index, 90, most=1234.5, locks=["15% increased Rarity of Items found"], attributes=now, enough=2); Q = q["query"]
+check(Q["stats"][0]["type"] == "count" and Q["stats"][0]["value"] == {"min": 2} and [(f["id"], f["value"]) for f in Q["stats"][0]["filters"]] == [("explicit.fire", {"min": 20}), ("explicit.chaos", {"min": 16}), ("explicit.life", {"min": 80})], (Q["stats"][0], row["good"]))
+check("weight" not in json.dumps(q) and q["sort"] == {"stat.explicit.fire": "desc"} and U.search(row, index, 90, enough=3)["sort"] == {"price": "asc"} and U.search(row, index, 90, enough=4) is None, "two of them: the best rolls first; three: the cheapest first; four: there are only three")
+check([(f["id"], f["value"]["min"]) for f in Q["stats"][1]["filters"]] == [("pseudo.pseudo_total_strength", 6), ("pseudo.pseudo_total_cold_resistance", 16), ("explicit.spirit", 30), ("explicit.maxfire", 2), ("explicit.rarity", 15)], Q["stats"][1])
+F = Q["filters"]; check(F["type_filters"]["filters"] == {"category": {"option": "accessory.ring"}, "rarity": {"option": "nonunique"}} and F["trade_filters"]["filters"]["price"] == {"max": 1234} and F["req_filters"]["filters"] == {"lvl": {"max": 90}} and Q["status"]["option"] == "securable", F)
+plain = U.search(row, index, 90, enough=2, lean=1); check("pseudo" not in json.dumps(plain) and [(f["id"], f["value"]["min"]) for f in plain["query"]["stats"][1]["filters"]] == [("explicit.str", 6), ("explicit.cold", 16), ("explicit.spirit", 30), ("explicit.maxfire", 2)], plain["query"]["stats"][1])
+check(len(U.search(row, index, 90, enough=2, lean=2)["query"]["stats"][1]["filters"]) == 2, "simpler still: the first two needs, the engine looks at the rest")
+check("strength" not in json.dumps(U.search(dict(row, cant={"Str"}), index, 90, enough=1)) and "strength" not in json.dumps(U.best_first(dict(row, cant={"Str"}), index, 90)), "never for a stat this kind of item can't have")
+check(U.search(dict(row, good=[]), index, 90) is None and U.search(dict(row, good=["+5 to Nothing"]), index, 90, enough=1) is None, "nothing to look for")
+# the whole list for the browser, best first: that takes a login on the site
+q = U.best_first(row, index, 90, most=1234.5, locks=["15% increased Rarity of Items found"], attributes=now); Q = q["query"]
+check(q["sort"] == {"statgroup.0": "desc"} and Q["stats"][0]["type"] == "weight" and Q["stats"][0]["value"] == {"min": 100} and [f["id"] for f in Q["stats"][0]["filters"]] == ["explicit.fire", "explicit.chaos", "explicit.life"], Q["stats"][0])
+check([(f["id"], f["value"]["min"]) for f in Q["stats"][1]["filters"]] == [("pseudo.pseudo_total_strength", 6), ("pseudo.pseudo_total_cold_resistance", 16), ("explicit.spirit", 30), ("explicit.maxfire", 2), ("explicit.rarity", 15)], Q["stats"][1])
+F = Q["filters"]; check(F["type_filters"]["filters"] == {"category": {"option": "accessory.ring"}, "rarity": {"option": "nonunique"}} and F["trade_filters"]["filters"]["price"] == {"max": 1234} and F["req_filters"]["filters"] == {"lvl": {"max": 90}} and Q["status"]["option"] == "securable", F)
+check([f["id"] for f in U.search(row, index, 90, leave_out={"Str"}, enough=1)["query"]["stats"][1]["filters"]][0] == "pseudo.pseudo_total_cold_resistance", "a need that comes from passives")
+helm = dict(row, cls="Helmets", needs={}, weights=[("90% increased Armour", 2.0)], good=["80% increased Armour"], worn={"base": "Iron Hat", "ar": 1000, "ev": 20, "es": 0})
+for lean, reqs, gear in ((0, {"lvl", "str", "dex", "int"}, True), (1, {"lvl"}, True), (2, {"lvl"}, False)):
+    Q = U.search(helm, index, 90, attributes=now, enough=1, lean=lean)["query"]
+    check(set(Q["filters"]["req_filters"]["filters"]) == reqs and ("equipment_filters" in Q["filters"]) == gear and len(Q["stats"]) == 1 and Q["stats"][0]["filters"][0]["id"] == "explicit.arlocal", (lean, Q))
+Q = U.best_first(helm, index, 90, attributes=now)["query"]
+check(Q["filters"]["equipment_filters"]["filters"] == {"ar": {"min": 600}} and Q["filters"]["req_filters"]["filters"] == {"lvl": {"max": 90}, "str": {"max": 163}, "dex": {"max": 77}, "int": {"max": 12}} and Q["stats"][0]["filters"][0]["id"] == "explicit.arlocal" and len(Q["stats"]) == 1, Q)
+check(U.best_first(dict(row, weights=[]), index, 90) is None and U.best_first(dict(row, weights=[("+5 to Nothing", 1)]), index, 90) is None, "nothing to look for")
+many = TR.StatIndex({"entries": [{"id": f"explicit.s{i}", "text": f"# to Thing{'x' * i}", "type": "explicit"} for i in range(60)]})
+check(len(U.search(dict(row, good=[f"+5 to Thing{'x' * i}" for i in range(60)]), many, 90, enough=3)["query"]["stats"][0]["filters"]) == 6, "never too many")
+Q = U.best_first(dict(row, weights=[(f"+5 to Thing{'x' * i}", 1) for i in range(60)]), many, 90, most=5)["query"]
+check(54 + 4 * len(Q["stats"][0]["filters"]) + 4 * len(Q["stats"][1]["filters"]) + 3 * 2 + 8 <= 200 and len(Q["stats"][0]["filters"]) > 25, len(Q["stats"][0]["filters"]))
+# one search after the other until there are enough: first the ones with three good stats
+class Shop:
+    def __init__(self, have, simple=0): self.have, self.simple, self.asked = have, simple, []
+    def entries(self, q, league, n=20):
+        self.asked.append(q)
+        if q["lean"] < self.simple: raise TR.TooComplex("Query is too complex.")
+        k = self.have.get(q["enough"], 0); return k, [{"item": {"n": (q["enough"], i)}, "listing": {}} for i in range(min(k, n))]
+def look(have, simple=0, lean=0, top=3):
+    shop = Shop(have, simple); got = U.offers(shop, "x", lambda enough, lean: {"enough": enough, "lean": lean} if enough <= top else None, lean)
+    return [q["enough"] for q in shop.asked], len(got["found"]), got["lean"], got["total"]
+check(look({3: 50}) == ([3], 20, 0, 50), look({3: 50}))
+check(look({3: 4, 2: 90}) == ([3, 2], 14, 0, 90) and look({2: 2, 1: 7}) == ([3, 2, 1], 9, 0, 7) and look({}) == ([3, 2, 1], 0, 0, 0), (look({3: 4, 2: 90}), look({2: 2, 1: 7})))
+twice = Shop({3: 4, 2: 9}); twice.entries = lambda q, league, n: (9, [{"id": f"id{i}", "item": {}} for i in range(4 if q["enough"] == 3 else 9)])
+check([x["id"] for x in U.offers(twice, "x", lambda enough, lean: {"enough": enough})["found"]] == [f"id{i}" for i in range(9)], "the second search finds those of the first again: once each")
+check(look({2: 90}, top=2) == ([2], 20, 0, 90) and look({1: 9}, top=1) == ([1], 9, 0, 9) and look({}, top=0) is not None, "fewer good stats than three")
+check(look({3: 50}, simple=1) == ([3, 3], 20, 1, 50) and look({3: 50}, simple=2, lean=1) == ([3, 3], 20, 2, 50), ("too complex: asked again in a simpler way, and it says which way worked", look({3: 50}, simple=1)))
+try: look({3: 50}, simple=3); check(False, "no error")
+except TR.TooComplex: check(True, "")
+check(all(c in U.CATEGORY for c in P.data if c not in ("Charms", "Jewels", "Life Flasks", "Mana Flasks", "Relics", "Tablet", "Waystones")), "every item type that is worn has its name on the site")
+Q = U.unique_search("Mageblood", "Utility Belt", 5.25); check(Q["query"]["name"] == "Mageblood" and Q["query"]["type"] == "Utility Belt" and Q["query"]["filters"]["trade_filters"]["filters"]["price"]["max"] == 5.2 and Q["sort"] == {"price": "asc"}, Q)
+check(U.seller_search({"seller": "Me#1", "base": "Topaz Ring"})["query"]["filters"]["trade_filters"]["filters"]["account"] == {"input": "Me#1"}, "one seller's items")
+
+# ---- a listed item: the site's shape since December 2026 (mods with marks) and the older one (only text)
+item = {"rarity": "Rare", "name": "Doom Loop", "typeLine": "Topaz Ring", "baseType": "Topaz Ring", "ilvl": 80, "corrupted": True, "properties": [{"name": "Ring", "values": []}, {"name": "[Quality]", "values": [["+12%", 1]]}],
+        "requirements": [{"name": "Level", "values": [["60", 0]]}, {"name": "[Dexterity|Dex]", "values": [["64", 0]]}], "sockets": [{"group": 0}, {"group": 1}], "implicitMods": [{"description": "+30% to [Resistances|Lightning Resistance]"}],
+        "runeMods": [{"description": "+10 to [Strength|Strength]"}], "enchantMods": ["Allocates X"], "explicitMods": [{"description": "+110 to maximum Life", "flags": {"fractured": True}}, {"description": "Adds 3 to 66 [Lightning|Lightning] damage to [Attack|Attacks]", "mods": []}],
+        "fracturedMods": [{"description": "+110 to maximum Life"}], "craftedMods": ["+20% to [Resistances|Fire Resistance]"]}
+check(U.listing_text(item).split("\n") == ["Rarity: Rare", "Doom Loop", "Topaz Ring", "Item Level: 80", "Quality: 12", "Sockets: S S", "LevelReq: 60", "Implicits: 3", "{enchant}Allocates X", "{enchant}{rune}+10 to Strength", "+30% to Lightning Resistance",
+      "{fractured}+110 to maximum Life", "Adds 3 to 66 Lightning damage to Attacks", "{crafted}+20% to Fire Resistance", "Corrupted"], U.listing_text(item))
+magic = {"rarity": "Magic", "name": "", "typeLine": "Stout Plate Belt", "baseType": "Plate Belt", "explicitMods": ["+61 to maximum Life"], "implicitMods": ["+101 to [Armour]"]}
+check(U.listing_text(magic) == "Rarity: Magic\nStout Plate Belt\nImplicits: 1\n+101 to Armour\n+61 to maximum Life", U.listing_text(magic))
+sale = lambda it, amount=3, cur="divine", who="Me#1": {"item": it, "listing": {"price": {"amount": amount, "currency": cur}, "account": {"name": who}}}
+div = lambda p: p["amount"] if p["currency"] == "divine" else None
+got = U.listing(sale(item), div); check((got["name"], got["base"], got["price"], got["asks"], got["seller"], got["corrupted"]) == ("Doom Loop", "Topaz Ring", 3, "3 divine", "Me#1", True), got)
+check(U.listing(sale(item, 2, "odd orb"), div)["price"] is None and U.listing(sale(item, 2, "odd orb"), div)["asks"] == "2 odd orb" and U.listing({"item": item, "listing": {"account": None}}, div)["price"] is None and U.listing(None, div) is None, "a price we can't read is unknown, never 0")
+r_ = lambda score, price, bad=(): {"score": score, "price": price, "bad": list(bad)}
+check(U.best_value([r_(.3, 5), r_(.2, 1), r_(.9, None), r_(.9, .1, ["x"]), r_(-.1, .01)])["price"] == 1 and U.best_value([r_(.3, None)]) is None, "the most for its price: only with a price, and nothing that breaks the build")
+check(U.has_line(RING, "+90 to maximum Life") and not U.has_line(RING, "+100 to maximum Life") and not U.has_line(RING, "+5 to Strength"), "a line he wants to keep")
+
+# ---- progress
+A = {"CombinedDPS": 50, "TotalEHP": 1000}; B = {"CombinedDPS": 200, "TotalEHP": 4000}
+check(U.progress(A, B) == [("Damage", 50, 200, 25.0), ("Survivability", 1000, 4000, 25.0)] and U.progress(A, None)[0][3] is None and U.progress({"TotalEHP": 5}, B)[0][3] is None, "no guide or no damage: unknown, never 0%")
+log, since = U.remember([], "g", A, 60, 100); check(len(log) == 1 and since == {}, "the first step")
+log, since = U.remember(log, "g", A, 60, 200); check(len(log) == 1 and since == {}, "nothing changed: no new step")
+log, since = U.remember(log, "g", dict(A, CombinedDPS=60), 61, 300); check(len(log) == 2 and round(since["Damage"]) == 20 and since["Survivability"] == 0, since)
+check(U.remember(log, "g", dict(A, CombinedDPS=60), 61, 400)[1] == since, "still the last change after a restart")
+check(U.remember(log, "another", B, 61, 500)[1] == {} and U.remember([None, {"k": 1}], "g", A, 1)[1] == {} and len(U.remember([dict(k="x", d=i, s=1) for i in range(300)], "g", A, 1)[0]) == 200, "another guide starts anew, broken entries, not without end")
+
+if EN.missing() == "library":
+    print(f"smoke_upgrades: {checks} checks OK (without the engine: no lupa)"); sys.exit(0)
+
+# ---- with the engine: a Ranger with six Dexterity passives who has exactly the Intelligence his Spark needs, 6 of it from his ring
+eng, _version = EN.start_engine(); calls = []
+def ask(what, q): calls.append(what); return eng(what, q)
+own = NEW.replace('nodes="50459"', 'nodes="50459,13828,1140,15507,48401,56651,38143,43746,16460"', 1).replace('dexNodes=""', 'dexNodes="1140,15507,48401,38143,43746,16460"', 1)
+it = lambda name, base, *lines, imp=(): f"Rarity: RARE\n{name}\n{base}\nItem Level: 80\nImplicits: {len(imp)}\n" + "\n".join(list(imp) + list(lines))
+own = U.wear(own, "Amulet", it("Mind Charm", "Amber Amulet", "+124 to Intelligence", "+115% to Fire Resistance", "+115% to Cold Resistance", "+104% to Lightning Resistance"))
+own = U.wear(own, "Ring 1", it("Old Loop", "Sapphire Ring", "+40 to maximum Life", "+6 to Intelligence", "+20% to Fire Resistance", imp=["+25% to Cold Resistance"]))
+r = ask("load", {"xml": own}); now = r["now"]
+check(now["Int"] == now["ReqInt"] == 137 and now["Dex"] > 40 and all(not now[f"Missing{k}Resist"] for k in U.ELEMENTS), {k: now.get(k) for k in ("Int", "ReqInt", "Dex", "FireResistTotal", "ColdResistTotal", "LightningResistTotal")})
+theirs = {"Ring 1": it("Guide Loop", "Ruby Ring", "+100 to maximum Life", "Adds 20 to 40 Lightning damage to Spells"), "Amulet": "Rarity: UNIQUE\nMind Charm\nAmber Amulet\nImplicits: 0\n+1 to Strength", "Belt": "Rarity: UNIQUE\nMageblood\nUtility Belt\nImplicits: 0\n+50 to maximum Life"}
+G = {s: {"text": t, "name": t.split("\n")[1], "base": t.split("\n")[2], "rarity": t.split("\n")[0][8:].lower()} for s, t in theirs.items()}
+job = {"worn": r["slots"], "guide": G, "level": r["level"], "goals": {}, "weight": "both", "keep": {}, "skip": [], "pool": P.data, "names": X.names, "bases": BASES, "slots": P.slots, "now": now}
+seen = []; rows = U.plan(ask, job, lambda kind, d: seen.append(kind)); by = {x["slot"]: x for x in rows}
+check(list(by) == ["Boots", "Amulet", "Ring 1", "Belt"] and seen == ["slots"] + ["row"] * 4, (list(by), seen))
+R = by["Ring 1"]
+check(R["needs"] == {"Int": 6, "Fire": 20 - (round(now["FireResistTotal"]) - 75), "Cold": 25 - (round(now["ColdResistTotal"]) - 75)} and R["base"] == "Ruby Ring", (R["needs"], R["base"]))
+check("need 137 Intelligence. You have exactly 137, and 6 of it comes from this item" in R["why"][0][2], R["why"])
+check(R["guide"]["bad"] and "6 Intelligence short" in " ".join(R["guide"]["bad"]), ("the guide's own ring would break this build", R["guide"]["bad"]))
+check(R["new"] and R["bad"] == [] and EN.verdict(now, R["new"])[0] > 5 and any("ightning" in s.name for s in R["go"]) and "Intelligence" in [s.name for s in R["keep"]], ([s.name for s in R["go"]], [s.name for s in R["keep"]], R["bad"]))
+check(by["Belt"]["worn"] is None and by["Belt"]["guide"]["score"] > 0 and by["Belt"]["base"] == "Utility Belt" and by["Belt"]["needs"] == {}, "an empty place, and the guide's unique for it")
+check(by["Boots"]["needs"]["Speed"] == 20 and "Movement Speed" in " ".join(s.name for s in by["Boots"]["keep"]), (by["Boots"]["needs"], [s.name for s in by["Boots"]["keep"]]))
+other = U.plan(ask, dict(job, now=dict(now, CombinedDPS=now["CombinedDPS"] * 9, TotalDPS=now["TotalDPS"] * 9)))
+check([x["score"] for x in other] == [x["score"] for x in rows], ("the numbers of the skill he picked count, not those the build came with", [x["score"] for x in other][:3], [x["score"] for x in rows][:3]))
+check(R["at"] == "Ring 1", "its place in the build")
+# without a guide: the base that does most for him
+alone = {x["slot"]: x for x in U.plan(ask, dict(job, guide={}))}
+one = ask("bases", {"slot": "Ring 1", "bases": ["Sapphire Ring", "Iron Ring", "Rawhide Boots", alone["Ring 1"]["base"]]})["each"]
+check(one[0] and one[1] and not one[2] and U.valuer(now)(one[3]) >= max(U.valuer(now)(x) for x in one[:2]), ("the best base for this place", alone["Ring 1"]["base"]))
+# an attribute this kind of item can't have: from a few passives instead, or it goes to the end of the list
+cord = U.wear(own, "Belt", it("Old Cord", "Rawhide Belt", "+6 to Intelligence", "+10 to maximum Life")).replace("+124 to Intelligence", "+118 to Intelligence")
+r2 = ask("load", {"xml": cord}); less = {x["slot"]: x for x in U.plan(ask, dict(job, worn=r2["slots"], guide={}, now=r2["now"]))}; B = less["Belt"]
+check(r2["now"]["Int"] == 137 and B["needs"] == {"Int": 6} and B["cant"] == {"Int"} and B["left"] == ["6 Intelligence"] and B["bad"] == [] and (B["fix"]["n"], B["fix"]["from"], B["fix"]["to"]) == (2, "Dex", "Int") and B["score"] > 0, (B["needs"], B["cant"], B["bad"], B.get("fix")))
+A_ = less["Amulet"]; check(A_["left"] and A_["bad"] and "fix" not in A_ and U.order(list(less.values()))[0][-1]["slot"] != "Belt" and ("Amulet" not in [x["slot"] for x in U.order(list(less.values()))[0][:-1]]), ("too much to come from passives", A_["left"], [x["slot"] for x in U.order(list(less.values()))[0]]))
+check(U.order([{"slot": "a", "score": .9, "bad": ["x"], "skip": 0, "same": 0, "guide": None}, {"slot": "b", "score": .1, "bad": [], "skip": 0, "same": 0, "guide": None}])[0][0]["slot"] == "b", "one that costs him something goes last")
+ask("load", {"xml": own})
+# or craft it: with everything it has to keep, and so many of the stats to go for, whichever they are
+C = U.craft_choices(ask, R, now, {}, "both"); check([c["n"] for c in C] == list(range(1, len(R["go"]) + 1)) and len(C) > 2, C)
+check(all(c["damage"][0] <= c["damage"][1] and c["survivability"][0] <= c["survivability"][1] and c["score"] <= c["mean"] for c in C) and [c["score"] for c in C] == sorted(c["score"] for c in C), C)
+check(abs(C[-1]["score"] - R["score"]) < 1e-9 and C[-1]["damage"][0] == C[-1]["damage"][1] == EN.verdict(now, R["new"])[0], "all of them: the item to go for")
+some = lambda *x: [{"n": i, "score": a, "mean": b} for i, (a, b) in enumerate(x, 1)]
+check(U.easiest(some((.01, .05), (.1, .13), (.3, .3)))["n"] == 2 and U.easiest(some((-.1, .2), (.05, .25), (.3, .3)))["n"] == 2 and U.easiest(some((-.1, -.05), (-.01, .02)))["n"] == 2 and U.easiest([]) is None,
+      "the fewest stats that are always better than his and bring a good part of what all of them would")
+todo, fine = U.order(rows); check(todo[0]["slot"] in ("Ring 1", "Belt") and not {x["slot"] for x in todo} & {x["slot"] for x in fine} and len(todo) + len(fine) == 4, [x["slot"] for x in todo])
+rows2 = U.plan(ask, dict(job, skip=["Ring 1"], keep={"Boots": ["+60 to maximum Life"]}, weight="survivability", goals={"spare": 60})); by2 = {x["slot"]: x for x in rows2}
+check(by2["Ring 1"]["new"] is None and by2["Ring 1"] in U.order(rows2)[1] and "Life" in [s.name for s in by2["Boots"]["keep"]], "one he won't replace, a line he keeps")
+check(any("Resistance" in s.name for s in by2["Boots"]["go"] + by2["Belt"]["go"]), ("a goal he hasn't reached counts", [s.name for s in by2["Belt"]["go"]]))
+stop = []; check(len(U.plan(ask, job, lambda kind, d: stop.append(1) if kind == "row" else None, lambda: len(stop) >= 2)) == 2, "stopped half way")
+# the guide's unique that he wears already
+same = U.plan(ask, dict(job, worn=dict(r["slots"], Amulet=dict(r["slots"]["Amulet"])), guide={"Amulet": G["Amulet"]})); check(not next(x for x in same if x["slot"] == "Amulet")["same"], "a rare of the same name isn't the unique")
+
+# listed items on the build
+mods = lambda *l, **k: dict({"rarity": "Rare", "name": "Doom Loop", "typeLine": "Topaz Ring", "baseType": "Topaz Ring", "ilvl": 80, "explicitMods": [{"description": x} for x in l]}, **k)
+good = mods("+60 to maximum Life", "+10 to Intelligence", "+30% to Fire Resistance", "+20% to Cold Resistance", "Adds 5 to 50 Lightning damage to Spells", "40% increased Lightning Damage", name="Good Loop")
+dumb = mods("+80 to maximum Life", "+30% to Fire Resistance", "+20% to Cold Resistance", "Adds 5 to 60 Lightning damage to Spells", "50% increased Lightning Damage", name="Dumb Loop")
+found = [U.listing(sale(x, n), div) for x, n in ((dumb, 1), (good, 2), (dict(good, name="Boot", typeLine="Rawhide Boots", baseType="Rawhide Boots"), 1), (mods("Nobody knows this", "+20 to Intelligence", "+30% to Fire Resistance", "+20% to Cold Resistance", name="Odd Loop"), 4))]
+out = U.rate(ask, "Ring 1", found, now, {})
+check([x["name"] for x in out] == ["Good Loop", "Odd Loop", "Dumb Loop"] and out[0]["bad"] == [] and out[0]["damage"] > 0 and out[1]["unread"] == ["Nobody knows this"] and "6 Intelligence short" in out[2]["bad"][0], [(x["name"], x["bad"], x["damage"]) for x in out])
+check(out[2]["score"] > out[0]["score"] and "Good Loop" in out[0]["raw"] and U.best_value(out)["name"] == "Good Loop", "the best one breaks something: it goes last")
+check(U.rate(ask, "Ring 1", [found[1]], now, {}, locks=["+70 to maximum Life"])[0]["bad"] == ["It doesn't have what you want to keep: +70 to maximum Life."] and U.rate(ask, "Ring 1", [], now, {}) == [], "a line he keeps, and nothing found")
+S_ = ask("slots", {}); check(S_["passives"] == {"Str": 0, "Dex": 6, "Int": 0}, S_["passives"])
+spare = U.spare_passives(now, S_["slots"]["Ring 1"]["bare"], R["needs"], S_["passives"]); check(spare == {"Int": "Dex"}, spare)
+check(U.spare_passives(now, S_["slots"]["Ring 1"]["bare"], R["needs"], S_["passives"], {"Dex": round(now["Dex"])}) == {} and U.spare_passives(now, S_["slots"]["Ring 1"]["bare"], R["needs"], {"Dex": 1}) == {}, "not when he wants that Dexterity, or has too few passives")
+was = dict(now, ReqInt=140); f = U.fix(ask, "Ring 1", out[2]["raw"], was, dict(out[2]["new"], ReqInt=140), spare); check(f and f["n"] == 1, ("he was 3 short before: one passive is enough to be no worse off", f and f["n"]))
+f = U.fix(ask, "Ring 1", out[2]["raw"], now, out[2]["new"], spare); check(f and (f["n"], f["from"], f["to"]) == (2, "Dex", "Int") and EN.warnings(now, f["new"]) == [] and f["new"]["Dex"] < now["Dex"], f and (f["n"], f["from"], f["to"]))
+check(ask("slots", {})["now"] == S_["now"], "the passives are as before afterwards")
+check(U.fix(ask, "Ring 1", out[0]["raw"], now, out[0]["new"], spare) is None and U.fix(ask, "Ring 1", out[2]["raw"], now, out[2]["new"], {}) is None, "nothing to fix, or no way to")
+none = U.rate(ask, "Ring 1", [U.listing(sale(mods("+5 to maximum Life", name="Bad Loop")), div)], now, {})[0]; check(U.fix(ask, "Ring 1", none["raw"], now, none["new"], spare) is None, "resistances are missing, too: passives don't help")
+# he got it
+mine = U.wear(own, "Ring 1", out[0]["raw"]); again = ask("load", {"xml": mine}); check(again["slots"]["Ring 1"]["name"].startswith("Good Loop") and abs(EN.damage(again["now"]) - EN.damage(out[0]["new"])) < 0.01 * EN.damage(again["now"]), "put on: the numbers it promised")
+r = ask("raise", {"kind": "Fire"}); check(any(x["name"] == "Soul Core of Puhuarte" for x in r["sockets"]) and all(not x["line"].startswith("-") for x in r["sockets"] + r["passives"]) and ask("raise", {"kind": "Chaos"})["sockets"] == [], r)
+
+# ---- the page in the real window, in the Safe edition; then started again with what it saved, in the Full one (Linux with Xvfb)
+import shutil, subprocess
+left = "" if sys.platform.startswith("linux") and shutil.which("xvfb-run") else "no Xvfb"
+folder = tempfile.mkdtemp()
+for edition, more in (("safe", []), ("full", ["again"])) if not left else ():
+    r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1300x1000x24", sys.executable, os.path.join(ROOT, "tests", "window_upgrades.py"), folder] + more, capture_output=True, text=True, timeout=400,
+                       env=dict(os.environ, POE2ROLLER_EDITION=edition))
+    check(r.returncode == 0, ("the window", edition, (r.stdout + r.stderr)[-1500:])); left = left or ("" if "window ok" in r.stdout else r.stdout.strip())
+print(f"smoke_upgrades: {checks} checks OK" + (f" (without the window: {left})" if left else ""))

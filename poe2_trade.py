@@ -203,6 +203,10 @@ class RateLimited(Exception):
     pass
 
 
+class TooComplex(Exception):
+    """The site won't take a search with so many parts from somebody who isn't logged in."""
+
+
 def tier_line(mod_text):
     """A tier's text at its lowest roll: '(170-179)% increased ...' -> '170% increased ...'; hybrid mods
     ('a / b') -> two lines."""
@@ -395,6 +399,8 @@ class TradeClient:
                 left = int(self.wait_until - self.clock())
                 raise RateLimited("too many requests: try again in "
                                   + (f"{left // 60 + (left % 60 > 0)} minutes" if left > 90 else "a minute"))
+            if e.code == 400 and b"too complex" in (e.read() or b"").lower():
+                raise TooComplex("Query is too complex.") from None
             raise
 
     def listings(self, query, league, n=20):
@@ -426,6 +432,16 @@ class TradeClient:
                 lines = [mod_line(l) for k in ("explicitMods", "fracturedMods", "craftedMods")
                          for l in item.get(k) or []]
                 out.append((lst.get("price"), (lst.get("account") or {}).get("name") or "?", lines))
+        return res.get("total", len(ids)), out
+
+    def entries(self, query, league, n=20):
+        """(total listings, the site's own answer for the first n): the Upgrades page puts whole items on the player's build."""
+        lg = urllib.parse.quote(league)
+        res = self._req(f"{TRADE_API}/search/poe2/{lg}", query)
+        ids, out = (res.get("result") or [])[:n], []
+        for i in range(0, len(ids), 10):
+            got = self._req(f"{TRADE_API}/fetch/{','.join(ids[i:i + 10])}?query={res.get('id', '')}&realm=poe2")
+            out += [it for it in got.get("result") or [] if it]
         return res.get("total", len(ids)), out
 
     def prices(self, query, league, n=10):

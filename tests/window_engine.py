@@ -36,7 +36,7 @@ check(until(lambda: "Survivability" in words(a.en_box)) and "Ring 2" in words(a.
 m.pyperclip.copy("hello"); a._en_clip(); check("isn't an item" in words(a.en_box), words(a.en_box))
 a.check_text(ring("+110(100-119) to maximum Life"), popup=True)
 check(until(lambda: "Survivability" in words(a.vs_calc) and "Survivability" in words(a.chk_pop)), (words(a.vs_calc), words(a.chk_pop)))
-a._bd_load(NEW); check(until(lambda: a.en_ready == a.vars["build_code"].get() and "is ready" in a.en_note.cget("text")), "another build")
+a._bd_load(NEW); check(until(lambda: a.en_ready == a._en_key() and "is ready" in a.en_note.cget("text")), "another build")
 a._bd_clear(); check(str(a.en_go.cget("state")) == "disabled" and words(a.en_box).strip() == "", "cleared")
 until(lambda: False, 1.0)
 check(not os.path.exists(m.ERROR_LOG), open(m.ERROR_LOG).read()[-900:] if os.path.exists(m.ERROR_LOG) else "")

@@ -20,12 +20,23 @@ check(BD.Build(OLD).cls == "Ranger", ("no ascendancy yet: the class", BD.Build(O
 check(EN.percent(None) == "unknown" and EN.percent(0.01) == "no change" and EN.percent(4.21) == "+4.2%" and EN.percent(-1.06) == "-1.1%" and EN.percent(1234.4) == "+1,234%", "percent")
 check(EN.damage({"CombinedDPS": 50, "TotalDPS": 40}) == 50 and EN.damage({"TotalDPS": 40, "AverageDamage": 9}) == 40 and EN.damage({"MinionDPS": 7, "CombinedDPS": 1}) == 7 and EN.damage({}) == 0, "one damage number")
 check(EN.verdict({"TotalEHP": 100}, {"TotalEHP": 110}) == (None, EN.change(110, 100)), "a build without damage has none to compare: unknown, never 0")
-now = {"Life": 1000, "FireResist": 75, "FireResistMax": 75, "ColdResist": 80, "ColdResistMax": 80, "Str": 100, "ReqStr": 90, "SpiritUnreserved": 5, "EffectiveMovementSpeedMod": 1.2}
-new = dict(now, Life=1050.4, FireResist=61, ColdResist=79, Str=80, SpiritUnreserved=-25, EffectiveMovementSpeedMod=1.25)
+now = {"Life": 1000, "FireResist": 75, "MissingFireResist": 0, "ColdResist": 80, "MissingColdResist": 0, "Str": 100, "ReqStr": 90, "SpiritUnreserved": 5, "EffectiveMovementSpeedMod": 1.2}
+new = dict(now, Life=1050.4, FireResist=61, MissingFireResist=14, ColdResist=79, MissingColdResist=1, Str=80, SpiritUnreserved=-25, EffectiveMovementSpeedMod=1.25)
 check(EN.rows(now, new) == [("Life", 1000, 1050, ""), ("Fire resistance", 75, 61, "%"), ("Cold resistance", 80, 79, "%"), ("Strength", 100, 80, ""), ("Movement speed", 20, 25, "%")], EN.rows(now, new))
 w = EN.warnings(now, new)
 check(len(w) == 4 and "61% (14% under the cap)" in w[0] and "79% (1% under the cap)" in w[1] and "10 Strength short" in w[2] and "25 Spirit short" in w[3], w)
 check(EN.warnings(now, now) == [] and EN.warnings(dict(now, FireResist=20), dict(now, FireResist=40)) == [], "nothing lost, or getting better: no warning")
+# what the player wants to have at least: a resistance of 82%, some to spare over the cap, chaos resistance, more Strength than his gear needs, free Spirit
+hot = {"FireResist": 82, "MissingFireResist": 0, "FireResistTotal": 100, "ChaosResist": 60, "MissingChaosResist": 15, "Str": 210, "ReqStr": 90, "SpiritUnreserved": 40}
+less = dict(hot, FireResist=78, MissingFireResist=0, FireResistTotal=95)
+check(EN.highest(hot, "Fire") == 82 and EN.highest(hot, "Chaos") == 75, "the build's own maximum")
+check(EN.warnings(hot, less) == [] and EN.warnings(hot, less, {"Fire": 82}) == ["Your fire resistance falls to 78% (4% under your goal)."], (EN.warnings(hot, less), EN.warnings(hot, less, {"Fire": 82})))
+check(EN.warnings(hot, dict(hot, FireResistTotal=90), {"spare": 15}) == ["Only 8% spare fire resistance is left, you want 15%."] and EN.warnings(hot, dict(hot, FireResistTotal=98), {"spare": 15}) == []
+      and EN.warnings(dict(hot, FireResistTotal=85), dict(hot, FireResistTotal=90), {"spare": 15}) == [], "to spare: only when it gets worse")
+check(EN.warnings(hot, dict(hot, ChaosResist=40, MissingChaosResist=35)) == [] and "40% (15% under your goal)" in EN.warnings(hot, dict(hot, ChaosResist=40, MissingChaosResist=35), {"Chaos": 55})[0], "chaos only when he wants it")
+check(EN.warnings(hot, dict(hot, Str=190), {"Str": 200}) == ["You'd be 10 Strength under your goal of 200."] and EN.warnings(hot, dict(hot, Str=190)) == [] and "10 Strength short for your gear" in EN.warnings(hot, dict(hot, Str=80), {"Str": 200})[0], "attributes")
+check(EN.warnings(hot, dict(hot, SpiritUnreserved=10), {"Spirit": 30}) == ["Only 10 Spirit is left free, you want 30."] and EN.warnings(hot, dict(hot, SpiritUnreserved=10)) == [], "free Spirit")
+check(EN.warnings(dict(hot, FireResist=70), dict(hot, FireResist=75), {"Fire": 82}) == [], "still under his goal, but better than before: no warning")
 check(EN.middle("+(100-119) to maximum Life") == "+110 to maximum Life" and EN.middle("Adds (1-4) to (60-71) Lightning damage to Attacks") == "Adds 3 to 66 Lightning damage to Attacks"
       and EN.middle("(1.5-2.5)% x / +(3-3) y") == "2% x\n+3 y" and EN.middle("20% increased Movement Speed") == "20% increased Movement Speed", "the middle of a mod's rolls")
 
@@ -97,6 +108,61 @@ for slot in ("Ring 1", "Ring 2"):
     dmg, ehp = (EN.ranking(a["now"], a["worth"], st, k) for k in (0, 1))
     check(dmg == sorted(dmg, key=lambda x: -x[0]) and any("Lightning Damage" in x[4] for x in dmg[:4]) and any("Resistance" in x[4] or "maximum Life" in x[4] for x in ehp[:3]), (slot, dmg[:3], ehp[:3]))
     check(not any("Attacks" in x[4] for x in dmg), "a spell build gets no attack damage")
+# ---- the Upgrades page's questions
+loaded(OLD); base = a["now"]
+a, err = ask(e.ask, "slots", {"guide": {"Ring 2": ring("+110(100-119) to maximum Life"), "Belt": ring("+5 to Strength")}, "bases": {"Amulet": "Amber Amulet"}})
+check(not err and {"Ring 1", "Ring 2", "Boots", "Belt", "Amulet", "Weapon 1"} <= set(a["slots"]) and "Ring 3" not in a["slots"], (err, a and sorted(a["slots"])))
+S = a["slots"]
+check(S["Ring 1"]["item"]["name"].startswith("Old Loop") and len(S["Ring 1"]["item"]["lines"]) == 3 and S["Ring 1"]["item"]["rarity"] == "RARE" and "item" not in S["Ring 2"], S["Ring 1"].get("item"))
+check(S["Ring 1"]["bare"]["Life"] < a["now"]["Life"] and S["Ring 1"]["base"]["ColdResistTotal"] > S["Ring 1"]["bare"]["ColdResistTotal"] == S["Ring 1"]["empty"]["ColdResistTotal"], "without the item, on a bare base, and with the base's own line")
+check(S["Ring 2"]["guide"]["Life"] > a["now"]["Life"] and "guide" not in S["Belt"] and S["Amulet"]["base"]["Str"] > S["Amulet"]["bare"]["Str"], "the guide's item in its place, and only where it can be worn")
+check(set(a["passives"]) == {"Str", "Dex", "Int"} and a["now"]["FireResist"] + a["now"]["MissingFireResist"] == 75, a["passives"])
+a, err = ask(e.ask, "rolls", {"slot": "Ring 1", "base": "Topaz Ring", "with": ["+30 to maximum Life"], "lines": ["+50 to maximum Life", "+20% to Fire Resistance", "nonsense without any meaning"]})
+check(not err and a["each"][0]["Life"] > a["now"]["Life"] and a["each"][1]["FireResistTotal"] == a["now"]["FireResistTotal"] + 20 and a["each"][2]["Life"] == a["now"]["Life"], err)
+a, err = ask(e.ask, "try", {"slot": "Ring 1", "items": [ring("+110(100-119) to maximum Life"), ring("Something nobody knows about"), "hello", ring("+5 to Strength").replace("Rings", "Boots").replace("Topaz Ring", "Rawhide Boots")]})
+check(not err and [bool(x) for x in a["each"]] == [True, True, False, False] and a["each"][1]["left"] == ["Something nobody knows about"] and a["each"][0]["name"].startswith("Doom Loop"), (err, a and a["each"]))
+check("Topaz Ring" in a["each"][0]["raw"] and a["each"][0]["raw"].startswith("Rarity: RARE") and a["each"][0]["base"] == "Topaz Ring", "its text for a build")
+a, err = ask(e.ask, "raw", {"text": ring("+110(100-119) to maximum Life")}); check(not err and a["name"].startswith("Doom Loop") and a["type"] == "Ring", (err, a))
+import poe2_pobcraft as PC
+back = PC.PobItem("Ring 1", a["raw"]); check(back.name == "Doom Loop" and back.base == "Topaz Ring" and [t for t, _f in back.mods] == ["+110 to maximum Life"], (back.name, back.base, back.mods))
+a, err = ask(e.ask, "raw", {"text": "hello"}); check(not err and not a, "not an item")
+a, err = ask(e.ask, "switch", {"slot": "Ring 1", "text": ring("+5 to Strength"), "from": "Dex", "to": "Str", "n": 999}); check(not err and a["few"], "not that many passives")
+# a skill that is used with the second weapon set: its weapon is the one that counts, not the first set's (0.22.0 said "no change" for every new weapon)
+WAND = "<Item id=\"3\">\nRarity: RARE\nOld Stick\nWithered Wand\nItem Level: 80\nLevelReq: 0\nImplicits: 0\n50% increased Spell Damage\n</Item>\n"
+TWO = NEW.replace('set1="true"', 'set1="false"', 1).replace("<Item id=", WAND + "<Item id=", 1).replace('<Slot itemId="0" itemPbURL="" name="Weapon 1 Swap"/>', '<Slot itemId="3" itemPbURL="" name="Weapon 1 Swap"/>')
+stick = lambda n: f"Rarity: RARE\nNew Stick\nWithered Wand\nItem Level: 80\nImplicits: 0\n{n}% increased Spell Damage"
+r = loaded(TWO, {})
+check(r["set"] == 2 and r["slots"]["Weapon 1"]["title"] == "Old Stick", (r["set"], r["slots"]))
+a, err = ask(e.ask, "item", {"text": stick(150)}); one = next(x for x in a["places"] if x["slot"] == "Weapon 1")
+check("Old Stick" in one["old"] and EN.verdict(a["now"], one["new"])[0] > 10, (one["old"], EN.verdict(a["now"], one["new"])))
+a, err = ask(e.ask, "try", {"slot": "Weapon 1", "items": [stick(150), stick(20)]}); check([EN.verdict(a["now"], x["new"])[0] > 0 for x in a["each"]] == [True, False], "better and worse")
+a, err = ask(e.ask, "slots", {}); check(a["slots"]["Weapon 1"]["at"] == "Weapon 1 Swap" and a["slots"]["Ring 1"]["at"] == "Ring 1", "where it goes in the build")
+a, err = ask(e.pick_skill, 1); check(a["set"] == 2 and a["slots"]["Weapon 1"]["title"] == "Old Stick", a)
+r = loaded(NEW); check(r["set"] == 1 and "Weapon 1" not in r["slots"], r["slots"])
+i, j = TWO.index("<Skill enabled"), TWO.index("</Skill>") + 8
+loaded(TWO[:j] + TWO[i:j].replace('set1="false"', 'set1="true"').replace('level="18"', 'level="3"') + TWO[j:], {})
+a, err = ask(e.ask, "skills", {}); b, err2 = ask(e.ask, "skills", {"names": True})
+check([(x["index"], x["label"]) for x in a["skills"]] == [(1, "Spark"), (2, "Spark (2)")] == [(x["index"], x["label"]) for x in b["skills"]] and "now" not in b["skills"][0] and a["main"] == b["main"] == 1, (a["skills"], b["skills"]))
+check(EN.damage(a["skills"][0]["now"]) > EN.damage(a["skills"][1]["now"]) > 0, "each with its own numbers")
+a, err = ask(e.pick_skill, 2); check(a["set"] == 1 and "Weapon 1" not in a["slots"], ("another skill, another weapon set", a["set"]))
+a, err = ask(e.ask, "item", {"text": stick(150)}); check([x["old"] for x in a["places"] if x["slot"] == "Weapon 1"] == [""], "nothing is worn in that one")
+r = loaded(NEW.replace(' weaponSet="1"', ' useSecondWeaponSet="true"'), {}); check(r["set"] == 2, "an older code says it in other words")
+# the guide's numbers, once, for one skill; then the player's own build is there again
+loaded(OLD)
+a, err = ask(lambda x, then: e.look(x, then, BD.Build(NEW).stats, "Spark"), NEW)
+check(not err and a["skills"] == ["Spark"] and a["label"] == "Spark" and a["now"]["Life"] > 0, (err, a and (a["skills"], a["label"])))
+check(a["worn"]["Ring 1"]["title"] == "Old Loop" and "+40 to maximum Life" in a["worn"]["Ring 1"]["raw"] and a["worn"]["Boots"]["rarity"] == "RARE", a["worn"])
+b, err = ask(e.ask, "slots", {}); check(not err and b["now"] == base, "the own build is back, with the same numbers")
+a, err = ask(lambda x, then: e.look(x, then, {}, "Something else"), TWO); check(not err and a["label"] == "Spark" and a["worn"]["Weapon 1"]["title"] == "Old Stick", "without that skill: its main one, and the gear it uses")
+b, err = ask(e.ask, "slots", {}); check(not err and b["now"] == base, "the own build is back again")
+# the same build in another fight: the numbers as the code has them come along
+def other_fight(x): return x.replace("<ConfigSet ", '<ConfigSet ', 1).replace("</ConfigSet>", '<Input name="enemyLevel" number="1"/></ConfigSet>', 1)
+ev = threading.Event(); e.load(OLD, lambda r, err: (box.__setitem__("r", (r, err)), ev.set()), BD.Build(OLD).stats, other_fight); check(ev.wait(90), "no answer"); a, err = box["r"]
+check(not err and a["own"] == base and a["now"]["TotalEHP"] != base["TotalEHP"] and "enemyLevel" in e.build[1]["xml"], (err, "the change counts"))
+def broken(x): raise ValueError("no")
+ev = threading.Event(); e.load(OLD, lambda r, err: (box.__setitem__("r", (r, err)), ev.set()), BD.Build(OLD).stats, broken); check(ev.wait(90), "no answer"); a, err = box["r"]
+check(not err and a["now"] == a["own"] == base, "a change that doesn't work: the build as it is")
+loaded(OLD)
 # ---- skills, and starting again
 a, err = ask(e.ask, "skills", {}); check(not err and a["skills"][0]["label"].startswith("Spark") and a["main"] == 1, a)
 a, err = ask(e.pick_skill, 1); check(not err and a["main"] == 1, a)

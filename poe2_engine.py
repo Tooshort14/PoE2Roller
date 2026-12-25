@@ -76,7 +76,8 @@ dofile("HeadlessWrapper.lua")
 
 local GEAR = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt" }
 local KEEP = { "Life", "Spirit", "EnergyShield", "Mana", "SpiritUnreserved", "LifeUnreserved", "ManaUnreserved", "Armour", "Evasion", "FireResist", "ColdResist", "LightningResist", "ChaosResist",
-  "FireResistOverCap", "ColdResistOverCap", "LightningResistOverCap", "ChaosResistOverCap", "FireResistMax", "ColdResistMax", "LightningResistMax", "ChaosResistMax",
+  "FireResistOverCap", "ColdResistOverCap", "LightningResistOverCap", "ChaosResistOverCap", "MissingFireResist", "MissingColdResist", "MissingLightningResist", "MissingChaosResist",
+  "FireResistTotal", "ColdResistTotal", "LightningResistTotal", "ChaosResistTotal",
   "TotalEHP", "PhysicalMaximumHitTaken", "FireMaximumHitTaken", "ColdMaximumHitTaken", "LightningMaximumHitTaken", "ChaosMaximumHitTaken", "EffectiveMovementSpeedMod",
   "TotalDPS", "CombinedDPS", "AverageDamage", "AverageHit", "Speed", "CritChance", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt", "EffectiveBlockChance", "LifeRegenRecovery", "EnergyShieldRecharge" }
 
@@ -87,10 +88,8 @@ local function numbers(o)
   return r
 end
 local function average() return build.calcsTab.mainEnv.player.mainSkill.skillData.showAverage and true or false end      -- damage a hit, not a second
-local function real(name)                      -- the second weapon set has slots of its own
-  local set = build.itemsTab.activeItemSet
-  return (name == "Weapon 1" or name == "Weapon 2") and set and set.useSecondWeaponSet and name .. " Swap" or name
-end
+local function weapons() local env = build.calcsTab.mainEnv; return env and env.weaponSet or build.itemsTab.activeItemSet.weaponSet or 1 end      -- the weapon set the main skill uses
+local function real(name) return (name == "Weapon 1" or name == "Weapon 2") and weaponSetSlotName(name, weapons()) or name end              -- the other sets have places of their own
 local function settle() for _ = 1, 3 do runCallback("OnFrame") end end
 local function worn(slot) slot = real(slot); return build.itemsTab.items[build.itemsTab.slots[slot] and build.itemsTab.slots[slot].selItemId or 0] end
 local function item_of(text)
@@ -112,31 +111,44 @@ local function places(it)
   end
   return r
 end
+local function gear(whole)                     -- what is worn, with the weapons of the main skill. whole: with each item's text
+  local r = {}
+  for _, name in ipairs(GEAR) do
+    local it = worn(name)
+    if it then r[name] = { name = it.name, title = it.title or it.name, base = it.baseName, type = it.type, rarity = it.rarity, raw = whole and it:BuildRaw() or nil } end
+  end
+  return r
+end
 local do_ = {}
+function do_.gear() return { slots = gear(true) } end
 function do_.load(q)
   loadBuildFromXML(q.xml, "build"); settle()
   if __mainObject__.promptMsg then local m = __mainObject__.promptMsg; __mainObject__.promptMsg = nil; error(m) end
-  local slots = {}
-  for _, name in ipairs(GEAR) do local it = worn(name); if it then slots[name] = { name = it.name, base = it.baseName, type = it.type, rarity = it.rarity } end end
   local quests = 0
   for _, node in pairs(build.spec.allocNodes) do if node.isQuestReward then quests = quests + 1 end end
-  return { now = numbers(build.calcsTab.mainOutput), slots = slots, quests = quests, tree = build.spec.treeVersion, main = build.mainSocketGroup, level = build.characterLevel, average = average() }
+  return { now = numbers(build.calcsTab.mainOutput), slots = gear(), set = weapons(), quests = quests, tree = build.spec.treeVersion, main = build.mainSocketGroup, level = build.characterLevel, average = average() }
 end
-function do_.skills()
-  local r, was = {}, build.mainSocketGroup
+function do_.skills(q)
+  -- every skill with its numbers. q.names: only their names, that takes no time
+  local r, was, seen = {}, build.mainSocketGroup, {}
   for i, g in ipairs(build.skillsTab.socketGroupList) do
     if g.enabled and g.displaySkillList and #g.displaySkillList > 0 then
-      build.mainSocketGroup, build.buildFlag = i, true; settle()
-      local n = numbers(build.calcsTab.mainOutput)
-      r[#r + 1] = { index = i, label = StripEscapes(g.displayLabel or ""), now = n, average = average() }
+      local one = { index = i, label = StripEscapes(g.displayLabel or "") }
+      seen[one.label] = (seen[one.label] or 0) + 1
+      if seen[one.label] > 1 then one.label = one.label .. " (" .. seen[one.label] .. ")" end            -- the same skill twice: with other gems, or another weapon set
+      if not q.names then
+        build.mainSocketGroup, build.buildFlag = i, true; settle()
+        one.now, one.average = numbers(build.calcsTab.mainOutput), average()
+      end
+      r[#r + 1] = one
     end
   end
-  build.mainSocketGroup, build.buildFlag = was, true; settle()
+  if not q.names then build.mainSocketGroup, build.buildFlag = was, true; settle() end
   return { skills = r, main = was }
 end
 function do_.skill(q)
   build.mainSocketGroup, build.buildFlag = q.index, true; settle()
-  return { now = numbers(build.calcsTab.mainOutput), main = build.mainSocketGroup, average = average() }
+  return { now = numbers(build.calcsTab.mainOutput), main = build.mainSocketGroup, average = average(), slots = gear(), set = weapons() }
 end
 function do_.item(q)
   local it = item_of(q.text)
@@ -186,6 +198,128 @@ function do_.worth(q)
     r[i] = it and numbers(calc({ repSlotName = slot, repItem = it })) or false
   end
   return { now = base, worth = r }
+end
+-- ---- the Upgrades page (poe2_upgrades)
+local function valid(it, name) return it and build.itemsTab:IsItemValidForSlot(it, real(name)) end
+local function bare(base, own)                 -- a rare of this base without any mods. own: with the base's own line, in the middle of its roll
+  local head, r = "Rarity: RARE\nNew Item\n" .. base .. "\nItem Level: 82\nImplicits: ", {}
+  local it = own and item_of(head .. "0")
+  if it and it.base.implicit then for l in it.base.implicit:gmatch("[^\n]+") do r[#r + 1] = itemLib.applyRange(l, 0.5) end end
+  table.insert(r, 1, head .. #r)
+  return table.concat(r, "\n")
+end
+local function dressed(text, name)             -- as the player would wear it: full quality, and the runes and the amulet's passive of the one it replaces
+  local it = item_of(text)
+  if it then
+    pcall(function() it:NormaliseQuality(); build.itemsTab:CopyAnointsAndAugments(it, true, it.type == "Amulet", real(name)); it:BuildModList() end)
+  end
+  return it
+end
+local function unread(it)
+  local r = {}
+  for _, l in ipairs(it.explicitModLines or {}) do if l.extra then r[#r + 1] = StripEscapes(l.line) end end
+  return r
+end
+local ATTRIBUTE = { Str = 1, Dex = 2, Int = 3 }
+local NAME = { Strength = "Str", Dexterity = "Dex", Intelligence = "Int" }
+local function attribute(node) return node.isAttribute and (node.allocMode or 0) == 0 and NAME[node.dn] or nil end
+function do_.slots(q)
+  -- every place for gear: what is worn, and the numbers without it, with a bare item of its base (q.bases: another one), and with the guide's item
+  local calc, base = build.calcsTab:GetMiscCalculator()
+  local r, passives = {}, { Str = 0, Dex = 0, Int = 0 }
+  for _, name in ipairs(GEAR) do
+    local slot, old = build.itemsTab.slots[real(name)], worn(name)
+    local third = name == "Ring 3" and not build.calcsTab.mainEnv.modDB:Flag(nil, "AdditionalRingSlot")
+    if slot and not slot.inactive and not third then
+      local function with(it) return valid(it, name) and numbers(calc({ repSlotName = real(name), repItem = it })) or nil end
+      local one = { empty = numbers(calc({ repSlotName = real(name) })), at = real(name) }
+      if old then
+        local d, texts = old.armourData or {}, function(ls) local t = {}; for i, l in ipairs(ls or {}) do t[i] = StripEscapes(l.line) end; return t end
+        one.item = { name = old.name, title = old.title or old.name, base = old.baseName, type = old.type, rarity = old.rarity, lines = texts(old.explicitModLines), own = texts(old.implicitModLines),
+          runes = texts(old.runeModLines), ar = d.Armour or 0, ev = d.Evasion or 0, es = d.EnergyShield or 0 }
+      end
+      local b = q.bases and q.bases[name] or old and old.baseName
+      if b then one.bare, one.base = with(dressed(bare(b), name)), with(dressed(bare(b, true), name)) end
+      if q.guide and q.guide[name] then local it = item_of(q.guide[name]); one.guide = with(it); one.guide_name = it and it.name or nil end
+      r[name] = one
+    end
+  end
+  for _, node in pairs(build.spec.allocNodes) do local a = attribute(node); if a then passives[a] = passives[a] + 1 end end
+  return { now = numbers(base), slots = r, passives = passives }
+end
+function do_.bases(q)
+  -- a rare without any mods of each of these bases, with the base's own line
+  local calc, r = build.calcsTab:GetMiscCalculator(), {}
+  for i, b in ipairs(q.bases) do
+    local it = dressed(bare(b, true), q.slot)
+    r[i] = valid(it, q.slot) and numbers(calc({ repSlotName = real(q.slot), repItem = it })) or false
+  end
+  return { each = r }
+end
+function do_.rolls(q)
+  -- a new item of this base with the lines of q.with (text: how it's written), and that with each of q.lines on top
+  local calc, head, r = build.calcsTab:GetMiscCalculator(), bare(q.base, true), {}
+  for _, l in ipairs(q.with or {}) do head = head .. "\n" .. l end
+  local function try(text)
+    local it = dressed(text, q.slot)
+    return valid(it, q.slot) and numbers(calc({ repSlotName = real(q.slot), repItem = it })) or false
+  end
+  for i, l in ipairs(q.lines or {}) do r[i] = try(head .. "\n" .. l) end
+  return { now = try(head), each = r, text = head }
+end
+function do_.try(q)
+  -- items for one place, each as the player would wear it
+  local calc, base = build.calcsTab:GetMiscCalculator()
+  local r = {}
+  for i, text in ipairs(q.items) do
+    local it = dressed(text, q.slot)
+    r[i] = valid(it, q.slot) and { new = numbers(calc({ repSlotName = real(q.slot), repItem = it })), left = unread(it), raw = it:BuildRaw(), name = it.name, base = it.baseName } or false
+  end
+  return { now = numbers(base), each = r }
+end
+function do_.switch(q)
+  -- an item with q.n attribute passives changed from one attribute to another; afterwards they are as before
+  local ids = {}
+  for id, node in pairs(build.spec.allocNodes) do if #ids < q.n and attribute(node) == q.from then ids[#ids + 1] = id end end
+  if #ids < q.n then return { few = true } end
+  local function set(to)
+    for _, id in ipairs(ids) do build.spec:SwitchAttributeNode(id, ATTRIBUTE[to]) end
+    build.spec:BuildAllDependsAndPaths(); build.buildFlag = true; settle()
+  end
+  set(q.to)
+  local it = dressed(q.text, q.slot)
+  local new = it and numbers(build.calcsTab:GetMiscCalculator()({ repSlotName = real(q.slot), repItem = it }))
+  set(q.from)
+  return { new = new }
+end
+function do_.raise(q)
+  -- where more of a resistance's maximum comes from: what goes into sockets, and the passives that are the fewest points away
+  local want, all = "to maximum " .. q.kind:lower() .. " resistance", q.kind ~= "Chaos" and "to all maximum elemental resistances" or "to all maximum resistances"
+  local function fits(l) l = l:lower(); return l:sub(1, 1) ~= "-" and (l:find(want, 1, true) or l:find(all, 1, true)) and not l:find("minion") and not l:find("totem") and not l:find("allies") end
+  local sockets, passives = {}, {}
+  for name, kinds in pairs(data.itemMods.Runes) do
+    for place, mod in pairs(kinds) do
+      for _, l in ipairs(type(mod) == "table" and mod or {}) do if type(l) == "string" and fits(l) then sockets[#sockets + 1] = { name = name, place = place, line = l } end end
+    end
+  end
+  for _, node in pairs(build.spec.nodes) do
+    if not node.alloc and node.pathDist and node.pathDist < 25 and (not node.ascendancyName or node.ascendancyName == build.spec.curAscendClassName) then
+      for i, l in ipairs(node.sd or {}) do
+        if fits(l) then
+          local more = node.sd[i + 1] or ""                         -- a long line goes on in the next one
+          passives[#passives + 1] = { name = node.dn, line = l .. (more:match("^%l") and " " .. more or ""), points = node.pathDist }; break
+        end
+      end
+    end
+  end
+  table.sort(passives, function(a, b) return a.points < b.points end)
+  table.sort(sockets, function(a, b) return a.name .. a.place < b.name .. b.place end)
+  for i = #passives, 5, -1 do passives[i] = nil end
+  return { sockets = sockets, passives = passives }
+end
+function do_.raw(q)                            -- a copied item the way Path of Building writes it into a build
+  local it = item_of(q.text)
+  return it and { raw = it:BuildRaw(), name = it.name, base = it.baseName, type = it.type } or {}
 end
 return function(what, q) return do_[what](q) end
 '''
@@ -301,9 +435,16 @@ class Engine:
         self.skill = None
         threading.Thread(target=self._run, daemon=True).start()
 
-    def load(self, xml, then, saved=None):
-        """saved: the numbers that came with the code (poe2_build.Build.stats)."""
-        self.q.put(("load", {"xml": xml, "saved": saved or {}}, then, True))
+    def load(self, xml, then, saved=None, change=None):
+        """saved: the numbers that came with the code (poe2_build.Build.stats). change(xml): the build is calculated with what this makes of it (the
+        guide's enemy and charges, poe2_upgrades.same_fight); the answer's "own" then has the numbers without the change."""
+        self.q.put(("load", {"xml": xml, "saved": saved or {}, "change": change}, then, True))
+
+    def look(self, xml, then, saved=None, skill="", mine=()):
+        """Another build's numbers, once (the guide's): then the player's own is loaded again. skill: whose damage; mine: the player's skills, his main one
+        first, when he hasn't picked any: then it's the other build's main skill if he has it, or his. A build without that skill: its main one.
+        The answer: "now", "label" (the skill), "skills" (all their names) and "worn" ({place: the item with its text})."""
+        self.q.put(("look", {"xml": xml, "saved": saved or {}, "skill": skill, "mine": list(mine)}, then, False))
 
     def pick_skill(self, index, then):
         self.skill = ("skill", {"index": index})
@@ -368,6 +509,34 @@ class Engine:
         self.build = ("load", {"xml": xml})
         return self._one(n, *self.build)
 
+    def _changed(self, n, answer, change):
+        """The same build in another fight. One that can't be changed stays as it is."""
+        plain = self.build
+        try:
+            self.build = ("load", {"xml": change(plain[1]["xml"])})
+            return dict(self._one(n, *self.build), own=answer["now"])
+        except ValueError:
+            self.build = plain
+            return dict(self._one(n, *plain), own=answer["now"])
+
+    def _look(self, n, with_):
+        mine, skill = self.build, self.skill
+        try:
+            r = self._load(n, with_["xml"], with_["saved"])
+            all_ = self._one(n, "skills", {"names": True})["skills"]
+            main = next((s["label"] for s in all_ if s["index"] == r["main"]), "")
+            want = with_["skill"] or (main if main in with_["mine"] or not with_["mine"] else with_["mine"][0])
+            i = next((s["index"] for s in all_ if s["label"] == want), None) if want != main else None
+            if i is not None:
+                r.update(self._one(n, "skill", {"index": i}))
+            r.update(skills=[s["label"] for s in all_], label=main if i is None else want, worn=self._one(n, "gear", {})["slots"])
+            return r
+        finally:
+            self.build, self.skill = mine, skill
+            for q in (mine, skill):
+                if q:
+                    self._one(n, *q)
+
     def _run(self):
         n = 0
         while True:
@@ -392,7 +561,12 @@ class Engine:
                                 n += 1
                                 self._one(n, *self.skill)
                     n += 1
-                    answer = self._load(n, with_["xml"], with_["saved"]) if is_build else self._one(n, what, with_)
+                    if is_build:
+                        answer = self._load(n, with_["xml"], with_["saved"])
+                        if with_.get("change"):
+                            answer = self._changed(n, answer, with_["change"])
+                    else:
+                        answer = self._look(n, with_) if what == "look" else self._one(n, what, with_)
                     error = ""
                     break
                 except ValueError as e:                    # the engine's own answer: asking again won't change it
@@ -415,9 +589,14 @@ def quests(path=FILE):
         return json.loads(z.read("engine.json"))["quests"]
 
 
+def tree(xml):
+    """The build's XML as a tree. A line break inside a setting (a reward of two lines) stays one: XML readers make a space of it, Path of Building doesn't."""
+    return ET.fromstring(re.sub(r'="[^"<>]*"', lambda m: m.group(0).replace("\r", "").replace("\n", "&#10;").replace("\t", "&#9;"), xml))
+
+
 def carry_over(xml, rewards):
     """The build with the campaign's rewards the way 0.27 takes them. Every reward counted in the old version unless its box was cleared; where the player picks one, the pick is in the settings."""
-    root = ET.fromstring(xml)
+    root = tree(xml)
     cfg = root.find("Config")
     if cfg is None:
         return xml
@@ -514,19 +693,34 @@ def rows(now, new):
     return out + ([("Movement speed", a, b, "%")] if a != b else [])
 
 
-def warnings(now, new):
-    """What the player loses that a percentage hides."""
-    out = []
-    for k, name in (("Fire", "fire"), ("Cold", "cold"), ("Lightning", "lightning")):
-        cap, r = new.get(k + "ResistMax") or 75, new.get(k + "Resist") or 0
-        if r < cap and r < (now.get(k + "Resist") or 0):
-            out.append(f"Your {name} resistance falls to {r:.0f}% ({cap - r:.0f}% under the cap).")
+def highest(n, kind):
+    """The maximum of a resistance: 75% for most builds, up to 90% with the right gear and passives."""
+    return (n.get(kind + "Resist") or 0) + (n.get(f"Missing{kind}Resist") or 0)
+
+
+def warnings(now, new, goals=None):
+    """What the player loses that a percentage hides. goals: what he wants to have at least (poe2_upgrades): {"Fire": 82, "Str": 200, "Spirit": 30} and
+    "spare", the percent over it that all three elements keep. Without one the build's own maximum counts and what gear and gems need."""
+    goals, out = goals or {}, []
+    for k, name in (("Fire", "fire"), ("Cold", "cold"), ("Lightning", "lightning"), ("Chaos", "chaos")):
+        if k == "Chaos" and goals.get(k) is None:
+            continue
+        aim, r, was = goals.get(k), new.get(k + "Resist") or 0, now.get(k + "Resist") or 0
+        want = highest(new, k) if aim is None else aim
+        total, spare = new.get(k + "ResistTotal"), 0 if k == "Chaos" else goals.get("spare") or 0
+        if round(r) < want and r < was:
+            out.append(f"Your {name} resistance falls to {r:.0f}% ({want - r:.0f}% under {'the cap' if aim is None else 'your goal'}).")
+        elif spare and total is not None and round(total) < want + spare and total < (now.get(k + "ResistTotal") or 0):
+            out.append(f"Only {total - want:.0f}% spare {name} resistance is left, you want {spare}%.")
     for k, name in (("Str", "Strength"), ("Dex", "Dexterity"), ("Int", "Intelligence")):
-        short = (new.get("Req" + k) or 0) - (new.get(k) or 0)
-        if short > 0 and short > (now.get("Req" + k) or 0) - (now.get(k) or 0):
-            out.append(f"You'd be {short:.0f} {name} short for your gear or gems.")
-    if (new.get("SpiritUnreserved") or 0) < 0 and (new.get("SpiritUnreserved") or 0) < (now.get("SpiritUnreserved") or 0):
-        out.append(f"You'd be {-new['SpiritUnreserved']:.0f} Spirit short: something you keep up would switch off.")
+        need = lambda n: max(n.get("Req" + k) or 0, goals.get(k) or 0) - (n.get(k) or 0)
+        short, for_gear = need(new), (new.get("Req" + k) or 0) > (new.get(k) or 0)
+        if short > 0 and short > need(now):
+            out.append(f"You'd be {(new.get('Req' + k) or 0) - (new.get(k) or 0):.0f} {name} short for your gear or gems." if for_gear else
+                       f"You'd be {short:.0f} {name} under your goal of {goals[k]}.")
+    free, was, want = new.get("SpiritUnreserved") or 0, now.get("SpiritUnreserved") or 0, goals.get("Spirit") or 0
+    if free < want and free < was:
+        out.append(f"You'd be {-free:.0f} Spirit short: something you keep up would switch off." if free < 0 else f"Only {free:.0f} Spirit is left free, you want {want}.")
     return out
 
 

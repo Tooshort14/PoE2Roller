@@ -54,6 +54,7 @@ import poe2_keys as KY
 import poe2_desktop as DK
 import poe2_ears as EA
 import poe2_engine as EN
+import poe2_upgrades as UG
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -389,6 +390,17 @@ DEFAULTS = {
     "calib_ui": 100,                 # the game's UI scale in %, for auto-calibration
     "build_skill": "",               # the skill whose damage the Build page compares (its name)
     "build_code": "",                # Path of Building 2 export code (Build page and the planner's My build)
+    "own_split": False,              # the player's own character is a build of its own (Upgrades); else the Build page and My build show the same one
+    "own_code": "",                  # ... its Path of Building 2 code,
+    "own_file": "", "own_seen": "",  # ... the file it is from (read again when it was saved again) and that file's time,
+    "own_got": "[]",                 # ... and what he got since: [[place, the item's text]] (JSON)
+    "up_weight": "both",             # Upgrades: what matters most: damage, both, survivability
+    "up_fight": True,                # calculate the player's build with the guide's settings (boss, charges, flasks)
+    "up_goals": "{}",                # what he wants to have at least: {"Fire": 82, "spare": 20, "Str": 200} (JSON)
+    "up_keep": "{}",                 # lines of his items a new one has to have, too: {"Ring 1": ["+31 to Spirit"]} (JSON)
+    "up_skip": "[]",                 # places he doesn't want to change (JSON)
+    "up_budget": "5",                # the highest price in Divine Orbs
+    "up_log": "[]",                  # his damage and survivability over time (JSON)
     "pb_stage": "",                  # My build: the stage (PoB item set) last shown
     "pb_extra": "[]",                # My build: stages added from more codes, [{"title", "code"}] (JSON)
     "pb_file": "",                   # My build: the build file (Mobalytics .zip / game .build) it came from
@@ -895,11 +907,11 @@ NAV_SECTIONS = (("craft", "CRAFT", ACCENT), ("items", "ITEMS", BLUE), ("market",
                 ("trade", "TRADE & MAPS", SUFFIX_C))
 NAV_ICONS = {"Home": "⌂", "Chaos spam": "◈", "Transmute & Augment": "✧", "Waystone roller": "⬢", "Forgemaster's Bench": "⚒",
              "Craft planner": "⎔", "Custom route": "✎", "Item check": "◎", "Appraise": "⚖", "Vaal": "Ψ", "Stash scanner": "▦", "Stash sweep": "▦", "Search regex": DK.sign("⌕"),
-             "Build": "⚔", "Prices": "◆", "Net worth": "◔", "Sales": "✉", "My shop": "¤",
+             "Build": "⚔", "Upgrades": "▲", "Prices": "◆", "Net worth": "◔", "Sales": "✉", "My shop": "¤",
              "Map tracker": DK.sign("⌖"), "Hotkeys": "⌨", "Is it safe?": "✓", "Settings": "⚙"}
 NAV_PAGES = {"Home": "top", "Chaos spam": "craft", "Transmute & Augment": "craft", "Waystone roller": "craft",
              "Forgemaster's Bench": "craft", "Craft planner": "craft", "Custom route": "craft",
-             "Item check": "items", "Appraise": "items", "Vaal": "items", "Stash scanner": "items", "Stash sweep": "items", "Search regex": "items", "Build": "items",
+             "Item check": "items", "Appraise": "items", "Vaal": "items", "Stash scanner": "items", "Stash sweep": "items", "Search regex": "items", "Build": "items", "Upgrades": "items",
              "Prices": "market", "Net worth": "market",
              "Sales": "trade", "My shop": "trade", "Map tracker": "trade", "Hotkeys": "trade",
              "Is it safe?": "bottom", "Settings": "bottom"}
@@ -1933,6 +1945,8 @@ class App(tk.Tk):
             s.map(bar, background=[("disabled", CARD), ("active", BORDER)], arrowcolor=[("disabled", CARD)])   # or white
         s.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=FIELD,
                     bordercolor=CARD, lightcolor=ACCENT, darkcolor=ACCENT)
+        s.configure("Good.Horizontal.TProgressbar", background=GREEN, troughcolor=FIELD,
+                    bordercolor=CARD, lightcolor=GREEN, darkcolor=GREEN)
 
     # ---------- config ----------
     def _load_config(self):
@@ -2130,6 +2144,7 @@ class App(tk.Tk):
         self._build_appraise_tab()
         self._build_vaal_tab()
         self._build_build_tab()
+        self._build_up_tab()
         self._build_prices_tab()
         self._build_networth_tab()
         self._build_sales_tab()
@@ -3232,7 +3247,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     HOME_TILES = (("Craft planner", "Pick your stats, get the craft step by step"),
                   ("Item check", "Tiers, what can still roll and the best next orb"),
                   ("Chaos spam", "Roll a rare with Chaos Orbs until it hits your stats"),
-                  ("Vaal", "What a Vaal Orb can do to an item"),
+                  ("Upgrades", "What to get next for your character"),
                   ("Search regex", "Stash search text and your waystone no-go list"),
                   ("Waystone roller", "Roll waystones until they fit"),
                   ("Prices", "What anything is worth"),
@@ -3243,7 +3258,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                   ("Stash sweep", "One search lights up what's worth keeping"),
                   ("Search regex", "Stash search text and your waystone no-go list"),
                   ("Prices", "What anything is worth"),
-                  ("Build", "Compare items with your Path of Building gear"),
+                  ("Upgrades", "What to get next for your character"),
                   ("Sales", "Buyers and their whispers"),
                   ("Map tracker", "Map times, deaths, maps per hour"))
 
@@ -3400,7 +3415,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.bd_text = tk.Text(f1, height=4, wrap="char", bg=FIELD, fg=TEXT, relief="flat", insertbackground=TEXT,
                                font=("Consolas", 9), padx=8, pady=6, highlightthickness=0)
         self.bd_text.grid(row=1, column=0, sticky="ew")
-        self.bd_text.insert("1.0", self.vars["build_code"].get())
+        self.bd_text.insert("1.0", self._own())
         bt = ttk.Frame(f1, style="Card.TFrame")
         bt.grid(row=2, column=0, sticky="w", pady=(10, 0))
         tipped(bt, ttk.Button, "In Path of Building 2: Import/Export Build > Generate, Copy; then paste here.",
@@ -3426,8 +3441,17 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         f3.columnconfigure(1, weight=1)
         self.bd_gear = f3
         self.build = None
-        if self.vars["build_code"].get():
-            self.after(300, lambda: self._bd_load(self.vars["build_code"].get(), quiet=True))
+        if self._own():
+            self.after(300, lambda: self._bd_load(self._own(), quiet=True))
+
+    def _own(self):
+        """The code of the player's own character: the one from the Upgrades page, or the only build there is."""
+        return self.vars["own_code" if self.vars["own_split"].get() else "build_code"].get()
+
+    def _own_got(self):
+        """[(place, text)] of the items he put on his character with "I got it" since its file was saved."""
+        got = self._pb_json("own_got", []) if self.vars["own_split"].get() else []
+        return [x for x in got if isinstance(x, list) and len(x) == 2]
 
     def _bd_paste(self):
         code = (self.bd_text.get("1.0", "end") or "").strip() or self._clip_get().strip()
@@ -3440,8 +3464,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if not quiet:
                 self.bd_note.config(text=f"That isn't a Path of Building code ({type(e).__name__}).", foreground=RED)
             return
-        self.build = b
-        self.vars["build_code"].set(code)
+        self.build, split = b, self.vars["own_split"].get()
+        if split and code != self.vars["own_code"].get():
+            self.vars["own_got"].set("[]")
+        self.vars["own_code" if split else "build_code"].set(code)
+        for place, raw in self._own_got():
+            b.slots[place] = raw
         self.bd_text.delete("1.0", "end")
         self.bd_text.insert("1.0", code)
         self._save_config(quiet=True)
@@ -3458,19 +3486,24 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         for i, slot in enumerate(sorted(b.slots)):
             ttk.Label(self.bd_gear, text=slot, style="Muted.TLabel").grid(row=i + 1, column=0, sticky="w", pady=2)
             ttk.Label(self.bd_gear, text=b.item_name(slot)).grid(row=i + 1, column=1, sticky="w", padx=(16, 0))
-        if getattr(self, "pb_box", None) is not None and getattr(self, "_pb_code", None) != code:
+        if not split and getattr(self, "pb_box", None) is not None and getattr(self, "_pb_code", None) != code:
             self._pb_load(code, quiet=True)            # the planner's My build shows the same build
+        self._up_changed()
 
     def _bd_clear(self):
-        if getattr(self, "pb", None) is not None:      # the planner's My build forgets it too
+        split = self.vars["own_split"].get()           # the guide stays
+        if not split and getattr(self, "pb", None) is not None:      # the planner's My build forgets it too
             self.pb, self.pb_sel, self._pb_code = None, None, None
             self.pb_head.config(text="")
             self._pb_show()
         self.build = None
-        self.vars["build_code"].set("")
+        self.vars["own_code" if split else "build_code"].set("")
+        self.vars["own_file"].set("")
+        self.vars["own_got"].set("[]")
         self.bd_text.delete("1.0", "end")
         self.bd_char.config(text="No build loaded")
         self._en_reset()
+        self._up_changed()
         self.bd_note.config(text="", foreground=MUTED)
         self._save_config(quiet=True)
 
@@ -3545,16 +3578,18 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.en_slot.bind("<<ComboboxSelected>>", lambda e: self._en_slot_show())
         self.en_plan = ttk.Button(bar, text="Plan this craft", state="disabled", command=self._en_plan_slot)
         self.en_plan.pack(side="left", padx=(14, 0))
-        Tooltip(self.en_plan, "Opens the Craft planner with this item's base and stats, from the same build.")
+        Tooltip(self.en_plan, "Opens the Craft planner with the item of the build in My build for this place: its base and stats.")
         self.en_lines, self.en_look = (tk.Frame(g, bg=CARD) for _ in range(2))
         self.en_lines.grid(row=2, column=0, sticky="new", pady=(12, 0), padx=(0, 24))
         self.en_look.grid(row=2, column=1, sticky="new", pady=(12, 0))
-        self.en, self.en_ready, self.en_slots, self.en_skills, self.en_unit = None, "", {}, [], ""
+        self.en, self.en_ready, self.en_slots, self.en_skills, self.en_unit, self.en_now, self.en_level = None, "", {}, [], "", None, 0
+        self.en_names, self.en_label, self.en_listed = [], "", None                   # his skills, the one the numbers are for, and for which build the list has every skill's damage
         c.bind("<Map>", lambda e: self._en_need(), add="+")          # only when the page is looked at: the engine takes 400 MB
 
     def _en_reset(self):
         """No build: nothing to compare."""
-        self.en_ready, self.en_slots, self.en_skills, self.en_text = "", {}, [], ""
+        self.en_ready, self.en_slots, self.en_skills, self.en_text, self.en_now = "", {}, [], "", None
+        self.en_names, self.en_label, self.en_listed = [], "", None
         for box in (self.en_box, self.en_lines, self.en_look):
             for w in box.winfo_children():
                 w.destroy()
@@ -3565,14 +3600,19 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             w.config(state="disabled")
         self.en_note.config(text="Load a build above first.", fg=MUTED)
 
+    def _en_key(self):
+        """What the engine should have loaded: the player's character, the guide whose fight it is in, and what he got since."""
+        st = self._up_stage()
+        return (self._own(), (st.code, st.own) if st is not None and self._up_same_fight() else None, json.dumps(self._own_got()))
+
     def _en_ask(self, method, *args, then):
         """Ask the engine; then(answer, error) runs in the window's own loop. An answer that belongs to an earlier build is dropped."""
-        code = self.vars["build_code"].get()
-        method(*args, lambda r, err: self.q.put(("engine", lambda: then(r, err) if code == self.vars["build_code"].get() else None)))
+        key = self._en_key()
+        method(*args, lambda r, err: self.q.put(("engine", lambda: then(r, err) if key == self._en_key() else None)))
 
     def _en_need(self):
         """Start the engine with the loaded build, once. True when a build is there and the engine can be asked (questions wait in line)."""
-        b, code = getattr(self, "build", None), self.vars["build_code"].get()
+        b, code = getattr(self, "build", None), self._own()
         if b is None or not code or not hasattr(self, "en_note"):
             return False
         lack = EN.missing()
@@ -3582,66 +3622,119 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if lack == "file":
                 self.en_get.grid(row=3, column=0, sticky="w", pady=(10, 0))
             return False
-        if self.en_ready == code:
+        key = self._en_key()
+        if self.en_ready == key:
+            self._en_list()
             return True
-        self.en_ready = code
+        self.en_ready, self.en_now, self.en_names, self.en_skills, self.en_listed = key, None, [], [], None
         if self.en is None:
             self.en = EN.Engine()
         self.en_note.config(text="Starting Path of Building's engine: a few seconds...", fg=MUTED)
         for w in self.en_box.winfo_children():
             w.destroy()
-        done = lambda r, err: self.q.put(("engine", lambda: self._en_loaded(r, err) if code == self.vars["build_code"].get() else None))
-        self.en.load(BD.decode(code), done, b.stats)
-        self._en_ask(self.en.ask, "skills", {}, then=self._en_got_skills)
+        done = lambda r, err: self.q.put(("engine", lambda: self._en_loaded(r, err) if key == self._en_key() else None))
+        guide, got = self._up_guide_xml() if key[1] else None, self._own_got()
+
+        def change(xml):
+            for place, raw in got:
+                xml = UG.wear(xml, place, raw)
+            return UG.same_fight(xml, guide) if guide else xml
+        self.en.load(BD.decode(code), done, b.stats, change if guide or got else None)
+        self._en_ask(self.en.ask, "skills", {"names": True}, then=self._en_got_names)
+        self._en_list()
         return True
+
+    def _en_list(self):
+        """Every skill's damage for the list, once for a build. It takes a few seconds: the Upgrades page gets its own answers first."""
+        if self.en_listed == self.en_ready or self._up_is_open() and self.up_state in ("loading", "guide", "working"):
+            return
+        self.en_listed = self.en_ready
+        self._en_ask(self.en.ask, "skills", {}, then=self._en_got_skills)
 
     def _en_loaded(self, r, err):
         if err:
             self.en_note.config(text=f"Path of Building's engine can't read this build: {err[:200]}", fg=RED)
             return
-        n, apart = EN.check(self.build.stats, r["now"])
+        self.en_now, self.en_level = r["now"], r["level"]
+        n, apart = EN.check(self.build.stats, r.get("own") or r["now"])
         names = {k: name.lower() for k, name, _u in EN.ROWS} | {"TotalEHP": "survivability", "Spirit": "Spirit"}
         match = ("" if not n else " It gives the same numbers as your code." if not apart else
                  " It counts a little differently from the version that made your code: " + ", ".join(
                      f"{names[k]} {b:,.0f} instead of {a:,.0f}" for k, a, b in apart[:3]) + ". Comparisons are still like with like.")
-        self.en_note.config(text=f"Path of Building {self.en.version} is ready.{match}", fg=MUTED)
+        fight = " Calculated with your guide's settings (boss, charges, flasks), see Upgrades." if self._en_key()[1] else ""
+        n = len(self._own_got())
+        fight += f" With the {n} new item{'s' if n != 1 else ''} you got since." if n else ""
+        self.en_note.config(text=f"Path of Building {self.en.version} is ready.{match}{fight}", fg=MUTED)
         self.en_unit = " a hit" if r["average"] else ""
         self.en_go.config(state="normal")
-        self.en_slots = r["slots"]
-        self.en_slot.config(state="readonly" if r["slots"] else "disabled", values=[f"{s}: {i['name']}" for s, i in sorted(r["slots"].items())])
-        if r["slots"]:
-            self.en_slot.current(0)
-            self._en_slot_show()
+        self._en_gear(r["slots"])
+        self._en_slot_show()
+
+    def _en_gear(self, slots):
+        """What is worn, for the list of items. Another skill can use the other weapon set."""
+        was, self.en_slots = self._en_slot_now(), slots
+        self.en_slot.config(state="readonly" if slots else "disabled", values=[f"{s}: {i['name']}" for s, i in sorted(slots.items())])
+        if slots:
+            self.en_slot.current(sorted(slots).index(was) if was in slots else 0)
 
     @staticmethod
     def _en_short(n):
         return f"{n:,.0f}" if n < 10_000 else f"{n / 1000:,.0f}k" if n < 1_000_000 else f"{n / 1_000_000:,.1f}M"
 
+    def _en_got_names(self, r, err):
+        """His skills: the one he picked last, or the build's main one."""
+        if err:
+            self._up_failed(err)
+            return
+        self.en_names = r["skills"]
+        self.en_label = next((s["label"] for s in r["skills"] if s["index"] == r["main"]), "")
+        want = self.vars["build_skill"].get()
+        if want == self.en_label or not self._en_use(want, self._en_slot_show):
+            self._up_ready()
+
+    def _en_use(self, label, then=None):
+        """From here on the numbers are for this skill. then(): they are there. False: he has no such skill."""
+        i = next((s["index"] for s in self.en_names if s["label"] == label), None)
+        if i is None:
+            return False
+        self.en_label, self.en_now = label, None
+
+        def got(r, err):
+            if err or label != self.en_label:
+                return
+            self.en_now, self.en_unit = r["now"], " a hit" if r["average"] else ""
+            self._en_gear(r["slots"])
+            if then:
+                then()
+            self._up_ready()
+        self._en_ask(self.en.pick_skill, i, then=got)
+        return True
+
     def _en_got_skills(self, r, err):
         if err:
             return
-        self.en_skills = [s for s in r["skills"] if EN.damage(s["now"]) > 0 or s["index"] == r["main"]]
+        self.en_skills = [s for s in r["skills"] if EN.damage(s["now"]) > 0 or s["label"] == self.en_label]
         self.en_skill.config(state="readonly", values=[f"{s['label']}   ·   {self._en_short(EN.damage(s['now']))}{' a hit' if s['average'] else ' a second'}" for s in self.en_skills])
-        want = self.vars["build_skill"].get()
-        i = next((i for i, s in enumerate(self.en_skills) if s["label"] == want), None)
-        if i is not None and self.en_skills[i]["index"] != r["main"]:
+        i = next((i for i, s in enumerate(self.en_skills) if s["label"] == self.en_label), None)
+        if i is not None:
             self.en_skill.current(i)
-            self._en_pick_skill()
-        elif self.en_skills:
-            self.en_skill.current(next((i for i, s in enumerate(self.en_skills) if s["index"] == r["main"]), 0))
+        self._up_show_progress()
 
-    def _en_pick_skill(self):
-        i = self.en_skill.current()
-        if not 0 <= i < len(self.en_skills):
+    def _en_pick_skill(self, box=None):
+        """Another skill from the list (on this page or on Upgrades)."""
+        i = (box or self.en_skill).current()
+        if not 0 <= i < len(self.en_skills) or self.en_skills[i]["label"] == self.en_label:
             return
-        s = self.en_skills[i]
-        self.vars["build_skill"].set(s["label"])
+        self.en_skill.current(i)
+        self.vars["build_skill"].set(self.en_skills[i]["label"])
         self._save_config(quiet=True)
-        self.en_unit = " a hit" if s["average"] else ""
-        self._en_ask(self.en.pick_skill, s["index"], then=lambda r, err: None)
-        self._en_slot_show()
-        if self.__dict__.get("en_text"):
-            self._en_compare(self.en_text, self.en_box)
+
+        def again():
+            self._en_slot_show()
+            if self.__dict__.get("en_text"):
+                self._en_compare(self.en_text, self.en_box)
+        self._en_use(self.en_skills[i]["label"], again)
+        self._up_changed()
 
     def _en_clip(self):
         text = self._tr(self._clip_get())
@@ -3706,14 +3799,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 tk.Label(head, text=name, bg=CARD, fg=MUTED, font=("Segoe UI", 9 if small else 10)).pack(side="left", padx=(8 if small else 0, 6))
                 tk.Label(head, text=EN.percent(v), bg=CARD, fg=self._en_color(v), font=f).pack(side="left", padx=(0, 0 if small else 24))
             if small:
-                bad = EN.warnings(r["now"], p["new"])
+                bad = EN.warnings(r["now"], p["new"], self._up_goals())
                 if bad:
                     tk.Label(box, text="⚠ " + bad[0], bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(330), justify="left").pack(anchor="w")
                 continue
             ch = EN.rows(r["now"], p["new"])
             if ch:
                 self._en_line(box, "   ·   ".join(f"{n} {a:,}{u} → {b:,}{u}" for n, a, b, u in ch), TEXT, pad=(2, 0))
-            for w in EN.warnings(r["now"], p["new"]):
+            for w in EN.warnings(r["now"], p["new"], self._up_goals()):
                 self._en_line(box, "⚠ " + w, ORANGE, pad=(2, 0))
         if r["left"] and not small:
             self._en_line(box, "Path of Building doesn't count: " + "; ".join(r["left"]) + ".", pad=(8, 0))
@@ -3729,8 +3822,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 w.destroy()
         if not slot or self.en is None:
             return
-        it = self.en_slots[slot]
-        self.en_plan.config(state="normal" if it["rarity"] == "RARE" and self._en_pb_index(slot) is not None else "disabled")
+        it, i, split = self.en_slots[slot], self._en_pb_index(slot), self.vars["own_split"].get()
+        rare = self.pb.stage(self.vars["pb_stage"].get()).items[i].rarity == "rare" if split and i is not None else it["rarity"] == "RARE"
+        self.en_plan.config(state="normal" if rare and i is not None else "disabled", text="Plan the guide's item" if split else "Plan this craft")
         same = lambda f: lambda r, err: f(r, err) if self._en_slot_now() == slot else None
         self._en_line(self.en_lines, "Calculating...", pad=(0, 0))
         self._en_ask(self.en.ask, "lines", {"slot": slot}, then=same(self._en_show_lines))
@@ -3819,6 +3913,1167 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     self._en_need()
             self.q.put(("engine", after))
         threading.Thread(target=work, daemon=True).start()
+
+    # =====================================================================
+    # Upgrades: the player's own character next to the guide (poe2_upgrades, poe2_engine)
+    # =====================================================================
+    UP_HOW = ("Your character comes from Path of Building 2, which may read it (GGG isn't taking new apps, so this one can't):\n"
+              "1.  Import/Export Build, then Authorize with Path of Exile. Only the first time.\n"
+              "2.  Start, pick your character, then import both: Passive Tree and Jewels, and Items and Skills.\n"
+              "3.  Save it (Ctrl+S). Then click Open my file here and pick that file.\n"
+              "Got new gear? Import and save again: this page notices by itself.")
+    UP_NEEDS_TIP = ("Every suggestion and every search keeps these. They fill in by themselves: resistances up to your build's own maximum, attributes for your "
+                    "gear and gems, Spirit for what you keep up.\n\nType your own number to ask for more (or less): 82 for Fire Resistance if your build wants more "
+                    "than the usual 75%, or some to spare for curses and maps that take resistances away. The highest anyone can reach is 90%. Empty the box to go "
+                    "back.\n\nWhat brings you closer to a goal of your own counts extra when places and items are put in order.")
+    UP_LIST_TIP = ("For each place: the gain with a good rare, not a perfect one: up to five stats at the third best tier, in the middle of their rolls, with everything "
+                   "your build has to keep. It counts 20% quality and the runes you have in the old one.\n\nCalculated by Path of Building's own engine on this PC. "
+                   "It's an estimate: Path of Building doesn't know every effect.")
+    UP_SALE_TIP = ("Asks the trade site for items with the stats that help you most (never more than you want to pay, always with what you have to keep), puts up to 20 "
+                   "of them on your build one by one and shows what each would do. That's 3 to 7 requests to the trade site, and only when you click.\n\n"
+                   "Each is counted with 20% quality and the runes you have in the old one. Prices are what sellers ask: an item can "
+                   "be gone when you get there.")
+    UP_WEIGHT = (("damage", "Damage"), ("both", "Both"), ("survivability", "Survivability"))
+
+    def _build_up_tab(self):
+        root = self._tab("Upgrades")
+        root.columnconfigure(0, weight=1)
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        self._head(head, "Upgrades", "What to get next for your build, without losing anything it needs.")
+        self.up_seq, self.up_key, self.up_state = 0, None, "idle"                       # which work counts, for which builds, and how far it is
+        self.up_all, self.up_guide, self.up_rows, self.up_sel, self.up_found, self.up_crafts = None, None, {}, None, {}, {}
+        self.up_trading, self.up_lean = False, 0                                        # how simple the searches have to be for the site
+        self.up_craft_run = 0                                                          # which price of a craft is being worked out
+        self.up_raise, self.up_tries = {}, 0
+        two = tk.Frame(root, bg=BG)
+        two.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        for i in range(2):
+            two.columnconfigure(i, weight=1, uniform="up")
+        c, f = self._card(two, "THE GUIDE YOU FOLLOW")
+        c.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        self.up_gname, self.up_gnote = self._up_name(f)
+        b = ttk.Frame(f, style="Card.TFrame")
+        b.grid(row=3, column=0, sticky="w", pady=(10, 0))
+        tipped(b, ttk.Button, "The guide's Path of Building 2 code or pobb.in link: copy it, then click here. It's the same build as My build on the Craft planner.\n\n" + PB_HELP,
+               text="Paste code or link", command=self._up_paste_guide).pack(side="left")
+        self.up_stage_box = ttk.Combobox(b, state="readonly", width=20)
+        self.up_stage_box.bind("<<ComboboxSelected>>", lambda e: self._pb_stage(self.up_stage_box.get()))
+        c, f = self._card(two, "YOUR CHARACTER")
+        c.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+        self.up_oname, self.up_onote = self._up_name(f)
+        b = ttk.Frame(f, style="Card.TFrame")
+        b.grid(row=3, column=0, sticky="w", pady=(10, 0))
+        ttk.Button(b, text="Open my file", style="Accent.TButton", command=self._up_ask_file).pack(side="left")
+        ttk.Button(b, text="Paste a code", command=self._up_paste_mine).pack(side="left", padx=(6, 0))
+        self.up_mine_btn = ttk.Button(b, text="The loaded build is mine", command=self._up_is_mine)
+        InfoIcon(b, self.UP_HOW).pack(side="left", padx=(8, 0))
+
+        c, f = self._card(root, "PROGRESS TO THE GUIDE")
+        c.grid(row=2, column=0, sticky="ew", pady=(0, 12))
+        f.columnconfigure(1, weight=1)
+        b = ttk.Frame(f, style="Card.TFrame")
+        b.grid(row=0, column=1, columnspan=4, sticky="e", pady=(0, 8))
+        tipped(b, ttk.Checkbutton, "On: your character is calculated in the same fight as the guide's: its enemy, charges, flasks and what it counts as always up. A fresh import "
+                                   "from the game has none of that set, so without it the two can't be compared. Off: with the settings saved in your own build.",
+               text="Same fight as the guide", variable=self.vars["up_fight"], command=self._up_again).pack(side="left")
+        ttk.Label(b, text="Skill", style="Muted.TLabel").pack(side="left", padx=(22, 0))
+        self.up_skill = ttk.Combobox(b, state="disabled", width=30)
+        self.up_skill.pack(side="left", padx=(8, 0))
+        self.up_skill.bind("<<ComboboxSelected>>", lambda e: self._en_pick_skill(self.up_skill))
+        self.up_bars = {}
+        for i, name in enumerate(("Damage", "Survivability")):
+            ttk.Label(f, text=name).grid(row=1 + i, column=0, sticky="w", pady=3)
+            bar = ttk.Progressbar(f, maximum=100, style="Horizontal.TProgressbar" if i == 0 else "Good.Horizontal.TProgressbar")
+            bar.grid(row=1 + i, column=1, sticky="ew", padx=(16, 14))
+            pct = tk.Label(f, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11), width=6, anchor="e")
+            pct.grid(row=1 + i, column=2, sticky="e")
+            num = tk.Label(f, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w")
+            num.grid(row=1 + i, column=3, sticky="w", padx=(10, 0))
+            new = tk.Label(f, text="", bg=CARD, fg=GREEN, font=("Segoe UI", 9), anchor="w")
+            new.grid(row=1 + i, column=4, sticky="w", padx=(14, 0))
+            self.up_bars[name] = (bar, pct, num, new)
+        self.up_pnote = self._up_text(f, 3, 5)
+
+        c, f = self._card(root, "WHAT YOUR BUILD HAS TO HAVE")
+        c.grid(row=3, column=0, sticky="ew", pady=(0, 12))
+        b = ttk.Frame(f, style="Card.TFrame")
+        b.grid(row=0, column=2, columnspan=2, sticky="e", pady=(0, 6))
+        self.up_goal_btn = ttk.Button(b, text="Set your own goals", command=self._up_open_goals)
+        self.up_goal_btn.pack(side="left")
+        InfoIcon(b, self.UP_NEEDS_TIP).pack(side="left", padx=(8, 0))
+        entry = lambda at, w: tk.Entry(at, width=w, bg=FIELD, relief="flat", insertbackground=TEXT, justify="right", font=("Segoe UI", 10), highlightthickness=1,
+                                       highlightbackground=BORDER, highlightcolor=ACCENT)
+        self.up_have, self.up_goal, self.up_goal_rows, self.up_goals_open = {}, {}, [], None
+        for i, (key, name) in enumerate([(k, f"{k} Resistance") for k in UG.RESISTANCES] + list(UG.ATTRIBUTES) + [("Spirit", "Free Spirit")]):
+            f.columnconfigure(i % 4, weight=1, uniform="up")
+            cell = ttk.Frame(f, style="Card.TFrame")
+            cell.grid(row=1 + i // 4, column=i % 4, sticky="ew", padx=(0, 0 if i % 4 == 3 else 28), pady=2)
+            cell.columnconfigure(1, weight=1)
+            ttk.Label(cell, text=name, style="Muted.TLabel").grid(row=0, column=0, sticky="w")
+            self.up_have[key] = tk.Label(cell, text="—", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11), anchor="e")
+            self.up_have[key].grid(row=0, column=1, sticky="e")
+            low = ttk.Frame(cell, style="Card.TFrame")
+            low.grid(row=1, column=0, columnspan=2, sticky="e", pady=(2, 6))
+            ttk.Label(low, text="at least", style="Muted.TLabel").pack(side="left", padx=(0, 8))
+            self.up_goal[key] = entry(low, 5)
+            self.up_goal[key].pack(side="left", ipady=2)
+            self.up_goal_rows.append(low)
+        low = ttk.Frame(f, style="Card.TFrame")
+        low.grid(row=3, column=0, columnspan=4, sticky="w", pady=(4, 2))
+        ttk.Label(low, text="To spare on top of fire, cold and lightning").pack(side="left")
+        self.up_goal["spare"] = entry(low, 5)
+        self.up_goal["spare"].pack(side="left", padx=(8, 4), ipady=2)
+        ttk.Label(low, text="%").pack(side="left")
+        self.up_auto = ttk.Button(low, text="All automatic", command=self._up_auto)
+        self.up_goal_rows.append(low)
+        for key, e in self.up_goal.items():
+            e.bind("<Return>", lambda ev, k=key: self._up_set_goal(k))
+            e.bind("<FocusOut>", lambda ev, k=key: self._up_set_goal(k))
+        self.up_goal_note = self._up_text(f, 4, 4)
+
+        c, f = self._card(root, "WHAT TO UPGRADE NEXT")
+        c.grid(row=4, column=0, sticky="ew", pady=(0, 12))
+        f.columnconfigure(0, weight=1)
+        b = ttk.Frame(f, style="Card.TFrame")
+        b.grid(row=0, column=1, sticky="e", pady=(0, 8))
+        ttk.Label(b, text="What matters most", style="Muted.TLabel").pack(side="left", padx=(0, 8))
+        self.up_seg = {}
+        for key, name in self.UP_WEIGHT:
+            t = tk.Label(b, text=name, bg=CARD, fg=MUTED, font=("Segoe UI", 9), padx=10, pady=3, cursor="hand2", highlightthickness=1, highlightbackground=BORDER)
+            t.pack(side="left")
+            t.bind("<Button-1>", lambda e, k=key: self._up_set_weight(k))
+            self.up_seg[key] = t
+        InfoIcon(b, self.UP_LIST_TIP).pack(side="left", padx=(8, 0))
+        self.up_status = self._up_text(f, 1, 2)
+        self.up_list = tk.Frame(f, bg=CARD)
+        self.up_list.grid(row=2, column=0, columnspan=2, sticky="ew")
+        self.up_list.columnconfigure(2, weight=13)
+        self.up_list.columnconfigure(3, weight=7)
+        self.up_wide = 0
+        self.up_list.bind("<Configure>", lambda e: self.after_idle(self._up_show_list) if abs(e.width - self.up_wide) > 30 and self.up_rows else None)
+        self.up_rest = self._up_text(f, 3, 2)
+
+        self.up_card, f = self._card(root, "WHAT TO GET")
+        self.up_card.grid(row=5, column=0, sticky="ew", pady=(0, 12))
+        f.columnconfigure(0, weight=1)
+        self.up_box = tk.Frame(f, bg=CARD)
+        self.up_box.grid(row=1, column=0, sticky="ew")
+        self.up_box.columnconfigure(2, weight=1)
+        low = tk.Frame(root, bg=BG)
+        low.grid(row=6, column=0, sticky="ew")
+        low.columnconfigure(0, weight=1)
+        self.up_sale, f = self._card(low, "FOR SALE NOW, TRIED ON YOUR BUILD")
+        self.up_sale.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+        f.columnconfigure(0, weight=1)
+        b = ttk.Frame(f, style="Card.TFrame")
+        b.grid(row=1, column=0, sticky="w")
+        ttk.Label(b, text="Up to").pack(side="left")
+        ttk.Entry(b, textvariable=self.vars["up_budget"], width=6).pack(side="left", padx=(8, 6))
+        ttk.Label(b, text="Divine").pack(side="left")
+        self.up_find_btn = ttk.Button(b, text="Find it on trade", style="Hero.TButton", command=self._up_find)
+        self.up_find_btn.pack(side="left", padx=(12, 0))
+        self.up_find_unique = ttk.Button(b, text="", command=lambda: self._up_find("unique"))
+        InfoIcon(b, self.UP_SALE_TIP).pack(side="left", padx=(8, 0))
+        self.up_sale_note = self._up_text(f, 2, 1)
+        self.up_sale_box = tk.Frame(f, bg=CARD)
+        self.up_sale_box.grid(row=3, column=0, sticky="ew")
+        self.up_sale_box.columnconfigure(0, weight=1)
+        self.up_craft_card, f = self._card(low, "OR CRAFT IT")
+        self.up_craft_card.grid(row=0, column=1, sticky="nsew")
+        b = ttk.Frame(f, style="Card.TFrame")
+        b.grid(row=1, column=0, sticky="w")
+        self.up_craft_btn = ttk.Button(b, text="Price the craft", style="Accent.TButton", command=self._up_craft)
+        self.up_craft_btn.pack(side="left")
+        InfoIcon(b, "What making one costs: everything it has to keep and some of the stats to go for, whichever of them come. All of them on one item is rare luck and can cost a "
+                    "hundred times more, so it starts with the fewest that still bring a good part of that gain. Click another number for its price.\n\nThe Craft planner's cheapest route with today's prices (about a "
+                    "minute), and one search on the trade site for the white base. An estimate.").pack(side="left", padx=(8, 0))
+        self.up_craft_box = tk.Frame(f, bg=CARD, width=grown(250))
+        self.up_craft_box.grid(row=2, column=0, sticky="ew", pady=(10, 0))
+        for w in (self.up_card, self.up_sale, self.up_craft_card):
+            w.grid_remove()
+        self._up_show()
+        self.after(1500, self._up_watch)
+
+    @staticmethod
+    def _up_name(f):
+        """A build's name and the line under it."""
+        f.columnconfigure(0, weight=1)
+        name = tk.Label(f, text="", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 12), anchor="w")
+        name.grid(row=1, column=0, sticky="w")
+        note = tk.Label(f, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=grown(420))
+        note.grid(row=2, column=0, sticky="ew")
+        note.bind("<Configure>", lambda e: note.config(wraplength=max(200, e.width - 4)))
+        return name, note
+
+    @staticmethod
+    def _up_text(f, row, span):
+        """A line of helper text over the whole card. Empty: it takes no room."""
+        t = tk.Label(f, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=grown(700))
+        t.grid(row=row, column=0, columnspan=span, sticky="ew", pady=(4, 4))
+        t.bind("<Configure>", lambda e: t.config(wraplength=max(240, e.width - 6)))
+        t.grid_remove()
+        return t
+
+    @staticmethod
+    def _up_say(label, text, fg=MUTED):
+        label.config(text=text, fg=fg)
+        label.grid() if text else label.grid_remove()
+
+    # ---- the two builds
+    def _up_stage(self):
+        """The guide's stage that is shown (My build), or None. Without a character of his own the loaded build is the guide."""
+        pb = getattr(self, "pb", None)
+        return pb.stage(self.vars["pb_stage"].get()) if pb else None
+
+    def _up_same_fight(self):
+        st = self._up_stage()
+        return bool(self.vars["own_split"].get() and self.vars["up_fight"].get() and st is not None and st.code)
+
+    def _up_guide_xml(self):
+        st = self._up_stage()
+        if st is None or not st.code:
+            return None
+        try:
+            return UG.at_stage(BD.decode(st.code), st.own)
+        except Exception:
+            return None
+
+    def _up_paste_guide(self):
+        def load(code):
+            if not self._pb_load(code, quiet=True):
+                self._up_say(self.up_gnote, "That isn't a Path of Building 2 code or pobb.in link.", RED)
+        self._pb_read_clip(load, self.up_gnote)
+
+    def _up_paste_mine(self):
+        self._pb_read_clip(lambda code: self._up_mine(code), self.up_onote)
+
+    def _up_is_mine(self):
+        """The one build there is was his character all along: now there is room for a guide."""
+        self._up_mine(self.vars["build_code"].get())
+
+    def _up_mine(self, code, path="", seen=""):
+        """This is the player's own character: apart from the guide from here on."""
+        try:
+            BD.Build(code)
+        except Exception:
+            self._up_say(self.up_onote, "That isn't a Path of Building 2 code. Copy it in Path of Building: Import/Export Build, Generate, Copy.", RED)
+            return False
+        self.vars["own_split"].set(True)
+        self.vars["own_file"].set(path)
+        self.vars["own_seen"].set(seen)
+        self.vars["own_got"].set("[]")
+        self._bd_load(code, quiet=True)
+        self._save_config(quiet=True)
+        return True
+
+    def _up_ask_file(self):
+        from tkinter import filedialog
+        folders = UG.build_folders()
+        old = self.vars["own_file"].get()
+        new = UG.newest_build(folders[0]) if folders else ""
+        start = old if old and os.path.isfile(old) else new
+        path = filedialog.askopenfilename(parent=self, title="Your character's file from Path of Building 2", filetypes=[("Path of Building", "*.xml"), ("All files", "*.*")],
+                                          initialdir=os.path.dirname(start) if start else folders[0] if folders else os.path.expanduser("~"), initialfile=os.path.basename(start))
+        if path:
+            self._up_open(path)
+
+    def _up_open(self, path, quiet=False):
+        """The player's character from its file. quiet: it was saved again, and may still be being written."""
+        try:
+            seen = str(os.stat(path).st_mtime_ns)
+            code = BD.encode(UG.read_file(path))
+        except (OSError, ValueError) as e:
+            if not quiet:
+                self._up_say(self.up_onote, str(e) if isinstance(e, ValueError) else f"Couldn't open {os.path.basename(path)}.", RED)
+            return False
+        return self._up_mine(code, path, seen)
+
+    def _up_watch(self):
+        """His file was saved again: read it again."""
+        path = self.vars["own_file"].get()
+        try:
+            if path and self.vars["own_split"].get():
+                try:
+                    now = str(os.stat(path).st_mtime_ns)
+                except OSError:
+                    now = ""
+                if now and now != self.vars["own_seen"].get():
+                    self.up_tries = 0 if self._up_open(path, quiet=self.up_tries < 5) else self.up_tries + 1
+                elif self._up_is_open():
+                    self._up_show_builds()                         # "saved 2 minutes ago"
+        except Exception as e:
+            log_error("watching the build file", type(e), e, e.__traceback__)
+        self.after(3000, self._up_watch)
+
+    def _up_show_builds(self):
+        st, pb = self._up_stage(), getattr(self, "pb", None)
+        split, b = self.vars["own_split"].get(), getattr(self, "build", None)
+        if pb and st is not None:
+            level = f", level {pb.level}" if pb.level else ""
+            self.up_gname.config(text=f"{pb.cls or 'Your guide'}{level}")
+            self._up_say(self.up_gnote, f"Stage: {st.title}." + ("" if st.code else " From a build file: its gear, but no numbers. Paste its Path of Building code to see your progress."))
+            titles = [x.title for x in pb.stages]
+            self.up_stage_box.config(values=titles)
+            self.up_stage_box.set(st.title)
+            if len(titles) > 1:
+                self.up_stage_box.pack(side="left", padx=(8, 0))
+            else:
+                self.up_stage_box.pack_forget()
+        else:
+            self.up_gname.config(text="Not loaded yet")
+            self._up_say(self.up_gnote, "Paste the code or pobb.in link of the build you follow. Without one you still see what helps your own character most.")
+            self.up_stage_box.pack_forget()
+        if split and b is not None and self._own():
+            self.up_oname.config(text=f"{b.cls or 'Character'}, level {b.level}")
+            path = self.vars["own_file"].get()
+            text, col = "From a pasted code. Got new gear? Import it in Path of Building again and paste the new code.", MUTED
+            if path:
+                name = os.path.basename(path)
+                try:
+                    text, col = f"{name}, saved {self._up_ago(time.time() - os.stat(path).st_mtime)}. Save it again and this page updates.", GREEN
+                except OSError:
+                    text, col = f"{name} isn't there any more. Your character stays as it was read last.", ORANGE
+            if st is not None and pb.cls and b.cls and pb.cls != b.cls and st.code:
+                text, col = text + f" Your guide is a {pb.cls}, you are a {b.cls}: is it the right one?", ORANGE
+            self._up_say(self.up_onote, text, col)
+        else:
+            self.up_oname.config(text="Not loaded yet")
+            self._up_say(self.up_onote, "Open the file you saved in Path of Building 2 after importing your character. The (i) says how.")
+        if not split and self.vars["build_code"].get():
+            self.up_mine_btn.pack(side="left", padx=(6, 0))
+        else:
+            self.up_mine_btn.pack_forget()
+
+    @staticmethod
+    def _up_ago(secs):
+        m = int(max(0, secs) // 60)
+        return "just now" if m < 1 else f"{m} minute{'s' if m != 1 else ''} ago" if m < 90 else f"{m // 60} hours ago" if m < 48 * 60 else f"{m // 1440} days ago"
+
+    # ---- working it out
+    def _up_json(self, key, empty):
+        return self._pb_json(key, empty)
+
+    def _up_goals(self):
+        """The player's own goals for his character. None as long as there is only one build."""
+        return UG.goals_from(self.vars["up_goals"].get()) if self.vars["own_split"].get() else {}
+
+    def _up_what(self):
+        """What the answer depends on: (the two builds and the skill, what he wants). None: there is no character of his own to work with."""
+        if not self.vars["own_split"].get() or getattr(self, "build", None) is None or not self._own():
+            return None
+        st = self._up_stage()
+        return ((*self._en_key(), st.title if st else "", id(st) if st else 0, self.vars["build_skill"].get()),
+                tuple(self.vars[k].get() for k in ("up_weight", "up_goals", "up_keep", "up_skip")))
+
+    def _up_changed(self):
+        """A build, a goal or a choice may be another one: work it out again if somebody looks at the page."""
+        if not hasattr(self, "up_status"):
+            return
+        self._up_show_builds()
+        what = self._up_what()
+        if what == self.up_key and self.up_state != "idle":
+            return
+        if what is None or what[0] != (self.up_key or (None,))[0]:                      # another build: nothing found for the old one counts
+            self.up_seq += 1
+            self.up_all, self.up_guide, self.up_rows, self.up_sel, self.up_found, self.up_crafts, self.up_raise, self.up_state = None, None, {}, None, {}, {}, {}, "idle"
+            self.up_key = None
+            self._up_show()
+        elif self.up_found or self.up_crafts:                                            # he wants something else now: the items found are looked at again
+            self.up_crafts = {}
+            self._up_look_again()
+        if what is not None and self._up_is_open():
+            self._up_start(what)
+
+    def _up_is_open(self):
+        """Whether the page is the one that is shown: only then is there work to do."""
+        try:
+            return self.tabs.tab(self.tabs.select(), "text") == "Upgrades"
+        except Exception:
+            return False
+
+    def _up_look_again(self):
+        """The items for sale that are on the page, after he changed a goal, a line to keep or what matters most."""
+        if self.up_all is None:
+            return
+        goals, weight = self._up_goals(), self.vars["up_weight"].get()
+        for key, out in list(self.up_found.items()):
+            if isinstance(key, tuple) and out.get("rows"):
+                row = self.up_rows.get(key[0]) or {"needs": {}}
+                self.up_found[key] = dict(out, fixed=[], rows=UG.rate_again(out["rows"], self.up_all["now"], goals, weight, self._up_json("up_keep", {}).get(key[0], []),
+                                                                            row["needs"].get("Speed") or 0))
+
+    def _up_again(self):
+        self._save_config(quiet=True)
+        self._up_changed()
+
+    def _up_start(self, what):
+        self.up_seq += 1
+        self.up_key, self.up_state = what, "loading"
+        self._up_say(self.up_status, "Starting Path of Building's engine: a few seconds...")
+        if not self._en_need():
+            self.up_state = "idle"
+            self._up_say(self.up_status, self.en_note.cget("text"), ORANGE)
+            return
+        self._up_ready()                                            # it may be there already
+
+    def _up_ready(self):
+        """The player's build is there, with the numbers of his skill: now the guide's, once, then the places."""
+        if self.up_state != "loading" or not self.en_names or self.en_now is None or self._up_what() is None:
+            return
+        self.up_state, xml, st = "guide", self._up_guide_xml(), self._up_stage()
+        if not xml:
+            self.up_guide = None
+        if not xml or self.up_guide is not None:
+            self._up_work()
+            return
+        self._up_say(self.up_status, "Reading your guide...")
+        seq, picked = self.up_seq, self.vars["build_skill"].get()
+        stats = BD.Build(st.code).stats if st.own == PC.PobBuild(st.code).stage("").title else {}
+        self.en.look(xml, lambda r, err: self.q.put(("engine", lambda: self._up_looked(r, err) if seq == self.up_seq else None)), stats,
+                     picked if picked == self.en_label else "", [self.en_label] + [s["label"] for s in self.en_names if s["label"] != self.en_label])
+
+    def _up_looked(self, r, err):
+        self.up_guide = {"error": err} if err else {"now": r["now"], "label": r["label"], "gear": UG.guide_gear(r["worn"])}
+        seq = self.up_seq
+        if not err and self.vars["build_skill"].get() != self.en_label != r["label"]:      # he hasn't picked a skill: the guide's, if he has it
+            if self._en_use(r["label"], lambda: self._up_work() if seq == self.up_seq else None):
+                self.vars["build_skill"].set(r["label"])
+                self.up_key = self._up_what()
+                return
+        self._up_work()
+
+    def _up_sync(self, seq):
+        """The engine's answer, waited for in a thread. Raises when the work isn't wanted any more."""
+        def ask(what, with_):
+            ev, box = threading.Event(), []
+            self.en.ask(what, with_, lambda r, err: (box.append((r, err)), ev.set()))
+            while not ev.wait(0.3):
+                if seq != self.up_seq:
+                    raise UG.Stopped
+            if seq != self.up_seq:
+                raise UG.Stopped
+            if box[0][1]:
+                raise ValueError(box[0][1])
+            return box[0][0]
+        return ask
+
+    def _up_work(self):
+        self.up_state, seq = "working", self.up_seq
+        st = self._up_stage()
+        if "base_stats" not in self.__dict__:
+            self.base_stats = PC.load_base_stats()
+        guide = (self.up_guide or {}).get("gear")                    # a guide without numbers (a file): its gear as it is written there
+        if guide is None:
+            guide = {i.slot: {"text": i.raw, "name": i.name, "base": i.base, "rarity": i.rarity} for i in (st.items if st else []) if i.slot in UG.SLOTS}
+        job = {"worn": self.en_slots, "guide": guide, "level": self.en_level, "goals": self._up_goals(), "weight": self.vars["up_weight"].get(),
+               "keep": self._up_json("up_keep", {}), "skip": self._up_json("up_skip", []), "pool": self.pool.data, "names": self.extra.names, "bases": self.base_stats,
+               "slots": self.pool.slots, "now": self.en_now}
+        self.up_rows, self.up_count = {}, len([s for s in UG.SLOTS if s in job["worn"] or s in guide])
+        ask = self._up_sync(seq)
+        post = lambda fn: self.q.put(("engine", lambda: fn() if seq == self.up_seq else None))
+        self._up_say(self.up_status, "Looking at your gear...")
+
+        def work():
+            try:
+                UG.plan(ask, job, lambda kind, d: post(lambda: self._up_told(kind, d)), lambda: seq != self.up_seq)
+                post(self._up_done)
+            except UG.Stopped:
+                pass
+            except Exception as e:
+                text = f"{e}" if isinstance(e, ValueError) else f"{type(e).__name__}: {e}"
+                if not isinstance(e, ValueError):
+                    log_error("upgrades", type(e), e, e.__traceback__)
+                post(lambda: self._up_failed(text))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _up_failed(self, err):
+        if self.up_state in ("idle", "done"):
+            return
+        self.up_state = "failed"
+        self._up_say(self.up_status, f"Path of Building's engine can't work with this build: {err[:200]}", RED)
+        if self.en_now is not None:
+            self._en_list()
+
+    def _up_told(self, kind, d):
+        if kind == "slots":
+            self.up_all = d
+            self._up_step()
+            self._up_show()
+        else:
+            self.up_rows[d["slot"]] = d
+            self._up_say(self.up_status, f"Working out what helps you most: {len(self.up_rows)} of {self.up_count} places...")
+            self._up_show_list()
+
+    def _up_done(self):
+        self.up_state = "done"
+        todo, _fine = UG.order(list(self.up_rows.values()))
+        self._up_say(self.up_status, "" if todo else "Nothing here that a good rare would make better. To go on: better rolls of the same stats, passives and gems.")
+        if self.up_sel not in self.up_rows:
+            self.up_sel = todo[0]["slot"] if todo else None
+        self._up_show()
+        self._en_list()
+
+    def _up_step(self):
+        """Note today's damage and survivability, to say how far he has come since the last time."""
+        st = self._up_stage()
+        key = f"{(st.title if st else '')[:40]}|{len(st.code) if st else 0}|{self.en_label}|{int(bool(self._en_key()[1]))}"
+        log, self.up_since = UG.remember(self._up_json("up_log", []), key, self.up_all["now"], self.en_level)
+        self.vars["up_log"].set(json.dumps(log))
+        self._save_config(quiet=True)
+
+    # ---- what he wants
+    def _up_set_weight(self, key):
+        self.vars["up_weight"].set(key)
+        self._up_again()
+        self._up_show_list()
+
+    def _up_open_goals(self, on=None):
+        """Show or hide the boxes for his own goals."""
+        self.up_goals_open = (not self.up_goals_open) if on is None else on
+        for w in self.up_goal_rows:
+            w.grid() if self.up_goals_open else w.grid_remove()
+        self.up_goal_btn.config(text="Done" if self.up_goals_open else "Set your own goals")
+
+    def _up_goal_now(self, key):
+        """What the box shows without a goal of his own: what the build needs anyway. "" for nothing."""
+        n = (self.up_all or {}).get("now") or self.en_now
+        if not n or key == "Chaos":
+            return ""
+        if key == "spare":
+            return "0"
+        if key in UG.RESISTANCES:
+            return f"{EN.highest(n, key):.0f}"
+        return "0" if key == "Spirit" else f"{n.get('Req' + key) or 0:.0f}"
+
+    def _up_set_goal(self, key):
+        goals = self._up_goals()
+        text = (self.up_goal[key].get() or "").strip().rstrip("%").strip()
+        new = dict(goals)
+        if not text or text == self._up_goal_now(key):
+            new.pop(key, None)
+        else:
+            try:
+                new[key] = int(float(text.replace(",", ".")))
+            except ValueError:
+                pass
+        new = UG.goals_from(json.dumps(new)) if key not in new or UG.goals_from(json.dumps({key: new[key]})) else goals      # 95% can't be: as it was
+        if new != goals:
+            self.vars["up_goals"].set(json.dumps(new))
+            self._up_again()
+        self._up_show_needs()
+
+    def _up_auto(self):
+        self.vars["up_goals"].set("{}")
+        self._up_again()
+        self._up_show_needs()
+
+    def _up_toggle_line(self, slot, line):
+        keep = self._up_json("up_keep", {})
+        mine = [x for x in keep.get(slot, [])]
+        keep[slot] = [x for x in mine if x != line] if line in mine else mine + [line]
+        self.vars["up_keep"].set(json.dumps({k: v for k, v in keep.items() if v}))
+        self._up_again()
+        self._up_show_slot()
+
+    def _up_toggle_slot(self, slot):
+        skip = self._up_json("up_skip", [])
+        self.vars["up_skip"].set(json.dumps([s for s in skip if s != slot] if slot in skip else skip + [slot]))
+        self._up_again()
+
+    # ---- showing it
+    def _up_show(self):
+        self._up_show_builds()
+        self._up_show_progress()
+        self._up_show_needs()
+        self._up_show_list()
+        self._up_show_slot()
+
+    def _up_show_progress(self):
+        if self.up_all is None:
+            for bar, pct, num, new in self.up_bars.values():
+                bar.config(value=0)
+                for w in (pct, num, new):
+                    w.config(text="")
+            self.up_skill.config(state="disabled", values=())
+            self.up_skill.set("")
+            self._up_say(self.up_pnote, "Load your character: then you see how close it is to the guide." if self._up_what() is None else "")
+            return
+        labels = list(self.en_skill.cget("values") or ()) if self.en_skills else []
+        self.up_skill.config(state="readonly" if labels else "disabled", values=labels)
+        i = next((i for i, x in enumerate(self.en_skills) if x["label"] == self.en_label), None)
+        self.up_skill.current(i) if i is not None else self.up_skill.set(self.en_label)
+        g = self.up_guide or {}
+        for name, a, b, p in UG.progress(self.up_all["now"], g.get("now")):
+            bar, pct, num, new = self.up_bars[name]
+            bar.config(value=min(100, p or 0))
+            pct.config(text=f"{p:.0f}%" if p is not None else "—")
+            unit = (self.en_unit or " a second") if name == "Damage" else ""
+            num.config(text=(f"{self._en_short(a)} of {self._en_short(b)}{unit}" if p is not None else f"{self._en_short(a)}{unit}" if a else "unknown"))
+            c = self.up_since.get(name) if self.__dict__.get("up_since") else None
+            new.config(text=f"{EN.percent(c)} since last time" if c is not None and abs(c) >= 0.05 else "", fg=GREEN if (c or 0) > 0 else ORANGE)
+        note, col = "", MUTED
+        if not g:
+            note = "No guide with numbers is loaded, so there is nothing to compare with."
+        elif g.get("error"):
+            note, col = f"Path of Building's engine can't read the guide: {g['error'][:160]}", ORANGE
+        elif self.en_label != g["label"]:
+            note, col = f"The guide doesn't use {self.en_label}: its main skill, {g['label'] or 'unknown'}, is shown instead.", ORANGE
+        elif not EN.damage(self.up_all["now"]):
+            note, col = f"Path of Building has no damage number for {self.en_label or 'this skill'}. Pick your main skill in the list above.", ORANGE
+        elif not self._up_same_fight():
+            note = "Your character is calculated with its own settings, the guide with its own: the two can't be compared well."
+        self._up_say(self.up_pnote, note, col)
+
+    def _up_show_needs(self):
+        goals, n = self._up_goals(), (self.up_all or {}).get("now")
+        for key, e in self.up_goal.items():
+            e.delete(0, "end")
+            e.insert(0, str(goals[key]) if key in goals else self._up_goal_now(key))
+            e.config(fg=ACCENT if key in goals else MUTED)
+        self.up_auto.pack(side="left", padx=(24, 0)) if goals else self.up_auto.pack_forget()
+        if self.up_goals_open is None:                                                   # the first time: open when he has some
+            self._up_open_goals(bool(goals))
+        for key, lbl in self.up_have.items():
+            if not n:
+                lbl.config(text="—", fg=TEXT)
+                continue
+            if key in UG.RESISTANCES:
+                top, have, total = EN.highest(n, key), n.get(key + "Resist") or 0, n.get(key + "ResistTotal") or 0
+                want = goals.get(key, top if key != "Chaos" else -999)
+                lbl.config(text=f"{have:.0f}%" + (f" (+{total - top:.0f}%)" if total > top else ""), fg=ORANGE if round(have) < want else TEXT)
+            elif key == "Spirit":
+                free = n.get("SpiritUnreserved") or 0
+                lbl.config(text=f"{free:.0f}", fg=ORANGE if free < goals.get(key, 0) else TEXT)
+            else:
+                have = n.get(key) or 0
+                lbl.config(text=f"{have:.0f}", fg=ORANGE if have < max(n.get("Req" + key) or 0, goals.get(key, 0)) else TEXT)
+        self._up_goal_words(goals, n)
+
+    def _up_goal_words(self, goals, n):
+        """How far it still is to his goals, and where a higher maximum comes from."""
+        miss = UG.to_go(n, goals) if n else []
+        if not miss:
+            self._up_say(self.up_goal_note, "" if not goals or not n else "You have all of your own goals: every suggestion keeps them.")
+            return
+        text = "To go: " + ", ".join(UG.need_words(k, m) for k, m in miss) + "."
+        for k, _m in miss:
+            if k.startswith("Max"):
+                kind = k[3:]
+                if kind not in self.up_raise:
+                    self.up_raise[kind] = None
+                    self._en_ask(self.en.ask, "raise", {"kind": kind}, then=lambda r, err, kind=kind: (self.up_raise.__setitem__(kind, r or {}), self._up_show_needs()))
+                where = UG.raise_words(kind, self.up_raise[kind], self.pool.data, self.extra.names)
+                if where:
+                    text += f"\nA higher maximum of {kind.lower()} comes from: {where}."
+        self._up_say(self.up_goal_note, text, ORANGE)
+
+    @staticmethod
+    def _up_gain(new, now):
+        return EN.verdict(now, new) if new else (None, None)
+
+    def _up_show_list(self):
+        for key, t in self.up_seg.items():
+            on = key == self.vars["up_weight"].get()
+            t.config(bg="#3a2f1b" if on else CARD, fg=ACCENT if on else MUTED)
+        for w in self.up_list.winfo_children():
+            w.destroy()
+        rows = list(self.up_rows.values())
+        if self.up_all is None or not rows:
+            if self._up_what() is None:
+                self._up_say(self.up_status, "Load your character above. Then every place of your gear shows up here, the best upgrade first.")
+            self._up_say(self.up_rest, "")
+            return
+        now = self.up_all["now"]
+        todo, fine = UG.order(rows)
+        L, miss = self.up_list, [k for k, _m in UG.to_go(now, self._up_goals())]
+        self.up_wide = L.winfo_width()
+        room = max(grown(420), self.up_wide - grown(395))                  # for the two columns of words
+        for j, (h, side) in enumerate((("", "w"), ("Place", "w"), ("Go for", "w"), ("Has to keep", "w"), ("Damage", "e"), ("Survivability", "e"))):
+            tk.Label(L, text=h, bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 9)).grid(row=0, column=j, sticky=side, padx=(8, 8), pady=(0, 4))
+        for i, row in enumerate(todo):
+            on = row["slot"] == self.up_sel
+            bg = "#262318" if on else CARD
+            tk.Frame(L, bg=BORDER, height=1).grid(row=2 * i + 1, column=0, columnspan=6, sticky="ew")
+            line = tk.Frame(L, bg=bg)
+            line.grid(row=2 * i + 2, column=0, columnspan=6, sticky="nsew")
+            his = row["guide"] if row["guide"] and row["guide"].get("score") is not None and row["guide"]["score"] > (row["score"] if row["score"] is not None else -9) else None
+            d, v = self._up_gain(his["new"] if his else row["new"], now)
+            go = f"{his['name']}, like the guide" if his else UG.in_words(s.name + (" (your goal)" if s.serves(miss) else "") for s in row["go"]) or "The same stats, better rolls"
+            keep = ", ".join([UG.need_words(k, n) for k, n in row["needs"].items() if k not in row["cant"]] + self._up_json("up_keep", {}).get(row["slot"], []))
+            n = (row.get("fix") or {}).get("n")
+            if row["bad"] or n:
+                keep += (", " if keep else "") + (f"and switch {n} passive{'s' if n != 1 else ''}" if n else "no room for " + ", ".join(row["left"]) if row["left"] else row["bad"][0])
+            cells = [tk.Label(L, text=str(i + 1), bg=bg, fg=ACCENT if on else MUTED, font=("Segoe UI Semibold", 10))]
+            who = tk.Frame(L, bg=bg)
+            tk.Label(who, text=row["slot"], bg=bg, fg=TEXT, font=("Segoe UI Semibold", 10), anchor="w").pack(anchor="w")
+            tk.Label(who, text=row["worn"]["title"] if row["worn"] else "nothing there yet", bg=bg, fg=MUTED, font=("Segoe UI", 9), anchor="w").pack(anchor="w")
+            cells += [who, tk.Label(L, text=go, bg=bg, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left", wraplength=int(room * 0.65) - 16),
+                      tk.Label(L, text=keep or "nothing", bg=bg, fg=ORANGE if row["bad"] or n else BLUE if keep else MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=int(room * 0.35) - 16)]
+            cells += [tk.Label(L, text=EN.percent(x) if x is not None else "unknown", bg=bg, fg=self._en_color(x), font=("Segoe UI Semibold", 11)) for x in (d, v)]
+            for j, w in enumerate(cells):
+                w.grid(row=2 * i + 2, column=j, sticky="w" if j < 4 else "e", padx=(8, 8), pady=5)
+            for w in [line] + cells + who.winfo_children():
+                w.config(cursor="hand2")
+                w.bind("<Button-1>", lambda e, s=row["slot"]: self._up_pick(s))
+        for i, row in enumerate(fine if self.up_state == "done" else []):                 # in one line each: they can still be looked at
+            on, at = row["slot"] == self.up_sel, 2 * (len(todo) + i) + 1
+            bg = "#262318" if on else CARD
+            tk.Frame(L, bg=BORDER, height=1).grid(row=at, column=0, columnspan=6, sticky="ew")
+            line = tk.Frame(L, bg=bg)
+            line.grid(row=at + 1, column=0, columnspan=6, sticky="nsew")
+            text = "You don't want to change it." if row["skip"] else "You wear the guide's item." if row["same"] else "It can't be worked out." if row["new"] is None else \
+                "Good as it is: a good rare wouldn't do more."
+            cells = [tk.Label(L, text=row["slot"], bg=bg, fg=MUTED, font=("Segoe UI Semibold", 9)), tk.Label(L, text=text, bg=bg, fg=MUTED, font=("Segoe UI", 9))]
+            for j, w in enumerate(cells):
+                w.grid(row=at + 1, column=1 + j, sticky="w", padx=(8, 8), pady=4)
+            for w in [line] + cells:
+                w.config(cursor="hand2")
+                w.bind("<Button-1>", lambda e, s=row["slot"]: self._up_pick(s))
+        self._up_say(self.up_rest, "Click a place to see what to get." if todo else "")
+
+    def _up_pick(self, slot):
+        self.up_sel = slot
+        self._up_show_list()
+        self._up_show_slot()
+        self.after(60, self._up_scroll)
+
+    def _up_scroll(self):
+        """The picked place's cards into view."""
+        w = self.up_card
+        while w is not None and not isinstance(w, ScrollFrame):
+            w = getattr(w, "master", None)
+        if w is None:
+            return
+        self.update_idletasks()
+        y = self.up_card.winfo_rooty() - w.box.winfo_rooty()
+        top, seen, high = w.canvas.canvasy(0), w.canvas.winfo_height(), max(1, w.box.winfo_height())
+        if y + self.up_card.winfo_height() > top + seen or y < top:
+            w.canvas.yview_moveto(max(0, y - 12) / high)
+
+    def _up_item_box(self, parent, col, title, name, base, lines, edge, click=None, above=()):
+        """An item the way the game shows it. lines, and above them the base's own and its runes': [(text, a word beside it, its colour)]"""
+        box = tk.Frame(parent, bg=CARD)
+        box.grid(row=0, column=col, sticky="n", padx=(0, 14))
+        tk.Label(box, text=title, bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 4))
+        f = tk.Frame(box, bg=self.BOX_BG, highlightthickness=1, highlightbackground=edge, padx=8, pady=8)
+        f.pack(fill="x")
+        w = grown(236)
+        tk.Frame(f, bg=self.BOX_BG, width=w, height=0).pack()
+        for t in (name, base):
+            if t:
+                tk.Label(f, text=t, bg=self.BOX_BG, fg="#e9d58a", font=("Segoe UI Semibold", 10), wraplength=w).pack()
+        tk.Frame(f, bg="#3a3226", height=1).pack(fill="x", pady=5)
+        for i, (text, tag, col_) in enumerate(list(above) + list(lines)):
+            if above and i == len(above):
+                tk.Frame(f, bg="#3a3226", height=1).pack(fill="x", pady=5)
+            r_ = tk.Frame(f, bg=self.BOX_BG)
+            r_.pack(fill="x")
+            lb = tk.Label(r_, text=text, bg=self.BOX_BG, fg=col_ or "#8888ff", font=("Segoe UI", 9), wraplength=w - (62 if tag else 0), justify="left" if tag else "center")
+            lb.pack(side="left" if tag else "top")
+            if tag:
+                tk.Label(r_, text=tag, bg=self.BOX_BG, fg=col_, font=("Segoe UI Semibold", 7)).pack(side="right")
+            if click and i >= len(above):
+                for x in (r_, lb):
+                    x.config(cursor="hand2")
+                    x.bind("<Button-1>", lambda e, t=text: click(t))
+        return f
+
+    def _up_show_slot(self):
+        row = self.up_rows.get(self.up_sel)
+        for w in self.up_box.winfo_children():
+            w.destroy()
+        cards = (self.up_card, self.up_sale, self.up_craft_card)
+        if row is None or self.up_all is None:
+            for w in cards:
+                w.grid_remove()
+            return
+        for w, on in zip(cards, (True, bool(row["weights"]) and row["cls"] in UG.CATEGORY, bool(row["go"]))):
+            w.grid() if on else w.grid_remove()
+        slot, now = row["slot"], self.up_all["now"]
+        locks, worn = self._up_json("up_keep", {}).get(slot, []), row["worn"]
+        needed = {UG.NEED_LINE[k] for k in row["needs"]}
+        both = {UG.NEED_LINE[k] for k in UG.ELEMENTS} & needed
+        def marked(texts, plain=""):
+            out = []
+            for l in texts or []:
+                l = " ".join(l.split())
+                t = AX.template(l)
+                must = t in needed or bool(both) and t == UG.ALL_ELEMENTS
+                out.append((l, "KEPT" if l in locks else "NEEDED" if must else "", ACCENT if l in locks else BLUE if must else plain))
+            return out
+        if worn:
+            lines = marked(worn["lines"])
+            box = self._up_item_box(self.up_box, 0, f"You wear ({slot})", worn["title"], worn["base"], lines or [("no lines of its own", "", MUTED)], self.BOX_EDGE,
+                                    (lambda t: self._up_toggle_line(slot, t)) if lines else None, [(l, "", self.BOX_COL["rune"]) for l in worn["runes"]] + marked(worn["own"]))
+            Tooltip(box, "Click a line that a new item has to have, too (Rarity of Items, Spirit, whatever you don't want to lose). Click it again to let it go.")
+        if row["go"] or row["keep"]:
+            want = [(s.name[:1].upper() + s.name[1:], "", "") for s in row["go"]] + [(s.at_least, "KEEP", BLUE) for s in row["keep"]]
+            self._up_item_box(self.up_box, 1, "Go for", f"A better {UG.kind_name(slot, row['cls'])}", row["base"], want, ACCENT, None,
+                              [(UG.words(l), "", "") for l in (self.base_stats.get(row["base"]) or {}).get("imp", [])])
+        side = tk.Frame(self.up_box, bg=CARD)
+        side.grid(row=0, column=2, sticky="nsew", pady=(20, 0))
+
+        def para(text, fg=TEXT, pad=(0, 6)):
+            t = tk.Label(side, text=text, bg=CARD, fg=fg, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=grown(300))
+            t.pack(fill="x", pady=pad)
+            t.bind("<Configure>", lambda e: t.config(wraplength=max(200, e.width - 4)))
+        for k, n, text in row["why"]:
+            para(f"{UG.need_words(k, n)}: {text[0].lower() + text[1:] if text.startswith('Your ') or text.startswith('You ') else text}")
+        if row.get("fix"):
+            f, names = row["fix"], dict(UG.ATTRIBUTES)
+            para(f"A new one can't have {', '.join(row['left'])}. Switch {f['n']} attribute passive{'s' if f['n'] != 1 else ''} from {names[f['from']]} to {names[f['to']]} for it, for some Gold. "
+                 "That's counted here.", ORANGE)
+        elif row["left"]:
+            para("A new one can't hold everything your build needs from this place: " + ", ".join(row["left"]) + " has to come from somewhere else. Hard to replace.", ORANGE)
+        if worn and worn["rarity"] == "UNIQUE" and not row["same"]:
+            para("You wear a unique here. Path of Building may not count everything it does, so the gain can look bigger than it is.", ORANGE)
+        his = row["guide"]
+        if his:
+            d, v = self._up_gain(his["new"], now)
+            bad = "".join(" " + b for b in his["bad"][:2])
+            para(f"The guide wears {his['name']} here" + (": your own number could be the same." if row["same"] else f". On your character: damage {EN.percent(d)}, survivability {EN.percent(v)}.{bad}"
+                                                          if his["new"] else ". What it does for you is unknown."), ORANGE if bad else MUTED)
+        b = tk.Frame(side, bg=CARD)
+        b.pack(anchor="w", pady=(4, 0))
+        ttk.Button(b, text="Change it again" if row["skip"] else "Don't change this one", command=lambda: self._up_toggle_slot(slot)).pack(side="left")
+        if any(place == row["at"] for place, _raw in self._own_got()):
+            undo = ttk.Button(b, text="Take it off again", command=lambda: self._up_wear([x for x in self._own_got() if x[0] != row["at"]]))
+            undo.pack(side="left", padx=(6, 0))
+            Tooltip(undo, "You put this one on here with \"I got it\". This brings back what your Path of Building file has.")
+        if worn:
+            tk.Label(b, text="Click a line of your item to keep it.", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(12, 0))
+        unique = his and his["rarity"] == "unique" and not row["same"]
+        if unique:
+            self.up_find_unique.config(text=f"Find {his['name']}")
+            self.up_find_unique.pack(side="left", padx=(6, 0))
+        else:
+            self.up_find_unique.pack_forget()
+        self.up_find_btn.config(state="normal" if row["weights"] and row["cls"] in UG.CATEGORY and not self.up_trading else "disabled")
+        self._up_show_found()
+        self._up_show_craft()
+
+    # ---- for sale
+    def _up_find(self, kind="rare"):
+        """One click: the trade site's best items for this place, put on the build one by one."""
+        row = self.up_rows.get(self.up_sel)
+        if row is None or self.up_trading or self.up_all is None:
+            return
+        try:
+            budget = AX.number(self.vars["up_budget"].get())
+        except Exception:
+            budget = 0
+        cpd, epc = self._rates()
+        if not budget or budget <= 0:
+            self._up_say(self.up_sale_note, "Type the most you want to pay, in Divine Orbs.", RED)
+            return
+        if not (cpd and epc):
+            self._up_say(self.up_sale_note, "Prices aren't loaded yet: open the Prices page once, then try again.", RED)
+            return
+        self._save_config(quiet=True)
+        slot, seq, now = row["slot"], self.up_seq, self.up_all["now"]
+        goals, weight = self._up_goals(), self.vars["up_weight"].get()
+        locks, passives, level = self._up_json("up_keep", {}).get(slot, []), self.up_all["passives"], self.en_level
+        prices, most, key = dict(self._g_prices()), budget * cpd * epc, (slot, kind)
+        spare = UG.spare_passives(now, row["bare"] or now, row["needs"], passives, goals) if kind == "rare" else {}
+        self.up_trading = True
+        self.up_found[key] = {"busy": "Asking the trade site..."}
+        self._up_show_slot()
+        ask = self._up_sync(seq)
+        post = lambda fn: self.q.put(("engine", fn))
+
+        def to_div(p):
+            c = TR.to_chaos(p, cpd, epc, prices)
+            return c / cpd if c is not None else None
+
+        def work():
+            out = {"rows": [], "total": 0, "budget": budget, "kind": kind, "error": "", "url": "", "fixed": []}
+            try:
+                index, client = self._market()
+                league = out["league"] = self._league_now()
+                tried = lambda got: [x for x in (UG.listing(e, to_div) for e in got) if x]
+                rate = lambda found: UG.rate(ask, slot, found, now, goals, weight, locks, row["needs"].get("Speed") or 0)
+                q2 = None
+                if kind == "unique":
+                    q = UG.unique_search(row["guide"]["name"], row["guide"]["base"], most)
+                    out["total"], got = client.entries(q, league, 20)
+                else:
+                    make = lambda enough, lean, **k: UG.search(row, index, level, most, locks, attributes=now, enough=enough, lean=lean, **k)
+                    q = UG.best_first(row, index, level, most, locks, now)
+                    if q is None or not any(make(1, x) for x in (0, 1, 2)):
+                        raise ValueError("there is no stat here that the trade site can look for")
+                    r = UG.offers(client, league, make, self.up_lean)
+                    out["total"], got, self.up_lean = r["total"], r["found"], r["lean"]
+                    q2 = (make(3, self.up_lean, leave_out=set(spare)) or make(2, self.up_lean, leave_out=set(spare)) or make(1, self.up_lean, leave_out=set(spare))) if spare else None
+                out["url"] = TR.search_url(q, league)
+                found = tried(got)
+                post(lambda: self._up_busy(key, seq, f"Trying {len(found)} of them on your build..."))
+                rows = out["rows"] = rate(found)
+                if q2:                                               # an attribute he needs can come from passives instead
+                    post(lambda: self._up_busy(key, seq, "Looking for better ones that a few passives would make fit..."))
+                    seen = {(x["seller"], x["text"]) for x in found}
+                    try:
+                        more = [x for x in tried(client.entries(q2, league, 10)[1]) if (x["seller"], x["text"]) not in seen]
+                    except (TR.RateLimited, TR.TooComplex, OSError):                                          # then without those
+                        more = []
+                    rows = out["rows"] = sorted(rows + rate(more), key=lambda r_: (bool(r_["bad"]), -r_["score"]))
+                best = max([r_["score"] for r_ in rows if not r_["bad"]], default=0.0)
+                for r_ in [x for x in rows if x["bad"] and x["score"] >= best + 0.03] if spare else []:       # clearly better ones that fall short
+                    f = UG.fix(ask, slot, r_["raw"], now, r_["new"], spare, goals) if len(out["fixed"]) < (6 if row.get("fix") else 2) else None
+                    if f:
+                        d, v = EN.verdict(now, f["new"])
+                        out["fixed"].append(dict(r_, fix=f, damage=d, survivability=v))
+            except UG.Stopped:
+                out = None
+            except TR.RateLimited as e:
+                out["error"] = f"The trade site is busy ({e})."
+            except TR.TooComplex:
+                out["error"] = "The trade site finds this search too complex. Let go of a line you keep, or look for it on the site yourself."
+            except ValueError as e:
+                out["error"] = f"{str(e)[:1].upper()}{str(e)[1:200]}."
+            except Exception as e:
+                out["error"] = f"The trade site didn't answer ({type(e).__name__}{f' {e.code}' if getattr(e, 'code', None) else ''})."
+            post(lambda: self._up_got_found(key, seq, out))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _up_busy(self, key, seq, text):
+        if seq == self.up_seq:
+            self.up_found[key] = {"busy": text}
+            self._up_show_found()
+
+    def _up_got_found(self, key, seq, out):
+        self.up_trading = False
+        if seq == self.up_seq:
+            if out is None:
+                self.up_found.pop(key, None)
+            else:
+                self.up_found[key] = out
+                self.up_found[key[0]] = key[1]                       # which of the two searches is shown
+        elif (self.up_found.get(key) or {}).get("busy"):             # he changed something meanwhile
+            self.up_found.pop(key)
+        self._up_show_slot()
+
+    def _up_show_found(self):
+        slot, box = self.up_sel, self.up_sale_box
+        for w in box.winfo_children():
+            w.destroy()
+        busy = next((v["busy"] for k, v in self.up_found.items() if isinstance(k, tuple) and k[0] == slot and v.get("busy")), None)
+        out = self.up_found.get((slot, self.up_found.get(slot)))
+        if busy or out is None:
+            self._up_say(self.up_sale_note, busy or "Click Find it on trade: the best ones that fit are tried on your build, and you see what each would do.")
+            return
+        if out["error"]:
+            self._up_say(self.up_sale_note, out["error"], RED)
+            return
+        good = [r_ for r_ in out["rows"] if not r_["bad"] and r_["score"] >= UG.LEAST]
+        value = UG.best_value(good)
+        shown = good[:6] + ([value] if value and value not in good[:6] else [])
+        n = len(out["rows"])
+        what = f"The {f'{n} ' if n != 1 else ''}most promising {'one ' if n == 1 else ''}of {max(n, out['total']):,} on the trade site for up to {out['budget']:g} Divine, tried on your build."
+        if not out["rows"]:
+            what = f"Nobody sells one with what your build needs for up to {out['budget']:g} Divine. Try a higher price" + (", or let go of a line you keep." if self._up_json("up_keep", {}).get(slot) else ".")
+        elif not good:
+            broken = next((r_ for r_ in out["rows"] if r_["bad"]), None)
+            what += f" {'Each of these needs' if len(out['fixed']) > 1 else 'It needs'} a few passives switched, too." if out["fixed"] else " None of them is better than what you wear." if broken is None else \
+                f" None fits: the best would cost you something. {broken['bad'][0]}"
+        self._up_say(self.up_sale_note, what + (" Point at a name to see the item." if shown else ""), MUTED if good else ORANGE)
+        if not (shown or out["fixed"]):
+            if out["url"] and out["rows"]:
+                ttk.Button(box, text="Open the whole list", command=lambda: self._open_url(out["url"])).grid(row=0, column=0, sticky="w", pady=(6, 0))
+            return
+        for j, (h, side) in enumerate((("Item", "w"), ("Asking price", "e"), ("Damage", "e"), ("Survivability", "e"), ("", "e"))):
+            tk.Label(box, text=h, bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 9)).grid(row=0, column=j, sticky=side, padx=(0, 10), pady=(4, 2))
+        for i, r_ in enumerate(shown + out["fixed"]):
+            tk.Frame(box, bg=BORDER, height=1).grid(row=2 * i + 1, column=0, columnspan=5, sticky="ew")
+            who = tk.Frame(box, bg=CARD)
+            who.grid(row=2 * i + 2, column=0, sticky="w", pady=5)
+            top = tk.Frame(who, bg=CARD)
+            top.pack(anchor="w")
+            name = tk.Label(top, text=r_["name"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10))
+            name.pack(side="left")
+            if r_ is value and len(good) > 1:
+                tk.Label(top, text="most for its price", bg="#1d3a28", fg="#7fd79a", font=("Segoe UI", 8), padx=6).pack(side="left", padx=(8, 0))
+            if r_["corrupted"]:
+                tk.Label(top, text="corrupted", bg=CARD, fg=MUTED, font=("Segoe UI", 8)).pack(side="left", padx=(8, 0))
+            tip = "\n".join(f"{n} {a:,}{u} → {b:,}{u}" for n, a, b, u in r_["rows"]) + ("\n\nPath of Building doesn't count: " + "; ".join(r_["unread"]) if r_["unread"] else "")
+            Tooltip(name, r_["text"].replace("{enchant}", "").replace("{rune}", "Rune: ").replace("{fractured}", "").replace("{crafted}", "").replace("{desecrated}", "") + "\n\n" + tip)
+            if r_.get("fix"):
+                f, names = r_["fix"], dict(UG.ATTRIBUTES)
+                tk.Label(who, text=f"{r_['bad'][0]} Fix: switch {f['n']} attribute passive{'s' if f['n'] != 1 else ''} from {names[f['from']]} to {names[f['to']]}, for some Gold.",
+                         bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(300), justify="left").pack(anchor="w")
+            tk.Label(box, text=self._up_price(r_), bg=CARD, fg=TEXT, font=("Segoe UI", 10)).grid(row=2 * i + 2, column=1, sticky="e", padx=(0, 10))
+            for j, x in enumerate((r_["damage"], r_["survivability"])):
+                tk.Label(box, text=EN.percent(x), bg=CARD, fg=self._en_color(x), font=("Segoe UI Semibold", 11)).grid(row=2 * i + 2, column=2 + j, sticky="e", padx=(0, 10))
+            b = tk.Frame(box, bg=CARD)
+            b.grid(row=2 * i + 2, column=4, sticky="e")
+            ttk.Button(b, text="Open", width=6, command=lambda x=r_: self._open_url(TR.search_url(UG.seller_search(x), out["league"]))).pack(side="left")
+            got = ttk.Button(b, text="I got it", width=7, command=lambda x=r_: self._up_got(self.up_rows[slot]["at"], x["raw"]))
+            got.pack(side="left", padx=(4, 0))
+            Tooltip(got, "Puts it on your character here, so the page goes on to the next upgrade. When you import and save in Path of Building again, that counts instead.")
+        foot = tk.Frame(box, bg=CARD)
+        foot.grid(row=2 * len(shown + out["fixed"]) + 2, column=0, columnspan=5, sticky="ew", pady=(8, 0))
+        b = ttk.Button(foot, text="Open the whole list", command=lambda: self._open_url(out["url"]))
+        b.pack(side="left")
+        if out["kind"] == "rare":
+            Tooltip(b, "Opens the trade site in your browser with everything that fits, the best for your build first (a weighted sum). Log in there first: without a login the site "
+                       "refuses this kind of search.")
+
+    @staticmethod
+    def _up_price(r_):
+        """What the seller asks. Not in Divine Orbs: the same in brackets."""
+        if r_["price"] is None:
+            return r_["asks"] or "no price"
+        if r_["asks"].endswith(" divine"):
+            return r_["asks"].replace(" divine", " div")
+        return r_["asks"].replace(" exalted", " ex") + (f" (≈ {r_['price']:.1f} div)" if r_["price"] >= 0.1 else "")
+
+    def _up_got(self, place, raw):
+        """He has it now: on his character here, until its file is saved again."""
+        self._up_wear([x for x in self._own_got() if x[0] != place] + [[place, raw]])
+
+    def _up_wear(self, got):
+        self.vars["own_got"].set(json.dumps(got))
+        self._bd_load(self._own(), quiet=True)
+
+    # ---- or craft it
+    def _up_plan(self, row, n):
+        """The Craft planner's goal for a place: what it has to keep and n of the stats to go for, each at least at its tier."""
+        stats, go = row["keep"] + row["go"], len(row["go"])
+        lvl = max([row["ilvl"], self.pool.level(row["cls"], row["base"]) or 1] + [s.fam.level(s.floor) for s in stats])
+        return {"cls": row["cls"], "base": row["base"], "rune": "", "ilvl": lvl, "need": min(n, go), "targets": [
+            {"affix": s.side.capitalize(), "family": s.fam.family, "floor": s.floor, "group": "Any of" if i >= len(row["keep"]) and n < go else "Must have",
+             "depth": max(1, s.fam.depth_at(s.floor, lvl))} for i, s in enumerate(stats)]}
+
+    def _up_craft(self, n=None):
+        """What making one costs, with everything it has to keep and n of the stats to go for. None: as many as poe2_upgrades.easiest says."""
+        row = self.up_rows.get(self.up_sel)
+        if row is None or not row["go"] or self.up_all is None:
+            return
+        slot, seq, one = row["slot"], self.up_seq, self.up_crafts.setdefault(row["slot"], {"choices": [], "n": None, "res": {}, "busy": "", "error": ""})
+        self.up_craft_run += 1                                       # another one that is still being worked out stops
+        run = self.up_craft_run
+        for x in self.up_crafts.values():
+            x["busy"] = ""
+        one["error"] = ""
+        if n in one["res"]:
+            one["n"] = n
+            self._up_show_craft()
+            return
+        prices, jobs = dict(self._g_prices()), {k: self._pb_goal(self._up_plan(row, k)) for k in range(1, len(row["go"]) + 1)}
+        if not prices or not all(jobs.values()):
+            one["error"] = "The Craft planner doesn't know this item type." if prices else "Prices aren't loaded yet: click Load prices on the Craft planner first."
+            self._up_show_craft()
+            return
+        cpd, epc = self._rates()
+        all_omens = bool(self.vars["g_all_omens"].get())
+        omen = sorted(v for k, v in prices.items() if k.startswith("omen"))
+        med_omen = omen[len(omen) // 2] if omen else None
+
+        def price(name):
+            v = self._g_price(name, prices)
+            return med_omen if v is None and all_omens and name.startswith("Omen") else v
+        ess, ask = self.__dict__.get("_g_ess") or self._g_essences(), self._up_sync(seq)
+        goals, weight, now = self._up_goals(), self.vars["up_weight"].get(), self.up_all["now"]
+        one.update(n=n, busy="Trying the stats on your build...")
+        self._up_show_craft()
+        wanted = lambda: run == self.up_craft_run and seq == self.up_seq
+
+        def tell(**k):
+            self.q.put(("engine", lambda: (one.update(k), self._up_show_craft()) if wanted() else None))
+
+        def going(_done, _of):
+            if not wanted():
+                raise UG.Stopped
+
+        def work():
+            low_priority_thread()
+            try:
+                choices = one["choices"] or UG.craft_choices(ask, row, now, goals, weight)
+                k = n or (UG.easiest(choices) or {"n": len(jobs)})["n"]
+                job = jobs[k]
+                tell(choices=choices, n=k, busy="Finding the cheapest way: about a minute...")
+                if "white" not in one:
+                    try:
+                        _index, client = self._market()
+                        _t, rows = client.listings(TR.base_query(job["base"], job["ilvl"]), self._league_now())
+                        conv = lambda p: (lambda c: c / cpd if c is not None and cpd else None)(TR.to_chaos(p, cpd, epc, prices)) if p else None
+                        sb = TR.seller_summary([(conv(p), who) for p, who in rows])
+                        one["white"] = sb["low"] if sb else None
+                    except Exception:                                # its price stays unknown, never free
+                        pass
+                res = self._craft_cost(job, price, one.get("white"), ess, going)
+                tell(busy="", res={**one["res"], k: res})
+            except UG.Stopped:
+                pass
+            except Exception as e:
+                if not isinstance(e, ValueError):
+                    log_error("upgrades: craft", type(e), e, e.__traceback__)
+                tell(busy="", error=f"Couldn't work it out: {str(e)[:160]}.")
+        threading.Thread(target=work, daemon=True).start()
+
+    def _up_show_craft(self):
+        box, row, one = self.up_craft_box, self.up_rows.get(self.up_sel), self.up_crafts.get(self.up_sel) or {}
+        for w in box.winfo_children():
+            w.destroy()
+        if row is None or not row["go"]:
+            return
+        n, go, c = one.get("n"), len(row["go"]), next((x for x in one.get("choices") or [] if x["n"] == one.get("n")), None)
+        res = (one.get("res") or {}).get(n)
+
+        def say(text, fg=MUTED, font=("Segoe UI", 9), pad=(0, 4)):
+            tk.Label(box, text=text, bg=CARD, fg=fg, font=font, anchor="w", justify="left", wraplength=grown(250)).pack(anchor="w", pady=pad)
+        if not one or not (one["busy"] or one["error"] or one["res"]):
+            say("What it would cost to make one with these stats yourself.")
+        if one.get("choices") and go > 1:
+            say("How many of the stats to go for:", pad=(0, 2))
+            seg = tk.Frame(box, bg=CARD)
+            seg.pack(anchor="w", pady=(0, 6))
+            for k in range(1, go + 1):
+                on = k == n
+                t = tk.Label(seg, text=f"any {k}" if k < go else f"all {k}", bg="#3a2f1b" if on else CARD, fg=ACCENT if on else MUTED, font=("Segoe UI", 9), padx=8, pady=2,
+                             cursor="hand2", highlightthickness=1, highlightbackground=BORDER)
+                t.pack(side="left")
+                t.bind("<Button-1>", lambda e, k=k: self._up_craft(k) if k != self.up_crafts.get(self.up_sel, {}).get("n") else None)
+        if one.get("busy"):
+            say(one["busy"])
+        if one.get("error"):
+            say(one["error"], RED)
+        if res is not None and res["craft"] is None:
+            say(f"What it costs is unknown: {res['why_craft'] or 'no route found'}.", ORANGE)
+        elif res is not None:
+            plus = f" + {', '.join(res['unknown'][:2])} (no price)" if res["unknown"] else ""
+            say(self._g_money(res["craft"]) + plus, ORANGE if plus else TEXT, ("Segoe UI Semibold", 10 if plus else 16), (0, 0))
+            say("on average, an estimate")
+            say("Unlucky: " + (f"{self._g_money(res['bad'])} (9 in 10 cost less)" if res["bad"] is not None else "very swingy, some runs cost far more"), TEXT)
+        if c is not None:
+            for name, (low, high) in (("Damage", c["damage"]), ("Survivability", c["survivability"])):
+                if low is not None:
+                    a, b = EN.percent(low), EN.percent(high)
+                    say(f"{name}: {a}" + (f" to {b}" if a != b else ""), GREEN if low > 0.05 else ORANGE if high < -0.05 else TEXT, pad=(0, 0))
+            say("depending on which stats come" if n < go else "with all of them")
+        sale = self.up_found.get((self.up_sel, "rare")) or {}
+        if res is not None and res["craft"] is not None and c is not None and sale.get("rows"):
+            like = [r_ for r_ in sale["rows"] if not r_["bad"] and r_["price"] is not None and r_["score"] >= c["mean"]]
+            sellers = len({r_["seller"] for r_ in like})
+            say(f"As good for sale: from {self._g_money(min(r_['price'] for r_ in like))}, {sellers} seller{'s' if sellers != 1 else ''}" if like else
+                f"None as good for sale up to {sale['budget']:g} Divine.", TEXT)
+        ttk.Button(box, text="Open in Craft planner", command=self._up_to_planner).pack(anchor="w", pady=(6, 0))
+
+    def _up_to_planner(self):
+        """The planner with these stats, for a new item from a white base."""
+        row = self.up_rows.get(self.up_sel)
+        if row is None:
+            return
+        n = (self.up_crafts.get(self.up_sel) or {}).get("n") or min(2, len(row["go"]))
+        plan = self._up_plan(row, n)
+        for k, v in (("g_class", plan["cls"]), ("g_base", plan["base"]), ("g_ilvl", plan["ilvl"]), ("g_rune", ""), ("g_targets", json.dumps(plan["targets"])), ("g_start", "white"),
+                     ("g_any_need", plan["need"] if n < len(row["go"]) else 1)):
+            self.vars[k].set(v)
+        self._save_config(quiet=True)
+        self.pb_sel = None
+        self.tabs.select(next(i for i, p in enumerate(self.tabs._pages) if p["text"] == "Craft planner"))
+        self._g_changed()
+        self.g_status.config(text=f"Loaded from Upgrades: a better {row['slot'].lower()} for your build, with everything it has to keep. Click Find routes for the steps.", fg=GREEN)
 
     # ---------- Market: prices ----------
     def _market(self):
@@ -8401,7 +9656,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         local = cls in TR.LOCAL_CLASSES or any(r["Category"] == "Weapons" for f in self.affixes.classes.get(cls, {})
                                                .values() for r in f.tiers.get("T1", [])[:1])
         return {"cls": cls, "base": base,
-                "ilvl": ilvl, "pool": pool, "goal": self._g_goal_from(pool, chosen, 10), "lines": lines,
+                "ilvl": ilvl, "pool": pool, "goal": self._g_goal_from(pool, chosen, plan.get("need") or 10), "lines": lines,
                 "local": local, "sig": self._pb_sig(plan)}
 
     @staticmethod
@@ -8530,27 +9785,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         busy = res["why_buy"] = f"trade site busy ({e})"
                     except Exception as e:
                         res["why_buy"] = f"trade site error ({type(e).__name__})"
-                if base_div is None:
-                    res["unknown"].append(f"white {job['base']}")
                 if self._pb_stop:
                     break
                 post(lambda h=head: self.pb_price_lbl.config(
                     text=h + "finding a craft route (this can take a minute)...", fg=MUTED))
-                try:
-                    R = GD.best_routes(job["goal"], job["pool"], job["cls"], price=price, base_price=base_div or 0.0,
-                                       essences=ess, allowed=lambda nm: price(nm) is not None)
-                    r = R.get("cheapest")
-                    if r is not None:
-                        res["craft"] = r.mean_cost()
-                        bad = r.pct_cost(0.9)
-                        res["bad"] = bad if bad != float("inf") else None
-                        res["unknown"] += sorted(x for x in r.cost_unknown if x != GD.BASE)
-                        res["uses"] = {(f"{job['base']} (white)" if nm == GD.BASE else nm): r.per_item(nm)
-                                       for nm in r.uses if r.uses[nm]}
-                    else:
-                        res["why_craft"] = "no route found at these tiers"
-                except Exception as e:
-                    res["why_craft"] = f"the planner failed ({type(e).__name__})"
+                res.update(self._craft_cost(job, price, base_div, ess))
                 up = job.get("up")
                 if up and not self._pb_stop:
                     post(lambda h=head, s=up["stage"]: self.pb_price_lbl.config(
@@ -8568,6 +9807,27 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 post(lambda k=job["key"], r_=res: self._pb_store_price(k, r_))
             post(self._pb_price_done)
         threading.Thread(target=work, daemon=True).start()
+
+    @staticmethod
+    def _craft_cost(job, price, base_div, ess, progress=None):
+        """{"craft", "bad", "unknown", "uses", "why_craft"}: what the planner's cheapest route to a job (_pb_goal) costs, from white bases at base_div (None: unknown).
+        progress(done, of) can raise poe2_upgrades.Stopped."""
+        out = {"craft": None, "bad": None, "unknown": [f"white {job['base']}"] if base_div is None else [], "uses": {}, "why_craft": ""}
+        try:
+            R = GD.best_routes(job["goal"], job["pool"], job["cls"], price=price, base_price=base_div or 0.0, essences=ess, allowed=lambda nm: price(nm) is not None, progress=progress)
+            r = R.get("cheapest")
+            if r is None:
+                out["why_craft"] = "no route found at these tiers"
+                return out
+            bad = r.pct_cost(0.9)
+            out.update(craft=r.mean_cost(), bad=bad if bad != float("inf") else None,
+                       uses={(f"{job['base']} (white)" if nm == GD.BASE else nm): r.per_item(nm) for nm in r.uses if r.uses[nm]})
+            out["unknown"] += sorted(x for x in r.cost_unknown if x != GD.BASE)
+        except UG.Stopped:
+            raise
+        except Exception as e:
+            out["why_craft"] = f"the planner failed ({type(e).__name__})"
+        return out
 
     def _pb_store_price(self, key, res):
         allp = self._pb_json("pb_prices", {})
@@ -8956,7 +10216,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.pb, self.pb_sel, self._pb_cache, self._pb_code = b, None, {}, code
         if self.vars["build_code"].get() != code:
             self.vars["build_code"].set(code)
-            if getattr(self, "bd_text", None) is not None:          # the Build page shows the same build
+            if getattr(self, "bd_text", None) is not None and not self.vars["own_split"].get():          # the Build page shows the same build
                 self._bd_load(code, quiet=True)
         if self.vars["pb_stage"].get() not in [s.title for s in b.stages]:
             self.vars["pb_stage"].set(b.stages[b.active].title)
@@ -9033,20 +10293,21 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         elif self._pb_code:
             self._pb_load(self._pb_code, quiet=True, keep_extra=True)
 
-    def _pb_read_clip(self, then):
-        """The clipboard's PoB code (a pobb.in link is read first, in the background), handed to then(code)."""
+    def _pb_read_clip(self, then, note=None):
+        """The clipboard's PoB code (a pobb.in link is read first, in the background), handed to then(code). note: where it says what's wrong."""
+        note = note or self.pb_note
         text = (self._clip_get() or "").strip()
         if not text:
-            self.pb_note.config(text="The clipboard is empty: copy the build's code or pobb.in link first.", fg=RED)
+            note.config(text="The clipboard is empty: copy the build's code or pobb.in link first.", fg=RED)
             return
         url, why = PC.build_link(text)
         if why:
-            self.pb_note.config(text=why, fg=RED)
+            note.config(text=why, fg=RED)
             return
         if not url:
             then(text)
             return
-        self.pb_note.config(text="Reading the build from pobb.in...", fg=MUTED)
+        note.config(text="Reading the build from pobb.in...", fg=MUTED)
 
         def work():
             try:
@@ -9054,7 +10315,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 self.after(0, lambda: then(code))
             except Exception as e:
                 msg = f"Couldn't read that link ({type(e).__name__}). Paste the build's code instead."
-                self.after(0, lambda: self.pb_note.config(text=msg, fg=RED))
+                self.after(0, lambda: note.config(text=msg, fg=RED))
         self._pb_thread(work)
 
     def _pb_add(self):
@@ -9133,7 +10394,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.vars["pb_extra"].set("[]")
         self.vars["pb_file"].set("")
         self.vars["pb_stage"].set("")
-        if getattr(self, "bd_text", None) is not None:
+        if getattr(self, "bd_text", None) is not None and not self.vars["own_split"].get():
             self._bd_clear()
         self._save_config(quiet=True)
         self.pb_head.config(text="")
@@ -9177,6 +10438,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         return self._pb_cache[key]
 
     def _pb_show(self):
+        self._up_changed()
         for w in list(self.pb_tabs.winfo_children()) + list(self.pb_box.winfo_children()):
             w.destroy()
         self.pb_tiles = []
@@ -12931,6 +14193,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self._mk_refresh()
         if page == "Is it safe?":
             self._tu_sites()
+        if page == "Upgrades":
+            self._up_changed()
         k = self._visible_kind()
         if k in ("chaos", "ta", "wr", "pl", "sc", "bn") and not (self._running() or self._countdown_job):
             self.work_kind = k

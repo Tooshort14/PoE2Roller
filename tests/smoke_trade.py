@@ -74,4 +74,22 @@ with tempfile.TemporaryDirectory() as d:
         check(False, "no cache, no fetch should fail")
     except ValueError:
         ok.append("no cache and no download fails cleanly")
+# what the site says when a search has too many parts, and any other "no"
+import io, urllib.error
+class Answer(io.BytesIO):
+    headers = {}
+def site(code, body, seen):
+    def opener(req, timeout=0):
+        seen.append((req.get_method(), req.full_url, json.loads(req.data) if req.data else None))
+        if code != 200: raise urllib.error.HTTPError(req.full_url, code, "no", {}, io.BytesIO(json.dumps(body).encode()))
+        return Answer(json.dumps(body[len(seen) - 1]).encode())
+    return TR.TradeClient("1", opener=opener, sleep=lambda s: None)
+def says(code, message):
+    try: site(code, {"error": {"code": 2, "message": message}}, []).entries({}, "x"); return None
+    except Exception as e: return type(e).__name__
+check(says(400, "Query is too complex. Please reduce the amount of filters used. Logging in will increase this limit.") == "TooComplex" and says(400, "Unknown stat provided") == "HTTPError"
+      and says(429, "") == "RateLimited", "too complex, another mistake, too many requests")
+seen = []; ids = [f"i{n}" for n in range(30)]
+got = site(200, [{"id": "Q1", "total": 1234, "result": ids}, {"result": [{"id": x} for x in ids[:10]]}, {"result": [{"id": x} for x in ids[10:15]] + [None]}], seen).entries({"query": 1}, "My League", 15)
+check(got == (1234, [{"id": x} for x in ids[:15]]) and [x[1].split("/api/trade2/")[1] for x in seen] == ["search/poe2/My%20League", f"fetch/{','.join(ids[:10])}?query=Q1&realm=poe2", f"fetch/{','.join(ids[10:15])}?query=Q1&realm=poe2"], seen)
 print(f"{len(ok)} checks passed")

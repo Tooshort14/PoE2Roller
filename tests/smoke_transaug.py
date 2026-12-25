@@ -12,7 +12,7 @@ class Var:
     def set(self,x): self.v=x
     def trace_add(self,*a): pass
 tk=types.ModuleType("tkinter"); ttk=types.ModuleType("tkinter.ttk")
-for n in ("Frame","Label","Canvas","Text","Toplevel","Listbox","Button"): setattr(tk,n,W)
+for n in ("Frame","Label","Canvas","Text","Toplevel","Listbox","Button","Entry"): setattr(tk,n,W)
 tk.Tk=W
 for n in ("BooleanVar","IntVar","DoubleVar","StringVar"): setattr(tk,n,Var)
 for n in ("Style","Frame","Label","Button","Entry","Spinbox","Combobox","Checkbutton","Radiobutton","Notebook","Scrollbar","Progressbar","Treeview"): setattr(ttk,n,W)

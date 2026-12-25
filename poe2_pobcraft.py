@@ -161,8 +161,9 @@ def _int(line):
 
 
 class Stage:
-    def __init__(self, title, items):
-        self.title, self.items = title, items
+    """code: the Path of Building code it is from ("": a build file, which has no numbers), own: its name in there."""
+    def __init__(self, title, items, code="", own=""):
+        self.title, self.items, self.code, self.own = title, items, code, own
 
 
 class PobBuild:
@@ -200,7 +201,7 @@ class PobBuild:
             if got:
                 if s.get("id") == active:
                     self.active = len(self.stages)
-                self.stages.append(Stage(title, got))
+                self.stages.append(Stage(title, got, code, title))
 
     @staticmethod
     def _jewels(root, texts):
@@ -237,7 +238,7 @@ class PobBuild:
             while t in names:
                 t, n = f"{base} ({n})", n + 1
             names.add(t)
-            self.stages.append(Stage(t, st.items))
+            self.stages.append(Stage(t, st.items, st.code, st.own))
             added.append(t)
         return added
 
