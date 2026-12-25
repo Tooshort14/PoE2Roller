@@ -7,12 +7,18 @@ import sys
 import time
 
 
+def windows_screen():
+    import ctypes
+    return ctypes.windll.user32.GetSystemMetrics(0), ctypes.windll.user32.GetSystemMetrics(1)
+
+
 def before(size):
     """What goes in front of the command that opens the window, for a screen of this size ("1300x1000"). None: there's no such screen here."""
     if sys.platform.startswith("linux") and shutil.which("xvfb-run"):
         return ["xvfb-run", "-a", "-s", f"-screen 0 {size}x24"]
     if sys.platform == "win32" and os.environ.get("WINDOW_TESTS"):
-        return []
+        wide, high = windows_screen()
+        return [] if wide >= 1300 and high >= 1000 else None            # the machine that builds the release has 1024 x 768
     return None
 
 

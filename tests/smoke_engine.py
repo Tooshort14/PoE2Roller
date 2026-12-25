@@ -250,6 +250,11 @@ bad = EN.Engine([sys.executable, "-c", "import sys; sys.exit(3)"]); a, err = ask
 
 # ---- the real window, on a screen of its own (Linux with Xvfb, GitHub's Windows machine)
 import subprocess, own_screen
+# the machine that builds the release has a screen of 1024 x 768: too small for these windows, so they stay closed there (the first build of 0.23.0 stopped at it)
+was_ = sys.platform, os.environ.get("WINDOW_TESTS"), own_screen.windows_screen; sys.platform = "win32"; os.environ["WINDOW_TESTS"] = "1"; got_ = []
+for own_screen.windows_screen in (lambda: (1024, 768), lambda: (1920, 1080), lambda: (1920, 1080)): got_.append(own_screen.before("1300x1700")); os.environ["WINDOW_TESTS"] = "" if len(got_) > 1 else "1"
+sys.platform, own_screen.windows_screen = was_[0], was_[2]; os.environ.pop("WINDOW_TESTS"); os.environ.update({"WINDOW_TESTS": was_[1]} if was_[1] is not None else {})
+check(got_ == [None, [], None], ("a screen that is large enough, and nobody sits there", got_))
 screen = own_screen.before("1300x1700"); left = "no screen for it" if screen is None else ""
 if not left:
     r = subprocess.run(screen + [sys.executable, os.path.join(ROOT, "tests", "window_engine.py")], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
