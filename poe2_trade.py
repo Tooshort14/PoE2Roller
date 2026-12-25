@@ -540,7 +540,7 @@ class TradeClient:
         return res.get("total", len(ids)), out
 
     def search(self, query, league):
-        """(total listings, the ids of the first 100, the search's own id for fetch)"""
+        """(total listings, the ids of the first 50: the site gives no more, the search's own id for fetch)"""
         res = self._req(f"{TRADE_API}/search/poe2/{urllib.parse.quote(league)}", query)
         ids = res.get("result") or []
         return res.get("total", len(ids)), ids, res.get("id", "")
