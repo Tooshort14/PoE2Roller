@@ -320,7 +320,7 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   route is worked out on those bases = card L, `R["lowil"]`), magic base with the hardest stat (card D). The value
   the lookup fills in is kept in setting g_base_auto so it is refreshed, never treated as typed.
   `_g_best_key` = cheapest of A/D/L (essence card excluded: it may accept a lower tier); picked first, marked.
-- Careful with the trade site: a diagnostic that ran ~15 searches got the IP rate-limited for several minutes.
+- Careful with the trade site: about 30 requests in 5 minutes lock the address out (see "The trade site's hidden limit").
   The app makes at most 4 searches per Find routes.
 - Picker: base menu picks on press; the stat table now needs press+release on the same row (was a click-through).
   `_keeps` keeps Well/essence stats on a base change. Tooltips don't show when something covers their widget.
@@ -345,7 +345,18 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   gloves attack speed (even weights) as the listing-bias control. After: bow ~104 Div vs 113 market. Common rares
   (rings, boots, wands) still cost far more to craft than they sell for: drops flood those markets.
 - Trade site limits seen 2026-12-19 (X-Rate-Limit-Ip): search 5/10s, 15/60s, 30/300s, 600/6h; penalties 60s, 300s,
-  1800s, 3600s. Fetch has its own tighter limits.
+  1800s, 3600s. Fetch: 12/4s, 16/12s, 50/300s, 1000/6h. There is a tighter one that no header shows: the next heading.
+
+### The trade site's hidden limit (found 25 Dec 2026 on the owner's PC)
+About 30 requests within 5 minutes, searches and fetches together, counted per internet address: then every request gets 429 with only "Retry-After: 600", so 10
+minutes of nothing (his browser too). The X-Rate-Limit counters are at half of their limits then.
+- Seen: request 31 after 122 s, 30 after 73 s, 31 after 144 s (whatever the pace: once with 24 s between searches). The two lockouts of 19 Dec came earlier, but he was
+  awake and his browser counts, too. With the brake: 32 in 6 minutes, then 49 in 12 minutes, no lockout. Ruled out on the way: so many a minute, so many searches.
+- `poe2_trade.Brake`: 26 in 300 s, the worst case of Cloudflare's way of counting (the window before counts for the part still in reach). One for the whole app
+  (`BRAKE`), whatever client a page makes. 26 at once, a break of about 4.5 minutes, then one every 11 s. After a restart it starts from nothing.
+- `TradeClient.patience` 90 s: a price check of one item says "try again in 4 minutes". `patient(stop)`: a long list waits (Upgrades, Build crafter, Net worth) until
+  stop() says so. The sidebar shows "Trade site: waits 4 min 10 s" on every page.
+- So requests are the scarce thing: `listings()` takes 2 (ten sellers, each once: `one_per_seller`) instead of 3. My shop with 100 items takes 11 plus 2 for each comparison.
 
 ### Roll weight calibration, second pass (2026-12-20)
 12 more stats measured (4 paced rounds, 52 searches, no limit hit). Method changed: compare each top tier with the next
@@ -1023,9 +1034,16 @@ How it works: `poe2_upgrades.py` is the logic, `_up_*` in poe2_roller.py the pag
 - What to go for: a good rare, not a perfect one (GOOD_TIER 3, GOOD_MODS 5, middle rolls). A goal he hasn't reached counts like 25% more damage or survivability (GOAL).
   The base: the guide's if he can wear it, else the best one by the engine for weapons and plain jewellery (never for wands, staves, sceptres: their base gives a skill).
 - Trade without a login: the site refuses every weighted sum ("Query is too complex. ... Logging in will increase this limit."), even with one stat (path-of-assistant,
-  pull request 43, measured 22 Dec 2026; the same in poe2brain's source; Exiled Exchange 2's help page says totals count a lot, too). So `search()` asks for three
-  of the best stats (a "count" group) and the needs. More than the 20 it can try: `offers()` asks for four, then five, so a higher price finds better ones; fewer: for
-  two, then one. The items with most stats are tried first, the cheapest of them first; in a simpler way when it's too complex. The engine decides which is best. The weighted sum (`best_first()`) is the link "Open the whole list": in the browser, logged in.
+  pull request 43, measured 22 Dec 2026; the same in poe2brain's source; Exiled Exchange 2's help page says totals count a lot, too). So `search()` asks for so many
+  of the best stats (a "count" group) and the needs; the engine decides which item is best. The weighted sum (`best_first()`) is the link "Open the whole list": in
+  the browser, logged in.
+- `offers()`, 3 requests for most places (one search, twice ten items): four of the good stats first, five when there are more than 300 of those, three, two, one when
+  there are under ten. From the real site, 25 Dec 2026, nine places of the Titan example, up to 5 Divine: 13 to 107 items with four, 0 with five every time, and of the
+  hundred items tried, the best twelve of each place always had four, never three (it used to fill up with those: 5 to 7 requests). More than 20: the ten cheapest
+  and the ten dearest it got: the best body armour, boots and second ring were among the dear ones, "most for its price" among the cheap ones.
+- Fewer than 20 with all needs: one more search without the needs that attribute passives can give (2 requests).
+- Places wait in line (`up_line`); a change of the build or a wish drops the line. Nothing fits: the best three with what each would cost him.
+- "not all counted": lines of an item, its base's included, that Path of Building can't calculate, and the ones he would lose ("Breaks 249 Armour on Hit").
 - Craft price: all five stats at a good tier on one item cost 1,000 Divine and more in the planner and take it 2 to 3 minutes. So: everything it has to keep and any 1, 2 ...
   of the stats to go for, starting with the fewest that bring 40% of the gain (`easiest`), on the highest item level he can use (cheaper than the lowest one that fits:
   the ring 7.7 instead of 27 Divine).
@@ -1047,4 +1065,7 @@ Found and fixed on the way:
   Afterwards 1,000 random places (Smith, Kalandra's Touch, increased attributes): what the page asks for was always enough and never a point too much.
 - A campaign reward of two lines lost the second one (`carry_over`; XML readers turn a line break in an attribute into a space: `tree()`).
 
-Not tried yet: the real trade site (not reachable from the workspace; the browser pane gets a bot check there), a character really imported from the game, and Windows.
+Tried on the owner's PC on 25 Dec 2026 (Windows 11, Python 3.14, a copy of its own): the launcher fetches lupa by itself, nine places in 6 s with the same numbers as here, 126
+real items read (armour, speed, crit and damage equal the site's own numbers on every one), the file dialog, a new save noticed within seconds, the "Open" link finds the
+item at its seller, the craft with real white bases (ring 26 s, belt 130 s: it shows how far it is). Not tried: a character really imported from the game (needs his login),
+the "Open the whole list" link (needs a login on the trade site), 125% and 150% on Windows.

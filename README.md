@@ -86,8 +86,8 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
   each line on your gear is worth to you, and which stats to look for on a new one.
 - **Upgrades**: load the build you follow and your own character (the file Path of Building 2 saves after an import from the game). It says which
   piece of gear to replace next and which stats to go for, and never forgets what your build has to have: the last 6 Strength for a gem, capped
-  resistances, Spirit. Want 82% fire resistance? Set your own goals. One click tries items from the trade site on your build, another prices the
-  craft, and two bars show how far it still is to the guide (all estimates).
+  resistances, Spirit. Want 82% fire resistance? Set your own goals. One click tries items from the trade site on your build (the site only allows so many questions in
+  five minutes: the app waits and goes on by itself), another prices the craft, and two bars show how far it still is to the guide (all estimates).
 - **Prices**: what anything is worth: currency, omens, essences and runes from poe.ninja, uniques and rares from
   the trade site (with how many different sellers the price comes from, rough under 3, and a warning when the
   cheapest look price-fixed), shown at the mouse. **3-to-1 that pays today** lists which swaps on the Forgemaster's Bench
