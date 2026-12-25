@@ -35,9 +35,8 @@ def relaxed(query, need):
     q = copy.deepcopy(query)
     singles, others = _stats_of(q)
     filters = [dict(f) for f in singles]
-    for g in others:                       # an either-id group counts as one stat: keep its first id
-        if g.get("filters"):
-            filters.append(dict(g["filters"][0]))
+    for g in others:                       # a stat the site has twice with the same words: an item has one of the two, so it counts once
+        filters += [dict(f) for f in g.get("filters") or []]
     q["query"]["stats"] = [{"type": "count", "value": {"min": need}, "filters": filters}]
     return q
 

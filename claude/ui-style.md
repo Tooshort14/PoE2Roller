@@ -88,7 +88,8 @@ Start / Pause / Stop sit in one row, equal width, Start on the left. Button text
 
 `fit_window`, `Tooltip` (dark popup, gold 1 px border, wraps at 330 px, 350 ms delay),
 `InfoIcon` (17 px round "i", MUTED, turns gold on hover, click shows tooltip),
-`tipped(parent, cls, tip, **kw)` (widget + info icon), `ScrollFrame`, `App._card`, `App._stat`,
+`tipped(parent, cls, tip, **kw)` (widget + info icon), `ScrollFrame`, `ItemCell` (an item in a list: name, small marks
+beside it, notes under it; keeps to its column's width, so nothing is cut off), `App._card`, `App._stat`,
 `App._tab` (new scrolling tab), `App._textbox`, `App._log`.
 
 ## Wording style

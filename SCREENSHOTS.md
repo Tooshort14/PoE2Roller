@@ -1,6 +1,6 @@
 # Rolls of Exile in pictures
 
-Your crafting buddy for Path of Exile 2, version 0.21. The items and prices in the pictures are examples. All odds and costs are estimates.
+Your crafting buddy for Path of Exile 2, version 0.23. The items and prices in the pictures are examples. All odds and costs are estimates.
 
 [Download the newest version](https://github.com/Tooshort14/RollsOfExile/releases/latest) · Free to download and free to use
 
@@ -21,6 +21,14 @@ Your crafting buddy for Path of Exile 2, version 0.21. The items and prices in t
 **Build.** Paste your Path of Building 2 code and copy an item: how much damage and survivability you would gain or lose, what each line on your gear gives you, and what to look for next.
 
 ![Build page: a copied ring against the two rings of the build, and the worth of each line on the boots](docs/screenshots/safe_build.png)
+
+**Upgrades.** Load the build you follow and your own character: it says what to replace next, what to look for, and what the new item has to keep.
+
+![Upgrades page: nine places in order, what to go for on each and what it has to keep](docs/screenshots/safe_upgrades.png)
+
+One click tries what's for sale on your build. The arrow beside an item shows which stats bring the plus or the minus.
+
+![Items for sale with the damage and survivability each would bring, one of them opened up stat by stat](docs/screenshots/safe_upgrades_sale.png)
 
 **Stash sweep.** Copy the items of a tab one by one. One search then lights up the ones worth keeping, and the best ones to craft on are listed.
 

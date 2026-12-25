@@ -173,6 +173,13 @@ ev = threading.Event(); e.load(SETS, lambda r, err: (box.__setitem__("r", (r, er
 a, err = ask(e.pick_skill, 1); check(a["set"] == 2 and "Weapon 1" in a["slots"] and "Weapon 2" not in a["slots"], ("the other set's hand", a["set"], sorted(a["slots"])))
 loaded(BOTH, {}); ask(e.pick_skill, 2)
 a, err = ask(e.ask, "item", {"text": stick(150)}); check([x["old"] for x in a["places"] if x["slot"] == "Weapon 1"] == [""], "nothing is worn in that one")
+# the skill he picked last comes with the build: what's asked right after the load isn't answered for the build's main skill
+def first_(skill):
+    ev, got = threading.Event(), []; e.load(BOTH, lambda r, err: got.append((r, err)), {}, skill=skill); e.ask("item", {"text": stick(150)}, lambda r, err: (got.append((r, err)), ev.set())); check(ev.wait(90), "no answer"); check(not got[0][1] and not got[1][1], got); return got[0][0], got[1][0]
+main_, one = first_(""); two_, other = first_("Spark (2)"); three_, odd_ = first_("Nobody has it")
+check("picked" not in main_ and "picked" not in three_ and one["now"] == main_["now"] == two_["now"] == three_["now"] == odd_["now"], "the build's own numbers stay those of its main skill: they are compared with its code")
+check(two_["picked"]["label"] == "Spark (2)" and two_["picked"]["now"] == other["now"] != one["now"] and "Weapon 1" not in two_["picked"]["slots"], ("asked at once, answered for the picked one", EN.damage(other["now"]), EN.damage(one["now"])))
+e.close(); e.t.join(5) if hasattr(e, "t") else None; e = EN.Engine(); two_, other = first_("Spark (2)"); check(two_["picked"]["now"] == other["now"], "also when the engine has just been started")
 r = loaded(NEW.replace(' weaponSet="1"', ' useSecondWeaponSet="true"'), {}); check(r["set"] == 2, "an older code says it in other words")
 # the guide's numbers, once, for one skill; then the player's own build is there again
 loaded(OLD)
@@ -265,10 +272,10 @@ for when, q in (("starting", b""), ("working", json.dumps({"id": 1, "do": "load"
     check(code == 0 and "Error" not in said, (f"closed while {when}", code, said[-300:]))
 bad = EN.Engine([sys.executable, "-c", "import sys; sys.exit(3)"]); a, err = ask(bad.ask, "skills", {}); check(a is None and "stopped" in err, ("an engine that can't start says so", err))
 
-# ---- the real window, on a screen of its own (Linux with Xvfb)
-import shutil, subprocess
-left = "" if sys.platform.startswith("linux") and shutil.which("xvfb-run") else "no Xvfb"
+# ---- the real window, on a screen of its own (Linux with Xvfb, GitHub's Windows machine)
+import subprocess, own_screen
+screen = own_screen.before("1300x1700"); left = "no screen for it" if screen is None else ""
 if not left:
-    r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1300x1700x24", sys.executable, os.path.join(ROOT, "tests", "window_engine.py")], capture_output=True, text=True, timeout=240)
+    r = subprocess.run(screen + [sys.executable, os.path.join(ROOT, "tests", "window_engine.py")], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
     check(r.returncode == 0, ("the window", (r.stdout + r.stderr)[-1500:])); left = "" if "window ok" in r.stdout else r.stdout.strip()
 print(f"smoke_engine: {checks} checks OK" + (f" (without the window: {left})" if left else ""))

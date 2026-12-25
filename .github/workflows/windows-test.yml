@@ -1,0 +1,103 @@
+name: Windows test
+
+# Opens the app's windows on GitHub's own Windows machines and tries them there, so nobody has to lend a PC for it (the owner, 25 Dec 2026).
+# Runs only for the branch windows-test, never for main. It publishes no download: pictures and what the tests said are kept for a while as
+# "artifacts" of the run. It can't reach the game or the trade site: the windows get made-up items.
+on:
+  push:
+    branches: [windows-test]
+
+concurrency:
+  group: windows-test
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: utf-8
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  pages:                                     # the Build and Upgrades pages, with Windows text at 100, 125 and 150%
+    if: github.repository == 'Tooshort14/RollsOfExile'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        text: ["1", "1.25", "1.5"]
+    env:
+      TEXT_SIZE: ${{ matrix.text }}
+      SHOTS: ${{ github.workspace }}/results
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r requirements.txt pillow pywin32
+      - name: A screen as large as a player's
+        run: |
+          python -c "import win32api as w; d = w.EnumDisplaySettings(None, -1); print('was', d.PelsWidth, d.PelsHeight); d.PelsWidth, d.PelsHeight, d.Fields = 1920, 1080, 0x180000; print('answer', w.ChangeDisplaySettings(d, 0)); d = w.EnumDisplaySettings(None, -1); print('is', d.PelsWidth, d.PelsHeight)"
+      - name: Build page, Item check and the small window
+        shell: bash
+        run: timeout 280 python tests/window_engine.py
+      - name: Upgrades page, then started again
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/his"
+          POE2ROLLER_EDITION=safe timeout 400 python tests/window_upgrades.py "$RUNNER_TEMP/his"
+          POE2ROLLER_EDITION=full timeout 200 python tests/window_upgrades.py "$RUNNER_TEMP/his" again
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures-${{ matrix.text }}
+          path: results
+      - name: The same pictures in the log, where the download can't be reached
+        if: ${{ !cancelled() }}
+        shell: python
+        run: |
+          import base64, glob, io, os
+          from PIL import Image
+          for path in sorted(glob.glob("results/*.png")):
+              box = io.BytesIO(); Image.open(path).convert("RGB").save(box, "JPEG", quality=70); text = base64.b64encode(box.getvalue()).decode()
+              print("PICTURE", os.path.basename(path)); print("\n".join("|" + text[i:i + 4000] for i in range(0, len(text), 4000))); print("END")
+
+  bench:                                     # the Full edition with a real mouse, keys and clipboard; a second program plays the game
+    if: github.repository == 'Tooshort14/RollsOfExile'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      WINDOW_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r requirements.txt pillow pywin32
+      - name: A screen as large as a player's
+        run: |
+          python -c "import win32api as w; d = w.EnumDisplaySettings(None, -1); d.PelsWidth, d.PelsHeight, d.Fields = 1920, 1080, 0x180000; print('answer', w.ChangeDisplaySettings(d, 0))"
+      - name: Read items at the Forgemaster's Bench
+        shell: bash
+        run: timeout 600 python tests/window_bench.py
+
+  tests:                                     # every test, and the pages on small screens
+    if: github.repository == 'Tooshort14/RollsOfExile'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r requirements.txt pillow pywin32
+      - name: A screen as large as a player's
+        run: |
+          python -c "import win32api as w; d = w.EnumDisplaySettings(None, -1); print('was', d.PelsWidth, d.PelsHeight); d.PelsWidth, d.PelsHeight, d.Fields = 1920, 1080, 0x180000; print('answer', w.ChangeDisplaySettings(d, 0)); d = w.EnumDisplaySettings(None, -1); print('is', d.PelsWidth, d.PelsHeight)"
+      - name: Windows on small screens and with larger text
+        shell: bash
+        run: timeout 600 python tests/smoke_window.py
+      - name: Every test
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python tests/run_all.py

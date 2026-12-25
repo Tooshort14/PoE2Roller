@@ -5,13 +5,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("POE2ROLLER_EDITION", "safe")
 sys.path.insert(0, ROOT); sys.dont_write_bytecode = True
 def check(ok, what):
-    if not ok:
-        print("FAILED:", what); os._exit(1)
+    if not ok:                                                     # it may have run on a machine far away: all there is to know
+        now = {k: getattr(a, k, None) for k in ("up_state", "up_sel", "why_open", "up_after", "up_trading", "up_line", "en_label")} if "a" in globals() else ""
+        log = open(m.ERROR_LOG, encoding="utf-8").read()[-1500:] if "m" in globals() and os.path.exists(m.ERROR_LOG) else "no errors"
+        print("LAST:", *(told[-14:] if "told" in globals() else ()), sep="\n   ")
+        print(f"FAILED at line {sys._getframe(1).f_lineno} (from {sys._getframe(1).f_back.f_lineno if sys._getframe(1).f_back else 0}):", what, "\nNOW:", now, a.vars["up_keep"].get() if now else "", "\nLOG:", log, flush=True); os._exit(1)
 import urllib.request
 def no_net(*a, **k): raise OSError("no network in the tests")
 urllib.request.urlopen = no_net
 import poe2_build as BD, poe2_engine as EN, poe2_trade as TR, poe2_upgrades as U
 import poe2_roller as m
+import own_screen
+from own_screen import cut_off, larger_text, shot, size
 DIR, AGAIN = sys.argv[1], len(sys.argv) > 2
 m.DATA_DIR = DIR; m.CONFIG_FILE = os.path.join(DIR, "c.json"); m.ERROR_LOG = os.path.join(DIR, "errors.log")
 
@@ -55,19 +60,19 @@ class Route:                                                       # what the ro
     def per_item(self, n): return self.uses[n]
 goals_asked = []
 
-a = m.App(); a.geometry("1300x940+0+0")
-def until(done, s=90):
-    t = time.time()
-    while time.time() - t < s and not done():
-        a.update(); time.sleep(0.01)
-    return done()
+larger_text(m.tk); a = m.App(); size(a, 1300, 940)
+until = lambda done, s=90: own_screen.until(a, done, s)
 words = lambda w: " ".join([str(w.cget("text"))] if w.winfo_class() in ("Label", "TLabel", "TButton") else []) + " ".join(words(c) for c in w.winfo_children())
 def buttons(w): return ([w] if w.winfo_class() == "TButton" else []) + [b for c in w.winfo_children() for b in buttons(c)]
 def button(w, text): return next(b for b in buttons(w) if b.cget("text") == text)
 def label(w, text): return ([w] if w.winfo_class() == "Label" and str(w.cget("text")) == text else []) + [x for c in w.winfo_children() for x in label(c, text)]
-def click(w): w.event_generate("<Button-1>"); a.update()
+told = []                                                          # what happened last, for a check that fails far away
+def click(w):
+    said_, was = str(w.cget("text"))[:40], (a.vars["up_keep"].get(), sorted(map(str, a.why_open)))
+    own_screen.click(w); now = (a.vars["up_keep"].get(), sorted(map(str, a.why_open))); told.append(("click", said_, "changed" if now != was else "NOTHING", a.up_state)); a.update()
 def every(w): return [w] + [x for c in w.winfo_children() for x in every(c)]
 page = {p["text"]: i for i, p in enumerate(a.tabs._pages)}
+a.vars["up_keep"].trace_add("write", lambda *x: told.append(("up_keep", a.vars["up_keep"].get(), " < ".join(f"{f.name}:{f.lineno}" for f in reversed(__import__("traceback").extract_stack()[-7:-1])))))
 site = a.trade_client = Site(); a._trade_index = TR.StatIndex(STATS); a._league_now = lambda: "Test"
 def route(goal, pool, cls, **k):
     goals_asked.append([(n, len(w)) for n, w in goal.groups]); k["progress"](1, 2); time.sleep(0.4); return {"cheapest": Route()}
@@ -91,7 +96,7 @@ if AGAIN:                                                          # the app was
     st = a._up_stage(); st.code = ""; a._up_changed(); check(done() and a.up_guide is None and a.up_rows["Ring 1"]["guide"]["name"] == "Guide Loop", a.up_state)
     check("no numbers" in a.up_gnote.cget("text") and "nothing to compare" in a.up_pnote.cget("text"), (a.up_gnote.cget("text"), a.up_pnote.cget("text")))
     check(not os.path.exists(m.ERROR_LOG), open(m.ERROR_LOG).read()[-900:] if os.path.exists(m.ERROR_LOG) else "")
-    a._close(); print("window ok"); os._exit(0)
+    a._close(); print("window ok", flush=True); os._exit(0)
 
 # ---- nothing loaded, then only a guide
 v["chaos_per_div"].set("20"); v["ex_per_chaos"].set("10"); v["orb_prices"].set(json.dumps({"exalted orb": 0.005, "chaos orb": 0.05})); v["prices_when"].set(str(time.time()))
@@ -110,6 +115,7 @@ check(done(), (a.up_state, a.up_status.cget("text")))
 check(set(a.up_rows) == {"Boots", "Amulet", "Ring 1", "Belt"} and a.build.level == 80 and a.pb.level == 95, "his gear, next to the guide's")
 check(a.up_guide["label"] == "Spark" and 0 < float(a.up_bars["Damage"][1].cget("text").rstrip("%")) < 100, a.up_bars["Damage"][1].cget("text"))
 check(until(lambda: a.up_skill.get().startswith("Spark   ·")), "every skill's damage comes afterwards")
+shot(a, "upgrades")
 a._up_pick("Ring 1"); a.update()
 check("6 Intelligence" in words(a.up_list) and "You have exactly 137, and 6 of it comes from this item" in words(a.up_box) and "at least +6 to Intelligence" in words(a.up_box), words(a.up_box))
 check("The guide wears Guide Loop here" in words(a.up_box) and "6 Intelligence short" in words(a.up_box), "the guide's own ring would break his build")
@@ -168,6 +174,13 @@ keep = {k: v[k].get() for k in ("prices_when", "orb_prices")}
 v["prices_when"].set(""); v["orb_prices"].set("{}"); n = len(site.asked); check("There are no prices yet and poe.ninja doesn't answer" in find() and len(site.asked) == n, ("the rates the app came with aren't prices", a.up_sale_note.cget("text")))
 v["orb_prices"].set(keep["orb_prices"]); check("Counted with old prices" in find(), a.up_sale_note.cget("text"))
 
+# ---- nothing is cut off: with a long name and all that can stand beside it, a price in Exalted Orbs, and the smallest window
+site.answer = [entry(80, "Pandemonium Spiral", "+70 to maximum Life", *FIT, "20% increased Lightning Damage", "Nobody has seen this line before", cur="exalted", who="L"), *SALE]; site.answer[0]["item"]["corrupted"] = True; find()
+for wide in (1300, 1240):
+    size(a, wide, 940); said = words(a.up_sale_box); check(all(x in said for x in ("Pandemonium Spiral", "most for its price", "corrupted", "not all counted", "Fix: switch 2 attribute passives")), said); shot(a, f"upgrades_long_{wide}", a.up_sale_box)
+    check(not any(cut_off(x) for x in (a.up_sale_box, a.up_list, a.up_box, a.up_craft_box)), (f"cut off in a window {wide} wide", [cut_off(x) for x in (a.up_sale_box, a.up_list, a.up_box, a.up_craft_box)]))
+size(a, 1300, 940); site.answer = None; find()
+
 # ---- the arrow: which stats bring that, and one he doesn't want to lose
 def arrows(w): return ([w] if w.winfo_class() == "Label" and str(w.cget("text")) in ("▸", "▾") else []) + [x for c in w.winfo_children() for x in arrows(c)]
 shut = lambda w: "".join(str(x.cget("text")) for x in arrows(w))
@@ -175,6 +188,7 @@ said = words(a.up_sale_box); check(shut(a.up_sale_box) == "▸" * 3 and "CHANGED
 click(arrows(a.up_sale_box)[0]); check(until(lambda: "CHANGED" in words(a.up_sale_box)), words(a.up_sale_box)); said = words(a.up_sale_box)
 check(shut(a.up_sale_box) == "▾▸▸" and all(x in said for x in ("NEW", "40% increased Lightning Damage", "Adds 5 to 50 Lightning damage to Spells", "+40 → +60 to maximum Life", "+25% → +20% to Cold Resistance", "YOUR NUMBERS", "a second", "Each stat is counted on its own", f"{a.up_all['now']['TotalEHP']:,.0f} → "))
       and "GONE" not in said and "Keep it" not in said, ("the first one, the only one that is open", said))
+shot(a, "upgrades_arrow", a.up_sale_box)
 gain = next(r for r in a.up_found[("Ring 1", "rare")]["rows"] if r["name"] == "Good Loop"); got = next(x for k, x in a.why_got.items() if k[3] == gain["text"])
 check(abs(got["damage"] - gain["damage"]) < 1e-6 and abs(got["survivability"] - gain["survivability"]) < 1e-6, ("the same numbers as in the row", got["damage"], gain["damage"]))
 click(arrows(a.up_sale_box)[2]); check(until(lambda: "GONE" in words(a.up_sale_box)) and "2 attribute passives: Dexterity → Intelligence" in words(a.up_sale_box) and "+6 to Intelligence" in words(a.up_sale_box).split("GONE")[1], ("the one that needs passives", words(a.up_sale_box)))
@@ -183,10 +197,14 @@ click(arrows(a.up_sale_box)[0]); check("CHANGED" in words(a.up_sale_box) and len
 todo = U.order(list(a.up_rows.values()))[0]; was = a.up_sel; check(shut(a.up_list) == "▸" * len(todo) and "or its arrow" in a.up_rest.cget("text"), (shut(a.up_list), len(todo)))
 for i, row in enumerate(todo):
     click(arrows(a.up_list)[i]); check(until(lambda: "YOUR NUMBERS" in words(a.up_list)) and a.up_sel == was, ("the arrow doesn't pick the place", row["slot"], words(a.up_list))); his = row["guide"] and row["guide"].get("score") is not None
+    if not i: shot(a, "upgrades_next", a.up_list)
+    for wide in (1240, 1300) if i < 2 else ():
+        size(a, wide, 940); check("YOUR NUMBERS" in words(a.up_list) and not cut_off(a.up_list), (f"cut off in a window {wide} wide", cut_off(a.up_list)))
     got = next(x for k, x in a.why_got.items() if k[2:5] == (row["slot"], row["text"], True)); one = m.WY.with_passives(got, "", row["new"]) if row.get("fix") else got; d, s = EN.verdict(a.up_all["now"], row["new"])
     check(abs(one["damage"] - d) < 1e-6 and abs(one["survivability"] - s) < 1e-6 and "An example of a good one, with middle rolls." in words(a.up_list), ("what the list says for a good rare", row["slot"], one["damage"], d)); click(arrows(a.up_list)[i]); check("YOUR NUMBERS" not in words(a.up_list), "closed")
 site.answer = [entry(1, "Thin Loop", *FIT, "Adds 5 to 50 Lightning damage to Spells", "40% increased Lightning Damage")]; find(); click(arrows(a.up_sale_box)[0]); check(until(lambda: "GONE" in words(a.up_sale_box)) and "+40 to maximum Life" in words(a.up_sale_box).split("GONE")[1], words(a.up_sale_box))
-click(arrows(a.up_list)[0]); check(until(lambda: "YOUR NUMBERS" in words(a.up_list)), ""); n = len(site.asked); places = len(arrows(a.up_list)); button(a.up_sale_box, "Keep it").invoke(); a.update()
+shot(a, "upgrades_keep", a.up_sale_box)
+click(arrows(a.up_list)[0]); check(until(lambda: "YOUR NUMBERS" in words(a.up_list)), ""); n = len(site.asked); places = len(arrows(a.up_list)); button(a.up_sale_box, "Keep it").invoke(); a.update_idletasks()
 check(json.loads(v["up_keep"].get()) == {"Ring 1": ["+40 to maximum Life"]} == a.up_after, (v["up_keep"].get(), a.up_after))
 check(a.up_state != "done" and a.up_card.winfo_ismapped() and a.up_sale.winfo_ismapped() and len(arrows(a.up_list)) == places and "Good as it is" in words(a.up_list) and str(a.up_find_btn.cget("state")) == str(a.up_craft_btn.cget("state")) == "disabled",
       ("while it works everything out again, what was there stays on the page", a.up_state, len(arrows(a.up_list)), places, words(a.up_list)))
@@ -242,7 +260,7 @@ a.up_lean, a.trade_client = 0, Strict(); n = len(site.asked); check("Good Loop" 
 a.up_lean, a.trade_client, site.answer = 0, site, None
 class Slow(Site):                                                   # he changes his mind while the site is thinking
     def look(self, q): time.sleep(0.6); return []
-a.trade_client = Slow(); a._up_find(); a.update(); a._up_set_weight("damage"); check(until(lambda: not a.up_trading) and done() and "Asking" not in a.up_sale_note.cget("text"), a.up_sale_note.cget("text")); a._up_set_weight("both"); check(done(), "")
+a.trade_client = Slow(); a._up_find(); a.update_idletasks(); a._up_set_weight("damage"); check(until(lambda: not a.up_trading) and done() and "Asking" not in a.up_sale_note.cget("text"), a.up_sale_note.cget("text")); a._up_set_weight("both"); check(done(), "")
 class Tired(Site):                                                  # the last search is one too many: what was found before counts
     def look(self, q):
         if "pseudo.pseudo_total_intelligence" not in json.dumps(q): raise TR.RateLimited("later")
@@ -393,4 +411,4 @@ a.tabs.select(page["Upgrades"]); check(done(), ""); a._up_mine(BD.encode(OWN)); 
 a._up_got("Ring 1", U.listing_text(SALE[0]["item"])); check(done(), ""); a._save_config(quiet=True)
 check(not os.path.exists(m.ERROR_LOG), open(m.ERROR_LOG).read()[-900:] if os.path.exists(m.ERROR_LOG) else "")
 a._close(); time.sleep(0.5); check(a.en.p is None, "the engine ends with the app")
-print("window ok"); os._exit(0)
+print("window ok", flush=True); os._exit(0)

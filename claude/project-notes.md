@@ -255,6 +255,8 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   late server answers, counts) pushed 2026-12-23 on the owner's go, after the runs with real orbs and omens.
   0.20.1 (non-Latin keyboards; keys on Shift or Shift + Ctrl; clearer messages) pushed 2026-12-23 on the owner's go, after runs with 10
   Chaos Orbs.
+  0.23.0 (Upgrades page with the arrow and Keep it; right price questions for speed, accuracy and items copied without details; full cells that
+  looked empty) pushed 2026-12-25 on the owner's go, after tries in real windows on GitHub's Windows machine.
   0.14.0 (step-by-step Craft planner: desecration, Forgemarks, Bloodmarks, Arcane Flux, upgrades, live base prices,
   faster Find routes) released 2026-12-19 on the owner's go.
 - 2026-12-17 evening, after v0.11.0 (not pushed): **My shop** page (Trade & Maps, `poe2_shop.py`, test
@@ -1012,14 +1014,26 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 - **Ctrl+Alt+C can be taken** (found in that test): Claude's desktop app had it as a system-wide shortcut, so the game never got it and no item could be read. Ctrl+C
   gives the same text, also with Shift down. `KY.copy_taken` asks Windows (RegisterHotKey, nothing is pressed); `_plain` then copies with Ctrl+C and says so once;
   when Windows doesn't know (a program with a keyboard hook), the second try of a copy uses the other keys and it's remembered. Safe: the helper hears Ctrl+C too
-  when the other one is taken. A quick scan of cells has one try only: a hook that swallows the keys isn't noticed there.
+  when the other one is taken. A scan of many cells: see "Full cells that look empty" below.
+
+## Full cells that look empty (25 Dec 2026, a player's report; in 0.23.0)
+The Forgemaster's Bench found no items in a full inventory. What it was on his PC isn't known (asked for on Discord); three causes were found in the code and fixed for every
+run over many cells (Bench, Stash scanner, Waystone roller, Transmute & Augment):
+- **Nothing brought the game to the front.** Reading never clicks, so a player who pressed the button and then only waited had the app in front, and the copy keys went there.
+  `_game_first` does it now before every run and every "test read" (Windows; a minimised game is restored, a maximised one stays; a folder window with the game's name isn't it).
+- **One short try for each cell.** When something had Ctrl+Alt+C for itself without Windows knowing, or the game was slow, all of them looked empty. Now the first ten empty
+  cells (`DOUBT`) of a run that hasn't read anything yet get a longer look with the other keys. Then it checks which of the two it was: Ctrl+C from then on, or a longer wait
+  for every cell (`cfg["late"]`, also in the swapping run after it).
+- **The text only said "look empty".** Now also: the game in front, a skill of his on Ctrl, a language without word list, and in the log a game started as administrator.
+Tests: smoke_bench_runs, smoke_route, and tests/window_bench.py with a real mouse, keys and clipboard on GitHub's Windows machine, where a second program plays the game.
+Not tried in the game.
 
 ## Words from other players (24 Dec 2026, 0.21.1)
 Whispers, seller names and item titles come from strangers. They are data, never part of a program: `poe2_alerts.ps_text` hands them to PowerShell as base64
 (it also ends a text at curly quotes, so doubling ' wasn't enough: 0.10.0 to 0.21.0), `mac_note` gives them to osascript as arguments, and Discord messages go
 out with `allowed_mentions` empty. `tests/smoke_v010.py` checks it, with the real PowerShell when it runs on Windows (the release build does).
 
-## Upgrades page (24-25 Dec 2026, owner's idea; built, not pushed yet)
+## Upgrades page (24-25 Dec 2026, owner's idea; in 0.23.0)
 
 Owner: load the guide's PoB and the player's own character, say what to upgrade and which stats to go for, never lose a stat the build has to have (his
 example: a ring's 6 Strength), use the same information for trade searches, and let the player price the craft of the suggested item.
@@ -1130,6 +1144,16 @@ Item check, one line with the three biggest in the small window in the game); Ke
   real ones without a wrong number.
 - Older ones it came across, fixed, too: a skill of the second weapon set couldn't be picked with a guide loaded (its list of skills is empty after a second load until it is looked
   at); a two-handed weapon in the second set; a bow's quiver counted with a one-handed weapon (`tried` takes out what has to go, `gone_with` asks Path of Building's window rule).
+
+Texts that were cut off (25 Dec 2026, seen in a picture just before the release): the notes and marks of an item for sale had a fixed width, and a price like "100 ex (≈ 0.5 div)"
+leaves less than that. `ItemCell` goes by the column's real width. tests/window_upgrades.py now looks for cut-off texts itself (`cut`), in a window 1300 and 1240 wide.
+
+**Windows without the owner's PC** (25 Dec 2026, his wish): push to the branch `windows-test` and GitHub's own Windows machines open the Build and
+Upgrades pages in real windows with Windows text at 100, 125 and 150% and run every test (.github/workflows/windows-test.yml). Pictures are "artifacts" of the run, `gh api` gets them.
+The same pictures are in the job's log as text (base64), for a workspace that can't reach the download. Nothing is published. In the tests real windows open on Windows only
+where WINDOW_TESTS is set (tests/own_screen.py), as in the release build. It can't reach the game or the trade site; tests/window_bench.py has a stand-in for the game's window.
+Trap: Tk drops a click on a widget that was only just made, without a word (`own_screen.click` waits until it's on the screen).
+Found with it on the first day: the letter for the little arrow is tiny on Windows (`triangle` draws it), and with text at 125% the menu's last page was cut off (`SideNav` measures now).
 
 Which builds gain from more than 75% (24 Dec 2026, from the data of Path of Building 0.27.0 and the app's mod data): Smith of Kitava (Forged in Flame: modifiers to maximum fire
 resistance also count for cold and lightning) and Acolyte of Chayula (+10% to maximum chaos resistance); anybody with a shield, jewels or the passives in

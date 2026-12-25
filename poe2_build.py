@@ -7,6 +7,8 @@ import re
 import xml.etree.ElementTree as ET
 import zlib
 
+from poe2_trade import WEAPON_CLASSES
+
 SLOT_FOR_CLASS = {"Boots": ["Boots"], "Gloves": ["Gloves"], "Helmets": ["Helmet"], "Body Armours": ["Body Armour"],
                   "Belts": ["Belt"], "Amulets": ["Amulet"], "Rings": ["Ring 1", "Ring 2"],
                   "Shields": ["Weapon 2"], "Tower Shields": ["Weapon 2"], "Crest Shields": ["Weapon 2"],
@@ -85,7 +87,7 @@ class Build:
 
     def slots_for(self, item_class):
         return [s for s in SLOT_FOR_CLASS.get(item_class, []) if s in self.slots] or (
-            ["Weapon 1"] if "Weapon 1" in self.slots and item_class not in SLOT_FOR_CLASS else [])
+            ["Weapon 1"] if "Weapon 1" in self.slots and item_class in WEAPON_CLASSES else [])
 
 
 def _stats(lines):

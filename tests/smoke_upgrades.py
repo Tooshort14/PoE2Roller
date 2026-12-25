@@ -196,6 +196,17 @@ check(asks({"Str": 6, "Cold": 16}, locks=["+20% to Cold Resistance"]) == [("pseu
 own_ = TR.StatIndex({"entries": [{"id": i, "text": t, "type": "explicit"} for i, t in (("explicit.life", "# to maximum Life"), ("explicit.armour", "#% increased Armour"), ("explicit.armour_local", "#% increased Armour (Local)"), ("explicit.crit1", "#% increased Critical Hit Chance"), ("explicit.crit2", "#% increased Critical Hit Chance"))]})
 def kept_(cls, line): q = [U.search(dict(row, cls=cls, needs={}, good=["+90 to maximum Life"]), own_, 90, locks=[line], enough=1), U.best_first(dict(row, cls=cls, needs={}, weights=[("+90 to maximum Life", 1.0)]), own_, 90, locks=[line])]; return [x["query"]["stats"][1:] for x in q]
 for cls, sid in (("Body Armours", "explicit.armour_local"), ("Amulets", "explicit.armour")): check(all(g == [{"type": "and", "filters": [{"id": sid, "disabled": False, "value": {"min": 81}}]}] for g in kept_(cls, "81% increased Armour")), (cls, kept_(cls, "81% increased Armour")))
+# a kept line that the site has in other words: "25% reduced Attribute Requirements" is -25 of "increased" there (its own items say so, 25 Dec 2026), and two bolts stand under one
+odd_ = TR.StatIndex({"entries": [{"id": i, "text": t, "type": "explicit"} for i, t in (("explicit.life", "# to maximum Life"), ("explicit.req", "#% increased Attribute Requirements"), ("explicit.bolt", "Loads an additional bolt"), ("explicit.uses", "Grenade Skills have +# Cooldown Use"),
+                     ("explicit.freeze", "#% reduced Freeze Duration on you"))]})
+def odd_kept(cls, line): return [q["query"]["stats"][1:] for q in (U.search(dict(row, cls=cls, needs={}, good=["+90 to maximum Life"]), odd_, 90, locks=[line], enough=1), U.best_first(dict(row, cls=cls, needs={}, weights=[("+90 to maximum Life", 1.0)]), odd_, 90, locks=[line]))]
+for cls, line, sid, value in (("Gloves", "15% reduced Attribute Requirements", "req", {"max": -15}), ("Bows", "15% increased Attribute Requirements", "req", {"min": 15}), ("Crossbows", "Loads 2 additional bolts", "bolt", {"min": 2}),
+                              ("Crossbows", "Grenade Skills have +2 Cooldown Uses", "uses", {"min": 2}), ("Boots", "38% reduced Freeze Duration on you", "freeze", {"min": 38})):
+    check(all(g == [{"type": "and", "filters": [{"id": "explicit." + sid, "disabled": False, "value": value}]}] for g in odd_kept(cls, line)), (line, odd_kept(cls, line)))
+fast_ = TR.StatIndex({"entries": [{"id": i, "text": t, "type": "explicit"} for i, t in (("explicit.life", "# to maximum Life"), ("explicit.speed", "#% increased Attack Speed"), ("explicit.speed_local", "#% increased Attack Speed (Local)"))]})
+for cls, sid in (("Gloves", "speed"), ("Quivers", "speed"), ("Rings", "speed"), ("Bows", "speed_local")):       # on gloves and quivers it's the character's
+    qs = [U.search(dict(row, cls=cls, needs={}, good=["8% increased Attack Speed"]), fast_, 90, locks=["5% increased Attack Speed"], enough=1), U.best_first(dict(row, cls=cls, needs={}, weights=[("+1% increased Attack Speed", 7.55)]), fast_, 90, locks=["5% increased Attack Speed"])]
+    check([[f["id"] for g in q["query"]["stats"] for f in g["filters"]] for q in qs] == [["explicit." + sid] * 2] * 2, (cls, "to go for, kept, and the whole list", [q["query"]["stats"] for q in qs]))
 check(all(g == [{"type": "count", "value": {"min": 1}, "filters": [{"id": i, "disabled": False, "value": {"min": 50}} for i in ("explicit.crit1", "explicit.crit2")]}] for g in kept_("Wands", "50% increased Critical Hit Chance")), ("the site has two stats with these words: either will do", kept_("Wands", "50% increased Critical Hit Chance")))
 check(asks({"MaxFire": 1, "MaxCold": 2, "MaxLightning": 1, "Str": 6}) == [("explicit.maxall", 2), ("pseudo.pseudo_total_strength", 6)] and asks({"MaxFire": 3}) == [("explicit.maxfire", 3)], asks({"MaxFire": 1, "MaxCold": 2, "MaxLightning": 1, "Str": 6}))
 check([f["id"] for f in U.search(row, index, 90, leave_out={"Str"}, enough=1)["query"]["stats"][1]["filters"]][0] == "pseudo.pseudo_total_cold_resistance", "a need that comes from passives")
@@ -564,12 +575,12 @@ ask("load", {"xml": own}); one = [W.answer(ask, {"slot": s, "text": x["text"], "
 ask("load", {"xml": own})
 r = ask("raise", {"kind": "Fire"}); check(any(x["name"] == "Soul Core of Puhuarte" for x in r["sockets"]) and all(not x["line"].startswith("-") for x in r["sockets"] + r["passives"]) and ask("raise", {"kind": "Chaos"})["sockets"] == [], r)
 
-# ---- the page in the real window, in the Safe edition; then started again with what it saved, in the Full one (Linux with Xvfb)
-import shutil, subprocess
-left = "" if sys.platform.startswith("linux") and shutil.which("xvfb-run") else "no Xvfb"
+# ---- the page in the real window, in the Safe edition; then started again with what it saved, in the Full one (Linux with Xvfb, GitHub's Windows machine)
+import subprocess, own_screen
+screen = own_screen.before("1300x1000"); left = "no screen for it" if screen is None else ""
 folder = tempfile.mkdtemp()
 for edition, more in (("safe", []), ("full", ["again"])) if not left else ():
-    r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1300x1000x24", sys.executable, os.path.join(ROOT, "tests", "window_upgrades.py"), folder] + more, capture_output=True, text=True, timeout=400,
+    r = subprocess.run(screen + [sys.executable, os.path.join(ROOT, "tests", "window_upgrades.py"), folder] + more, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=400,
                        env=dict(os.environ, POE2ROLLER_EDITION=edition))
     check(r.returncode == 0, ("the window", edition, (r.stdout + r.stderr)[-1500:])); left = left or ("" if "window ok" in r.stdout else r.stdout.strip())
 print(f"smoke_upgrades: {checks} checks OK" + (f" (without the window: {left})" if left else ""))

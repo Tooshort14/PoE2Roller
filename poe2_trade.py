@@ -20,10 +20,18 @@ STATS_URL = "https://www.pathofexile.com/api/trade2/data/stats"
 SEARCH_URL = "https://www.pathofexile.com/trade2/search/poe2/{league}?q={q}"
 CACHE_DAYS = 7
 UA = "RollsOfExile (crafting helper; price check opens one search page)"
-LOCAL_CLASSES = {"Body Armours", "Boots", "Gloves", "Helmets", "Shields", "Tower Shields", "Crest Shields", "Targes",
-                 "Bucklers", "Foci", "Quivers"}   # + every weapon (Category Weapons): their own stats are "(Local)"
+# The site has some stats twice: "(Local)" is the item's own (a bow's attack speed), the other one the character's (attack speed on gloves).
+LOCAL_CLASSES = {"Body Armours", "Boots", "Gloves", "Helmets", "Shields", "Tower Shields", "Crest Shields", "Targes", "Bucklers", "Foci"}
+WEAPON_CLASSES = {"Bows", "Claws", "Crossbows", "Daggers", "Flails", "One Hand Axes", "One Hand Maces", "One Hand Swords", "Quarterstaves", "Sceptres",
+                  "Spears", "Staves", "Talismans", "Traps", "Two Hand Axes", "Two Hand Maces", "Two Hand Swords", "Wands"}
+ARMOUR_OWN = re.compile(r"armour|evasion|energy shield|block chance", re.I)      # armour's own lines: not its attack speed or accuracy
 TYPE_FOR_FLAG = {"fractured": "fractured", "desecrated": "desecrated", "crafted": "crafted", "rune": "rune",
                  "implicit": "implicit", "enchant": "enchant"}
+
+
+def own_lines(cls):
+    """Which lines of this kind of item are its own for find_all(): "weapon", "armour" (its defences and block) or "" (none: jewellery, quivers, jewels)."""
+    return "weapon" if cls in WEAPON_CLASSES else "armour" if cls in LOCAL_CLASSES else ""
 
 
 def _norm(text):
@@ -79,8 +87,8 @@ class StatIndex:
             self.by.setdefault((e["type"], _norm(e["text"])), []).append(e)
 
     def find_all(self, line, kind="explicit", local=False):
-        """Every filter id that can stand for one mod line ([] if none). local: prefer a "(Local)" stat (weapon/
-        armour own stats). The live list has some texts twice with no "(Local)" mark (e.g. local and global
+        """Every filter id that can stand for one mod line ([] if none). local: what own_lines() says, or True: prefer
+        a "(Local)" stat. The live list has some texts twice with no "(Local)" mark (e.g. local and global
         "#% increased Critical Hit Chance"); then all of them come back and the search takes any one."""
         cands = self.by.get((kind, _norm(line))) or (self.by.get(("explicit", _norm(line))) if kind != "explicit"
                                                       else None)
@@ -88,8 +96,15 @@ class StatIndex:
             return []
         loc = [c for c in cands if c["text"].lower().endswith("(local)")]
         glob = [c for c in cands if c not in loc]
-        pick = (loc or glob) if local else (glob or loc)
+        pick = (loc or glob) if local and (local != "armour" or ARMOUR_OWN.search(line)) else (glob or loc)
         return [c["id"] for c in pick]
+
+    def other_words(self, line, kind="explicit", local=False):
+        """(ids, sign) for a line the site only has in other words: "15% reduced ..." is -15 of "#% increased ..." there (sign -1; its own items say so,
+        25 Dec 2026), "Loads 2 additional bolts" stands under "Loads an additional bolt". ([], 1): it doesn't have it."""
+        less = self.find_all(re.sub(r"\breduced\b", "increased", line, count=1), kind, local) if re.search(r"\breduced\b", line) else []
+        one = re.sub(r"\bUses\b", "Use", re.sub(r"\b\d+ additional (\w+)s\b", r"an additional \1", line))
+        return (less, -1) if less else (self.find_all(one, kind, local) if one != line else [], 1)
 
     def find(self, line, kind="explicit", local=False):
         """The first filter id for one mod line, or None."""
@@ -109,9 +124,10 @@ def line_value(line):
 
 def build_query(text, index, pct=90, category_weapon=False):
     """(query dict, used lines, skipped lines) for the copied item text. Each explicit mod becomes an "and"
-    filter with min = pct% of the rolled value (rounded down; for negative values no minimum)."""
+    filter with min = pct% of the rolled value (rounded down; for negative values no minimum). category_weapon:
+    it's a weapon, also when its kind isn't in WEAPON_CLASSES yet."""
     info = AX.parse_item(text)
-    local = category_weapon or info.get("item_class") in LOCAL_CLASSES
+    local = own_lines(info.get("item_class")) or ("weapon" if category_weapon else "")
     filters, either, used, skipped = [], [], [], []
     lines = []
     unique = (info.get("rarity") or "").lower() == "unique"
@@ -124,8 +140,11 @@ def build_query(text, index, pct=90, category_weapon=False):
         for b in info["other"]:
             kind = "implicit" if b["affix"].lower() == "implicit" else "explicit"
             lines += [(re.sub(r"\s*[—–-]\s*Unscalable Value$", "", l), kind) for l in b["lines"]]
-    else:
-        lines = [(l, "explicit") for l in _mod_lines(info)]
+    else:                                         # copied without details: the mark behind a line says what it is
+        for l in _mod_lines(info):
+            flag = (re.search(r"\(([a-z]+)\)\s*$", l.lower()) or ["", ""])[1]
+            if flag not in ("implicit", "rune", "enchant"):      # the base's own line and what's in the sockets aren't mods; enchantments come below
+                lines.append((re.sub(r"\s*\([a-z]+\)\s*$", "", l, flags=re.I) if flag in TYPE_FOR_FLAG else l, TYPE_FOR_FLAG.get(flag, "explicit")))
     have = {l for l, _k in lines}
     for raw in (text or "").replace("\r", "").split("\n"):        # enchantments (Vaal corruption and others)
         s = raw.strip()
@@ -227,8 +246,8 @@ def finished_query(cls, base, ilvl, target_lines, need, index, local):
     q, used, skipped = build_query(finished_item_text(cls, base, ilvl, lines), index, 100, local)
     if need < len(target_lines):
         flat = list(q["query"]["stats"][0]["filters"])
-        for g in q["query"]["stats"][1:]:
-            flat += g["filters"][:1]
+        for g in q["query"]["stats"][1:]:         # a stat the site has twice with the same words: an item has one of the two
+            flat += g["filters"]
         q["query"]["stats"] = [{"type": "count", "value": {"min": need}, "filters": flat}]
     q["query"].setdefault("filters", {})["type_filters"] = {"filters": {"rarity": {"option": "nonunique"}}}
     q["query"]["status"] = {"option": MARKET_STATUS}
