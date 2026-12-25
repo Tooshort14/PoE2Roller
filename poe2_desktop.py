@@ -145,6 +145,34 @@ def own_file(exe=None, platform=sys.platform):
 # ---------------------------------------------------------------------------------------------------------------
 # the window: wheel, fonts, signs
 # ---------------------------------------------------------------------------------------------------------------
+def monitor_at(x, y, whole):
+    """(left, top, right, bottom) of the monitor with this point, without the taskbar. whole: the answer where only the main screen's size is known."""
+    if IS_WIN:
+        try:
+            import ctypes
+            from ctypes import wintypes as W
+
+            class Info(ctypes.Structure):
+                _fields_ = [("size", W.DWORD), ("all", W.RECT), ("free", W.RECT), ("flags", W.DWORD)]
+            u, info = ctypes.WinDLL("user32"), Info(ctypes.sizeof(Info))
+            u.MonitorFromPoint.restype, u.MonitorFromPoint.argtypes = W.HMONITOR, [W.POINT, W.DWORD]
+            u.GetMonitorInfoW.argtypes = [W.HMONITOR, ctypes.POINTER(Info)]
+            if u.GetMonitorInfoW(u.MonitorFromPoint(W.POINT(int(x), int(y)), 2), ctypes.byref(info)):              # 2: the nearest one
+                return info.free.left, info.free.top, info.free.right, info.free.bottom
+        except Exception:
+            pass
+    return whole
+
+
+def popup_at(left, top, high, w, h, area):
+    """Where a small window of w x h goes for something at left, top that is `high`: under it, above it when there is no room, never off its monitor."""
+    l, t, r, b = area
+    y = top + high + 6
+    if y + h > b - 8:
+        y = top - h - 6 if top - h - 6 >= t + 8 else max(t + 8, b - 8 - h)
+    return max(l + 8, min(left + 12, r - 8 - w)), y
+
+
 def wheel_events(platform=sys.platform):
     return ("<MouseWheel>", "<Button-4>", "<Button-5>") if platform.startswith("linux") else ("<MouseWheel>",)
 

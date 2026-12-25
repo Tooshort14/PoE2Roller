@@ -765,13 +765,8 @@ class Tooltip:
                      font=("Segoe UI", 9), padx=10, pady=7).pack(padx=1, pady=1)
             tw.update_idletasks()
             w, h = tw.winfo_reqwidth(), tw.winfo_reqheight()
-            sw, sh = tw.winfo_screenwidth(), tw.winfo_screenheight()
-            x = self.w.winfo_rootx() + 12
-            y = self.w.winfo_rooty() + self.w.winfo_height() + 6
-            if x + w > sw - 8:
-                x = max(8, sw - w - 8)
-            if y + h > sh - 8:
-                y = max(8, self.w.winfo_rooty() - h - 6)
+            left, top = self.w.winfo_rootx(), self.w.winfo_rooty()
+            x, y = DK.popup_at(left, top, self.w.winfo_height(), w, h, DK.monitor_at(left, top, (0, 0, tw.winfo_screenwidth(), tw.winfo_screenheight())))
             tw.wm_geometry(f"+{x}+{y}")
             self.tip = tw
         except Exception:
@@ -5022,9 +5017,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 tk.Label(top, text="corrupted", bg=CARD, fg=MUTED, font=("Segoe UI", 8)).pack(side="left", padx=(8, 0))
             if r_["unread"] or r_["lost"]:
                 tk.Label(top, text="not all counted", bg=CARD, fg=ORANGE, font=("Segoe UI", 8)).pack(side="left", padx=(8, 0))
-            tip = "\n".join(f"{n} {a:,}{u} → {b:,}{u}" for n, a, b, u in r_["rows"]) + "".join("\n\n" + t + "; ".join(x) + "." for t, x in (
-                ("Path of Building doesn't count: ", r_["unread"]), ("You would lose this, and that isn't counted either: " if r_["unread"] else "You would lose this, and it isn't counted: ", r_["lost"])) if x)
-            Tooltip(name, r_["text"].replace("{enchant}", "").replace("{rune}", "Rune: ").replace("{fractured}", "").replace("{crafted}", "").replace("{desecrated}", "") + "\n\n" + tip)
+            tip = [UG.readable(r_["text"]), "\n".join(f"{n} {a:,}{u} → {b:,}{u}" for n, a, b, u in r_["rows"])] + [t + "; ".join(x) + "." for t, x in (
+                ("Path of Building doesn't count: ", r_["unread"]), ("You would lose this, and that isn't counted either: " if r_["unread"] else "You would lose this, and it isn't counted: ", r_["lost"])) if x]
+            Tooltip(name, "\n\n".join(x for x in tip if x))
             if r_.get("fix"):
                 f, names = r_["fix"], dict(UG.ATTRIBUTES)
                 tk.Label(who, text=f"{r_['bad'][0]} Fix: switch {f['n']} attribute passive{'s' if f['n'] != 1 else ''} from {names[f['from']]} to {names[f['to']]}, for some Gold.",

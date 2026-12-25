@@ -1027,6 +1027,30 @@ def listing_text(item):
     return "\n".join(out)
 
 
+def readable(text):
+    """listing_text() as a player reads an item."""
+    title, props, own, lines, left = [], {}, [], [], None
+    for l in text.split("\n"):
+        key, _, value = l.partition(": ")
+        if left is None:
+            if key == "Implicits":
+                left = int(value)
+            elif value:
+                props[key] = value
+            else:
+                title.append(l)
+            continue
+        marks, l = set(re.findall(r"\{([a-z]+)\}", l)), re.sub(r"\{[a-z]+\}", "", l)
+        (own if left else lines).append(("Rune: " if "rune" in marks else "") + l + "".join(f" ({m})" for m in ("fractured", "crafted", "desecrated") if m in marks))
+        left -= bool(left)
+    sockets = len(props.get("Sockets", "").split())
+    say = lambda key, words: [words.format(props[key])] if key in props else []
+    parts = [[x for k in ("Armour", "Evasion", "Energy Shield", "Spirit", "Charm Slots") for x in say(k, k + " {}")],
+             say("Item Level", "Item level {}") + say("LevelReq", "requires level {}"),
+             say("Quality", "Quality +{}%") + ([f"{sockets} socket{'s' if sockets > 1 else ''}"] if sockets else [])]
+    return "\n\n".join("\n".join(x) for x in (title + [", ".join(p) for p in parts if p], own, lines) if x)
+
+
 def listing(entry, to_div):
     """One listing of the site: {"name", "base", "price" (Divine Orbs, None: a currency without a rate), "asks", "seller", "text"}, or None."""
     item, lst = (entry or {}).get("item") or {}, (entry or {}).get("listing") or {}

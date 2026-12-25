@@ -23,6 +23,16 @@ def put(*parts, text="x"):
     with open(p, "w", encoding="utf-8") as f: f.write(text)
     return p
 
+# ---- a small window beside something: on the monitor it is on, not on the main one
+whole = (0, 0, 1920, 1080)
+if sys.platform != "win32": check(DK.monitor_at(5, 5, whole) == whole, "only Windows says more")
+else: l, t, r, b = DK.monitor_at(5, 5, whole); check(r - l >= 640 and b - t >= 400 and l <= 5 < r, (l, t, r, b))
+right, above = (1920, 0, 3840, 1040), (-800, -1440, 4320, 0)
+check(DK.popup_at(2500, 300, 20, 300, 200, right) == (2512, 326), "under it")
+check(DK.popup_at(3700, 300, 20, 300, 200, right) == (3532, 326), "at the edge of its own monitor, not of the main one")
+check(DK.popup_at(2500, 900, 20, 300, 200, right) == (2512, 694) and DK.popup_at(-700, -100, 20, 300, 200, above) == (-688, -306), "no room under it: above it")
+check(DK.popup_at(2500, 500, 20, 300, 700, right) == (2512, 332) and DK.popup_at(2500, 400, 20, 300, 1200, right)[1] == 8, "too high for both: as much of it as fits")
+
 # ---- the app's own folder
 home = os.path.join(tmp, "home")
 check(DK.data_base("win32", {"APPDATA": "C:/a"}, home) == "C:/a", "Windows: %APPDATA%, as always")

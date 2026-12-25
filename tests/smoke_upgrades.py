@@ -328,6 +328,11 @@ stop = []; check(len(U.plan(ask, job, lambda kind, d: stop.append(1) if kind == 
 # the guide's unique that he wears already
 same = U.plan(ask, dict(job, worn=dict(r["slots"], Amulet=dict(r["slots"]["Amulet"])), guide={"Amulet": G["Amulet"]})); check(not next(x for x in same if x["slot"] == "Amulet")["same"], "a rare of the same name isn't the unique")
 
+# a listed item as the player reads it, not as a file
+text = "Rarity: Rare\nEagle Band\nPrismatic Ring\nItem Level: 81\nQuality: 20\nSockets: S S\nLevelReq: 60\nImplicits: 2\n{enchant}{rune}+12% to Fire Resistance\n+7% to all Elemental Resistances\n{fractured}Adds 18 to 29 Fire damage to Attacks\n{desecrated}+30 to Intelligence\nCorrupted"
+check(U.readable(text) == "Eagle Band\nPrismatic Ring\nItem level 81, requires level 60\nQuality +20%, 2 sockets\n\nRune: +12% to Fire Resistance\n+7% to all Elemental Resistances\n\nAdds 18 to 29 Fire damage to Attacks (fractured)\n+30 to Intelligence (desecrated)\nCorrupted", U.readable(text))
+check(U.readable("Rarity: Rare\nX\nIron Ring\nItem Level: 5\nImplicits: 0\n+5 to Strength") == "X\nIron Ring\nItem level 5\n\n+5 to Strength" and U.readable("Rarity: Rare\nY\nPlate Belt\nArmour: 150\nCharm Slots: 2\nItem Level: 9\nImplicits: 0") == "Y\nPlate Belt\nArmour 150, Charm Slots 2\nItem level 9", (U.readable("Rarity: Rare\nY\nPlate Belt\nArmour: 150\nCharm Slots: 2\nItem Level: 9\nImplicits: 0"),))
+
 # listed items on the build
 mods = lambda *l, **k: dict({"rarity": "Rare", "name": "Doom Loop", "typeLine": "Topaz Ring", "baseType": "Topaz Ring", "ilvl": 80, "explicitMods": [{"description": x} for x in l]}, **k)
 good = mods("+60 to maximum Life", "+10 to Intelligence", "+30% to Fire Resistance", "+20% to Cold Resistance", "Adds 5 to 50 Lightning damage to Spells", "40% increased Lightning Damage", name="Good Loop")
