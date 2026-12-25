@@ -350,7 +350,7 @@ coins = [w for w in every(a) if w.winfo_class() == "TCombobox" and tuple(w.cget(
 check(len(coins) == 2 and [w.get() for w in coins] == ["Divine"] * 2, ("at the plan and at the items for sale", len(coins)))
 def coin(name, box=0): coins[box].set(name); coins[box].event_generate("<<ComboboxSelected>>"); a.update()
 cpd, epc = a._rates(); said = buy("8"); plan_, n = a.up_buy_plan, len(site.asked); coin("Chaos")
-whole = lambda x: f"{x:,.0f}" if x >= 100 else f"{x:,.1f}"
+whole = lambda x: f"{x:,.0f}" if x >= 10 else f"{x:g}"
 check(coins[1].get() == "Chaos" == v["up_coin"].get() and v["up_money"].get() == "8" and a.up_buy_plan is plan_ and len(site.asked) == n, "nothing is asked for that, and what he typed stays")
 check(f"2 items for ≈ {whole(7 * cpd)} chaos" in plan_says() and f"5 div (≈ {whole(5 * cpd)} chaos)" in plan_says() and "Something changed" not in plan_says(), plan_says())
 said = buy(str(round(8 * cpd))); check(sorted(got()) == ["Good Loop", "Life Cord"] and len(site.asked) == n, ("the same money in Chaos: the same plan, and nothing is asked twice", got(), len(site.asked) - n))

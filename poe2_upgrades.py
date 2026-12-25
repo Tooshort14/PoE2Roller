@@ -1183,7 +1183,10 @@ def per_divine(coin, cpd, epc):
 def amount(divine, coin="Divine", rate=1):
     """So many Divine Orbs in the orb he counts in: "7.0 div", "2,380 ex". rate: per_divine()."""
     n, word = divine * rate, COINS.get(coin, COINS["Divine"])[1]
-    return f"< 0.1 {word}" if n < 0.05 else f"{n:,.0f} {word}" if n >= 100 else f"{n:,.1f} {word}"
+    if n < 0.05:
+        return f"< 0.1 {word}"
+    text = f"{n:,.0f}" if n >= (100 if word == "div" else 10) else f"{n:,.1f}"          # nobody pays a tenth of a Chaos Orb
+    return f"{text[:-2] if text.endswith('.0') and word != 'div' else text} {word}"
 
 
 def asking(asks, worth, coin="Divine", rate=1):

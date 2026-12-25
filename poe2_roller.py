@@ -15624,11 +15624,19 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 else:                                     # something is in the way that Windows doesn't know of
                     self._plain_copy = plain
                     self._plain()
+            elif quick and cfg.get("blank"):              # the spot before looked empty: this can be its item, come late. Looked at until it says the same twice
+                for _ in range(4):
+                    again = self._copied(cfg, plain, 400)
+                    if again == text:
+                        break
+                    cfg["late"], text = True, again or text
+            cfg["blank"] = False
             english = self._tr(text)
             if "Rarity:" in english:
                 return english
             self._item_lang = LN.item_language(text)      # copied fine, but there is no word list to read it with: see cant_read
-            break
+            return ""
+        cfg["blank"] = quick
         return ""
 
     def _copied(self, cfg, plain, more):

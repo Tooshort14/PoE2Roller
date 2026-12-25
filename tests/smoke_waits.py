@@ -500,6 +500,26 @@ class Two(Game):
     def down(s, k): s.item = s.done if s.at == (300, 400) else s.todo; super().down(k)
 end, text, log, st = run(a._wr_launch, Two())
 check((st["good"], st["had"], st["chaos"]) == (2, 1, 3), (end, text, st))
+# one answer of the game comes late: that cell looks empty, and its text lands in the next cell. A finished waystone there was rolled over (found 25 Dec 2026 with a game that hiccups)
+class Hiccup(Game):
+    """Cells with finished (3) and unfinished (0) waystones. slow_: {how many copies of a waystone before: ms until the game answers that one}"""
+    def __init__(s, *have, slow_=()):
+        super().__init__(Stone()); s.cells = {(x, y): Stone() for _r, _c, x, y in a._wr_cells_xy()}; s.slow_, s.copies = dict(slow_), 0
+        for one, n in zip(s.cells.values(), have): one.n = n
+    def here(s): s.item = s.cells.get(s.at, s.item)
+    def click(s, b): s.here(); super().click(b)
+    def down(s, k):
+        s.here(); was = clip["t"]; super().down(k)
+        if k == "c" and s.at in s.cells:
+            wait_, text = s.slow_.get(s.copies, 0), clip["t"]; s.copies += 1
+            if wait_: clip["t"] = was; s.events.append((s.ms + wait_, lambda: clip.__setitem__("t", text))); s.events.sort(key=lambda e: e[0])
+a.wr_cells["stash"] = {(0, 0), (0, 1), (0, 2), (0, 3)}
+for have in ((3, 0, 3, 0), (3, 0, 3, 3), (0, 3, 0, 3)):
+    for slow_ in [{}] + [{k: ms} for k in (1, 2, 3) for ms in range(360, 700, 20)] + [{1: ms, 2: 700 - ms // 2} for ms in range(360, 700, 20)]:
+        GAME = Hiccup(*have, slow_=slow_); a._wr_launch(); a.q.queue.clear(); left_ = [x.n for x in GAME.cells.values()]
+        check(all(n == 3 for n, was in zip(left_, have) if was == 3) and not GAME.lifted, ("a finished waystone is never rolled over", have, slow_, left_))
+        check(slow_ or left_ == [3] * 4, ("a game that answers at once: all of them done", have, left_))
+a.wr_cells["stash"] = {(0, 0), (0, 1)}
 ended = []
 real_after, a.clog.end_run = a.after, lambda label, hits=0: ended.append(hits)
 a.q.put(("wr_stats", st)); a.q.put(("wr_done", "DONE", m.ACCENT, "")); a.after = lambda *x: None; a._poll()
