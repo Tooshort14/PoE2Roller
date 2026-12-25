@@ -311,7 +311,9 @@ check(by["Boots"]["needs"]["Speed"] == 20 and "Movement Speed" in " ".join(s.nam
 other = U.plan(ask, dict(job, now=dict(now, CombinedDPS=now["CombinedDPS"] * 9, TotalDPS=now["TotalDPS"] * 9)))
 check([x["score"] for x in other] == [x["score"] for x in rows], ("the numbers of the skill he picked count, not those the build came with", [x["score"] for x in other][:3], [x["score"] for x in rows][:3]))
 check(R["at"] == "Ring 1", "its place in the build")
-check(all(not {U.template(l) for l in x["good"]} & {U.template(l) for k in x["keep"] for l in k.lines.split("\n")} for x in rows) and any(x["keep"] for x in rows), ("a stat he needs is no extra one that helps", [(x["slot"], x["good"]) for x in rows]))
+extra = lambda x: [(TR.line_value(l), k.least) for k in x["keep"] for l in x["good"] if U.template(l) in {U.template(y) for y in k.lines.split("\n")}]
+check(all(got > least for x in rows for got, least in extra(x)) and any(x["keep"] for x in rows), ("so much of a stat he needs that every item there has it is no extra one", [(x["slot"], extra(x)) for x in rows]))
+check(all(not {(s.side, s.fam.family) for s in x["go"]} & {(k.side, k.fam.family) for k in x["keep"]} for x in rows), "never the same mod twice on what to get")
 # without a guide: the base that does most for him
 alone = {x["slot"]: x for x in U.plan(ask, dict(job, guide={}))}
 one = ask("bases", {"slot": "Ring 1", "bases": ["Sapphire Ring", "Iron Ring", "Rawhide Boots", alone["Ring 1"]["base"]]})["each"]
@@ -332,6 +334,7 @@ check(U.easiest(some((.01, .05), (.1, .13), (.3, .3)))["n"] == 2 and U.easiest(s
       "the fewest stats that are always better than his and bring a good part of what all of them would")
 todo, fine = U.order(rows); check(todo[0]["slot"] in ("Ring 1", "Belt") and not {x["slot"] for x in todo} & {x["slot"] for x in fine} and len(todo) + len(fine) == 4, [x["slot"] for x in todo])
 rows2 = U.plan(ask, dict(job, skip=["Ring 1"], keep={"Boots": ["+60 to maximum Life"]}, weight="survivability", goals={"spare": 60})); by2 = {x["slot"]: x for x in rows2}
+life = extra(by2["Boots"]); check(len(life) == 1 and life[0][0] > 60 == life[0][1] and any("maximum Life" in l and w > 0 for l, w in by2["Boots"]["weights"]), ("he keeps 60 life, and more of it still helps: the search and the browser's list know that", life, by2["Boots"]["weights"][:4]))
 check(by2["Ring 1"]["new"] is None and by2["Ring 1"] in U.order(rows2)[1] and "Life" in [s.name for s in by2["Boots"]["keep"]], "one he won't replace, a line he keeps")
 check(any("Resistance" in s.name for s in by2["Boots"]["go"] + by2["Belt"]["go"]), ("a goal he hasn't reached counts", [s.name for s in by2["Belt"]["go"]]))
 stop = []; check(len(U.plan(ask, job, lambda kind, d: stop.append(1) if kind == "row" else None, lambda: len(stop) >= 2)) == 2, "stopped half way")

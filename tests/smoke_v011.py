@@ -49,6 +49,10 @@ check(any(x.startswith("⚠") and "price-fixed" in x for x in l[:4]), ("price-fi
 t, h, c, l = a._mk_lines({"kind": "unique", "name": "B", "floor": {"min": 10, "low": 12, "median": 15, "n": 2},
                            "floor_total": 2, "like": None, "like_total": 0, "used": [], "fixed": True})
 check(c == m.ORANGE and any("Only 2 sellers" in x for x in l) and any(x.startswith("⚠") for x in l[:4]), (c, l))
+uni_ = lambda **k: a._mk_lines(dict({"kind": "unique", "name": "B", "floor": None, "floor_total": 0, "like": None, "like_total": 0, "used": ["x"], "fixed": False}, **k))
+check(uni_()[1:] == ("Not listed", "#e0a050", ["Nobody is selling one right now."]) and uni_(floor_total=7)[1:] == ("No price", "#e0a050", ["7 are listed, but at no price that can be read."]), (uni_(), uni_(floor_total=7)))
+floor_ = {"min": 10, "low": 12, "median": 15, "n": 9}
+check("None listed with rolls as good as yours." in uni_(floor=floor_)[3] and "3 with rolls as good as yours, but at no price that can be read." in uni_(floor=floor_, like_total=3)[3], uni_(floor=floor_, like_total=3))
 # the planner's market check names sellers too
 a._pl_market_show("L", "Vile Robe", 30, {"low": 5.0, "min": 4.0, "n": 2}, 12, {"low": 50.0, "min": 40.0, "n": 9}, [],
                   fixed=True)
@@ -62,6 +66,10 @@ a._pl_market_show("L", "Vile Robe", 30, {"low": 5.0, "min": 4.0, "n": 2}, 12, {"
 txt = a.pl_market_lbl.config.call_args_list[-1][1]["text"]; fg = a.pl_market_lbl.config.call_args_list[-1][1]["fg"]
 check(a.vars["pl_base_price"].get() == "" and a.vars["pl_sell_price"].get() == "" and "not filled in" in txt.lower()
       and fg == m.ORANGE, (txt, fg, a.vars["pl_sell_price"].get()))
+a._pl_market_show("L", "Vile Robe", 30, {"low": 0.0299, "min": 0.0299, "n": 10}, 12, {"low": 0.4, "min": 0.25, "n": 9}, [])
+said_ = str(a.pl_market_lbl.config.call_args[1].get("text")); check("0.03 Chaos (cheapest 0.03, 10 sellers)" in said_ and "0.4 Chaos (cheapest 0.25, 9 sellers)" in said_ and "0.0 " not in said_, ("1 Exalted Orb isn't 0 Chaos", said_))
+a._pl_market_show("L", "Vile Robe", 30, None, 0, None, [])
+said_ = str(a.pl_market_lbl.config.call_args[1].get("text")); check("no price that can be read, 30 listed" in said_ and "Finished item: nobody sells it" in said_, said_)
 a._pl_market_show("L", "Vile Robe", 30, {"low": 5.0, "min": 4.0, "n": 6}, 12, {"low": 50.0, "min": 40.0, "n": 9}, [])
 check(a.vars["pl_base_price"].get() == "5" and a.vars["pl_sell_price"].get() == "50", "enough sellers: filled in")
 # held back: an old Sells for is cleared (it would still set the profit); a base price is kept and named

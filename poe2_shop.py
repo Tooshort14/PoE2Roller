@@ -117,8 +117,9 @@ def compare_queries(row, pct=85):
     return []
 
 
-def market(client, row, league, conv, account="", pct=85):
-    """Cheapest similar items from other sellers: {"label", "total", "min", "low", "n", "fixed"} in Chaos, or None.
+def market(client, row, league, conv, account="", pct=85, odd=None):
+    """Cheapest similar items from other sellers: {"label", "total", "min", "low", "n", "fixed"} in Chaos, or None (odd, a list, then has the
+    prices nobody can read: others sell one, in a currency without a rate).
     n counts sellers: one price each (their cheapest copy), so one seller with ten copies is one price. fixed: the
     cheapest look price-fixed (TR.looks_price_fixed). Tries the closest match first and widens until there are
     ENOUGH sellers."""
@@ -137,6 +138,8 @@ def market(client, row, league, conv, account="", pct=85):
             v = conv(ls.get("price") or {})
             if v is not None:
                 vals.append(v)
+            elif odd is not None:
+                odd.append(ls.get("price"))
         summ = TR.price_summary(vals)
         if summ:
             best = {"label": label, "total": total, "min": summ["min"], "low": summ["low"], "n": summ["n"],
@@ -206,7 +209,7 @@ def suggest(row, my_chaos, mk, hours, stale_hours=12, drop_pct=10, under_pct=5, 
 
 
 def fmt_c(chaos):
-    return f"{chaos:,.0f}c" if chaos >= 10 else f"{chaos:.1f}c"
+    return f"{chaos:,.0f}c" if chaos >= 10 else f"{chaos:.1f}c" if chaos >= 1 else f"{chaos:.2g}c"          # 1 Exalted Orb: 0.03c, not 0
 
 
 # ---------------------------------------------------------------------------------------------------------------

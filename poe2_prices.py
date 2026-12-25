@@ -172,7 +172,7 @@ def nw_history(folder, league=None):
 
 def nw_total(items, book, unique_div=None):
     """Value scanned items: [{"text":...}] -> snapshot dict. Exchange items by poe.ninja; uniques from
-    unique_div {name: Div, or None when nobody sells it: unknown, not 0} when given; the rest unpriced."""
+    unique_div {name: Div, or None when it has no price: unknown, not 0} when given; the rest unpriced."""
     unique_div = unique_div or {}
     snap = {"divine": 0.0, "items": 0, "priced": 0, "currency_div": 0.0, "unique_div": 0.0, "other_div": 0.0, "unknown": 0,
             "lines": []}

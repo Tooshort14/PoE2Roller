@@ -743,8 +743,7 @@ def work_out(ask, job, row, at):
     must = on_item(ask, slot, base, False, now, must, goals, times, along, speed)
     row["keep"], row["left"], row["cant"] = cover(must, one, names, ilvl, room, locks)
     with_ = [l for s in row["keep"] for l in s.lines.split("\n")]
-    kept = {(s.side, s.fam.family) for s in row["keep"]}
-    found = [s for s in stats_for(one, names, ilvl) if (s.side, s.fam.family) not in kept]
+    least, found = {(s.side, s.fam.family): s.least for s in row["keep"]}, stats_for(one, names, ilvl)
     r = ask("rolls", {"slot": slot, "base": base, "with": with_, "lines": [s.lines for s in found]})
     if not r["now"]:
         return
@@ -752,8 +751,9 @@ def work_out(ask, job, row, at):
     start = value(r["now"])
     for s, new in zip(found, r["each"]):
         s.gain = value(new) - start if new else 0.0
-    row["weights"], row["good"] = weights(found), good_lines(found)
-    row["go"] = choose(found, row["keep"], room)
+    # he keeps 40 life: every item there has that, but more of it still helps. A second mod of the kind can't be on it
+    row["weights"], row["good"] = weights(found), good_lines([s for s in found if s.low > least.get((s.side, s.fam.family), -1)])
+    row["go"] = choose([s for s in found if (s.side, s.fam.family) not in least], row["keep"], room)
     row["sum"] = sum(1000 * s.gain for s in row["go"])
     r = ask("rolls", {"slot": slot, "base": base, "with": with_ + [l for s in row["go"] for l in s.lines.split("\n")], "lines": []})
     row["new"] = r["now"] or None
@@ -1104,9 +1104,9 @@ def rate_again(rows, now, goals, weight="both", locks=(), speed=0):
 
 
 def fixed_again(rows, now, goals, weight="both", locks=(), speed=0):
-    """The same for the ones that fit after a few passives are switched: those that still do."""
+    """The same for the ones that fit after a few passives are switched: those that still do, the best first."""
     value = valuer(now, goals, weight)
-    return [dict(r, score=value(r["fix"]["new"]) - value(now)) for r in rows if not _broken(r["raw"], now, r["fix"]["new"], goals, locks, speed)]
+    return sorted((dict(r, score=value(r["fix"]["new"]) - value(now)) for r in rows if not _broken(r["raw"], now, r["fix"]["new"], goals, locks, speed)), key=lambda r: -r["score"])
 
 
 def _broken(raw, now, new, goals, locks, speed):
