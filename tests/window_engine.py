@@ -46,6 +46,11 @@ a.check_text(ring("+110(100-119) to maximum Life"), popup=True)
 check(until(lambda: "Survivability" in words(a.vs_calc) and "Survivability" in words(a.chk_pop)), (words(a.vs_calc), words(a.chk_pop)))
 check(until(lambda: "Mostly: " in words(a.chk_pop), 20) and "to maximum Life" in words(a.chk_pop).split("Mostly: ")[1] and not arrows(a.chk_pop) and len(arrows(a.vs_calc)) == 2, ("the popup says it in one line, Item check has the arrows", words(a.chk_pop)))
 shot(a.chk_pop, "popup"); check(not cut_off(a.chk_pop), ("cut off in the popup", cut_off(a.chk_pop)))
+# a jewel: calculated for the sockets of the tree (this one has none), without a line by line against some other item. A waystone isn't for the build at all
+a.check_text("Item Class: Jewels\nRarity: Rare\nDoom Eye\nSapphire\n--------\nItem Level: 80\n--------\n{ Prefix Modifier \"X\" (Tier: 1) }\n15% increased Lightning Damage\n")
+check(a.vs_card.winfo_manager() == "grid" and until(lambda: "can't wear" in words(a.vs_calc)) and not a.vs_title.winfo_manager() and not words(a.vs_box).strip(), ("a jewel", words(a.vs_calc), a.vs_title.cget("text"), words(a.vs_box)))
+a.check_text("Item Class: Waystones\nRarity: Normal\nWaystone (Tier 15)\n--------\nItem Level: 80\n"); a.update(); check(not a.vs_card.winfo_manager(), "a waystone")
+a.check_text(ring("+110(100-119) to maximum Life"), popup=True); check(until(lambda: "Survivability" in words(a.vs_calc)) and a.vs_title.winfo_manager() == "grid" and "Against your Ring 1" in a.vs_title.cget("text"), (words(a.vs_calc), a.vs_title.cget("text")))
 # the skill he picked: from the first item check after the start on, and the same one everywhere
 i, j = NEW.index("<Skill enabled"), NEW.index("</Skill>") + 8; TWO = NEW[:j] + NEW[i:j].replace('level="18"', 'level="3"') + NEW[j:]
 a.vars["build_skill"].set("Spark (2)"); a._bd_load(TWO); top = m.tk.Toplevel(a); seen = []

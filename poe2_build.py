@@ -89,6 +89,10 @@ class Build:
         return [s for s in SLOT_FOR_CLASS.get(item_class, []) if s in self.slots] or (
             ["Weapon 1"] if "Weapon 1" in self.slots and item_class in WEAPON_CLASSES else [])
 
+    def wears(self, item_class):
+        """Is this a kind of item for the build? A jewel is, too: its places are in the tree, the engine finds them."""
+        return item_class == "Jewels" or bool(self.slots_for(item_class))
+
 
 def _stats(lines):
     """{template: total} of mod lines: 'Adds 5 to 10 Fire' counts as the average."""

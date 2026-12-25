@@ -91,6 +91,8 @@ Start / Pause / Stop sit in one row, equal width, Start on the left. Button text
 `tipped(parent, cls, tip, **kw)` (widget + info icon), `ScrollFrame`, `ItemCell` (an item in a list: name, small marks
 beside it, notes under it; keeps to its column's width, so nothing is cut off), `App._card`, `App._stat`,
 `App._tab` (new scrolling tab), `App._textbox`, `App._log`.
+A text that wraps at the room it gets: `_fit_wrap(label)`, or `wraps_in(label)` for a label that fills its cell. Never set `wraplength` from the label's own `<Configure>` without it: at some
+width the page jumps up and down without end.
 
 ## Wording style
 

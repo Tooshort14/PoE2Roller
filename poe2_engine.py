@@ -371,7 +371,7 @@ function do_.without(q)
   for i, one in ipairs(q.each) do
     local x, from = raw[one.new] and item_of(raw[one.new]), #one.add > 0 and raw[not one.new] and item_of(raw[not one.new])
     if x then
-      local strong, runes = false, {}          -- one that makes others stronger goes or comes: its strength is on the other lines, so what is there then is read again
+      local strong, runes, more = false, {}, {}          -- one that makes others stronger goes or comes: its strength is on the other lines, so what is there then is read again
       for _, d in ipairs(one.drop) do x[d[1]][d[2]].gone = true; if d[1] == "runeModLines" then runes[#runes + 1] = d[2] end end
       for _, m in ipairs(x.modMagnitudeMods or {}) do strong = strong or m.sourceLine and m.sourceLine.gone end
       for _, kind in ipairs(LINES) do
@@ -380,13 +380,14 @@ function do_.without(q)
       for _, d in ipairs(from and one.add or {}) do
         local l = from[d[1]][d[2]]
         l.variantList, l.versionList, l.variantGroupList, l.baseVariantList = nil, nil, nil, nil
-        table.insert(x[d[1]], l)
+        if d[1] == "runeModLines" then more[#more + 1] = l else table.insert(x[d[1]], l) end
         for _, m in ipairs(from.modMagnitudeMods or {}) do strong = strong or m.sourceLine == l end
       end
       if strong then                           -- a rune's line comes back with the rune's name then: off again
         x:BuildAndParseRaw(); table.sort(runes, function(a, b) return a > b end)
         for _, n in ipairs(runes) do table.remove(x.runeModLines, n) end
       end
+      for _, l in ipairs(more) do table.insert(x.runeModLines, l) end          -- the other one's runes only now: reading it again goes by this one's rune names
       x:BuildModList()
       if x.type == "Jewel" then x.raw = x:BuildRaw() end
     end

@@ -129,6 +129,14 @@ MAGN = "{range:1}(20-30)% increased Explicit Resistance Modifier magnitudes"; FI
 new_, his_ = helm("New Hat", "Soldier Greathelm", "+62 to maximum Life"), helm("Old Hat", "Rusted Greathelm", MAGN, FIRE_, "+62 to maximum Life", rune="Greater Storm Rune")
 ask("load", {"xml": U.wear(NEW, "Helmet", his_)}); X_ = W.answer(ask, {"slot": "Helmet", "text": new_, "dress": False}); one = {x[0]: x[1:3] for x in X_["changed"]}
 check(near(one["Soldier Greathelm instead of Rusted Greathelm"], minus(plain("Helmet", new_), plain("Helmet", new_.replace("Soldier", "Rusted")))), ("the base, without the rune of the old one", one, plain("Helmet", new_), plain("Helmet", new_.replace("Soldier", "Rusted"))))
+# ...and with runes on both, as on the Upgrades page (the new one gets his): the runes aren't the base's worth. Only his has the strength, only the new one has it, both have it
+for his_mods, new_mods, runes in (((MAGN, FIRE_), (FIRE_,), 1), ((FIRE_,), (MAGN, FIRE_), 1), ((MAGN, FIRE_), (MAGN, FIRE_), 1), ((MAGN, FIRE_), (FIRE_,), 2)):
+    his_ = helm("Old Hat", "Rusted Greathelm", *his_mods, "+62 to maximum Life", rune="Greater Storm Rune")
+    if runes == 2: his_ = his_.replace("Sockets: S\nRune: Greater Storm Rune", "Sockets: S S\nRune: Greater Storm Rune\nRune: Greater Body Rune")
+    ask("load", {"xml": U.wear(NEW, "Helmet", his_)}); new_ = helm("New Hat", "Soldier Greathelm", *new_mods, "+62 to maximum Life"); worn_ = ask("try", {"slot": "Helmet", "items": [new_]})["each"][0]["raw"]
+    X_ = W.answer(ask, {"slot": "Helmet", "text": new_, "dress": True}); one = {x[0]: x[1:3] for x in X_["changed"]}
+    check(worn_.count("Rune: Greater") == runes and near(one["Soldier Greathelm instead of Rusted Greathelm"], minus(plain("Helmet", worn_), plain("Helmet", worn_.replace("Soldier Greathelm", "Rusted Greathelm")))),
+          ("the base alone, with runes on both", his_mods, new_mods, runes, one, minus(plain("Helmet", worn_), plain("Helmet", worn_.replace("Soldier Greathelm", "Rusted Greathelm")))))
 ring_ = lambda name, n: f"Rarity: RARE\n{name}\nRuby Ring\nCrafted: true\nItem Level: 80\nImplicits: 0\n{MAGN.replace('{range:1}', '{range:' + n + '}')}\n{FIRE_}\n+62 to maximum Life"
 ask("load", {"xml": U.wear(NEW, "Ring 2", ring_("Old Loop", "0"))}); X_ = W.answer(ask, {"slot": "Ring 2", "text": ring_("New Loop", "1"), "dress": False}); one = {x[0]: x[1:3] for x in X_["changed"]}
 got = next(v_ for k, v_ in one.items() if "magnitudes" in k); check(near(got, minus(plain("Ring 2", ring_("New Loop", "1")), plain("Ring 2", ring_("New Loop", "0")))) and got[1] > .2, ("20% against 30% of it", one))
