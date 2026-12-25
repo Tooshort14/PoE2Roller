@@ -121,6 +121,10 @@ long = TR.TradeClient("1").patient(); check(long.patience >= 2 * W and long.brak
 n, t = len(sent), c.t; mind = client(c, b, sent).patient(lambda: c.t > t + 7)                                             # the player presses Stop, or wants something else
 try: mind.search({}, "x"); check(False, "no error")
 except TR.RateLimited: check(len(sent) == n and 6 < c.t - t < 10 and b.pause == 0, ("it stops within a second", c.t - t))
+c.t += 2 * W; left = [b.free(c.t)]                                    # a page that has a choice asks for as much as there is room for
+for _i in range(10): one.search({}, "x")
+left.append(b.free(c.t)); t = c.t; [one.search({}, "x") for _i in range(left[-1])]; check(left == [N, N - 10] and c.t - t < 40 and b.free(c.t) == 0, (left, c.t - t, b.free(c.t)))
+t = c.t; one.search({}, "x"); check(c.t - t > 200, "one more and it waits")
 seen = []; rows = site(200, [{"id": "Q1", "total": 99, "result": [f"i{n}" for n in range(30)]}, {"result": [{"listing": {"price": {"amount": 1, "currency": "chaos"}, "account": {"name": "x"}}}, None]}], seen).listings({"query": {}}, "x")
 check(rows == (99, [({"amount": 1, "currency": "chaos"}, "x"), (None, "?")]) and len(seen) == 2 and seen[1][1].count(",") == 9 and seen[0][2]["query"]["filters"]["trade_filters"]["filters"]["collapse"] == {"option": "true"}, ("a price takes two requests: ten sellers, each once", rows, seen))
 check([TR.how_long(x) for x in (3.2, 59.6, 89, 90, 125, 299)] == ["3 s", "60 s", "89 s", "1 min 30 s", "2 min 5 s", "4 min 59 s"], [TR.how_long(x) for x in (3.2, 59.6, 89, 90, 125, 299)])

@@ -939,6 +939,87 @@ def offers(client, league, make, lean=0, want=20):
             "by": "price" if last > 2 or not found else "rolls", "lean": lean}
 
 
+def jobs(rows, index, level, most, keep, attributes):
+    """What a budget plan asks the trade site for: [(slot, make, query)] for stock(). rows: the places, the best first. most: his money in Exalted Orbs.
+    keep: {slot: lines he keeps}. query: the guide's unique, where that one is better than a good rare."""
+    out = []
+    for row in rows:
+        his, known = row["guide"], bool(row["weights"]) and row["cls"] in CATEGORY
+        better = bool(his) and his["rarity"] == "unique" and not row["same"] and his.get("score") is not None and his["score"] > (row["score"] or 0)
+        make = (lambda enough, lean, row=row: search(row, index, level, most, keep.get(row["slot"], ()), attributes=attributes, enough=enough, lean=lean)) if known else lambda enough, lean: None
+        if known or better:
+            out.append((row["slot"], make, unique_search(his["name"], his["base"], most) if better else None))
+    return out
+
+
+def stock(client, league, jobs, asks, lean=0, tell=lambda slot: None):
+    """What is for sale for a budget plan. Every place gets its turn; what is left of `asks` questions goes to those that can bring the most. jobs: [(slot, make,
+    query)], the best first; make(enough, lean) as for offers(), query: the search for the guide's unique item, or None. Ten items of every place, evenly from the
+    cheapest to the dearest. The site shows the 50 cheapest of a list: of a longer one also the dear end, and with hundreds those with five good stats. Then ten more.
+    {"found": {slot: the site's entries}, "late": the places it didn't get to because the site was busy, "lean": how simple the questions had to be}"""
+    found, lists, seen, late, used, broke = {}, {}, {}, [], 0, None
+
+    def search_(slot, make, enough, **sort):
+        nonlocal lean, used
+        while make(enough, lean) is not None:
+            used += 1
+            try:
+                n, ids, which = client.search(dict(make(enough, lean), **sort), league)
+                lists[slot].insert(0 if enough > 4 or sort else 9, (ids, which))
+                return n
+            except TR.TooComplex:
+                if lean > 1:
+                    raise
+                lean += 1
+        return 0
+
+    def take(slot, most=10):
+        nonlocal used
+        for ids, which in lists[slot]:
+            ids = evenly([i for i in ids if i not in seen[slot]], most)
+            if ids:
+                used, most = used + 1, most - len(ids)
+                seen[slot].update(ids)
+                found[slot] += client.fetch(ids, which)
+    long_ = {}
+    for slot, make, query in jobs:
+        if isinstance(broke, (TR.RateLimited, OSError)):
+            late.append(slot)
+            continue
+        tell(slot)
+        found[slot], lists[slot], seen[slot], n = [], [], set(), 0
+        try:
+            for enough in (4, 3, 2, 1):                              # five to choose from are enough
+                n = n if n >= 5 else search_(slot, make, enough)
+            long_[slot] = n
+            take(slot)
+            if query:
+                used += 1
+                _n, ids, which = client.search(query, league)
+                if ids:
+                    used += 1
+                    found[slot] += client.fetch(ids[:10], which)
+        except (TR.RateLimited, TR.TooComplex, OSError) as e:
+            broke = e
+            if not found[slot]:
+                late.append(slot)
+                del found[slot]
+    if broke and not found:
+        raise broke
+    try:
+        for slot, make, _query in jobs if not broke else ():
+            if used + 2 <= asks and long_[slot] > 50:
+                tell(slot)
+                if long_[slot] > 300 and search_(slot, make, 5) or used + 2 <= asks and search_(slot, make, 4, sort={"price": "desc"}):
+                    take(slot)
+        for slot, _make, _query in jobs if not broke else ():
+            if used < asks and len(seen[slot]) == 10 and any(i not in seen[slot] for ids, _which in lists[slot] for i in ids):
+                take(slot)
+    except (TR.RateLimited, TR.TooComplex, OSError):                 # every place had its turn
+        pass
+    return {"found": found, "late": late, "lean": lean}
+
+
 MOST = 200                # points the site takes for one query of somebody who is logged in
 SUM, STAT, FILTER = 54, 4, 3
 
@@ -1118,15 +1199,16 @@ def best_value(rows):
 # ---------------------------------------------------------------------------------------------------------------
 def evenly(ids, most):
     """So many of a list sorted by price, from all over it: a plan needs cheap ones, dear ones and those in between."""
-    return ids if len(ids) <= most else [ids[i * (len(ids) - 1) // (most - 1)] for i in range(most)]
+    return ids if len(ids) <= most else ids[:max(most, 0)] if most < 2 else [ids[i * (len(ids) - 1) // (most - 1)] for i in range(most)]
 
 
 def shopping(ask, places, now, money, goals=None, weight="both", locks=None, speeds=None, tick=lambda: None):
     """What to buy with `money` Divine, one item a place. places: {place: [listing()]}; locks, speeds: {place: ...} as in rate(). The engine tries the
     items together: one more fire resistance ring doesn't help when the first one was enough, and two items that each leave just enough resistance can be
     short together. tick() is called between two questions and may raise.
-    [{"slot", "item", "paid", "damage", "survivability", "bad"}] in the order to buy them: what brings the most for its price first, and never something that
-    breaks the build until the next one is there (if there is no such order, bad says what). paid and the percentages are for everything up to that line."""
+    [{"slot", "item", "paid", "damage", "survivability", "bad", "rows"}] in the order to buy them: what brings the most for its price first, and never something
+    that breaks the build until the next one is there (if there is no such order, bad says what). paid and the percentages are for everything up to that line,
+    rows says what this one changes."""
     value, plan, seen = valuer(now, goals, weight), {}, {}
     rows = {slot: [r for r in found if r["price"] is not None and r["price"] <= money] for slot, found in places.items()}
     who = lambda r: (r["seller"], r["text"])
@@ -1135,7 +1217,7 @@ def shopping(ask, places, now, money, goals=None, weight="both", locks=None, spe
         tick()
         a = ask("try", {"slot": slot, "items": [r["text"] for r in items], "worn": others})
         base = value(a["now"])
-        return [dict(r, raw=g["raw"], new=g["new"], gain=value(g["new"]) - base, bad=_broken(g["raw"], now, g["new"], goals, (locks or {}).get(slot), (speeds or {}).get(slot) or 0))
+        return [dict(r, raw=g["raw"], new=g["new"], unread=g["left"], lost=g["lost"], gain=value(g["new"]) - base, bad=_broken(g["raw"], now, g["new"], goals, (locks or {}).get(slot), (speeds or {}).get(slot) or 0))
                 for r, g in zip(items, a["each"]) if g]
 
     def around(slot):
@@ -1158,12 +1240,17 @@ def shopping(ask, places, now, money, goals=None, weight="both", locks=None, spe
     def another():
         """Step by step can end beside the best choice, with money left that is too little for the next step anywhere. So the best sum of all places is worked
         out as if the items didn't change each other, and taken when the engine agrees that it's better."""
-        parts, table = 200, [(0.0, {})] * 201
-        for slot in seen:
-            able = [(r, math.ceil(r["price"] / money * parts)) for r in seen[slot][1] if not r["bad"] and r["gain"] >= LEAST]
-            table = [max([table[m]] + [(table[m - c][0] + r["gain"], dict(table[m - c][1], **{slot: r})) for r, c in able if c <= m], key=lambda x: x[0]) for m in range(parts + 1)]
-        new, had = table[-1][1], sum(next(r["gain"] for r in seen[slot][1] if who(r) == who(r_)) for slot, r_ in plan.items())
-        if table[-1][0] < had + 2 * LEAST or len({who(r) for r in new.values()}) < len(new):
+        parts, barred, new = 200, set(), None
+        while new is None or len({who(r) for r in new.values()}) < len(new):
+            if new:                                                  # two rings can pick the same one: it stays where it brings more
+                a, b = next((a, b) for a in new for b in new if a < b and who(new[a]) == who(new[b]))
+                barred.add((a if new[a]["gain"] < new[b]["gain"] else b, who(new[a])))
+            table = [(0.0, {})] * (parts + 1)
+            for slot in seen:
+                able = [(r, math.ceil(r["price"] / money * parts)) for r in seen[slot][1] if not r["bad"] and r["gain"] >= LEAST and (slot, who(r)) not in barred]
+                table = [max([table[m]] + [(table[m - c][0] + r["gain"], dict(table[m - c][1], **{slot: r})) for r, c in able if c <= m], key=lambda x: x[0]) for m in range(parts + 1)]
+            best, new = table[-1]
+        if best < sum(next(r["gain"] for r in seen[slot][1] if who(r) == who(r_)) for slot, r_ in plan.items()) + 2 * LEAST:
             return False
         whole = lambda some_: [look(slot, [r], {s_: x["raw"] for s_, x in some_.items() if s_ != slot})[0] for slot, r in some_.items()]
         tried = whole(new)
@@ -1188,13 +1275,14 @@ def shopping(ask, places, now, money, goals=None, weight="both", locks=None, spe
         _ratio, slot, item = moves[0]
         if not fresh(slot):
             plan[slot] = item
-    out, on, paid = [], {}, 0.0
+    out, on, paid, before = [], {}, 0.0, now
     while plan:
         tried = [(slot, look(slot, [r], on)[0]) for slot, r in plan.items()]
         slot, r = min(tried, key=lambda x: (len(x[1]["bad"]), -x[1]["gain"] / max(x[1]["price"], 0.001)))
         paid, on = paid + r["price"], dict(on, **{slot: r["raw"]})
         d, s = EN.verdict(now, r["new"])
-        out.append({"slot": slot, "item": r, "paid": paid, "damage": d, "survivability": s, "bad": r["bad"]})
+        out.append({"slot": slot, "item": r, "paid": paid, "damage": d, "survivability": s, "bad": r["bad"], "rows": EN.rows(before, r["new"])})
+        before = r["new"]
         del plan[slot]
     return out
 

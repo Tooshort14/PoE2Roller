@@ -369,6 +369,10 @@ class Brake:
             early, late = (early, half) if self.full(now + half) <= AT_MOST else (half, late)
         return late
 
+    def free(self, now):
+        """How many it can ask for right away."""
+        return max(0, int(AT_MOST + 1 - self.full(now) + 1e-6))
+
     def sent(self, now):
         self.last, self.at = now, [t for t in self.at if now - t < 2 * WINDOW] + [now]
 
