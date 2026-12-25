@@ -143,6 +143,11 @@ a._shop_show([r1, r2], [{"id": "z", "title": "Old Ring", "amount": 2, "currency"
 byid = {r["id"]: r for r in a.shop_rows}
 check(byid["m1"]["status"] == "undercut" and byid["m1"]["new"] == 46, byid["m1"])
 check(len(sent) == 1 and "Sold" in sent[0][2] and "Undercut" in sent[0][2], sent)
+r3 = dict(r2, id="m3", indexed=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+a._shop_rows_from([r3]); got = a.shop_rows[0]; check(got["status"] == "unknown" and "next checks" in got["reason"], ("not compared yet: the site allows only so many questions, and that isn't OK", got["status"], got["reason"]))
+a.shop_state.markets["m3"] = {"ts": 1, "mk": None}; a._shop_rows_from([r3]); got = a.shop_rows[0]
+check(got["status"] == "ok" and got["reason"] == "nobody else sells one like it", ("compared, and there is nothing to compare with", got["status"], got["reason"])); a.shop_state.markets.pop("m3")
+a._shop_rows_from([dict(r3, amount=1, currency="exalted")]); check(a.shop_rows[0]["status"] == "ok" and "not watched" in a.shop_rows[0]["reason"], a.shop_rows[0]["reason"]); a._shop_rows_from([r1, r2])
 a._shop_show([r1, r2], [], 2, "League", False)
 check(len(sent) == 1, "same problem doesn't ping twice")
 # screen position of the item: middle of its cells in the calibrated stash grid

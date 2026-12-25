@@ -128,6 +128,12 @@ a2, err = ask(e.ask, "item", {"text": odd}); check(not err and a2["left"] == lin
 import poe2_upgrades as U
 loaded(U.wear(OLD, "Ring 1", odd)); a2, err = ask(e.ask, "try", {"slot": "Ring 1", "items": [odd, ring("+5 to Strength")]})
 check(not err and [(x["left"], x["lost"]) for x in a2["each"]] == [([], []), ([], line)], ("the same line on both is no difference, and what he'd lose isn't counted either", err, a2 and [(x["left"], x["lost"]) for x in a2["each"]])); loaded(OLD)
+# what a new item takes away without a number showing it: charm slots, and the skill that a sceptre gives
+cord = lambda n, *l: "\n".join([f"Rarity: RARE\nCord of {n}\nLinen Belt\nItem Level: 80\nImplicits: {1 if n else 0}"] + ([f"Has {n} Charm Slot{'s' if n > 1 else ''}"] if n else []) + ["+50 to maximum Life", *l])
+lost = lambda place, worn, *items: (loaded(U.wear(OLD, place, worn)), [x and x["lost"] for x in ask(e.ask, "try", {"slot": place, "items": list(items)})[0]["each"]])[1]
+got = lost("Belt", cord(3), cord(1), cord(3), cord(0)); check(got == [["2 of your 3 charm slots"], [], ["all of your 3 charm slots"]], got); got = lost("Belt", cord(1), cord(2), cord(0)); check(got == [[], ["your charm slot"]], got)
+rod = lambda base, skill: f"Rarity: RARE\nRod\n{base}\nItem Level: 80\nImplicits: 1\nGrants Skill: Level 15 {skill}\n+50 to maximum Mana"
+got = lost("Weapon 1", rod("Rattling Sceptre", "Skeletal Warrior Minion"), rod("Rattling Sceptre", "Skeletal Warrior Minion"), rod("Stoic Sceptre", "Discipline")); check(got[0] == [] and len(got[1]) == 1 and got[1][0].startswith("the skill ") and "Skeletal Warrior" in got[1][0], got); loaded(OLD)
 check("Topaz Ring" in a["each"][0]["raw"] and a["each"][0]["raw"].startswith("Rarity: RARE") and a["each"][0]["base"] == "Topaz Ring", "its text for a build")
 a, err = ask(e.ask, "raw", {"text": ring("+110(100-119) to maximum Life")}); check(not err and a["name"].startswith("Doom Loop") and a["type"] == "Ring", (err, a))
 import poe2_pobcraft as PC

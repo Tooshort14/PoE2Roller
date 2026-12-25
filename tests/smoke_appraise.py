@@ -172,18 +172,23 @@ STATE = {"as_is": 5, "sell": 4.0, "n": 20}
 
 class FakeClient:
     def __init__(self, *x, **k): pass
+    def book(self, n):
+        booked.append(n)
+        if n > STATE.get("room", 99): raise TR.RateLimited("too many requests: try again in 8 minutes")
     def items(self, q, lg, n=20):
         queries.append(("items", q))
         return 30, [({"amount": 9, "currency": "divine"}, f"d{i}", [TR.mod_line({"description": l}) for l in DEAR[i]])
                     for i in range(STATE["n"])]
     def listings(self, q, lg, n=20):
         queries.append(("listings", q))
+        if len([1 for k, _q in queries if k == "listings"]) > STATE.get("answers", 99): raise TR.RateLimited("too many requests: try again in 8 minutes")
         rar = q["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"]
         if rar == "magic":
             return STATE["as_is"], [({"amount": 50, "currency": "exalted"}, f"m{i}") for i in range(STATE["as_is"])]
         return 12, [({"amount": STATE["sell"], "currency": "divine"}, f"s{i}") for i in range(6)]
 
 
+booked = []
 TEXTS = ["# to maximum Life", "#% to Fire Resistance", "#% increased Armour and Evasion", "#% to Cold Resistance",
          "#% to Lightning Resistance", "#% to Chaos Resistance", "# to Armour", "# to Evasion Rating"]
 m.TR.TradeClient = FakeClient
@@ -241,6 +246,15 @@ a._ap_start(full_txt)
 m.App._ap_job = orig_job
 check(not calls and [k for k, q in queries] == ["listings"] and a.ap_last["as_is"] and
       "no open slot" in a.ap_last["error"], (calls, [k for k, q in queries], a.ap_last["error"]))
+# the trade site allows 30 questions in ten minutes: without room for all of an appraisal nothing is asked, and what wasn't asked is never "nobody sells it" or "not worth it"
+texts, plain = [], m.tk.Label
+m.tk.Label = lambda *x, **k: (texts.append(str(k.get("text"))), plain(*x, **k))[1]
+def appraise(**state): was = dict(STATE); STATE.update(state); queries.clear(); booked.clear(); texts.clear(); a._ap_start(helm); STATE.clear(); STATE.update(was); return a.ap_last, " | ".join(texts)
+out, said = appraise(room=5); check(booked == [9] and not queries and "busy" in out["error"] and "Sell it as it is: unknown (not asked)" in said and "nobody" not in said, (booked, len(queries), out["error"], said))
+out, said = appraise(as_is=0); check("unknown (nobody sells one like it)" in said, said)
+out, said = appraise(answers=2, sell=4.0); check(len(out["finishes"]) == 1 and out["finishes"][0]["verdict"][0] == "worth" and "Only 1 of 2 ways to finish it was checked" in said and "busy" in said, said)
+out, said = appraise(answers=2, sell=0.5); check(out["finishes"][0]["verdict"][0] == "unknown" and "the other one wasn't checked" in out["finishes"][0]["verdict"][1] and "Not worth it" not in said, (out["finishes"][0]["verdict"], said))
+out, said = appraise(answers=1); check(not out["finishes"] and "Sell it as it is: ≈" in said, said); m.tk.Label = plain
 # a list stat at a low tier isn't built on; no prices loaded: nothing is asked
 weak = helm.replace("(Tier: 1)", "(Tier: 6)")
 queries.clear()

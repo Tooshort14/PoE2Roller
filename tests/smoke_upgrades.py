@@ -205,8 +205,9 @@ many = TR.StatIndex({"entries": [{"id": f"explicit.s{i}", "text": f"# to Thing{'
 check(len(U.search(dict(row, good=[f"+5 to Thing{'x' * i}" for i in range(60)]), many, 90, enough=3)["query"]["stats"][0]["filters"]) == 6, "never too many")
 Q = U.best_first(dict(row, weights=[(f"+5 to Thing{'x' * i}", 1) for i in range(60)]), many, 90, most=5)["query"]
 check(54 + 4 * len(Q["stats"][0]["filters"]) + 4 * len(Q["stats"][1]["filters"]) + 3 * 2 + 8 <= 200 and len(Q["stats"][0]["filters"]) > 25, len(Q["stats"][0]["filters"]))
+check([U.pick(list(range(50)), 4, n) for n in (4, 3, 2, 1)] == [[0, 1, 48, 49]] * 2 + [[0, 1, 2, 3]] * 2, "a list by price: both ends. By rolls: the best ones")
 check([U.some(list(range(9)), n) for n in (0, 1, 2, 5, 9, 20)] == [[], [0], [0, 8], [0, 1, 2, 7, 8], list(range(9)), list(range(9))], [U.some(list(range(9)), n) for n in (0, 1, 2, 5, 9, 20)])
-# four good stats first, more of them while there are plenty of items, fewer when there are under ten. Every question counts: the site allows about 30 in 5 minutes
+# four good stats first, more of them while there are plenty of items, fewer when there are under ten. Every question counts: the site allows 30 in ten minutes
 class Shop:
     def __init__(self, have, simple=0): self.have, self.simple, self.asked, self.got = have, simple, [], []       # have: {so many good stats: so many items}, each one also has fewer
     def search(self, q, league):
@@ -237,7 +238,13 @@ class Dry(Shop):                                                    # the site g
     def search(self, q, league):
         if q["enough"] != 4: raise TR.RateLimited("later")
         return super().search(q, league)
-check([len(U.offers(Dry(h), "x", lambda enough, lean: {"enough": enough, "lean": lean})["found"]) for h in ({4: 900}, {4: 5})] == [20, 5], "a search too many")
+four = lambda enough, lean: {"enough": enough, "lean": lean}
+check([len(U.offers(Dry(h), "x", four)["found"]) for h in ({4: 900}, {4: 5})] == [20, 5], "a search too many"); check(["later" in U.offers(Dry(h), "x", four)["cut"] for h in ({4: 900}, {4: 5}, {4: 40})] == [True, True, False], "and it says that there is more")
+class Tires(Shop):                                                  # tired at the second ten
+    def fetch(self, ids, search):
+        if self.got: raise TR.RateLimited("too many requests: try again in 9 minutes")
+        return super().fetch(ids, search)
+got = U.offers(Tires({4: 40}), "x", four); check(len(got["found"]) == 10 and "9 minutes" in got["cut"] and U.offers(Shop({4: 40}), "x", four)["cut"] == "", got["cut"])
 class Picky(Shop):                                                  # or finds the next question too complex, however simple
     def search(self, q, league):
         if q["enough"] != 4: raise TR.TooComplex("Query is too complex.")
@@ -265,6 +272,8 @@ check(U.listing(sale(item, 2, "odd orb"), div)["price"] is None and U.listing(sa
 r_ = lambda score, price, bad=(): {"score": score, "price": price, "bad": list(bad)}
 check(U.best_value([r_(.3, 5), r_(.2, 1), r_(.9, None), r_(.9, .1, ["x"]), r_(-.1, .01)])["price"] == 1 and U.best_value([r_(.3, None)]) is None, "the most for its price: only with a price, and nothing that breaks the build")
 check(U.has_line(RING, "+90 to maximum Life") and not U.has_line(RING, "+100 to maximum Life") and not U.has_line(RING, "+5 to Strength"), "a line he wants to keep")
+socketed = "Rarity: RARE\nX\nTopaz Ring\nItem Level: 80\nImplicits: 2\n{enchant}{rune}+14% to Cold Resistance\n+10% to Cold Resistance\n+16% to Cold Resistance"
+check(U.has_line(socketed, "+26% to Cold Resistance") and not U.has_line(socketed, "+30% to Cold Resistance"), "his own runes go on every new item: they don't make up for the line")
 
 # ---- progress
 A = {"CombinedDPS": 50, "TotalEHP": 1000}; B = {"CombinedDPS": 200, "TotalEHP": 4000}
@@ -302,6 +311,7 @@ check(by["Boots"]["needs"]["Speed"] == 20 and "Movement Speed" in " ".join(s.nam
 other = U.plan(ask, dict(job, now=dict(now, CombinedDPS=now["CombinedDPS"] * 9, TotalDPS=now["TotalDPS"] * 9)))
 check([x["score"] for x in other] == [x["score"] for x in rows], ("the numbers of the skill he picked count, not those the build came with", [x["score"] for x in other][:3], [x["score"] for x in rows][:3]))
 check(R["at"] == "Ring 1", "its place in the build")
+check(all(not {U.template(l) for l in x["good"]} & {U.template(l) for k in x["keep"] for l in k.lines.split("\n")} for x in rows) and any(x["keep"] for x in rows), ("a stat he needs is no extra one that helps", [(x["slot"], x["good"]) for x in rows]))
 # without a guide: the base that does most for him
 alone = {x["slot"]: x for x in U.plan(ask, dict(job, guide={}))}
 one = ask("bases", {"slot": "Ring 1", "bases": ["Sapphire Ring", "Iron Ring", "Rawhide Boots", alone["Ring 1"]["base"]]})["each"]
@@ -338,6 +348,9 @@ mods = lambda *l, **k: dict({"rarity": "Rare", "name": "Doom Loop", "typeLine": 
 good = mods("+60 to maximum Life", "+10 to Intelligence", "+30% to Fire Resistance", "+20% to Cold Resistance", "Adds 5 to 50 Lightning damage to Spells", "40% increased Lightning Damage", name="Good Loop")
 dumb = mods("+80 to maximum Life", "+30% to Fire Resistance", "+20% to Cold Resistance", "Adds 5 to 60 Lightning damage to Spells", "50% increased Lightning Damage", name="Dumb Loop")
 found = [U.listing(sale(x, n), div) for x, n in ((dumb, 1), (good, 2), (dict(good, name="Boot", typeLine="Rawhide Boots", baseType="Rawhide Boots"), 1), (mods("Nobody knows this", "+20 to Intelligence", "+30% to Fire Resistance", "+20% to Cold Resistance", name="Odd Loop"), 4))]
+high = "Rarity: UNIQUE\nBig Loop\nTopaz Ring\nItem Level: 84\nLevelReq: 85\nImplicits: 0\n+99 to maximum Life\n+10 to Intelligence\n+30% to Fire Resistance\n+25% to Cold Resistance"
+one = U.rate(ask, "Ring 1", [{"text": high}, {"text": high.replace("85", "80")}], now, {}); check([x["bad"] for x in one] == [[], ["It needs level 85: you are 80."]], ("a unique he can't wear yet", [x["bad"] for x in one]))
+his = {x["slot"]: x for x in U.plan(ask, dict(job, guide={"Ring 1": {"text": high, "name": "Big Loop", "base": "Topaz Ring", "rarity": "unique"}}))}["Ring 1"]["guide"]; check(his["bad"][:1] == ["It needs level 85: you are 80."] and "score" not in his, his)
 out = U.rate(ask, "Ring 1", found, now, {})
 check([x["name"] for x in out] == ["Good Loop", "Odd Loop", "Dumb Loop"] and out[0]["bad"] == [] and out[0]["damage"] > 0 and out[1]["unread"] == ["Nobody knows this"] and "6 Intelligence short" in out[2]["bad"][0], [(x["name"], x["bad"], x["damage"]) for x in out])
 check([x["lost"] for x in out] == [[], [], []], [x["lost"] for x in out])

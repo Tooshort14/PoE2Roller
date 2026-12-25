@@ -92,7 +92,7 @@ check(says(400, "Query is too complex. Please reduce the amount of filters used.
 seen = []; ids = [f"i{n}" for n in range(30)]
 got = site(200, [{"id": "Q1", "total": 1234, "result": ids}, {"result": [{"id": x} for x in ids[:10]]}, {"result": [{"id": x} for x in ids[10:15]] + [None]}], seen).entries({"query": 1}, "My League", 15)
 check(got == (1234, [{"id": x} for x in ids[:15]]) and [x[1].split("/api/trade2/")[1] for x in seen] == ["search/poe2/My%20League", f"fetch/{','.join(ids[:10])}?query=Q1&realm=poe2", f"fetch/{','.join(ids[10:15])}?query=Q1&realm=poe2"], seen)
-# the brake: the site's counters don't show it, but about 30 requests of any kind lock the address out for 10 minutes (three times on 25 Dec 2026)
+# the brake: the site's counters don't show it, but more than 30 requests of any kind in 10 minutes lock the address out for 10 minutes (four times on 25 Dec 2026)
 class Clock:
     def __init__(self): self.t, self.slept = 1000.0, []
     def __call__(self): return self.t
@@ -101,7 +101,7 @@ def client(clock, brake, sent, headers=None, code=200, patience=900):
     def opener(req, timeout=0):
         sent.append((clock.t, req.full_url.split("/api/trade2/")[1].split("/")[0])); clock.t += 0.3
         if code != 200: raise urllib.error.HTTPError(req.full_url, code, "no", headers or {}, io.BytesIO(b""))
-        r = Answer(b'{"id": "Q", "total": 1, "result": ["a"]}'); r.headers = headers or {}; return r
+        r = Answer(b'{"result": [{"item": {}, "listing": {"price": {"amount": 1, "currency": "chaos"}, "account": {"name": "x"}}}]}' if "/fetch/" in req.full_url else b'{"id": "Q", "total": 1, "result": ["a"]}'); r.headers = headers or {}; return r
     return TR.TradeClient("1", opener=opener, sleep=clock.sleep, clock=clock, brake=brake, patience=patience)
 c, b, sent = Clock(), TR.Brake(), []
 one, two = client(c, b, sent), client(c, b, sent)                     # two pages of the app, each with a client of its own
@@ -110,12 +110,12 @@ at, W, N = [t for t, _k in sent], TR.WINDOW, TR.AT_MOST
 def counted(t, start):                                                # as Cloudflare says it counts: this window, and the one before for the part that is still in reach
     return sum(start <= x <= t for x in at) + sum(start - W <= x < start for x in at) * (1 - (t - start) / W)
 worst = max(counted(t, start) for t in at for start in [t - W + 0.01 * W * k for k in range(1, 101)])
-check(len(at) == 100 and (W, N) == (300, 26) and worst <= N + 0.3, (len(at), worst)); check(max(sum(t <= x < t + W for x in at) for t in at) == N, "it uses what there is")
-check(at[N - 1] - at[0] < 40 and at[N] - at[0] > W - 40 and max(y - x for x, y in zip(at[N:], at[N + 1:])) < 20, ("26 at once, a break, then one after the other", at[N] - at[0]))
+check(len(at) == 100 and (W, N, TR.LIMIT) == (600, 26, 30) and worst <= N + 0.3, (len(at), worst)); check(max(sum(t <= x < t + W for x in at) for t in at) == N, "it uses what there is")
+check(at[N - 1] - at[0] < 40 and at[N] - at[0] > W - 40 and max(y - x for x, y in zip(at[N:], at[N + 1:])) < 50, ("26 at once, a break, then one after the other", at[N] - at[0]))
 n = len(sent); c.t += 2 * W; t = c.t; [one.search({}, "x") for _i in range(N)]; check(c.t - t < 40, "after a longer break 26 at once again")
 quick = client(c, b, sent, patience=90); n = len(sent)                # somebody who waits for one price: he's told, nobody waits for minutes
 try: quick.search({}, "x"); check(False, "no error")
-except TR.RateLimited as e: check(str(e) in ("too many requests: try again in 4 minutes", "too many requests: try again in 5 minutes") and len(sent) == n, str(e))
+except TR.RateLimited as e: check(str(e) in ("too many requests: try again in 9 minutes", "too many requests: try again in 10 minutes") and len(sent) == n, str(e))
 check(TR.TradeClient("1").brake is TR.TradeClient("2").brake and site(200, [], []).brake is not TR.TradeClient("1").brake and TR.TradeClient("1").patience == 90, "all pages of the app count together")
 long = TR.TradeClient("1").patient(); check(long.patience >= 2 * W and long.brake is TR.BRAKE, "for a long list")
 n, t = len(sent), c.t; mind = client(c, b, sent).patient(lambda: c.t > t + 7)                                             # the player presses Stop, or wants something else
@@ -139,5 +139,55 @@ check(first == "too many requests: try again in 10 minutes" and told(other) == "
 c.t += 430; again = told(other); check(again is None and len(sent) == n + 1 and c.slept[-1] > 60, (again, c.slept))                       # the last bit it waits for by itself
 c, b = Clock(), TR.Brake(); seen = []; cl = client(c, b, []); cl.sleep = lambda s: (seen.append(b.pause - c.t), c.sleep(s))
 for i in range(28): cl.search({}, "x")
-check(200 < max(seen) < 300 and b.pause == 0, ("a page can say how long it waits", max(seen)))
+check(500 < max(seen) < 600 and b.pause == 0, ("a page can say how long it waits", max(seen)))
+# a long list (Net worth, a whole build) leaves room for checking one price in between, and links opened in the browser count: the site sees the same address
+c, b, sent = Clock(), TR.Brake(), []; long, quick = client(c, b, sent).patient(room=6), client(c, b, sent, patience=90)
+for _i in range(20): long.search({}, "x")
+t = c.t; check(t < 1040, "the first 20 at once"); quick.search({}, "x"); quick.fetch(["a"], "Q"); check(c.t - t < 5 and long.most == 20 and quick.most == N, "a quick check doesn't wait for the long list")
+b.opened(c.t); check(len(b.at) == 24 and not b.risky(c.t), "a search page in the browser is two requests"); b.opened(c.t); b.opened(c.t); check(not b.risky(c.t), len(b.at)); b.opened(c.t); check(b.risky(c.t) and len(b.at) == 30, "one more page could lock him out")
+c.t += 2 * W; check(not b.risky(c.t), "later there is room again")
+# the app was closed and started again: the site still knows
+c, b, sent = Clock(), TR.Brake(), []; one = client(c, b, sent); [one.search({}, "x") for _i in range(12)]
+kept, c2, b2 = b.times(c.t, 5000.0), Clock(), TR.Brake(); c2.t = 7.0; b2.recall(json.loads(json.dumps(kept)), c2.t, 5060.0); check(len(kept) == 12 and len(b2.at) == 12 and abs((c2.t - b2.at[-1]) - 60 - (c.t - b.at[-1])) < 0.2, (kept, b2.at))
+b2 = TR.Brake(); b2.recall(["x", None, 5061.0, 5060 - 3 * W, {}, 5059.0], c2.t, 5060.0); check(len(b2.at) == 1, b2.at); b2.recall("nonsense", c2.t, 5060.0); check(len(b2.at) == 1, "whatever stands in the settings")
+# the same question within ten minutes isn't asked again: a white base, a unique's price. A check that needs several answers makes sure first that there is room for all of them
+c, b, sent = Clock(), TR.Brake(), []; one, two = client(c, b, sent), client(c, b, sent); q = {"query": {"type": "Iron Ring"}}
+first = one.prices(q, "x"); n = len(sent); check(two.prices(json.loads(json.dumps(q)), "x") == first and one.patient().prices(q, "x") == first and len(sent) == n == 2, ("known already", len(sent)))
+one.listings(q, "x"); one.items(q, "x"); check(len(sent) == n + 4, "another kind of answer"); one.listings(q, "x"); one.items(q, "x"); check(len(sent) == n + 4, "known, too"); one.prices(q, "y"); one.prices({"query": {"type": "Gold Ring"}}, "x"); check(len(sent) == n + 8, "another league, another thing")
+c.t += 601; one.prices(q, "x"); check(len(sent) == n + 10, "after ten minutes it asks again"); one.entries(q, "x"); one.entries(q, "x"); check(len(sent) == n + 14, "a search for something to buy is always asked")
+c, b, sent = Clock(), TR.Brake(), []; bad = client(c, b, sent, code=500); n = 0
+for _i in range(2):
+    try: bad.prices(q, "x"); check(False, "no error")
+    except urllib.error.HTTPError: pass
+check(len(sent) == 2, "an error isn't an answer")
+c, b, sent = Clock(), TR.Brake(), []; one = client(c, b, sent, patience=90); one.book(26); check(not sent, "nothing is asked for that"); [one.search({}, "x") for _i in range(18)]; one.book(8)
+try: one.book(9); check(False, "no error")
+except TR.RateLimited as e: check("try again in" in str(e) and "minutes" in str(e), str(e))
+one.patient().book(9)
+# hours of use against a site that counts as it was found out: windows of ten minutes, and of the one before the share that is still in reach
+import random
+def hours(phase, seed):
+    rnd, c, b, sent, hits, locked = random.Random(seed), Clock(), TR.Brake(), [], {}, []
+    def site_counts():
+        w, over = divmod(c.t + phase, 600); hits[w] = hits.get(w, 0) + 1
+        if hits.get(w - 1, 0) * (1 - over / 600) + hits[w] > 30: locked.append(c.t)
+    class Seen(list):
+        def append(self, x): list.append(self, x); site_counts()
+    sent = Seen(); long, quick = client(c, b, sent).patient(room=6), client(c, b, sent, patience=90)
+    def check_one():
+        try: quick.search({}, "x"); quick.fetch(["a"], "Q")
+        except TR.RateLimited: pass
+    while c.t < 1000 + 4 * 3600:
+        what = rnd.random()
+        if what < .3:
+            for _i in range(rnd.randint(5, 60)):
+                long.search({}, "x")
+                if rnd.random() < .1: check_one()
+        elif what < .7: check_one()
+        elif not b.risky(c.t):
+            b.opened(c.t); site_counts(); c.t += 1; site_counts()
+        c.t += rnd.choice((1, 5, 20, 60, 300, 700))
+    return len(locked), len(sent)
+got = [hours(phase, seed) for seed, phase in enumerate(range(0, 600, 50))]; check(all(x[0] == 0 for x in got) and min(x[1] for x in got) > 200, ("never locked out", got))
+TR.WINDOW = 300; bad = [hours(phase, seed)[0] for seed, phase in enumerate(range(0, 600, 50))]; TR.WINDOW = 600; check(sum(x > 0 for x in bad) >= 10, ("with the numbers of the first version he would have been", bad))
 print(f"{len(ok)} checks passed")

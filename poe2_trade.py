@@ -304,8 +304,7 @@ def price_summary(values):
     v = sorted(x for x in values if x is not None and x >= 0)
     if not v:
         return None
-    return {"n": len(v), "min": round(v[0], 1), "low": round(sum(v[:5]) / len(v[:5]), 1),
-            "median": round(v[len(v) // 2], 1)}
+    return {"n": len(v), "min": round(v[0], 4), "low": round(sum(v[:5]) / len(v[:5]), 4), "median": round(v[len(v) // 2], 4)}       # 1 Exalted Orb is 0.03 Chaos
 
 
 _MARKUP = re.compile(r"\[([^\]|]*)\|?([^\]]*)\]")
@@ -338,10 +337,11 @@ def seller_summary(rows):
             "low": sum(v[:5]) / len(v[:5])}
 
 
-# The trade site has a second limit that its counters (X-Rate-Limit-*) don't show: about 30 requests of any kind, then every request is answered with 429 and
-# "Retry-After: 600". Seen three times on 25 Dec 2026: 30, 29 and 30 went through within 122, 73 and 144 s, the next one didn't, while the counters were at half
-# of their limits. The app stays below it. The rest is for the player's own browser: it counts, too.
-WINDOW, AT_MOST = 300, 26
+# The trade site has a second limit that its counters (X-Rate-Limit-*) don't show: more than 30 requests of any kind in 10 minutes, and every request is answered
+# with 429 and "Retry-After: 600". Worked out on 25 Dec 2026 from 228 requests with four lockouts, while the counters were at half of their limits: with windows
+# of 600 s, counted Cloudflare's way (this window, and of the one before the share that is still in reach), all four were above 30 and everything else at 30 or
+# less. No other length fits. The app stays below it: the rest is for the player's own browser, which counts, too.
+WINDOW, LIMIT, AT_MOST = 600, 30, 26
 
 
 def how_long(secs):
@@ -352,7 +352,7 @@ def how_long(secs):
 class Brake:
     """What the app has asked the trade site for. The site counts per internet address, so all pages share one."""
     def __init__(self):
-        self.last, self.until, self.at, self.pause, self.lock = 0.0, {}, [], 0.0, threading.RLock()
+        self.last, self.until, self.at, self.pause, self.lock, self.known = 0.0, {}, [], 0.0, threading.RLock(), {}
 
     def full(self, now):
         """What the site would count with one more request at this time. Its windows can start any time, and of the one before it counts the share that
@@ -361,16 +361,32 @@ class Brake:
         return 1 + max(sum(t >= start for t in near) + sum(start - WINDOW <= t < start for t in near) * (1 - (now - start) / WINDOW)
                        for start in [now] + [t if now - t < WINDOW else t + WINDOW for t in near])
 
-    def wait(self, now):
+    def wait(self, now, most=AT_MOST):
         """Seconds until there is room for one more."""
-        early, late = 0.0, 0.0 if self.full(now) <= AT_MOST else 2.0 * WINDOW
+        early, late = 0.0, 0.0 if self.full(now) <= most else 2.0 * WINDOW
         while late - early > 0.5:                                   # it only gets less while nothing is asked
             half = (early + late) / 2
-            early, late = (early, half) if self.full(now + half) <= AT_MOST else (half, late)
+            early, late = (early, half) if self.full(now + half) <= most else (half, late)
         return late
 
     def sent(self, now):
         self.last, self.at = now, [t for t in self.at if now - t < 2 * WINDOW] + [now]
+
+    def opened(self, now):
+        """A search was opened in the player's browser: that page asks twice, from the same address."""
+        self.at = [t for t in self.at if now - t < 2 * WINDOW] + [now, now]
+
+    def risky(self, now):
+        """Whether one more page in the browser could lock him out."""
+        return self.full(now) + 1 > LIMIT
+
+    def times(self, now, wall):
+        """When it asked, by the clock on the wall: for the settings, because the site doesn't forget when the app is started again."""
+        return [round(wall - (now - t), 1) for t in self.at if now - t < 2 * WINDOW]
+
+    def recall(self, times, now, wall):
+        old = [now - (wall - t) for t in times if isinstance(t, (int, float)) and 0 <= wall - t < 2 * WINDOW] if isinstance(times, list) else []
+        self.at = sorted(old + self.at)
 
     def hold(self, kind, until):
         self.until[kind] = max(self.until.get(kind, 0), until)
@@ -384,7 +400,7 @@ def _too_many(secs):
 
 
 class TradeClient:
-    """The trade site's API, gently: one request at a time, at least `gap` seconds apart, so many in five minutes (Brake), and
+    """The trade site's API, gently: one request at a time, at least `gap` seconds apart, so many in ten minutes (Brake), and
     it follows the site's rate-limit headers (X-Rate-Limit-*, Retry-After). RateLimited: 429, or the site or the brake wants it to wait for long
     (the brake: longer than `patience`)."""
     def __init__(self, version, gap=1.5, opener=None, sleep=None, clock=None, brake=None, patience=90):
@@ -394,13 +410,30 @@ class TradeClient:
         self.sleep = sleep or time.sleep
         self.clock = clock or time.monotonic
         self.brake = brake or (Brake() if opener else BRAKE)
-        self.patience, self.stop = patience, None
+        self.patience, self.stop, self.most = patience, None, AT_MOST
 
-    def patient(self, stop=None):
-        """The same one for a long list: it rather waits for minutes than gives up, until stop() says so."""
+    def patient(self, stop=None, room=0):
+        """The same one for a long list: it rather waits for minutes than gives up, until stop() says so. room: how many requests it leaves for others, so
+        that one price can still be checked while it runs."""
         other = copy.copy(self)
-        other.patience, other.stop = 2 * WINDOW, stop
+        other.patience, other.stop, other.most = 2 * WINDOW, stop, AT_MOST - room
         return other
+
+    def book(self, n):
+        """For a check that needs up to n answers to say anything: RateLimited at once when there isn't room for all of them within `patience`."""
+        w = self.brake.wait(self.clock(), self.most - n + 1)
+        if w > self.patience:
+            raise _too_many(w)
+
+    def _known(self, what, query, league, ask):
+        """An answer about prices. The same question within ten minutes isn't asked again, whichever page asks: requests are scarce."""
+        key, now, known = json.dumps([what, league, query], sort_keys=True), self.clock(), self.brake.known
+        if key not in known or now - known[key][0] > WINDOW:
+            answer = ask()
+            for old in [k for k, (t, _a) in list(known.items()) if now - t > WINDOW]:
+                known.pop(old, None)
+            known[key] = (self.clock(), answer)
+        return known[key][1]
 
     def _limits(self, headers, kind):
         """Wait before the next request of this kind if any window is nearly used up: searches and fetches are counted apart."""
@@ -425,7 +458,7 @@ class TradeClient:
         while True:
             with b.lock:                         # one request at a time. Nobody holds it while he waits: a price check of one item is told at once
                 now = self.clock()
-                own, site = b.wait(now), max(b.until.get(kind, 0), b.until.get("all", 0)) - now
+                own, site = b.wait(now, self.most), max(b.until.get(kind, 0), b.until.get("all", 0)) - now
                 if own > self.patience or site > 90:
                     raise _too_many(max(own, site))
                 wait = max(own, site, b.last + self.gap - now)
@@ -468,6 +501,9 @@ class TradeClient:
     def listings(self, query, league, n=10):
         """(total listings, [(price dict or None, seller account)] of the cheapest n sellers, each one's cheapest copy): a market price needs to
         know how many sellers it comes from."""
+        return self._known(["listings", n], query, league, lambda: self._listings(query, league, n))
+
+    def _listings(self, query, league, n):
         lg = urllib.parse.quote(league)
         res = self._req(f"{TRADE_API}/search/poe2/{lg}", one_per_seller(query))
         ids = (res.get("result") or [])[:n]
@@ -483,6 +519,9 @@ class TradeClient:
         """(total listings, [(price dict or None, seller, [(stat line, affix name or None)])] of the first n):
         Appraise reads which stats the listed items carry (explicit, fractured and essence lines). The PoE2 site
         sends each line as {"description": "+43 to maximum [Life|Life]", "mods": [{"name": "Fecund", ...}]}."""
+        return self._known(["items", n], query, league, lambda: self._items(query, league, n))
+
+    def _items(self, query, league, n):
         lg = urllib.parse.quote(league)
         res = self._req(f"{TRADE_API}/search/poe2/{lg}", query)
         ids = (res.get("result") or [])[:n]
@@ -518,6 +557,9 @@ class TradeClient:
         counts sellers, not listings (one seller with ten copies isn't a market price). The search asks the site for
         one listing per seller, and repeats of a seller are dropped here too. A listing with no account name counts
         as its own seller."""
+        return self._known(["prices", n], query, league, lambda: self._prices(query, league, n))
+
+    def _prices(self, query, league, n):
         lg = urllib.parse.quote(league)
         res = self._req(f"{TRADE_API}/search/poe2/{lg}", one_per_seller(query))
         ids = (res.get("result") or [])[:n]

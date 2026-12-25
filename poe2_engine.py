@@ -85,6 +85,7 @@ local function numbers(o)
   local r = {}
   for _, k in ipairs(KEEP) do if type(o[k]) == "number" and o[k] == o[k] and math.abs(o[k]) < 1e15 then r[k] = o[k] end end
   if type(o.Minion) == "table" then r.MinionDPS = o.Minion.CombinedDPS or o.Minion.TotalDPS end
+  r.Level = build.characterLevel
   return r
 end
 local function average() return build.calcsTab.mainEnv.player.mainSkill.skillData.showAverage and true or false end      -- damage a hit, not a second
@@ -130,6 +131,17 @@ local function unread(it, other)               -- its lines that the engine can'
   local r, same = {}, {}
   for _, l in ipairs(odd(other)) do same[l] = true end
   for _, l in ipairs(odd(it)) do if not same[l] then r[#r + 1] = l end end
+  return r
+end
+local function taken(old, it)                  -- what he would lose without a number showing it: lines that aren't counted, charm slots, a skill the item gives
+  local r, had = unread(old, it), old and old.charmLimit or 0
+  local few = had - (it.charmLimit or 0)
+  if few > 0 then r[#r + 1] = had == 1 and "your charm slot" or (few == had and "all" or few) .. " of your " .. had .. " charm slots" end
+  local has = {}
+  for _, g in ipairs(it.grantedSkills or {}) do has[g.skillId] = true end
+  for _, g in ipairs(old and old.grantedSkills or {}) do
+    if not has[g.skillId] then r[#r + 1] = "the skill " .. (data.skills[g.skillId] and data.skills[g.skillId].name or g.skillId) end
+  end
   return r
 end
 local do_ = {}
@@ -287,7 +299,7 @@ function do_.try(q)
   local r, old = {}, worn(q.slot)
   for i, text in ipairs(q.items) do
     local it = dressed(text, q.slot)
-    r[i] = valid(it, q.slot) and { new = numbers(calc({ repSlotName = real(q.slot), repItem = it })), left = unread(it, old), lost = unread(old, it),
+    r[i] = valid(it, q.slot) and { new = numbers(calc({ repSlotName = real(q.slot), repItem = it })), left = unread(it, old), lost = taken(old, it),
       raw = it:BuildRaw(), name = it.name, base = it.baseName } or false
   end
   return { now = numbers(base), each = r }
