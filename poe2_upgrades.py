@@ -893,7 +893,7 @@ def some(ids, most):
 
 def offers(client, league, make, lean=0, want=20):
     """Ask the trade site for items to try, those with the most of the good stats, in as few requests as possible: it allows about 30 in 5 minutes. First for
-    four of the stats; with a hundred of those for five, with under ten for three, two, one. The ones with a stat less are only taken when there are under ten:
+    four of the stats; with hundreds of those for five, with under ten for three, two, one. The ones with a stat less are only taken when there are under ten:
     of a hundred real items (25 Dec 2026) none of those came near the best ones. make(enough, lean): the query or None.
     The answer: {"found": the site's entries, those with more of the stats first, "total": how many the last search they are from found, "least": how many of
     the good stats that one asked for, "enough": the most any of them has, "by": the last ones are the cheapest and the dearest ("price") or have the best
@@ -913,7 +913,7 @@ def offers(client, league, make, lean=0, want=20):
         return 0
     try:
         n = search_(4)
-        if n > 5 * want:                                             # about one in 60 has one more of them: with fewer the answer is "none"
+        if n > 15 * want:                                            # one in 60 or fewer has one more of them: with less the answer is "none"
             search_(5)
         for enough in (3, 2, 1):
             n = n if n >= few else search_(enough)

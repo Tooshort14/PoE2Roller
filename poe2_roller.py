@@ -4985,6 +4985,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         good = [r_ for r_ in out["rows"] if not r_["bad"] and r_["score"] >= UG.LEAST]
         value = UG.best_value(good)
         shown = good[:6] + ([value] if value and value not in good[:6] else [])
+        loss = [] if good or out["fixed"] else [r_ for r_ in out["rows"] if r_["bad"] and r_["score"] >= UG.LEAST][:3]          # nothing fits: the best ones all the same
         n, asks = out["tried"], f"on the trade site for up to {out['budget']:g} Divine"
         of = max(n, out["total"])
         some = {2: " with two", 3: " with three", 4: " with four", 5: " with five"}.get(out["least"], "") if out["kind"] == "rare" else ""
@@ -4997,9 +4998,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         elif not n:
             what = f"Nobody sells one with everything your build needs for up to {out['budget']:g} Divine. {'Each of these needs' if len(out['fixed']) > 1 else 'This one needs'} a few passives switched for it."
         elif not good:
-            broken = next((r_ for r_ in out["rows"] if r_["bad"]), None)
-            what += f" {'Each of these needs' if len(out['fixed']) > 1 else 'It needs'} a few passives switched, too." if out["fixed"] else " None of them is better than what you wear." if broken is None else \
-                f" None fits: the best would cost you something. {broken['bad'][0]}"
+            what += f" {'Each of these needs' if len(out['fixed']) > 1 else 'It needs'} a few passives switched, too." if out["fixed"] else \
+                " None fits without a loss. You see the best ones and what each would cost you." if loss else " None of them is better than what you wear."
+            shown = loss
         self._up_say(self.up_sale_note, what + (" Point at a name to see the item." if shown else ""), MUTED if good else ORANGE)
         if not (shown or out["fixed"]):
             if out["url"] and out["rows"]:
@@ -5028,6 +5029,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 f, names = r_["fix"], dict(UG.ATTRIBUTES)
                 tk.Label(who, text=f"{r_['bad'][0]} Fix: switch {f['n']} attribute passive{'s' if f['n'] != 1 else ''} from {names[f['from']]} to {names[f['to']]}, for some Gold.",
                          bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(300), justify="left").pack(anchor="w")
+            elif r_["bad"]:
+                tk.Label(who, text=" ".join(r_["bad"][:2]), bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(300), justify="left").pack(anchor="w")
             tk.Label(box, text=self._up_price(r_), bg=CARD, fg=TEXT, font=("Segoe UI", 10)).grid(row=2 * i + 2, column=1, sticky="e", padx=(0, 10))
             for j, x in enumerate((r_["damage"], r_["survivability"])):
                 tk.Label(box, text=EN.percent(x), bg=CARD, fg=self._en_color(x), font=("Segoe UI Semibold", 11)).grid(row=2 * i + 2, column=2 + j, sticky="e", padx=(0, 10))
@@ -5099,14 +5102,18 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         goals, weight, now = self._up_goals(), self.vars["up_weight"].get(), self.up_all["now"]
         one.update(n=n, busy="Trying the stats on your build...")
         self._up_show_craft()
-        wanted = lambda: run == self.up_craft_run and seq == self.up_seq
+        wanted, far = (lambda: run == self.up_craft_run and seq == self.up_seq), 0
 
         def tell(**k):
             self.q.put(("engine", lambda: (one.update(k), self._up_show_craft()) if wanted() else None))
 
-        def going(_done, _of):
+        def going(done, of):
+            nonlocal far
             if not wanted():
                 raise UG.Stopped
+            if 100 * done // of >= far + 5:                          # some take two minutes
+                far = 100 * done // of
+                tell(busy=f"Finding the cheapest way: {far}%...")
 
         def work():
             low_priority_thread()
@@ -5114,7 +5121,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 choices = one["choices"] or UG.craft_choices(ask, row, now, goals, weight)
                 k = n or (UG.easiest(choices) or {"n": len(jobs)})["n"]
                 job = jobs[k]
-                tell(choices=choices, n=k, busy="Finding the cheapest way: about a minute...")
+                tell(choices=choices, n=k, busy="Finding the cheapest way: a minute or two...")
                 league, cpd, epc, prices, stamp, other = self._up_prices(wanted)
                 if not prices:
                     raise ValueError("the orbs have no prices yet: click Load prices on the Craft planner")

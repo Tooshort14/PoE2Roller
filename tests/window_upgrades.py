@@ -69,7 +69,7 @@ def click(w): w.event_generate("<Button-1>"); a.update()
 page = {p["text"]: i for i, p in enumerate(a.tabs._pages)}
 site = a.trade_client = Site(); a._trade_index = TR.StatIndex(STATS); a._league_now = lambda: "Test"
 def route(goal, pool, cls, **k):
-    goals_asked.append([(n, len(w)) for n, w in goal.groups]); k["progress"](1, 2); return {"cheapest": Route()}
+    goals_asked.append([(n, len(w)) for n, w in goal.groups]); k["progress"](1, 2); time.sleep(0.4); return {"cheapest": Route()}
 m.GD.best_routes = route
 done = lambda: until(lambda: a.up_state in ("done", "failed")) and a.up_state == "done"
 v = a.vars
@@ -175,7 +175,7 @@ class Lost(Site):                                                   # nobody has
     def look(self, q): return [] if "pseudo.pseudo_total_intelligence" in json.dumps(q) else [SALE[2]]
 a.trade_client = Lost(); check("Nobody sells one with everything your build needs for up to 5 Divine. This one needs a few passives switched for it." in find() and "Fix: switch 2" in words(a.up_sale_box), a.up_sale_note.cget("text")); a.trade_client = site
 site.answer = [SALE[2]]; check("It needs a few passives switched, too." in find() and "Fix: switch 2" in words(a.up_sale_box), a.up_sale_note.cget("text"))
-site.answer = [entry(1, "Cold Loop", "+90 to maximum Life", "+10 to Intelligence", "Adds 5 to 60 Lightning damage to Spells")]; check("None fits: the best would cost you something. Your fire resistance falls" in find(), a.up_sale_note.cget("text"))
+site.answer = [entry(1, "Cold Loop", "+90 to maximum Life", "+10 to Intelligence", "Adds 5 to 60 Lightning damage to Spells")]; said = find(); check("None fits without a loss. You see the best ones and what each would cost you." in said and "Cold Loop" in said and "Your fire resistance falls" in words(a.up_sale_box) and "I got it" in said, said)
 site.answer = TR.TooComplex("x"); n = len(site.asked); check("too complex" in find() and len(site.asked) == n + 3 and "pseudo" not in json.dumps(site.asked[-1]), ("asked in simpler ways first", a.up_sale_note.cget("text")))
 class Strict(Site):                                                 # a site that only takes simple searches
     def look(self, q):
@@ -206,7 +206,7 @@ class Strange(Site):                                                # a base tha
 a.trade_client = Strange(); find(); check(words(a.up_sale_box).count("not all counted") == 1, words(a.up_sale_box)); a.trade_client = site
 
 # ---- or craft it
-a._up_craft(); busy = lambda: a.up_crafts["Ring 1"]["busy"]; check(until(lambda: not busy()), busy()); said = words(a.up_craft_box); check(goals_asked, (said, open(m.ERROR_LOG).read()[-900:] if os.path.exists(m.ERROR_LOG) else "")); go = len(a.up_rows["Ring 1"]["go"]); k = a.up_crafts["Ring 1"]["n"]
+a._up_craft(); busy = lambda: a.up_crafts["Ring 1"]["busy"]; check(until(lambda: "Finding the cheapest way: 50%" in words(a.up_craft_box)), "how far it is"); check(until(lambda: not busy()), busy()); said = words(a.up_craft_box); check(goals_asked, (said, open(m.ERROR_LOG).read()[-900:] if os.path.exists(m.ERROR_LOG) else "")); go = len(a.up_rows["Ring 1"]["go"]); k = a.up_crafts["Ring 1"]["n"]
 check("≈ 2.5 div" in said and "Unlucky: ≈ 6.0 div" in said and "Damage: " in said and goals_asked[-1] == [(len(a.up_rows["Ring 1"]["keep"]), len(a.up_rows["Ring 1"]["keep"])), (k, go)] and 1 <= k < go, (said, goals_asked[-1], k, go))
 check("With about 24 white" in said and "≈ 40 ex each." not in said and "≈ 2 ex each." in said and "None of the" not in said, said)
 click(label(a.up_craft_box, f"all {go}")[0]); check(until(lambda: not busy()) and a.up_crafts["Ring 1"]["n"] == go and len(goals_asked) == 2 and len(goals_asked[-1]) == 1 and "with all of them" in words(a.up_craft_box), goals_asked)
