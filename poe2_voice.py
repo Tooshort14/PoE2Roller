@@ -302,6 +302,14 @@ def key_down(vk):
     return bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
 
 
+def is_folder(u, hwnd):
+    """A folder window? The game's own folder in Documents has the game's name, and so has its window."""
+    import ctypes
+    kind = ctypes.create_unicode_buffer(64)
+    u.GetClassNameW(ctypes.c_void_p(hwnd), kind, 64)
+    return kind.value == "CabinetWClass"
+
+
 def game_in_front():
     """Is Path of Exile 2 the window the player is in?"""
     if not IS_WIN:
@@ -312,9 +320,9 @@ def game_in_front():
         u = ctypes.WinDLL("user32")
         u.GetForegroundWindow.restype = T.HWND
         u.GetWindowTextW.argtypes = [T.HWND, T.LPWSTR, ctypes.c_int]
-        title = ctypes.create_unicode_buffer(200)
-        u.GetWindowTextW(u.GetForegroundWindow(), title, 200)
-        return title.value.strip().lower().startswith("path of exile 2")
+        title, hwnd = ctypes.create_unicode_buffer(200), u.GetForegroundWindow()
+        u.GetWindowTextW(hwnd, title, 200)
+        return title.value.strip().lower().startswith("path of exile 2") and not is_folder(u, hwnd)
     except Exception:
         return False
 

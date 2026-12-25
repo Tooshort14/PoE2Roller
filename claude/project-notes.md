@@ -1012,7 +1012,19 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 - **Ctrl+Alt+C can be taken** (found in that test): Claude's desktop app had it as a system-wide shortcut, so the game never got it and no item could be read. Ctrl+C
   gives the same text, also with Shift down. `KY.copy_taken` asks Windows (RegisterHotKey, nothing is pressed); `_plain` then copies with Ctrl+C and says so once;
   when Windows doesn't know (a program with a keyboard hook), the second try of a copy uses the other keys and it's remembered. Safe: the helper hears Ctrl+C too
-  when the other one is taken. A quick scan of cells has one try only: a hook that swallows the keys isn't noticed there.
+  when the other one is taken. A scan of many cells: see "Full cells that look empty" below.
+
+## Full cells that look empty (25 Dec 2026, a player's report; in 0.23.0)
+The Forgemaster's Bench found no items in a full inventory. What it was on his PC isn't known (asked for on Discord); three causes were found in the code and fixed for every
+run over many cells (Bench, Stash scanner, Waystone roller, Transmute & Augment):
+- **Nothing brought the game to the front.** Reading never clicks, so a player who pressed the button and then only waited had the app in front, and the copy keys went there.
+  `_game_first` does it now before every run and every "test read" (Windows; a minimised game is restored, a maximised one stays; a folder window with the game's name isn't it).
+- **One short try for each cell.** When something had Ctrl+Alt+C for itself without Windows knowing, or the game was slow, all of them looked empty. Now the first ten empty
+  cells (`DOUBT`) of a run that hasn't read anything yet get a longer look with the other keys. Then it checks which of the two it was: Ctrl+C from then on, or a longer wait
+  for every cell (`cfg["late"]`, also in the swapping run after it).
+- **The text only said "look empty".** Now also: the game in front, a skill of his on Ctrl, a language without word list, and in the log a game started as administrator.
+Tests: smoke_bench_runs, smoke_route, and tests/window_bench.py with a real mouse, keys and clipboard on GitHub's Windows machine, where a second program plays the game.
+Not tried in the game.
 
 ## Words from other players (24 Dec 2026, 0.21.1)
 Whispers, seller names and item titles come from strangers. They are data, never part of a program: `poe2_alerts.ps_text` hands them to PowerShell as base64
@@ -1104,7 +1116,9 @@ leaves less than that. `ItemCell` goes by the column's real width. tests/window_
 
 **Windows without the owner's PC** (25 Dec 2026, his wish): push to the branch `windows-test` and GitHub's own Windows machines open the Build and
 Upgrades pages in real windows with Windows text at 100, 125 and 150% and run every test (.github/workflows/windows-test.yml). Pictures are "artifacts" of the run, `gh api` gets them.
-Nothing is published. In the tests real windows open on Windows only where WINDOW_TESTS is set (tests/own_screen.py), as in the release build. It can't reach the game or the trade site.
+The same pictures are in the job's log as text (base64), for a workspace that can't reach the download. Nothing is published. In the tests real windows open on Windows only
+where WINDOW_TESTS is set (tests/own_screen.py), as in the release build. It can't reach the game or the trade site; tests/window_bench.py has a stand-in for the game's window.
+Trap: Tk drops a click on a widget that was only just made, without a word (`own_screen.click` waits until it's on the screen).
 Found with it on the first day: the letter for the little arrow is tiny on Windows (`triangle` draws it), and with text at 125% the menu's last page was cut off (`SideNav` measures now).
 
 Which builds gain from more than 75% (24 Dec 2026, from the data of Path of Building 0.27.0 and the app's mod data): Smith of Kitava (Forged in Flame: modifiers to maximum fire

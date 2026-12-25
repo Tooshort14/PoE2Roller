@@ -45,10 +45,13 @@ def ring(n=0, seen=True):
 
 class Bench:
     """The game: an inventory, the bench's three slots, its Reforge button and the new item. lag: how many looks at a slot
-    still show the old state after something moved there. dead: base types whose button stays dark."""
+    still show the old state after something moved there. dead: base types whose button stays dark. taken: another program has
+    Ctrl+Alt+C for itself. slow: ms until a copy is on the clipboard. aim: ms until the game sees what's under the mouse."""
+    now = 0
 
     def __init__(s, inv, is_open=True, lag=0, dead=(), make=None, slots=(None, None, None), out=None, deaf=(), drop=None,
-                 blink=False, tail=False, hide=0):
+                 blink=False, tail=False, hide=0, taken=False, slow=0, aim=0):
+        s.taken, s.slow, s.aim, s.due, s.moved_at, s.alts = taken, slow, aim, [], 0, 0
         s.inv, s.slots, s.out, s.open, s.lag, s.dead = dict(inv), list(slots), out, is_open, lag, dead
         s.make, s.deaf = make or [], deaf                    # deaf: which clicks the game misses (0 = the first)
         s.looks, s.hide = 0, hide                            # hide: how many looks miss what a Reforge left in the slots
@@ -177,9 +180,17 @@ class Bench:
             s.free(s.drop)
             s.drop = None
 
-    def copy(s):
+    def wait(s, ms):
+        s.now += ms
+        while s.due and s.due[0][0] <= s.now:
+            clip["t"] = s.due.pop(0)[1]
+
+    def copy(s, plain=False):
         s.seen.add(s.what()[1])
         s.looks += 1
+        s.alts += not plain
+        if s.taken and not plain or s.now - s.moved_at < s.aim:
+            return
         if s.hide and s.forged and s.what()[0] == "slot" and s.text():
             s.hide -= 1
             return
@@ -192,20 +203,21 @@ class Bench:
             if late[1]:
                 clip["t"] = late[1]
         elif s.text():
-            clip["t"] = s.text()
+            s.due.append((s.now + s.slow, s.text()))
+            s.wait(0)
             s.found = s.found or s.mouse == OUT              # the new item was seen
 
 
-pg.moveTo = lambda x, y, **k: setattr(GAME, "mouse", (x, y))
+pg.moveTo = lambda x, y, **k: (setattr(GAME, "mouse", (x, y)), setattr(GAME, "moved_at", GAME.now))
 pg.click = lambda button="left": GAME.click(button)
 pg.keyDown = lambda k: GAME.keys.add(k)
 pg.keyUp = lambda k: GAME.keys.discard(k)
 m.DATA_DIR = tempfile.mkdtemp()
 m.CONFIG_FILE = os.path.join(m.DATA_DIR, "config.json")
-m.send_copy = lambda *hold: GAME.copy()
+m.send_copy = lambda hold=0, plain=False: GAME.copy(plain)
 a = m.App()
 a.clog.enabled = False
-a._sleep = lambda ms: None                                   # the fake game answers at once
+a._sleep = lambda ms: GAME.wait(ms)                          # its clock: nobody really waits
 m.time.sleep = lambda s: None                                # ... and Ctrl+click needs no real time either
 
 
@@ -266,6 +278,89 @@ read({(0, 0): tablet(2)})
 check(status()[0] == "NO THREES" and not a._bn_todo(), status())
 read({}, cells=[(0, 0)])
 check(status()[0] == "NO ITEMS", status())
+
+# ---------------------------------------------------------------- "it doesn't find any items" in full cells (a player's report, 25 Dec 2026)
+FULL = dict(zip(DOWN, [tablet(2), tablet(3), tablet(4), stack("Chaos Orb", 5), way(3)]))
+got = lambda: {t.cell: t.text for t in a.bn_things}
+
+
+def fresh(taken=lambda: False):
+    a._plain_copy = None; a._told_plain = False; m.KY.copy_taken = taken
+
+
+front_ = m.VO.game_in_front
+m.VO.game_in_front = lambda: True
+
+
+# something has Ctrl+Alt+C for itself and Windows doesn't know: Ctrl+C gives the same text
+fresh()
+log = read(FULL, cells=DOWN, taken=True)
+check(got() == FULL and status()[0] == "LIST READY" and not GAME.log, (status(), sorted(got())))
+check(sum("Ctrl+C" in l for l in log) == 1 and GAME.alts <= 3, ("said once, and only tried at the first item", GAME.alts, log))
+n = GAME.alts; read(FULL, cells=DOWN, taken=True)
+check(got() == FULL and GAME.alts == 0, ("remembered for the next time", GAME.alts))
+fresh(lambda: True); read(FULL, cells=DOWN, taken=True)
+check(got() == FULL and GAME.alts == 0, "Windows says so: Ctrl+Alt+C isn't even pressed")
+# a slow game, or one that sees late what's under the mouse: every item is found, in its own cell, and it isn't blamed on the keys
+for game in (dict(slow=250), dict(slow=390), dict(aim=60), dict(aim=120), dict(slow=200, aim=100)):
+    for cells in (DOWN, DOWN[2:5], DOWN[:4]):
+        fresh(); log = read(FULL, cells=cells, **game)
+        check(got() == {c: t for c, t in FULL.items() if c in cells}, (game, sorted(got()), status()))
+        check(not a._plain_copy and not any("Ctrl+C" in l for l in log), (game, "its keys work", log))
+# the run that swaps goes on as patiently, and knows that reading works
+for game in (dict(slow=250), dict(slow=390), dict(taken=True)):
+    fresh(); read(FULL, cells=DOWN, **game); GAME.looks = 0; run()
+    check(GAME.forged == 1 and status()[0] == "DONE" and not GAME.lifted and tablet(9, seen=False) in GAME.inv.values() and GAME.looks <= 22, (game, status(), GAME.looks, GAME.inv))
+# a few empty cells in front, as when the whole inventory is marked
+for first in (1, 5, 9):
+    late = dict(zip(DOWN[first:], FULL.values()))
+    for game in (dict(taken=True), dict(slow=300), dict(aim=100)):
+        fresh(); read(late, cells=DOWN, **game)
+        check(got() == late, (first, game, sorted(got()), status()))
+# a game that answers at once: as before, one short look at every cell once an item was read
+fresh(); read(FULL, cells=DOWN)
+check(got() == FULL and GAME.looks == 60 == GAME.alts and GAME.now <= 60 * 240, ("no second look", GAME.looks, GAME.now))
+# really empty: a second look at the first ten, seconds and not minutes. The text says what else it can be
+fresh(); read({}, cells=DOWN)
+check(status()[0] == "NO ITEMS" and GAME.looks == 70 and GAME.now <= 60 * 240 + 10 * 450, (status(), GAME.looks, GAME.now))
+check(all(w in status()[1] for w in ("inventory open", "in front", "Test positions")) and "Options > Input" not in status()[1], status())
+way_ = m.KY.in_the_way; m.KY.in_the_way = lambda shift, text=None: [] if shift else [("Dodge/Sprint", "Control")]
+read({}, cells=DOWN[:3])
+check("Dodge/Sprint is on Control" in status()[1] and "Options > Input" in status()[1], ("his own key closes the inventory", status()))
+read(FULL, cells=DOWN[:3]); check("Dodge/Sprint" not in status()[1], status())
+m.KY.in_the_way = way_
+# copied fine, but the word list for his language is missing: that isn't an empty cell
+lang_ = m.LN.item_language, a._tr
+m.LN.item_language = lambda text: "Thai" if text.startswith("Item Class") else ""; a._tr = lambda text: text.replace("Rarity:", "?")
+read(FULL, cells=DOWN[:3]); check(status()[0] == "NO ITEMS" and "Your game's language is Thai" in status()[1], status())
+m.LN.item_language, a._tr = lang_
+# a clipboard that another program holds for a moment
+pc_ = m.pyperclip.copy; busy = [2]
+
+
+def held(text):
+    if busy[0]:
+        busy[0] -= 1
+        raise RuntimeError("Error calling OpenClipboard")
+    pc_(text)
+
+
+# another window is in front: Ctrl+C means something else there, so the other keys are left alone
+win_ = m.IS_WIN; m.IS_WIN = True; m.VO.game_in_front = lambda: False
+fresh(); read({}, cells=DOWN[:9]); check(GAME.looks == GAME.alts == 9, (GAME.looks, GAME.alts)); m.IS_WIN = win_; m.VO.game_in_front = lambda: True
+m.pyperclip.copy = held; fresh(); read(FULL, cells=DOWN[:5]); m.pyperclip.copy = pc_
+check(set(got()) >= set(DOWN[1:5]), ("the clipboard was busy for a moment", sorted(got())))
+fresh(); m.VO.game_in_front = front_
+
+# ---------------------------------------------------------------- a read clicks nothing, so nothing brings the game to the front: the app does
+calls, front = [], [False]
+win_ = m.IS_WIN, m.VO.game_in_front, a._game_focus, a._bn_launch
+m.IS_WIN, m.VO.game_in_front, a._game_focus, a._bn_launch = True, lambda: front[0], lambda: calls.append("focus") or True, lambda: calls.append("run")
+a.bn_cells["inventory"] = set(DOWN[:3])
+a.start(from_hotkey=True, kind="bn"); check(calls == ["focus", "run"], ("Start was pressed in the app, and he didn't click into the game", calls)); a.run_kind = None
+calls.clear(); front[0] = True
+a.start(from_hotkey=True, kind="bn"); check(calls == ["run"], ("in front already: nothing is touched", calls)); a.run_kind = None
+m.IS_WIN, m.VO.game_in_front, a._game_focus, a._bn_launch = win_
 
 # ---------------------------------------------------------------- one three
 read(THREE)
@@ -598,15 +693,16 @@ a.bn_cells["inventory"] = set()
 check(not a._bn_ready_check() and status()[0] == "NO CELLS", status())
 
 # ---------------------------------------------------------------- Start and F9: the first press reads, the next one runs
-started = []
-a._countdown = lambda n, then, msg: started.append(then)
+started, launch = [], a._bn_launch
+a._countdown, a._bn_launch = lambda n, then, msg: then(), lambda: started.append(len(a._bn_todo()))
 a.bn_cells["inventory"] = {(0, 0), (1, 0), (2, 0)}
 a.bn_swaps, a.bn_left = [], []
 a._bn_reset()
 a.start(kind="bn")
-check(started == [a._bn_launch] and not a._bn_todo(), started)
-read(THREE)
-check(len(a._bn_todo()) == 1, "now there is a list to work off")
+check(started == [0], ("nothing to work off yet: this one reads", started))
+read(THREE); a.run_kind = None; a.start(kind="bn")
+check(started == [0, 1], ("now there is a list to work off", started))
+a._bn_launch = launch
 
 # positions from the screen size: the bench sits in the middle of what the inventory leaves free
 import poe2_calib as CB

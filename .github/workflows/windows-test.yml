@@ -43,17 +43,44 @@ jobs:
         shell: bash
         run: timeout 280 python tests/window_engine.py
       - name: Upgrades page, then started again
-        if: always()
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/his"
           POE2ROLLER_EDITION=safe timeout 400 python tests/window_upgrades.py "$RUNNER_TEMP/his"
           POE2ROLLER_EDITION=full timeout 200 python tests/window_upgrades.py "$RUNNER_TEMP/his" again
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: pictures-${{ matrix.text }}
           path: results
+      - name: The same pictures in the log, where the download can't be reached
+        if: ${{ !cancelled() }}
+        shell: python
+        run: |
+          import base64, glob, io, os
+          from PIL import Image
+          for path in sorted(glob.glob("results/*.png")):
+              box = io.BytesIO(); Image.open(path).convert("RGB").save(box, "JPEG", quality=70); text = base64.b64encode(box.getvalue()).decode()
+              print("PICTURE", os.path.basename(path)); print("\n".join("|" + text[i:i + 4000] for i in range(0, len(text), 4000))); print("END")
+
+  bench:                                     # the Full edition with a real mouse, keys and clipboard; a second program plays the game
+    if: github.repository == 'Tooshort14/RollsOfExile'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      WINDOW_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r requirements.txt pillow pywin32
+      - name: A screen as large as a player's
+        run: |
+          python -c "import win32api as w; d = w.EnumDisplaySettings(None, -1); d.PelsWidth, d.PelsHeight, d.Fields = 1920, 1080, 0x180000; print('answer', w.ChangeDisplaySettings(d, 0))"
+      - name: Read items at the Forgemaster's Bench
+        shell: bash
+        run: timeout 600 python tests/window_bench.py
 
   tests:                                     # every test, and the pages on small screens
     if: github.repository == 'Tooshort14/RollsOfExile'
@@ -71,6 +98,6 @@ jobs:
         shell: bash
         run: timeout 600 python tests/smoke_window.py
       - name: Every test
-        if: always()
+        if: ${{ !cancelled() }}
         shell: bash
         run: python tests/run_all.py

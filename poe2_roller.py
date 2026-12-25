@@ -247,16 +247,20 @@ def went_wrong(e):
     return str(e) if isinstance(e, NotRead) else f"{type(e).__name__}: {e}"
 
 
-def cant_read(language=""):
+def cant_read(language="", what="Could not read the item. Check the Item position and that the game window is in front."):
     """What to tell the player when his item can't be read: also his own key setting, when it's in the way of copying. language: his game's,
-    when an item was copied but the word lists for that language aren't there."""
+    when an item was copied but the word lists for that language aren't there. what: how it starts otherwise."""
     if language:
         return (f"Your game's language is {language}, and the app's file with its words is missing ({LN.FILE}): download the app again. In "
                 "English it works without: choose it at the top left of the game's login screen. Nothing was used.")
     busy = KY.in_the_way(False)
-    return "Could not read the item. Check the Item position and that the game window is in front." + (
+    return what + (
         f" In the game, {KY.words(busy)}: the app copies items with Ctrl+Alt+C, and that sets it off and closes your stash. Give it "
         "another key there (Options > Input)." if busy else "")
+
+
+STILL_NOTHING = ("If it still finds nothing: a game that was started as administrator gets no keys from an app that wasn't. Start this app as "
+                 "administrator then, too.")
 
 
 def ctrl_click(hold=COPY_HOLD):
@@ -2885,12 +2889,14 @@ class App(tk.Tk):
         q = self.q
         seen, kept = {}, {}                  # cell -> text; text -> keeper?
         n = items = keep = 0
+        lang = ""
         result = ("STOPPED", ACCENT, "Stopped.")
         try:
             for r, c, x, y in cells:
                 self._wait_if_paused()
                 q.put(("wcell_sc", r, c, "work"))
                 text = self._copy_at(x, y, cfg, quick=True)
+                lang = lang or self._item_lang
                 n += 1
                 if not text:
                     q.put(("wcell_sc", r, c, "skip"))
@@ -2909,6 +2915,10 @@ class App(tk.Tk):
                     q.put(("wcell_sc", r, c, "hit" if row["keep"] else "miss"))
                 q.put(("sc_stats", {"cells": n, "items": items, "keep": keep}))
             result = ("SCAN DONE", ACCENT, f"{items} item(s) in {n} cell(s), {keep} keeper(s).")
+            if n and not items:
+                result = ("NO ITEMS", ACCENT, cant_read(lang, f"Nothing came back from {n} cell(s). Is it the right tab, open in the game, and the game "
+                                                              "in front? Check the top-left and the bottom-right cell."))
+                q.put(("log", STILL_NOTHING, MUTED))
         except _Stopped:
             result = ("STOPPED", ACCENT, f"Stopped by you after {n} cell(s).")
         except Exception as e:
@@ -6506,6 +6516,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return [cmd.format(who=r["who"])]     # one chat line per key press (GGG's macro rule)
         return [cmd]
 
+    def _game_first(self):
+        """Before a run: an item is only copied while the game is in front. A run that only reads never clicks, so for a player who pressed Start in
+        the app and then just waited every cell "looked empty". It is in front already when he clicked into it."""
+        if IS_WIN and not VO.game_in_front():
+            self._game_focus()
+
     def _game_focus(self):
         """Bring the game window to the front (Windows). True if it is (or seems to be) in front."""
         if not IS_WIN:
@@ -6521,15 +6537,17 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if n and user32.IsWindowVisible(hwnd):
                     buf = ctypes.create_unicode_buffer(n + 1)
                     user32.GetWindowTextW(hwnd, buf, n + 1)
-                    if buf.value.strip() == "Path of Exile 2":
+                    if buf.value.strip() == "Path of Exile 2" and not VO.is_folder(user32, hwnd):
                         found.append(hwnd)
                 return True
             user32.EnumWindows(cb, 0)
             if not found:
                 return False
-            user32.ShowWindow(found[0], 9)
+            small = user32.IsIconic(found[0])
+            if small:                                    # only then: it would make a maximised window smaller, and every position wrong
+                user32.ShowWindow(found[0], 9)
             user32.SetForegroundWindow(found[0])
-            time.sleep(0.25)
+            time.sleep(1 if small else 0.25)
             return True
         except Exception:
             return False
@@ -9339,7 +9357,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 except Exception as e:
                     self.q.put(("status", "ERROR", RED, str(e)))
             threading.Thread(target=work, daemon=True).start()
-        self._countdown(self._num("start_delay", 0, 10), go, "Reading the first item in {}... (nothing is used)")
+        self._countdown(self._num("start_delay", 0, 10), lambda: (self._game_first(), go()), "Reading the first item in {}... (nothing is used)")
 
     # =====================================================================
     # Forgemaster's Bench tab (3-to-1; what goes in and what comes out: poe2_bench)
@@ -9644,17 +9662,19 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _bn_read_run(self, cfg):
         """Hovers every marked cell and copies what's in it (no clicks)."""
-        q, things, result = self.q, [], None
+        q, things, result, lang = self.q, [], None, ""
         try:
             for n, cell in enumerate(cfg["marked"], 1):
                 self._wait_if_paused()
                 q.put(("wcell_bn",) + cell + ("work",))
                 text = self._copy_at(*cfg["cells"][cell], cfg, quick=True)
+                lang = lang or self._item_lang
                 if text:
                     things.append(BN.look(text, cell, self._raw(text)))
                 q.put(("wcell_bn",) + cell + ("sel" if text else "empty",))
                 q.put(("bn_stats", {"read": n}))
-            q.put(("bn_list", things))
+            self._bn_late = cfg.get("late")
+            q.put(("bn_list", things, lang))
         except _Stopped:
             result = ("STOPPED", ACCENT, "Stopped by you. Nothing was clicked.")
         except Exception as e:
@@ -9663,13 +9683,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if result:
                 q.put(("bn_done",) + result)
 
-    def _bn_show(self, things):
-        """The marked cells were read: the list, and what the player does next."""
+    def _bn_show(self, things, lang=""):
+        """The marked cells were read: the list, and what the player does next. lang: his game's language, when its words are missing."""
         self.bn_things = things
         self._bn_replan()
         n, key = len(self.bn_swaps), hk_show(HOTKEYS["start"])
         if not things:
-            result = ("NO ITEMS", RED, "The marked cells look empty. Is your inventory open? Check the cells with Test positions.")
+            result = ("NO ITEMS", RED, cant_read(lang, "The marked cells look empty. Is your inventory open, and the game in front? Check the "
+                                                       "cells with Test positions."))
         elif not n:
             result = ("NO THREES", ACCENT, "Nothing here comes in three. The line under the list says why.")
         else:
@@ -9682,6 +9703,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             result = result[:2] + (result[2] + f" {hidden} {'isn' if hidden == 1 else 'aren'}'t identified yet: Doryani does that "
                                    "for free.",)
         self._bn_finished(*result, alert=False)
+        if not things:
+            self._log(STILL_NOTHING, MUTED, kind="bn")
 
     def _bn_finished(self, label, color, detail, alert=True):
         if self.bn_stale:
@@ -9724,6 +9747,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _bn_run(self, cfg, swaps):
         """Works off the ticked rows (poe2_bench.Run decides, _BenchHands clicks)."""
         q, colors = self.q, {"good": GREEN, "warn": ORANGE, "row": BLUE}
+        cfg.update(read=True, late=self.__dict__.get("_bn_late"))        # the list was read: an empty slot is empty, and the game as slow as then
         names = {"row": "bn_row", "more": "bn_more", "stats": "bn_stats"}
 
         def tell(kind, *what):
@@ -14722,7 +14746,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 except Exception as e:
                     self.q.put(("status", "ERROR", RED, str(e)))
             threading.Thread(target=work, daemon=True).start()
-        self._countdown(self._num("start_delay", 0, 10), go, "Reading the first base in {}... (nothing is used)")
+        self._countdown(self._num("start_delay", 0, 10), lambda: (self._game_first(), go()), "Reading the first base in {}... (nothing is used)")
 
     # ---------- run control ----------
     def _running(self):
@@ -14844,7 +14868,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.run_kind = kind
         self._save_config(quiet=True)
         delay = 0 if from_hotkey else self._num("start_delay", 0, 10)
-        self._countdown(delay, launch, "Click into the game window now. Starting in {}...")
+        self._countdown(delay, lambda: (self._game_first(), launch()), "Click into the game window now. Starting in {}...")
 
     def _countdown(self, n, then, msg):
         if n <= 0:
@@ -15289,41 +15313,59 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                "instead, which gives the same text. You don't have to do anything.", BLUE))
         return True
 
+    DOUBT = 10                                            # how many empty cells get a second look before a run has read its first item
+
     def _copy_at(self, x, y, cfg, quick=False):
         """Hover a spot and copy the item there with Ctrl+Alt+C, or with Ctrl+C (_plain). Returns '' if nothing came.
-        quick: one try with a short wait, for scanning cells that may be empty. Else three: the second one with the other keys."""
+        quick: one try with a short wait, for scanning cells that may be empty. Else three: the second one with the other keys.
+        A run that hasn't read any item yet can't tell an empty cell from keys that don't get through or a slow game (a player's full inventory
+        "looked empty", 25 Dec 2026), so its first quick looks get a second, longer try with the other keys, too."""
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
+        tries, late = 1 if quick else 3, cfg.get("late")
+        if quick and not cfg.get("read") and cfg.get("doubt", 0) < self.DOUBT and (VO.game_in_front() or not IS_WIN):   # Ctrl+C is something else elsewhere
+            tries, cfg["doubt"] = 2, cfg.get("doubt", 0) + 1
         pyautogui.moveTo(x, y)
-        self._sleep(max(40, cfg.get("aim_ms", 30)))
+        self._sleep(max(150 if late else 40, cfg.get("aim_ms", 30)))
         self._item_lang, first = "", self._plain()
-        for attempt in range(1 if quick else 3):
+        for attempt in range(tries):
             plain = first != (attempt == 1)
-            marker = f"poe2roller-wait-{time.time_ns()}"
+            text = self._copied(cfg, plain, 150 if quick and not attempt and not late else 400)
+            if not text:
+                continue
+            cfg["read"] = True
+            if attempt == 1:                              # only the other keys brought it: was it the keys, or was the game late?
+                self._sleep(400)                          # an answer still on its way must not be taken for the next cell's
+                if self._copied(cfg, first, 400):
+                    cfg["late"] = late or quick           # from here on every cell gets the longer wait
+                else:                                     # something is in the way that Windows doesn't know of
+                    self._plain_copy = plain
+                    self._plain()
+            english = self._tr(text)
+            if "Rarity:" in english:
+                return english
+            self._item_lang = LN.item_language(text)      # copied fine, but there is no word list to read it with: see cant_read
+            break
+        return ""
+
+    def _copied(self, cfg, plain, more):
+        """Presses the copy keys once where the mouse is. Returns the item as the game wrote it, or "". more: ms to wait on top of the player's Wait
+        for item text."""
+        marker, waited = f"poe2roller-wait-{time.time_ns()}", 0
+        try:
+            pyperclip.copy(marker)
+        except Exception:
+            return ""                                     # can't clear the clipboard: never risk reading an old item
+        send_copy(cfg.get("hold_ms", 50) / 1000, plain)
+        while waited < cfg["copy_ms"] + more:
+            self._sleep(25)
+            waited += 25
             try:
-                pyperclip.copy(marker)
+                text = pyperclip.paste() or ""
             except Exception:
-                return ""                          # can't clear the clipboard: never risk reading an old item
-            send_copy(cfg.get("hold_ms", 50) / 1000, plain)
-            waited = 0
-            while waited < cfg["copy_ms"] + (150 if quick else 400):
-                self._sleep(25)
-                waited += 25
-                try:
-                    text = pyperclip.paste() or ""
-                except Exception:
-                    text = ""
-                if text != marker and ("Rarity:" in text or LN.item_language(text)):
-                    if waited < cfg["copy_ms"]:
-                        continue
-                    if plain and not first:           # Ctrl+Alt+C brought nothing and Ctrl+C did: something is in the way that Windows doesn't know of
-                        self._plain_copy = True
-                        self._plain()
-                    english = self._tr(text)
-                    if "Rarity:" in english:
-                        return english
-                    self._item_lang = LN.item_language(text)       # copied fine, but there is no word list to read it with: see cant_read
-                    return ""
+                text = ""
+            if waited >= cfg["copy_ms"] and text != marker and ("Rarity:" in text or LN.item_language(text)):
+                return text
         return ""
 
     def _cant_read(self):
@@ -16328,7 +16370,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 except Exception as e:
                     self.q.put(("status", "ERROR", RED, str(e)))
             threading.Thread(target=work, daemon=True).start()
-        self._countdown(self._num("start_delay", 0, 10), go, "Reading the item in {}... (nothing is used)")
+        self._countdown(self._num("start_delay", 0, 10), lambda: (self._game_first(), go()), "Reading the item in {}... (nothing is used)")
 
     def _rx_tested(self, goal, text):
         """Test on item for My regex (on the reading thread): which parts match, and whether a run could start."""
@@ -16623,7 +16665,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     self.bn_stats.update(msg[1])
                     self._bn_update_stats()
                 elif kind == "bn_list":
-                    self._bn_show(msg[1])
+                    self._bn_show(*msg[1:])
                 elif kind == "bn_row":
                     self._bn_mark(msg[1], msg[2])
                 elif kind == "bn_more":
