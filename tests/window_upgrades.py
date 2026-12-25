@@ -183,11 +183,11 @@ click(arrows(a.up_sale_box)[0]); check("CHANGED" in words(a.up_sale_box) and len
 todo = U.order(list(a.up_rows.values()))[0]; was = a.up_sel; check(shut(a.up_list) == "▸" * len(todo) and "or its arrow" in a.up_rest.cget("text"), (shut(a.up_list), len(todo)))
 for i, row in enumerate(todo):
     click(arrows(a.up_list)[i]); check(until(lambda: "YOUR NUMBERS" in words(a.up_list)) and a.up_sel == was, ("the arrow doesn't pick the place", row["slot"], words(a.up_list))); his = row["guide"] and row["guide"].get("score") is not None
-    got = next(x for k, x in a.why_got.items() if k[2:] == (row["slot"], row["text"], True)); one = m.WY.with_passives(got, "", row["new"]) if row.get("fix") else got; d, s = EN.verdict(a.up_all["now"], row["new"])
+    got = next(x for k, x in a.why_got.items() if k[2:5] == (row["slot"], row["text"], True)); one = m.WY.with_passives(got, "", row["new"]) if row.get("fix") else got; d, s = EN.verdict(a.up_all["now"], row["new"])
     check(abs(one["damage"] - d) < 1e-6 and abs(one["survivability"] - s) < 1e-6 and "An example of a good one, with middle rolls." in words(a.up_list), ("what the list says for a good rare", row["slot"], one["damage"], d)); click(arrows(a.up_list)[i]); check("YOUR NUMBERS" not in words(a.up_list), "closed")
 site.answer = [entry(1, "Thin Loop", *FIT, "Adds 5 to 50 Lightning damage to Spells", "40% increased Lightning Damage")]; find(); click(arrows(a.up_sale_box)[0]); check(until(lambda: "GONE" in words(a.up_sale_box)) and "+40 to maximum Life" in words(a.up_sale_box).split("GONE")[1], words(a.up_sale_box))
 click(arrows(a.up_list)[0]); check(until(lambda: "YOUR NUMBERS" in words(a.up_list)), ""); n = len(site.asked); places = len(arrows(a.up_list)); button(a.up_sale_box, "Keep it").invoke(); a.update()
-check(json.loads(v["up_keep"].get()) == {"Ring 1": ["+40 to maximum Life"]} and a.up_after == {"Ring 1"}, (v["up_keep"].get(), a.up_after))
+check(json.loads(v["up_keep"].get()) == {"Ring 1": ["+40 to maximum Life"]} == a.up_after, (v["up_keep"].get(), a.up_after))
 check(a.up_state != "done" and a.up_card.winfo_ismapped() and a.up_sale.winfo_ismapped() and len(arrows(a.up_list)) == places and "Good as it is" in words(a.up_list) and str(a.up_find_btn.cget("state")) == str(a.up_craft_btn.cget("state")) == "disabled",
       ("while it works everything out again, what was there stays on the page", a.up_state, len(arrows(a.up_list)), places, words(a.up_list)))
 check("Looking for ones that have that, too" in held_() and "Thin Loop" in words(a.up_sale_box) and "It doesn't have what you want to keep: +40 to maximum Life." in words(a.up_sale_box), ("the ones found before are looked at again at once", held_(), words(a.up_sale_box)))
@@ -200,7 +200,10 @@ a.trade_client = Slower(); find(); click(arrows(a.up_sale_box)[0]); check(until(
 check("Asking the trade site" in held_() and "Thin Loop" in words(a.up_sale_box) and words(a.up_sale_box).count("Keep it") == 1, ("the list stays while the site is asked", held_(), words(a.up_sale_box))); n = len(site.asked)
 button(a.up_sale_box, "Keep it").invoke(); check("Thin Loop" in words(a.up_sale_box) and until(lambda: a.up_state == "done" and not a.up_trading and not a.up_after) and len(json.loads(v["up_keep"].get())["Ring 1"]) == 2 and len(site.asked) > n
                                                  and "explicit.life" in json.dumps(site.asked[-1]) and words(a.up_sale_box).count("KEPT") == 2, ("both are kept, and it looked again for both", v["up_keep"].get(), words(a.up_sale_box)))
-a.trade_client = site; v["up_keep"].set("{}"); a._up_again(); check(done(), ""); site.answer = None
+v["up_keep"].set("{}"); a._up_again(); check(done(), ""); find(); check(until(lambda: "Keep it" in words(a.up_sale_box)), words(a.up_sale_box)); button(a.up_sale_box, "Keep it").invoke(); line = json.loads(v["up_keep"].get())["Ring 1"][0]; n = len(site.asked)
+check(str(button(a.up_craft_box, "Open in Craft planner").cget("state")) == "disabled", "not with the stats from before he kept another one"); was_ = v["g_targets"].get(); a._up_to_planner(); check(v["g_targets"].get() == was_, "")
+a._up_toggle_line("Ring 1", line); check(done() and not a.up_after and not a.up_trading and len(site.asked) == n, ("kept and let go again at once: no question to the site", len(site.asked) - n)); check(str(button(a.up_craft_box, "Open in Craft planner").cget("state")) == "normal", "")
+a.trade_client = site; site.answer = None
 check("YOUR NUMBERS" in words(a.up_list), "worked out again: what was open stays open"); click(arrows(a.up_list)[0]); check("YOUR NUMBERS" not in words(a.up_list), ""); find()
 v["prices_when"].set(str(time.time() - 12.5 * 86400)); check("Counted with prices 12 days old: press Load prices" in find(), a.up_sale_note.cget("text"))
 for k, x in keep.items(): v[k].set(x)

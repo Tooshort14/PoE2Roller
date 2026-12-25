@@ -73,6 +73,8 @@ utf8 = { reverse = string.reverse, gsub = string.gsub, find = string.find, sub =
 package.loaded["lua-utf8"] = utf8
 arg, print = {}, function() end
 dofile("HeadlessWrapper.lua")
+-- its table of weapons for one hand has no sceptre: tried in the first hand, one would take the shield out of the other
+data.weaponTypeInfo.Sceptre = data.weaponTypeInfo.Sceptre or { oneHand = true, melee = false, flag = "Sceptre" }
 
 local GEAR = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt" }
 local KEEP = { "Life", "Spirit", "EnergyShield", "Mana", "SpiritUnreserved", "LifeUnreserved", "ManaUnreserved", "Armour", "Evasion", "FireResist", "ColdResist", "LightningResist", "ChaosResist",
@@ -112,8 +114,8 @@ local function places(it)
   end
   return r
 end
-local function said(l)                         -- a line as the player reads it: "+(20-30)% to Cold Resistance" with its place in the range is "+26%"
-  if not l.range and not l.displayValueScalar then return StripEscapes(l.line) end
+local function said(l)                         -- a line as the player reads it: "+(20-30)% to Cold Resistance" with its place in the range is "+26%", a rune's with what makes it stronger
+  if not l.displayValueScalar and not (l.range and l.line:find("%(%-?[%d.]+%-%-?[%d.]+%)")) then return StripEscapes(l.line) end      -- applyRange would round the others
   local more = l.displayValueScalar and (l.valueScalar or 1) * l.displayValueScalar or l.valueScalar
   return StripEscapes(itemLib.applyRange(l.line, l.range or main.defaultItemAffixQuality, more, l.corruptedRange) or l.line)
 end
@@ -149,21 +151,40 @@ local function taken(old, it)                  -- what he would lose without a n
   end
   return r
 end
-local function gone_with(it, name)             -- what has to leave the other hand for this item. When it's only tried, Path of Building leaves that out by itself (CalcSetup)
-  local o, may = name == "Weapon 1" and worn("Weapon 2"), build.itemsTab.lastWeaponFlagState or {}
-  if not it or not o or not it.base.type or (data.weaponTypeInfo[it.base.type] or {}).oneHand then return nil end
-  local new, its = it.base.type, o.base.type
-  local both = new == "Bow" and (its == "Quiver" or may.arcaneArchery and its == "Wand") or new == "Staff" and may.instrumentsOfPower and its == "Focus"
-    or new == "Talisman" and may.lordOfTheWilds and its == "Sceptre" and o.rarity ~= "UNIQUE" and o.rarity ~= "RELIC" or may.giantsBlood and o.type ~= "Quiver" and new:match("^Two Hand ")
-  return not both and o.name or nil
+local function gone_with(it, one, two)         -- what has to leave the second hand (its place: two) when this item comes into the first (one): Path of Building's own rule
+  local tab = build.itemsTab
+  local other = two and tab.items[two.selItemId]
+  if not it or not other then return nil end
+  tab.items[-1] = it
+  local stays = tab:IsItemValidForSlot(other, two.slotName, { [one.slotName] = { selItemId = -1 } }, tab.lastWeaponFlagState)
+  tab.items[-1] = nil
+  return not stays and other.name or nil
+end
+local function hands(name)                     -- the two places for weapons, asked for the first one
+  if name == "Weapon 1" then return build.itemsTab.slots[real("Weapon 1")], build.itemsTab.slots[real("Weapon 2")] end
+end
+local function goes(it, name) local one, two = hands(name); return one and gone_with(it, one, two) or nil end
+local function tried(calc, name, it)           -- the numbers with this item in its place, and without what has to leave the other hand for it
+  local _, two = hands(name)
+  local id = goes(it, name) and two.selItemId
+  if id then two.selItemId = 0 end             -- the calculator looks at the places every time
+  local ok, r = pcall(calc, { repSlotName = real(name), repItem = it })
+  if id then two.selItemId = id end
+  if not ok then error(r) end
+  return numbers(r)
 end
 local do_ = {}
 function do_.gear() return { slots = gear(true) } end
 function do_.load(q)
   loadBuildFromXML(q.xml, "build"); settle()
   if __mainObject__.promptMsg then local m = __mainObject__.promptMsg; __mainObject__.promptMsg = nil; error(m) end
-  if q.changed and gone_with(worn("Weapon 1"), "Weapon 1") then         -- something else was put into the build: Path of Building empties the other hand then
-    build.itemsTab.slots[real("Weapon 2")]:SetSelItemId(0); build.buildFlag = true; settle()
+  if q.changed then                            -- something else was put into the build: a two-handed weapon empties the other hand, in every weapon set
+    local tab, off = build.itemsTab, false
+    for set = 1, 3 do
+      local one, two = tab.slots[weaponSetSlotName("Weapon 1", set)], tab.slots[weaponSetSlotName("Weapon 2", set)]
+      if one and gone_with(tab.items[one.selItemId], one, two) then two:SetSelItemId(0); off = true end
+    end
+    if off then build.buildFlag = true; settle() end
   end
   local quests = 0
   for _, node in pairs(build.spec.allocNodes) do if node.isQuestReward then quests = quests + 1 end end
@@ -171,8 +192,11 @@ function do_.load(q)
 end
 function do_.skills(q)
   -- every skill with its numbers. q.names: only their names, that takes no time
-  local r, was, seen = {}, build.mainSocketGroup, {}
+  local r, was, seen, moved = {}, build.mainSocketGroup, {}, not q.names
   for i, g in ipairs(build.skillsTab.socketGroupList) do
+    if g.enabled and not (g.displaySkillList and #g.displaySkillList > 0) then      -- one for the other weapon set can be empty until it's looked at
+      build.mainSocketGroup, build.buildFlag, moved = i, true, true; settle()
+    end
     if g.enabled and g.displaySkillList and #g.displaySkillList > 0 then
       local one = { index = i, label = StripEscapes(g.displayLabel or "") }
       seen[one.label] = (seen[one.label] or 0) + 1
@@ -184,7 +208,7 @@ function do_.skills(q)
       r[#r + 1] = one
     end
   end
-  if not q.names then build.mainSocketGroup, build.buildFlag = was, true; settle() end
+  if moved then build.mainSocketGroup, build.buildFlag = was, true; settle() end
   return { skills = r, main = was }
 end
 function do_.skill(q)
@@ -198,7 +222,7 @@ function do_.item(q)
   local r = {}
   for _, name in ipairs(places(it)) do
     local old = worn(name)
-    r[#r + 1] = { slot = name, old = old and old.name or "", hand = gone_with(it, name), new = numbers(calc({ repSlotName = real(name), repItem = it })) }
+    r[#r + 1] = { slot = name, old = old and old.name or "", hand = goes(it, name), new = tried(calc, name, it) }
   end
   return { now = numbers(base), places = r, left = unread(it), name = it.name }
 end
@@ -210,12 +234,11 @@ function do_.lines(q)
   local raw = it:BuildRaw()
   local whole, r = item_of(raw), {}
   if not whole then return { lines = {} } end
-  local slot = real(q.slot)
-  local now = numbers(calc({ repSlotName = slot, repItem = whole }))
+  local now = tried(calc, q.slot, whole)
   for i, l in ipairs(whole.explicitModLines) do
     local less = item_of(raw)
     table.remove(less.explicitModLines, i); less:BuildAndParseRaw()
-    r[#r + 1] = { line = said(l), new = numbers(calc({ repSlotName = slot, repItem = less })), extra = l.extra and true or false }
+    r[#r + 1] = { line = said(l), new = tried(calc, q.slot, less), extra = l.extra and true or false }
   end
   return { now = now, lines = r, name = it.name, base = it.baseName }
 end
@@ -230,11 +253,10 @@ function do_.worth(q)
   end
   local bare = item_of(raw)
   if not bare then return { worth = {}, unknown = true } end
-  local slot = real(q.slot)
-  local base, r = numbers(calc({ repSlotName = slot, repItem = bare })), {}
+  local base, r = tried(calc, q.slot, bare), {}
   for i, line in ipairs(q.lines) do
     local it = item_of(raw .. "\n" .. line)
-    r[i] = it and numbers(calc({ repSlotName = slot, repItem = it })) or false
+    r[i] = it and tried(calc, q.slot, it) or false
   end
   return { now = base, worth = r }
 end
@@ -273,7 +295,7 @@ function do_.slots(q)
     local slot, old = build.itemsTab.slots[real(name)], worn(name)
     local third = name == "Ring 3" and not build.calcsTab.mainEnv.modDB:Flag(nil, "AdditionalRingSlot")
     if slot and not slot.inactive and not third then
-      local function with(it) return valid(it, name) and numbers(calc({ repSlotName = real(name), repItem = it })) or nil end
+      local function with(it) return valid(it, name) and tried(calc, name, it) or nil end
       local one = { empty = numbers(calc({ repSlotName = real(name) })), at = real(name) }
       if old then
         local d, texts = old.armourData or {}, function(ls) local t = {}; for i, l in ipairs(ls or {}) do t[i] = said(l) end; return t end
@@ -282,7 +304,7 @@ function do_.slots(q)
       end
       local b = q.bases and q.bases[name] or old and old.baseName
       if b then one.bare, one.base = with(dressed(bare(b), name)), with(dressed(bare(b, true), name)) end
-      if q.guide and q.guide[name] then local it = item_of(q.guide[name]); one.guide = with(it); one.guide_name, one.guide_hand = it and it.name or nil, gone_with(it, name) end
+      if q.guide and q.guide[name] then local it = item_of(q.guide[name]); one.guide = with(it); one.guide_name, one.guide_hand = it and it.name or nil, goes(it, name) end
       r[name] = one
     end
   end
@@ -294,7 +316,7 @@ function do_.bases(q)
   local calc, r = build.calcsTab:GetMiscCalculator(), {}
   for i, b in ipairs(q.bases) do
     local it = dressed(bare(b, true), q.slot)
-    r[i] = valid(it, q.slot) and numbers(calc({ repSlotName = real(q.slot), repItem = it })) or false
+    r[i] = valid(it, q.slot) and tried(calc, q.slot, it) or false
   end
   return { each = r }
 end
@@ -304,7 +326,7 @@ function do_.rolls(q)
   for _, l in ipairs(q.with or {}) do head = head .. "\n" .. l end
   local function try(text)
     local it = dressed(text, q.slot)
-    return valid(it, q.slot) and numbers(calc({ repSlotName = real(q.slot), repItem = it })) or false
+    return valid(it, q.slot) and tried(calc, q.slot, it) or false
   end
   for i, l in ipairs(q.lines or {}) do r[i] = try(head .. "\n" .. l) end
   return { now = try(head), each = r, text = head }
@@ -315,17 +337,20 @@ function do_.try(q)
   local r, old = {}, worn(q.slot)
   for i, text in ipairs(q.items) do
     local it = dressed(text, q.slot)
-    r[i] = valid(it, q.slot) and { new = numbers(calc({ repSlotName = real(q.slot), repItem = it })), left = unread(it, old), lost = taken(old, it), hand = gone_with(it, q.slot),
+    r[i] = valid(it, q.slot) and { new = tried(calc, q.slot, it), left = unread(it, old), lost = taken(old, it), hand = goes(it, q.slot),
       raw = it:BuildRaw(), name = it.name, base = it.baseName } or false
   end
   return { now = numbers(base), each = r }
 end
 -- ---- which stats bring the plus or the minus (poe2_why)
 local function swapped(q) if q.dress then return dressed(q.text, q.slot) end return item_of(q.text) end
-local function by_line(it)
+local LINES = { "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }
+local function by_line(it)                     -- its lines, where each stands, and which of them count: a unique can have lines of its other versions
   local r = {}
-  for _, kind in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
-    for i, l in ipairs(it[kind] or {}) do r[#r + 1] = { kind = kind, at = i, line = said(l), extra = l.extra and true or false } end
+  for _, kind in ipairs(LINES) do
+    for i, l in ipairs(it[kind] or {}) do
+      if not l.disabled and it:CheckModLineVariant(l) then r[#r + 1] = { kind = kind, at = i, line = said(l), extra = l.extra and true or false } end
+    end
   end
   return { base = it.baseName, lines = r }
 end
@@ -334,24 +359,30 @@ function do_.parts(q)
   local it, old = swapped(q), worn(q.slot)
   if not valid(it, q.slot) then return { new = false } end
   local calc, base = build.calcsTab:GetMiscCalculator()
-  return { now = numbers(base), with = numbers(calc({ repSlotName = real(q.slot), repItem = it })), new = by_line(it), old = old and by_line(old) or false, hand = gone_with(it, q.slot) }
+  return { now = numbers(base), with = tried(calc, q.slot, it), new = by_line(it), old = old and by_line(old) or false, hand = goes(it, q.slot) }
 end
 function do_.without(q)
-  -- the numbers with one of the two (one.new: the new one) changed: without its lines one.drop ({kind, number}), with the lines one.add
+  -- the numbers with one of the two (one.new: the new one) changed: without its lines one.drop ({kind, number}), with the lines one.add of the other one. The lines
+  -- themselves are moved, not their text: a rune's line would come back from the rune's name, and it counts more on an item that makes runes stronger
   local calc, r, raw = build.calcsTab:GetMiscCalculator(), {}, {}
   local it, old = swapped(q), worn(q.slot)
   raw[true], raw[false] = it and it:BuildRaw(), old and old:BuildRaw()
   for i, one in ipairs(q.each) do
-    local x = raw[one.new] and item_of(raw[one.new])
+    local x, from = raw[one.new] and item_of(raw[one.new]), #one.add > 0 and raw[not one.new] and item_of(raw[not one.new])
     if x then
       for _, d in ipairs(one.drop) do x[d[1]][d[2]].gone = true end
-      for _, kind in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
+      for _, kind in ipairs(LINES) do
         for n = #(x[kind] or {}), 1, -1 do if x[kind][n].gone then table.remove(x[kind], n) end end
       end
-      x:BuildAndParseRaw()
-      if #one.add > 0 then x = item_of(x:BuildRaw() .. "\n" .. table.concat(one.add, "\n")) end
+      for _, d in ipairs(from and one.add or {}) do
+        local l = from[d[1]][d[2]]
+        l.variantList, l.versionList, l.variantGroupList, l.baseVariantList = nil, nil, nil, nil
+        table.insert(x[d[1]], l)
+      end
+      x:BuildModList()
+      if x.type == "Jewel" then x.raw = x:BuildRaw() end
     end
-    r[i] = x and numbers(calc({ repSlotName = real(q.slot), repItem = x })) or false
+    r[i] = x and tried(calc, q.slot, x) or false
   end
   return { each = r }
 end
@@ -366,7 +397,7 @@ function do_.switch(q)
   end
   set(q.to)
   local it = dressed(q.text, q.slot)
-  local new = it and numbers(build.calcsTab:GetMiscCalculator()({ repSlotName = real(q.slot), repItem = it }))
+  local new = it and tried(build.calcsTab:GetMiscCalculator(), q.slot, it)
   set(q.from)
   return { new = new }
 end
