@@ -3955,7 +3955,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     UP_WEIGHT = (("damage", "Damage"), ("both", "Both"), ("survivability", "Survivability"))
     UP_BUY_TIP = ("Asks the trade site what is for sale for the places in the list above, tries it on your character in hundreds of combinations and keeps what brings the most "
                   "for your money. Together matters: two rings that each leave just enough resistance can be short when you wear both.\n\n"
-                  "It takes about a minute and two or three requests to the trade site for each place, and only when you click. It tries about ten items for each: the cheapest ones and some dearer ones. So there can be better ones. "
+                  "It takes about a minute, and only when you click. For each place it asks the trade site two or three things and tries about ten items: the cheapest ones "
+                  "and some dearer ones. So there can be better ones. The site allows 30 questions in ten minutes: a second plan right after the first can have to wait. "
                   "Your own goals and the lines you keep count. Places you don't want to change are left out, and so are jewels, flasks and charms.\n\n"
                   "Prices are what sellers ask: an item can be gone when you get there.")
     UP_BUY_NOTE = "What to buy with it, and in which order: items for sale right now, tried on your build together."
