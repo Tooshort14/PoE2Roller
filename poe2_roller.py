@@ -5293,6 +5293,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             Tooltip(name, self._up_item_tip(r_, x["rows"]))
             if x["bad"]:
                 tk.Label(who, text=f"Until you have the next one: {x['bad'][0][:1].lower()}{x['bad'][0][1:]}", bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(300), justify="left").pack(anchor="w")
+            if r_["lost"]:
+                tk.Label(who, text=f"You'd lose: {'; '.join(r_['lost'])}.", bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(300), justify="left").pack(anchor="w")
             cells = [tk.Label(box, text=str(i + 1), bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 10)), tk.Label(box, text=x["slot"], bg=CARD, fg=TEXT, font=("Segoe UI", 10)), who,
                      tk.Label(box, text=self._up_price(r_), bg=CARD, fg=TEXT, font=("Segoe UI", 10)), tk.Label(box, text=div(x["paid"]), bg=CARD, fg=MUTED, font=("Segoe UI", 10))]
             cells += [tk.Label(box, text=EN.percent(n), bg=CARD, fg=self._en_color(n), font=("Segoe UI Semibold", 11)) for n in (x["damage"], x["survivability"])]
