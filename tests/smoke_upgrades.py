@@ -292,6 +292,14 @@ stat = lambda *ids, least=4: {"query": {"stats": [{"type": "count", "value": {"m
 check(U.question(stat(("a", 5), ("b", 2))) == U.question(stat(("b", 2), ("a", 5))) and len({U.question(q) for q in (stat(("a", 5), ("b", 2)), stat(("a", 5), ("b", 3)), stat(("a", 5)), stat(("a", 5), ("b", 2), least=3))}) == 4, "two maces with the same stats, the second best one of the other place first: the same question")
 try: fill({"A": {4: 20}}, tired=0); check(False, "no error")
 except TR.RateLimited: check(True, "")
+class Picky(Market):                                                # one place's question is too complex however simple it gets
+    def search(self, q, league):
+        if q["slot"] == "B": raise TR.TooComplex("x")
+        return super().search(q, league)
+def hard(**have): return U.stock(Picky(have), "x", [(s, lambda enough, lean, low=0, s=s: {"slot": s, "enough": enough, "lean": lean}, None) for s in have], 18)
+got = hard(A={4: 20}, B={4: 20}, C={4: 20}); check(got["hard"] == ["B"] and got["late"] == [] and {s: len(x) for s, x in got["found"].items()} == {"A": 20, "C": 20}, ("too complex isn't busy, and the others go on", got["hard"], got["late"]))
+try: hard(B={4: 20}); check(False, "no error")
+except TR.TooComplex: check(True, "")
 ids, n, late, asked, told = fill({"A": {}, "B": {4: 5}}); check(ids == {"A": [], "B": ["4-0", "4-1", "4-2", "4-3", "4-4"]} and late == [], ("nobody sells one", ids))
 # what to ask for: every place that can get better, and the guide's unique where that is better than a good rare
 place = lambda slot, score, guide=None, **k: dict(row, slot=slot, score=score, guide=guide, same=False, **k); uni = lambda score, r="unique": {"name": "Mageblood", "base": "Utility Belt", "rarity": r, "score": score}
@@ -395,15 +403,21 @@ same = U.plan(ask, dict(job, worn=dict(r["slots"], Amulet=dict(r["slots"]["Amule
 # the budget plan: what to buy with so many Divine Orbs. A made-up engine: damage and survivability multiply, each item has fire resistance (75 needed)
 import math, random
 check([U.evenly(list(range(50)), n) for n in (5, 1, 0, -2)] + [U.evenly([1, 2], 5), U.evenly([], 5)] == [[0, 12, 24, 36, 49], [0], [], [], [1, 2], []], [U.evenly(list(range(50)), n) for n in (5, 1, 0)])
-class World:
-    def __init__(self, fire=80): self.fire, self.asked, self.old = fire, [], {}
+class World:                                                       # soft: how much missing resistance costs him; off: the damage of what he has in his other hand; "2h": a weapon for both; "?": can't be read
+    def __init__(self, fire=80, soft=0.0, off=0.0): self.fire, self.soft, self.off, self.asked, self.old, self.slow = fire, soft, off, [], {}, {}
     def numbers(self, on):
-        d = e = 1000.0; fire = self.fire
-        for slot, text in on.items(): a, b, c, _who = text.split("/"); d *= 1 + float(a); e *= 1 + float(b); fire += float(c) - self.old.get(slot, 0)
-        return {"CombinedDPS": d, "TotalEHP": e, "FireResist": min(75, fire), "MissingFireResist": max(0, 75 - fire), "FireResistTotal": fire}
+        both = on.get("Weapon 1", "").endswith("2h"); d = 1000.0 * (1 if both or "Weapon 2" in on else 1 + self.off); e = 1000.0; fire = self.fire; speed = 1.2
+        for slot, text in on.items():
+            if slot == "Weapon 2" and both: raise AssertionError("three hands")
+            a, b, c, who = text.split("/"); d *= 1 + float(a); e *= 1 + float(b); fire += float(c) - self.old.get(slot, 0); speed -= self.slow.get(who, 0)
+        return {"CombinedDPS": d, "TotalEHP": e * (1 - self.soft * max(0, 75 - fire)), "FireResist": min(75, fire), "MissingFireResist": max(0, 75 - fire), "FireResistTotal": fire, "EffectiveMovementSpeedMod": speed}
     def __call__(self, what, q):
-        self.asked.append((what, q["slot"], len(q["items"]))); on = q.get("worn") or {}
-        return {"now": self.numbers(on), "each": [{"new": self.numbers(dict(on, **{q["slot"]: t})), "raw": t, "left": [], "lost": []} for t in q["items"]]}
+        self.asked.append((what, q["slot"], len(q["items"]))); on = {k: t for k, t in (q.get("worn") or {}).items() if k != q["slot"]}
+        def one(t):
+            if t[0] == "?" or q["slot"] == "Weapon 2" and on.get("Weapon 1", "").endswith("2h"): return False
+            both = q["slot"] == "Weapon 1" and t.endswith("2h")
+            return {"new": self.numbers(dict({k: x for k, x in on.items() if not both or k != "Weapon 2"}, **{q["slot"]: t})), "raw": t, "left": [], "lost": [], **({"hand": "Old Orb"} if both and (self.off or "Weapon 2" in on) else {})}
+        return {"now": self.numbers(on), "each": [one(t) for t in q["items"]]}
 def thing(price, dmg, ehp=0.0, fire=0, who=None): thing.n += 1; return {"name": f"T{thing.n}", "price": price, "seller": who or f"s{thing.n}", "text": f"{dmg}/{ehp}/{fire}/{who or thing.n}", "asks": f"{price} divine"}
 thing.n = 0
 w = World(); got = U.shopping(w, {"A": [thing(1, .10), thing(5, .12), thing(9, .40)], "B": [thing(2, 0, .2), thing(4, .3)], "C": [thing(None, 9.0), thing(50, 9.0)]}, w.numbers({}), 13)
@@ -416,6 +430,30 @@ check([x["slot"] for x in got] == ["B", "A"] and all(x["bad"] == [] for x in got
 one = thing(2, .4, who="same"); w = World(); got = U.shopping(w, {"Weapon 1": [one, thing(3, .1)], "Weapon 2": [dict(one), thing(3, .2)]}, w.numbers({}), 9)
 check(len(got) == 2 and len({(x["item"]["seller"], x["item"]["text"]) for x in got}) == 2 and sorted(x["item"]["price"] for x in got) == [2, 3], ("the same mace isn't bought twice", [x["item"]["text"] for x in got]))
 stops = []; got = U.shopping(w, {"A": [thing(1, .1)], "B": [thing(1, .1)]}, w.numbers({}), 9, tick=lambda: stops.append(1)); check(len(got) == 2 and stops, "it can be stopped between two questions")
+# exactly his money is enough, however the computer writes 0.1 + 0.2
+check([x["paid"] for x in U.shopping(World(), {"A": [thing(10.000000000000002, .4)]}, World().numbers({}), 10)] == [10.000000000000002] and len(U.shopping(World(), {"A": [thing(0.1, .3)], "B": [thing(0.2, .3)]}, World().numbers({}), 0.3)) == 2, "for exactly his money")
+# a weapon for both hands: what is in the other one goes, bought or his own
+big = lambda price, dmg: (lambda t: dict(t, text=t["text"] + "2h"))(thing(price, dmg, 0, 0, f"b{price}"))
+w = World(off=.1); got = U.shopping(w, {"Weapon 1": [big(4, .5)], "Weapon 2": [thing(2, .2)]}, w.numbers({}), 9); check([(x["slot"], round(x["damage"], 6), x["item"]["hand"]) for x in got] == [("Weapon 1", round(100 * (1.5 / 1.1 - 1), 6), "Old Orb")], ("one big mace instead of two things, and the money for the other one stays his", [(x["slot"], x["damage"]) for x in got]))
+w = World(); got = U.shopping(w, {"Weapon 1": [thing(1, .1), big(5, .3)], "Weapon 2": [thing(2, .3)]}, w.numbers({}), 9); check(sorted(x["slot"] for x in got) == ["Weapon 1", "Weapon 2"] and abs(got[-1]["damage"] - 43) < 1e-6 and not any(x["item"]["hand"] for x in got), ("two are better than the big one", [(x["slot"], x["damage"]) for x in got]))
+random.seed(7)
+for _round in range(300):                                          # whatever is for sale: never three hands, never more than his money, and the numbers of what is on the list
+    w, money = World(random.choice((60, 70, 80)), random.choice((0, .01)), random.choice((0, .2))), 10 ** random.uniform(-.5, 1.5); price = lambda: round(10 ** random.uniform(-1, 1.5), 2)
+    market = {"Weapon 1": [(big(price(), random.uniform(0, .8)) if random.random() < .5 else thing(price(), random.uniform(0, .4))) for _i in range(5)], **{s: [thing(price(), random.uniform(0, .4), random.uniform(0, .3), random.choice((0, 5, 12))) for _i in range(5)] for s in ("Weapon 2", "A", "B")}}
+    told = {}; got = U.shopping(w, market, w.numbers({}), money, told=told); last = w.numbers({x["slot"]: x["item"]["text"] for x in got}); slots = {x["slot"] for x in got}
+    check(sum(x["item"]["price"] for x in got) <= money + 1e-6 and (not got or abs(got[-1]["damage"] - 100 * (last["CombinedDPS"] / w.numbers({})["CombinedDPS"] - 1)) < 1e-6) and not set(told["rest"]) & slots, (money, [(x["slot"], x["item"]["price"]) for x in got], told))
+    for x in got:                                                  # each of them brings something beside all the others, or the build would break without it
+        others = {y["slot"]: y["item"]["text"] for y in got if y is not x}; a = w("try", {"slot": x["slot"], "items": [x["item"]["text"]], "worn": others}); value = U.valuer(w.numbers({}))
+        check(value(a["each"][0]["new"]) - value(a["now"]) >= U.LEAST or EN.warnings(w.numbers({}), a["now"]), ("an item that brings nothing", x["slot"], [(y["slot"], y["item"]["text"]) for y in got]))
+# bought first, and no use any more when a better one came for another place
+w = World(65, soft=.01); got = U.shopping(w, {"A": [thing(1, 0, 0, 10)], "B": [thing(3, 0, .1, 10)]}, w.numbers({}), 9); check([x["slot"] for x in got] == ["B"] and got[0]["paid"] == 3, ("the ring for the resistance that the belt brings anyway", [(x["slot"], x["paid"]) for x in got]))
+# a body armour makes him 1% slower: boots as fast as his own are still as fast
+w = World(); w.slow = {"vest": .01}; got = U.shopping(w, {"Body Armour": [thing(1, .3, 0, 0, "vest")], "Boots": [thing(3, .2)]}, w.numbers({}), 9, speeds={"Boots": 20}); check(len(got) == 2 and not any(x["bad"] for x in got), [(x["slot"], x["bad"]) for x in got])
+w = World(); w.slow = {"boot": .05}; got = U.shopping(w, {"Boots": [thing(3, .2, 0, 0, "boot")]}, w.numbers({}), 9, speeds={"Boots": 20}); check(got == [], "slower boots aren't bought")
+# why a place isn't on the list, and what couldn't be counted
+odd = dict(thing(1, .9), text="?"); told = {}; w = World()
+got = U.shopping(w, {"A": [thing(5, .4)], "B": [thing(8, .2), thing(50, .9)], "C": [thing(1, -.1)], "D": [thing(None, .9), odd], "E": [], "F": [thing(90, .9)], "G": [thing(None, .9), thing(2, -.1)]}, w.numbers({}), 9, told=told)
+check([x["slot"] for x in got] == ["A"] and told == {"tried": 4, "odd": 3, "rest": {"B": "money", "C": "no", "D": "odd", "E": "none", "F": "none", "G": "no"}}, ("no money left, none better, can't be counted, nobody sells one", told))
 # how good is it: against the very best choice of made-up markets like the real one (prices from 0.05 to 60 Divine, the dear ones only somewhat better). Two
 # rings, or two weapons of a kind, choose from the same items
 def markets(rounds, shared):

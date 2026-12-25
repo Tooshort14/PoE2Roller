@@ -394,22 +394,38 @@ function do_.raw(q)                            -- a copied item the way Path of 
   local it = item_of(q.text)
   return it and { raw = it:BuildRaw(), name = it.name, base = it.baseName, type = it.type } or {}
 end
-local on = {}
+local on, hand, charms, limit = {}, nil, nil, nil
 local function wear(want)                      -- what a budget plan has bought so far, place -> text: on for this question, off again for the next one without it
-  local changed = false
+  local tab, other = build.itemsTab, false
+  for name, o in pairs(on) do other = other or want[name] ~= o.text end
+  for name in pairs(want) do other = other or not on[name] end
+  if not other then return end
+  if not charms then                           -- his own ones: a belt with fewer charm slots makes Path of Building take some off
+    charms, limit = {}, tab.activeItemSet.charmLimit
+    for i = 1, 6 do local s = tab.slots["Charm " .. i]; if s then charms[#charms + 1] = { slot = s, id = s.selItemId, active = s.active } end end
+  end
+  if hand then hand.slot:SetSelItemId(hand.was); hand = nil end
   for name, o in pairs(on) do
-    if want[name] ~= o.text then o.slot:SetSelItemId(o.was); build.itemsTab:DeleteItem(o.item, true); on[name], changed = nil, true end
+    if want[name] ~= o.text then o.slot:SetSelItemId(o.was); tab:DeleteItem(o.item, true); on[name] = nil end
   end
   for name, text in pairs(want) do
-    local slot, it = build.itemsTab.slots[real(name)], not on[name] and item_of(text)
+    local slot, it = tab.slots[real(name)], not on[name] and item_of(text)
     if slot and it then
-      build.itemsTab:AddItem(it, true); on[name], changed = { text = text, slot = slot, was = slot.selItemId, item = it }, true; slot:SetSelItemId(it.id)
+      tab:AddItem(it, true); on[name] = { text = text, slot = slot, was = slot.selItemId, item = it }; slot:SetSelItemId(it.id)
     end
   end
-  if changed then build.buildFlag = true; settle() end
+  for _, c in ipairs(charms) do
+    c.slot:SetSelItemId(c.id); c.slot.active = c.active; tab.activeItemSet[c.slot.slotName].active = c.active
+    if c.slot.controls.activate then c.slot.controls.activate.state = c.active end
+  end
+  tab.activeItemSet.charmLimit = limit
+  if gone_with(worn("Weapon 1"), "Weapon 1") then                                -- it takes both hands: the other one is empty
+    hand = { slot = tab.slots[real("Weapon 2")] }; hand.was = hand.slot.selItemId; hand.slot:SetSelItemId(0)
+  end
+  build.buildFlag = true; settle()
 end
 return function(what, q)
-  if what == "load" then on = {} else wear(q.worn or {}) end
+  if what == "load" then on, hand, charms = {}, nil, nil else wear(q.worn or {}) end
   return do_[what](q)
 end
 '''

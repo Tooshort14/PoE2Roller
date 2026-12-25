@@ -191,6 +191,20 @@ r = loaded(U.wear(NEW, "Weapon 1", staff)); check(abs(EN.damage(r["now"]) - EN.d
 loaded(HANDS); a, err = ask(e.ask, "slots", {"guide": {"Weapon 1": staff}}); check(a["slots"]["Weapon 1"]["guide_hand"].startswith("Old Orb"), a["slots"]["Weapon 1"].get("guide_hand"))
 a, err = ask(e.ask, "slots", {"guide": {"Weapon 1": wand}}); check("guide_hand" not in a["slots"]["Weapon 1"], a["slots"]["Weapon 1"].get("guide_hand"))
 a, err = ask(e.ask, "item", {"text": staff}); check([x.get("hand", "")[:7] for x in a["places"]] == ["Old Orb"], a["places"]); a, err = ask(e.ask, "item", {"text": wand}); check("hand" not in a["places"][0], a["places"][0])
+# the same for a budget plan: the other hand is empty as long as the big one is on, then everything is his own again
+loaded(HANDS); q = {"slot": "Ring 1", "items": [ring("+5 to Strength")]}; plain, err = ask(e.ask, "try", q); a, err = ask(e.ask, "try", dict(q, worn={"Weapon 1": staff}))
+check(not err and abs(EN.damage(a["now"]) - EN.damage(tried[0])) < 1e-6 and a["now"]["EnergyShield"] < plain["now"]["EnergyShield"], ("the other hand is empty", EN.damage(a["now"]), EN.damage(tried[0]), EN.damage(plain["now"])))
+b, err = ask(e.ask, "try", {"slot": "Weapon 2", "items": [thing("New Orb", "Twig Focus", "90% increased Spell Damage")], "worn": {"Weapon 1": staff}}); check(b["each"] == [False], "and nothing fits into it")
+b, err = ask(e.ask, "try", dict(q, worn={"Weapon 1": wand})); check(b["now"]["EnergyShield"] == plain["now"]["EnergyShield"], "a wand: the orb is back"); a, err = ask(e.ask, "try", q); check(a["now"] == plain["now"], "his own gear again")
+# charms that are switched on: a belt with fewer slots takes some off, the next one brings them back
+root = EN.tree(U.wear(NEW, "Belt", cord(3))); 
+for i, kind in enumerate(("Fire", "Cold", "Lightning"), 1):
+    root = EN.tree(U.wear(EN.ET.tostring(root, encoding="unicode"), f"Charm {i}", f"Rarity: MAGIC\n{dict(Fire='Ruby', Cold='Sapphire', Lightning='Topaz')[kind]} Charm\nItem Level: 80\nImplicits: 0"))
+    next(s for s in root.iter("Slot") if s.get("name") == f"Charm {i}").set("active", "true")
+CHARMS = EN.ET.tostring(root, encoding="unicode"); loaded(CHARMS); plain, err = ask(e.ask, "try", q); one, err = ask(e.ask, "try", dict(q, worn={"Belt": cord(1)})); full = lambda n: [round(n[k + "ResistTotal"]) for k in ("Fire", "Cold", "Lightning")]
+check(sum(x < y for x, y in zip(full(one["now"]), full(plain["now"]))) == 2, ("two of three charms are off", full(one["now"]), full(plain["now"])))
+three, err = ask(e.ask, "try", dict(q, worn={"Belt": cord(3, "+20 to Strength")})); again, err = ask(e.ask, "try", q); check(full(three["now"]) == full(plain["now"]) and again["now"] == plain["now"], ("and on again", full(three["now"]), full(again["now"])))
+loaded(HANDS)
 for new, both in ((staff, False), (wand, True)):                     # and when he has it now
     ev = threading.Event(); e.load(HANDS, lambda r, err: (box.__setitem__("r", (r, err)), ev.set()), BD.Build(HANDS).stats, lambda x: U.wear(x, "Weapon 1", new)); check(ev.wait(90), "no answer"); a, err = box["r"]
     check(not err and ("Weapon 2" in a["slots"]) == both and abs(EN.damage(a["now"]) - EN.damage(tried[0 if new is staff else 1])) < 1e-6, ("on his character the numbers it was tried with", new[:30], a["slots"], EN.damage(a["now"]), [EN.damage(x) for x in tried]))

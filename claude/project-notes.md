@@ -1094,7 +1094,17 @@ The budget plan (25 Dec 2026): so many Divine Orbs, what to buy with them and in
 - Checked: the character with all nine items loaded as a file of its own gives the same 46 numbers as the plan. On the owner's PC with the real site (first version, 26
   questions): 10 Divine, 58 seconds, nine items for 9.4 Divine, damage +106%, survivability +136%. With the version of now and the same market here: 18 questions, +102% and
   +143% for 10 Divine; 2 Divine: 62% of the guide's damage instead of 39%; 100 Divine: 114%.
-- Not tried on his PC: the version with 18 questions.
+- What the check of 25 Dec 2026 found, all fixed: a two-handed weapon with something still in the other hand (`wear` in the engine empties it, `clash()` never puts both on the
+  list); a belt with fewer charm slots took his active charms off for good (`wear` puts his own ones back before every other set of items); an item for exactly his money; what
+  can't be counted (no known price, a base Path of Building doesn't know) shown as "tried" and "nothing worth the money"; a place that got an item from the other ring's
+  question and was also called "nobody sells one"; an older price from "Find it on trade" instead of the fresh one; "(now 43%)" of before he bought anything; the plan gone when
+  the league's name changes while the prices are fetched; equally fast boots left out because the new body armour is 1% slower; an item that brings nothing any more beside a
+  later one (`drop()`); "too complex" called "busy".
+- Why a place isn't on the list (`told["rest"]`): nobody sells one, none better, better ones but no money left, or not to be counted.
+- Not fixed: the site counts "up to 10 Divine" with its own exchange rate, so one for exactly that can be missing when its rate is higher than poe.ninja's.
+- The arrow in the plan counts with the items above it on (`on` in `_why_ask`), Keep it makes a new plan with that line (`up_buy_next`); the places asked for within ten minutes
+  aren't asked again.
+- Not tried on his PC: the version with 18 questions and everything after it.
 
 The arrow: which stats do it (25 Dec 2026, owner's idea: "a drop down arrow opening that shows what stats are being changed to better help users understand what stats being changed
 got the increase or decrease"). His choices: every stat with what it brings and his numbers before and after; in all four places (items for sale, What to upgrade next, Build page and

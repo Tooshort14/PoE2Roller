@@ -178,7 +178,7 @@ click(arrows(a.up_sale_box)[0]); check("CHANGED" in words(a.up_sale_box) and len
 todo = U.order(list(a.up_rows.values()))[0]; was = a.up_sel; check(shut(a.up_list) == "▸" * len(todo) and "or its arrow" in a.up_rest.cget("text"), (shut(a.up_list), len(todo)))
 for i, row in enumerate(todo):
     click(arrows(a.up_list)[i]); check(until(lambda: "YOUR NUMBERS" in words(a.up_list)) and a.up_sel == was, ("the arrow doesn't pick the place", row["slot"], words(a.up_list))); his = row["guide"] and row["guide"].get("score") is not None
-    got = next(x for k, x in a.why_got.items() if k[2:] == (row["slot"], row["text"], True)); one = m.WY.with_passives(got, "", row["new"]) if row.get("fix") else got; d, s = EN.verdict(a.up_all["now"], row["new"])
+    got = next(x for k, x in a.why_got.items() if k[2:5] == (row["slot"], row["text"], True)); one = m.WY.with_passives(got, "", row["new"]) if row.get("fix") else got; d, s = EN.verdict(a.up_all["now"], row["new"])
     check(abs(one["damage"] - d) < 1e-6 and abs(one["survivability"] - s) < 1e-6 and "An example of a good one, with middle rolls." in words(a.up_list), ("what the list says for a good rare", row["slot"], one["damage"], d)); click(arrows(a.up_list)[i]); check("YOUR NUMBERS" not in words(a.up_list), "closed")
 site.answer = [entry(1, "Thin Loop", *FIT, "Adds 5 to 50 Lightning damage to Spells", "40% increased Lightning Damage")]; find(); click(arrows(a.up_sale_box)[0]); check(until(lambda: "GONE" in words(a.up_sale_box)) and "+40 to maximum Life" in words(a.up_sale_box).split("GONE")[1], words(a.up_sale_box))
 click(arrows(a.up_list)[0]); check(until(lambda: "YOUR NUMBERS" in words(a.up_list)), ""); n = len(site.asked); places = len(arrows(a.up_list)); button(a.up_sale_box, "Keep it").invoke(); a.update()
@@ -312,16 +312,36 @@ check("Type how much you want to spend" in buy("x") and len(site.asked) == n and
 said = buy("8"); n = len(site.asked); rows = a.up_buy_plan["rows"]
 check(sorted(got()) == ["Good Loop", "Life Cord"] and [x["paid"] for x in rows] in ([2, 7], [5, 7]) and "2 items for ≈ 7.0 div" in said and "Dear Cord" not in said and "Found at " in said, (got(), said))
 check("5 div" in said and "2 div" in said and "≈ 7.0 div" in words(a.up_buy_box) and " ex " not in words(a.up_buy_box) and rows[-1]["survivability"] > rows[0]["survivability"] and EN.percent(rows[-1]["survivability"]) in said and "of the guide's damage (now " in said and all(x["bad"] == [] for x in rows), said)
-check("Nobody sells one with what your build needs for that money: Boots." in said and "Amulet" not in said, ("the amulet is good as it is: not asked for", said)); check("cost extra on a new item" in said and "Counted with" not in said, said)
+check("Nobody sells one with what your build needs for that money: Boots." in said and "Amulet" not in said and "can't be counted" not in said and "out of 5 for sale" in said, ("the amulet is good as it is: not asked for", said)); check("cost extra on a new item" in said and "Counted with" not in said, said)
 check(buy("8") and len(site.asked) == n and sorted(got()) == ["Good Loop", "Life Cord"], "the same money within ten minutes: nothing is asked twice")
 said = buy("3"); check(len(site.asked) > n and sorted(got()) == ["Cheap Loop", "Life Cord"] and "≈ 2.5 div" in said, (got(), said))
 said = buy("0.6"); check(got() in (["Cheap Loop", "Thin Cord"], ["Thin Cord", "Cheap Loop"]) and "≈ 0.5 div" in said and ("≈ 0.1 div" in said or "≈ 0.6 div" in said), ("all of it in Divine Orbs, not the first ones in Exalted", said))
-said = buy("0.02"); check("Nothing for sale for that money makes your build better." in said and "I got it" not in said and "Nobody sells one" in said, said)
+said = buy("0.02"); check("Nothing for sale for that money." in said and "I got it" not in said and "Nobody sells one" in said, said)
+# the arrow in the plan: with the ones above it on
+said = buy("8"); rows = a.up_buy_plan["rows"]; check(shut(a.up_buy_box) == "▸▸" and "NEW" not in said and "The arrow shows which stats do it." in said, said)
+for i in (1, 0): click(arrows(a.up_buy_box)[i]); check(until(lambda: words(a.up_buy_box).count("YOUR NUMBERS") == 2 - i), words(a.up_buy_box))
+check(words(a.up_buy_box).count("Counted with the ones above it on.") == 1 and "→" in words(a.up_buy_box) and "KEPT" not in words(a.up_buy_box), words(a.up_buy_box))
+one, two = (next(r for k, r in a.why_got.items() if k[3] == x["item"]["text"] and k[2] == x["slot"] and json.loads(k[5]) == [{}, {rows[0]["slot"]: rows[0]["item"]["raw"]}][i]) for i, x in enumerate(rows))
+check(one["with"] == rows[0]["item"]["new"] == two["now"] and two["with"] == rows[1]["item"]["new"] and "Keep it" not in words(a.up_buy_box), "each line goes on from the one above it")
+class Thin(Bazaar):                                                 # the best ring for the money has no life on it
+    def look(self, q): return super().look(q) + ([entry(4, "Thin Loop", *FIT, "Adds 5 to 90 Lightning damage to Spells", "60% increased Lightning Damage", who="T")] if kind_of(q) == "accessory.ring" else [])
+a.trade_client = Thin(); a.up_stock.clear(); buy("8"); check("Thin Loop" in got() and shut(a.up_buy_box)[got().index("Thin Loop")] == "▸", ("a new one: closed", got(), shut(a.up_buy_box))); click(arrows(a.up_buy_box)[got().index("Thin Loop")]); check(until(lambda: "Keep it" in words(a.up_buy_box)), words(a.up_buy_box))
+before_ = a.up_buy_plan; button(a.up_buy_box, "Keep it").invoke(); a.update(); check(a.up_buy_next and "The list above first, then a new plan with it" in plan_says() and json.loads(v["up_keep"].get()) == {"Ring 1": ["+40 to maximum Life"]}, (plan_says(), v["up_keep"].get()))
+check(done() and until(lambda: a.up_buy_plan is not before_ and not a.up_buy_busy) and not a.up_buy_next and "changed since" not in plan_says() and sorted(got()) == ["Good Loop", "Life Cord"], ("a new plan, every ring in it has the life", got(), plan_says())); v["up_keep"].set("{}"); a._up_again(); check(done(), ""); a.trade_client = Bazaar(); a.up_stock.clear()
+# what can't be counted is said, a price of now beats the one from before, and another league's name while the prices come in changes nothing
+class Odd(Bazaar):
+    def look(self, q): return super().look(q) + ([entry(1, "Mirror Cord", "+150 to maximum Life", base="Plate Belt", cur="mirror-shard", who="E"), entry(1, "Next Cord", "+150 to maximum Life", base="Belt From The Next Patch", who="F")] if kind_of(q) == "accessory.belt" else [])
+a.trade_client = Odd(); a.up_stock.clear(); said = buy("8"); check(sorted(got()) == ["Good Loop", "Life Cord"] and "2 more can't be counted: no price in an orb the app knows, or a base Path of Building doesn't know yet." in said, said)
+class Cheaper(Bazaar):
+    def look(self, q): return [dict(e, listing=dict(e["listing"], price={"amount": 3, "currency": "divine"})) if e["item"]["name"] == "Good Loop" else e for e in super().look(q)]
+a.trade_client = Bazaar(); a.up_found.clear(); a._up_pick("Ring 1"); a._up_find("rare"); check(until(lambda: not a.up_trading), ""); a.trade_client = Cheaper(); a.up_stock.clear(); real_ = a._sync_prices; was = v["league"].get()
+a._sync_prices = lambda: (v["league"].set("The new one"), real_())[1]; said = buy("8"); a._sync_prices = real_; a._up_still_true(); check([x["item"]["price"] for x in a.up_buy_plan["rows"] if x["item"]["name"] == "Good Loop"] == [3.0] and "3 div" in plan_says(), plan_says())
+v["league"].set(was); a.up_found.clear(); a.up_stock.clear(); a.trade_client = Bazaar()
 said = buy("8"); opened.clear(); button(a.up_buy_box, "Open").invoke(); check(len(opened) == 1 and ("Me%231" in opened[0] or "B%231" in opened[0]), opened)
 seen = lambda w: 0 <= w.winfo_rooty() - a.winfo_rooty() < 900
 a.geometry("1300x600+0+0"); a.update(); a._up_scroll(a.up_buy_card); a.update(); check(seen(a.up_buy_card), "the card is in view")
 first = a.up_buy_plan["rows"][0]; button(a.up_buy_box, "I got it").invoke(); check(done() and until(lambda: seen(a.up_buy_card) and seen(a.up_buy_note), 5), ("back at the plan when the page is worked out again", a.up_buy_card.winfo_rooty())); a.geometry("1300x940+0+0"); a.update(); check(done() and a.up_rows[first["slot"]]["worn"]["title"] == first["item"]["name"], "he bought the first one")
-said = plan_says(); check(said.count("yours now") == 1 and said.count("I got it") == 1 and "changed since" not in said and len(a.up_buy_plan["rows"]) == 2, ("the rest of the list stays", said))
+said = plan_says(); check("(now " + a.up_bars["Damage"][1].cget("text") + ")" in said and shut(a.up_buy_box) == "▸", ("the percentage of now, as in the bar", a.up_bars["Damage"][1].cget("text"), said)); check(said.count("yours now") == 1 and said.count("I got it") == 1 and "changed since" not in said and len(a.up_buy_plan["rows"]) == 2, ("the rest of the list stays", said))
 a._up_set_weight("damage"); check(done() and "Something changed since" in plan_says(), plan_says()); a._up_set_weight("both"); check(done() and "changed since" not in plan_says(), plan_says())
 a._up_pick(first["slot"]); button(a.up_box, "Take it off again").invoke(); check(done() and "yours now" not in plan_says() and "changed since" not in plan_says(), plan_says())
 a._up_got("Boots", it("Fast Trail", "Rawhide Boots", "30% increased Movement Speed")); check(done() and "Something changed since" in plan_says(), plan_says()); a._up_wear([]); check(done() and "changed since" not in plan_says(), plan_says())
