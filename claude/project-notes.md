@@ -354,6 +354,7 @@ More than 30 requests in 10 minutes, searches and fetches together, counted per 
 - How it was worked out: 228 requests of one night with their times and four lockouts. Counted Cloudflare's way (the requests of this window, plus those of the window
   before times the share of it that is still in reach) with windows of 600 s, all four lockouts are above 30 (the lowest 30.9) and everything else is at 30.03 or less.
   Windows of 300 to 900 s were tried: nothing else fits. The windows began at about minute x9:03 that night; it can be another minute for another address.
+- How fast they come doesn't matter for this one: 14 item requests in a row within 20 seconds went through (05:44), 21 requests in 30 seconds, too (03:40).
 - The first theory of that night, "30 in 5 minutes" with a brake of 26 in 300 s, held for an hour (32 in 6 minutes, 49 in 12) and then failed: 26 requests, 8 minutes of
   nothing, 12 more: locked out. So don't trust a limit because nothing happened for an hour: count all requests against all lockouts.
 - `poe2_trade.Brake`: at most 26 in 600 s, counted for the worst moment a window could begin. One for the whole app (`BRAKE`), whatever client a page makes. 26 at once,
