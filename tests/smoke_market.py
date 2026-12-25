@@ -38,6 +38,8 @@ IDX = TR.StatIndex(TR.parse_stats({"result": [{"id": "explicit", "entries": [
     {"id": "explicit.stat_cold", "text": "+#% to Cold Resistance", "type": "explicit"},
     {"id": "explicit.stat_life", "text": "+# to maximum Life", "type": "explicit"},
     {"id": "explicit.stat_ms", "text": "#% increased Movement Speed", "type": "explicit"},
+    {"id": "explicit.stat_as", "text": "#% increased Attack Speed", "type": "explicit"},
+    {"id": "explicit.stat_as_own", "text": "#% increased Attack Speed (Local)", "type": "explicit"},
     {"id": "explicit.stat_dex", "text": "+# to Dexterity", "type": "explicit"}]}]}))
 class Fake:
     def __init__(self, answers): self.answers, self.queries = list(answers), []
@@ -53,6 +55,9 @@ f = Fake([20])
 e = MK.estimate_rare(RARE2, IDX, f, "L", conv)
 check(e["need"] == 2 and e["confidence"] == "good" and len(f.queries) == 1, "exact match is enough")
 check(MK.estimate_rare("Rarity: Rare\r\nX\r\nY\r\n", IDX, Fake([]), "L", conv).get("error"), "no stats -> error")
+for cls, sid in (("Bows", "explicit.stat_as_own"), ("Gloves", "explicit.stat_as")):                   # a bow's speed is its own, gloves give it to the character
+    f = Fake([20]); MK.estimate_rare(f"Item Class: {cls}\r\nRarity: Rare\r\nDoom Song\r\nSome Base\r\n--------\r\nItem Level: 82\r\n--------\r\n10% increased Attack Speed\r\n", IDX, f, "L", conv)
+    check([x["id"] for x in f.queries[0]["query"]["stats"][0]["filters"]] == [sid], (cls, f.queries[0]["query"]["stats"]))
 UNI = ("Item Class: Boots\r\nRarity: Unique\r\nBushwhack\r\nLizardscale Boots\r\n--------\r\n{ Unique Modifier — Speed }\n"
        "25(15-25)% increased Movement Speed\r\n{ Unique Modifier — Attribute }\n+20(10-20) to Dexterity\r\n")
 f = Fake([72, 6])

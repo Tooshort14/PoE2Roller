@@ -986,7 +986,7 @@ class SideNav(tk.Frame):
         Tooltip(self.note, "The trade site allows only so many questions in ten minutes. The app waits and goes on by itself. Without that the site would lock you out for ten minutes, in your browser, too.")
         self._pages = []
         self._cur = None
-        self._tight = None
+        self._tight, self._needs = None, {}
         self.bind("<Configure>", self._fit_height, add="+")
 
     def say(self, text):
@@ -995,18 +995,36 @@ class SideNav(tk.Frame):
             self.note.config(text=text)
             self.note.pack(side="bottom", fill="x", padx=20, pady=(0, 8)) if text else self.note.pack_forget()
 
+    # how much air there is above and under a page's name, a section's title and a row: from a tall window to a low one
+    AIR = ((4, (10, 2), 1), (2, (6, 1), 1), (0, (2, 0), 1), (0, (0, 0), 0))
+
     def _fit_height(self, e=None):
-        """Tighter rows on short windows so every page stays in view."""
-        high = self.winfo_height() / ui_scale(self)
-        tight = 0 if high >= 900 else 1 if high >= 700 else 2
+        """As much air between the rows as the window has room for, so every page stays in view."""
+        for tight in range(len(self.AIR)):
+            if tight not in self._needs:
+                self._set_air(tight)
+                self.update_idletasks()
+                self._needs[tight] = sum(w.winfo_reqheight() + self._pady(w) for w in self.side.pack_slaves() if w is not self.note)
+            if self._needs[tight] <= self.winfo_height():
+                break
+        self._set_air(tight)
+
+    @staticmethod
+    def _pady(w):
+        a = [int(x) for x in re.findall(r"\d+", str(w.pack_info()["pady"]))]          # 8, or 16 above and 4 under it
+        return sum(a) * (3 - len(a))
+
+    def _set_air(self, tight):
         if tight == self._tight:
             return
-        self._tight = tight
+        self._tight, (name, head, row) = tight, self.AIR[tight]
         for p in self._pages:
-            p["label"].configure(pady=(4, 2, 0)[tight])
+            p["label"].configure(pady=name)
+            if not p["hidden"]:
+                p["row"].pack_configure(pady=row)
         for g in self.groups.values():
             if "head" in g:
-                g["head"].pack_configure(pady=((10, 2), (6, 1), (2, 0))[tight])
+                g["head"].pack_configure(pady=head)
 
     def finish(self):
         """Show the sections that have pages, in their order (call once all pages are added)."""
@@ -1102,6 +1120,32 @@ class SideNav(tk.Frame):
         for p in self._pages:
             if p["text"] == text_name:
                 p["badge"].configure(text=mark)
+
+
+def triangle(app, bg, down, color=ACCENT):
+    """A small triangle that points down or to the right, as a picture: the letter for it is tiny on Windows. A click beside it counts, too, so the picture is larger."""
+    w, h = grown(14), grown(18)
+    made = app.__dict__.setdefault("_triangles", {})
+    if (w, bg, down, color) not in made:
+        a, b = ([int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in (bg, color))
+        long, high = w * 0.62, w * 0.40                             # the longest side, and from there to the tip
+
+        def inside(x, y):
+            along, up = (x, y) if down else (y, x)
+            return 0 <= up <= high and abs(along) <= long / 2 * (1 - up / high)
+        img, x0, y0 = tk.PhotoImage(master=app, width=w, height=h), w / 2, h / 2
+        if down:
+            y0 -= high / 2
+        else:
+            x0 -= high / 2
+        for y in range(h):
+            row = []
+            for x in range(w):
+                n = sum(inside(x + (i + .5) / 4 - x0, y + (j + .5) / 4 - y0) for i in range(4) for j in range(4)) / 16
+                row.append("#%02x%02x%02x" % tuple(round(p + (q - p) * n) for p, q in zip(a, b)))
+            img.put("{" + " ".join(row) + "}", to=(0, y))
+        made[(w, bg, down, color)] = img
+    return made[(w, bg, down, color)]
 
 
 class ItemCell(tk.Frame):
@@ -3576,7 +3620,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         card.grid(row=4, column=0, sticky="ew", pady=(0, 12))
         for w in self.vs_box.winfo_children():
             w.destroy()
-        if not self._en_compare(text, self.vs_calc):
+        if self._en_compare(text, self.vs_calc):
+            self.en_shown[self.vs_calc] = lambda: self._vs_show(text, res)
+        else:
             for w in self.vs_calc.winfo_children():
                 w.destroy()
         info = AX.parse_item(text)
@@ -3642,11 +3688,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.en, self.en_ready, self.en_slots, self.en_skills, self.en_unit, self.en_now, self.en_level = None, "", {}, [], "", None, 0
         self.en_names, self.en_label, self.en_listed = [], "", None                   # his skills, the one the numbers are for, and for which build the list has every skill's damage
         self.why_open, self.why_got = set(), {}                                       # the arrows that are open, and what the engine said for them
+        self.en_shown = {}                                                            # the items on the Build page and on Item check: {box: how to work one out again}
         c.bind("<Map>", lambda e: self._en_need(), add="+")          # only when the page is looked at: the engine takes 400 MB
 
     def _en_reset(self):
         """No build: nothing to compare."""
-        self.en_ready, self.en_slots, self.en_skills, self.en_text, self.en_now = "", {}, [], "", None
+        self.en_ready, self.en_slots, self.en_skills, self.en_now = "", {}, [], None
         self.en_names, self.en_label, self.en_listed = [], "", None
         self.why_open, self.why_got = set(), {}
         for box in (self.en_box, self.en_lines, self.en_look):
@@ -3657,6 +3704,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             w.config(state="disabled", values=())
         for w in (self.en_go, self.en_plan):
             w.config(state="disabled")
+        self.en_shown = {}
+        self.vs_card.grid_remove()
         self.en_note.config(text="Load a build above first.", fg=MUTED)
 
     def _en_key(self):
@@ -3689,8 +3738,6 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if self.en is None:
             self.en = EN.Engine()
         self.en_note.config(text="Starting Path of Building's engine: a few seconds...", fg=MUTED)
-        for w in self.en_box.winfo_children():
-            w.destroy()
         done = lambda r, err: self.q.put(("engine", lambda: self._en_loaded(r, err) if key == self._en_key() else None))
         guide, got = self._up_guide_xml() if key[1] else None, self._own_got()
 
@@ -3698,10 +3745,17 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             for place, raw in got:
                 xml = UG.wear(xml, place, raw)
             return UG.same_fight(xml, guide) if guide else xml
-        self.en.load(BD.decode(code), done, b.stats, change if guide or got else None)
+        self.en.load(BD.decode(code), done, b.stats, change if guide or got else None, self.vars["build_skill"].get())
         self._en_ask(self.en.ask, "skills", {"names": True}, then=self._en_got_names)
+        self._en_again()
         self._en_list()
         return True
+
+    def _en_again(self):
+        """The items shown on the Build page and on Item check, worked out again: another build, or another skill."""
+        for box, again in list(self.en_shown.items()):
+            if box.winfo_exists() and box.winfo_children():
+                again()
 
     def _en_list(self):
         """Every skill's damage for the list, once for a build. It takes a few seconds: the Upgrades page gets its own answers first."""
@@ -3714,7 +3768,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if err:
             self.en_note.config(text=f"Path of Building's engine can't read this build: {err[:200]}", fg=RED)
             return
-        self.en_now, self.en_level = r["now"], r["level"]
+        his = r.get("picked") or r                                   # the skill he picked last, or the build's main one
+        self.en_now, self.en_level = his["now"], r["level"]
         n, apart = EN.check(self.build.stats, r.get("own") or r["now"])
         names = {k: name.lower() for k, name, _u in EN.ROWS} | {"TotalEHP": "survivability", "Spirit": "Spirit"}
         match = ("" if not n else " It gives the same numbers as your code." if not apart else
@@ -3724,9 +3779,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         n = len(self._own_got())
         fight += f" With the {n} new item{'s' if n != 1 else ''} you got since." if n else ""
         self.en_note.config(text=f"Path of Building {self.en.version} is ready.{match}{fight}", fg=MUTED)
-        self.en_unit = " a hit" if r["average"] else ""
+        self.en_unit = " a hit" if his["average"] else ""
         self.en_go.config(state="normal")
-        self._en_gear(r["slots"])
+        self._en_gear(his["slots"])
         self._en_slot_show()
 
     def _en_gear(self, slots):
@@ -3748,7 +3803,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.en_names = r["skills"]
         self.en_label = next((s["label"] for s in r["skills"] if s["index"] == r["main"]), "")
         want = self.vars["build_skill"].get()
-        if want == self.en_label or not self._en_use(want, self._en_slot_show):
+        if want == self.en_label or not self._en_use(want):
             self._up_ready()
 
     def _en_use(self, label, then=None):
@@ -3766,17 +3821,24 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if then:
                 then()
             self._up_ready()
+            self._en_listed_as(label)
+            self._en_slot_show()
+            self._en_again()
         self._en_ask(self.en.pick_skill, i, then=got)
         return True
+
+    def _en_listed_as(self, label):
+        """The skill in the list on the Build page."""
+        i = next((i for i, s in enumerate(self.en_skills) if s["label"] == label), None)
+        if i is not None:
+            self.en_skill.current(i)
 
     def _en_got_skills(self, r, err):
         if err:
             return
         self.en_skills = [s for s in r["skills"] if EN.damage(s["now"]) > 0 or s["label"] == self.en_label]
         self.en_skill.config(state="readonly", values=[f"{s['label']}   ·   {self._en_short(EN.damage(s['now']))}{' a hit' if s['average'] else ' a second'}" for s in self.en_skills])
-        i = next((i for i, s in enumerate(self.en_skills) if s["label"] == self.en_label), None)
-        if i is not None:
-            self.en_skill.current(i)
+        self._en_listed_as(self.en_label)
         self._up_show_progress()
 
     def _en_pick_skill(self, box=None):
@@ -3787,12 +3849,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.en_skill.current(i)
         self.vars["build_skill"].set(self.en_skills[i]["label"])
         self._save_config(quiet=True)
-
-        def again():
-            self._en_slot_show()
-            if self.__dict__.get("en_text"):
-                self._en_compare(self.en_text, self.en_box)
-        self._en_use(self.en_skills[i]["label"], again)
+        self._en_use(self.en_skills[i]["label"])
         self._up_changed()
 
     def _en_clip(self):
@@ -3802,7 +3859,6 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 w.destroy()
             self._en_line(self.en_box, f"That isn't an item. Copy one in the game first ({COPY_NAME}).", ORANGE)
             return
-        self.en_text = text
         self._en_compare(text, self.en_box)
 
     def _en_line(self, box, text, col=MUTED, size=9, pad=(10, 0)):
@@ -3817,6 +3873,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return False
         for w in box.winfo_children():
             w.destroy()
+        if not small:
+            self.en_shown[box] = lambda: self._en_compare(text, box)
         wait = self._en_line(box, "Calculating for your build...", pad=(4 if small else 10, 0))
 
         def show(r, err):
@@ -3890,8 +3948,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _why_arrow(self, parent, key, again, bg=CARD):
         """The little arrow before a name: a click opens what stands behind the numbers, the next one closes it. again(): shows the page's part anew."""
-        t = tk.Label(parent, text="▾" if key in self.why_open else "▸", bg=bg, fg=ACCENT, font=("Segoe UI", 10), cursor="hand2", padx=0)
-        t.pack(side="left", padx=(0, 7))
+        on = key in self.why_open
+        t = tk.Label(parent, text="▾" if on else "▸", image=triangle(self, bg, on), bg=bg, cursor="hand2", bd=0, padx=0, pady=0)
+        t.pack(side="left", padx=(0, 5))
         t.bind("<Button-1>", lambda e: (self.why_open.symmetric_difference_update({key}), again()))
         Tooltip(t, "Which stats bring that: what comes with this item, what changes and what goes.")
         return t

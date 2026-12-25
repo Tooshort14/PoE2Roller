@@ -347,6 +347,7 @@ local function swapped(q) if q.dress then return dressed(q.text, q.slot) end ret
 local LINES = { "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }
 local function by_line(it)                     -- its lines, where each stands, and which of them count: a unique can have lines of its other versions
   local r = {}
+  it = item_of(it:BuildRaw()) or it            -- read once more, as do_.without does: that can put a unique's lines in another order
   for _, kind in ipairs(LINES) do
     for i, l in ipairs(it[kind] or {}) do
       if not l.disabled and it:CheckModLineVariant(l) then r[#r + 1] = { kind = kind, at = i, line = said(l), extra = l.extra and true or false } end
@@ -370,10 +371,13 @@ function do_.without(q)
   for i, one in ipairs(q.each) do
     local x, from = raw[one.new] and item_of(raw[one.new]), #one.add > 0 and raw[not one.new] and item_of(raw[not one.new])
     if x then
+      local strong = false                     -- one that makes others stronger goes: its strength is on the other lines, so what is left is read again
       for _, d in ipairs(one.drop) do x[d[1]][d[2]].gone = true end
+      for _, m in ipairs(x.modMagnitudeMods or {}) do strong = strong or m.sourceLine and m.sourceLine.gone end
       for _, kind in ipairs(LINES) do
         for n = #(x[kind] or {}), 1, -1 do if x[kind][n].gone then table.remove(x[kind], n) end end
       end
+      if strong then x:BuildAndParseRaw() end
       for _, d in ipairs(from and one.add or {}) do
         local l = from[d[1]][d[2]]
         l.variantList, l.versionList, l.variantGroupList, l.baseVariantList = nil, nil, nil, nil
@@ -544,10 +548,11 @@ class Engine:
         self.skill = None
         threading.Thread(target=self._run, daemon=True).start()
 
-    def load(self, xml, then, saved=None, change=None):
+    def load(self, xml, then, saved=None, change=None, skill=""):
         """saved: the numbers that came with the code (poe2_build.Build.stats). change(xml): the build is calculated with what this makes of it (the
-        guide's enemy and charges, poe2_upgrades.same_fight); the answer's "own" then has the numbers without the change."""
-        self.q.put(("load", {"xml": xml, "saved": saved or {}, "change": change}, then, True))
+        guide's enemy and charges, poe2_upgrades.same_fight); the answer's "own" then has the numbers without the change. skill: the one the player picked
+        last, by name. If he has it and it isn't the build's main one, the answer's "picked" has its numbers, and every question from then on is for it."""
+        self.q.put(("load", {"xml": xml, "saved": saved or {}, "change": change, "skill": skill}, then, True))
 
     def look(self, xml, then, saved=None, skill="", mine=()):
         """Another build's numbers, once (the guide's): then the player's own is loaded again. skill: whose damage; mine: the player's skills, his main one
@@ -628,6 +633,15 @@ class Engine:
             self.build = plain
             return dict(self._one(n, *plain), own=answer["now"])
 
+    def _picked(self, n, answer, label):
+        """The skill he picked, in one go with the load: nothing that's already waiting is answered for the build's main one."""
+        all_ = self._one(n, "skills", {"names": True}) if label else {"skills": []}
+        i = next((s["index"] for s in all_["skills"] if s["label"] == label), None)
+        if i is None or i == all_["main"]:
+            return answer
+        self.skill = ("skill", {"index": i})
+        return dict(answer, picked=dict(self._one(n, *self.skill), label=label))
+
     def _look(self, n, with_):
         mine, skill = self.build, self.skill
         try:
@@ -682,6 +696,7 @@ class Engine:
                         answer = self._load(n, with_["xml"], with_["saved"])
                         if with_.get("change"):
                             answer = self._changed(n, answer, with_["change"])
+                        answer = self._picked(n, answer, with_.get("skill"))
                     else:
                         answer = self._look(n, with_) if what == "look" else self._why(n, with_) if what == "why" else self._one(n, what, with_)
                     error = ""

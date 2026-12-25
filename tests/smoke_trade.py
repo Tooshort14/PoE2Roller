@@ -16,6 +16,12 @@ RAW = {"result": [
         {"id": "explicit.stat_3372524247", "text": "#% to Fire Resistance", "type": "explicit"},
         {"id": "explicit.stat_210067635", "text": "#% increased Attack Speed (Local)", "type": "explicit"},
         {"id": "explicit.stat_681332047", "text": "#% increased Attack Speed", "type": "explicit"},
+        {"id": "explicit.stat_803737631", "text": "# to Accuracy Rating", "type": "explicit"},
+        {"id": "explicit.stat_691932474", "text": "# to Accuracy Rating (Local)", "type": "explicit"},
+        {"id": "explicit.stat_809229260", "text": "# to Armour", "type": "explicit"},
+        {"id": "explicit.stat_3484657501", "text": "# to Armour (Local)", "type": "explicit"},
+        {"id": "explicit.stat_4147897060", "text": "#% increased Block chance", "type": "explicit"},
+        {"id": "explicit.stat_2481353198", "text": "#% increased Block chance (Local)", "type": "explicit"},
         {"id": "explicit.stat_587431675", "text": "#% increased Critical Hit Chance", "type": "explicit"},
         {"id": "explicit.stat_2375316951", "text": "#% increased Critical Hit Chance", "type": "explicit"}]},
     {"id": "fractured", "entries": [
@@ -41,6 +47,19 @@ check(idx.find("12% increased Attack Speed") == "explicit.stat_681332047", "glov
 check(idx.find_all("25% increased Critical Hit Chance") == ["explicit.stat_587431675", "explicit.stat_2375316951"],
       "same text twice: both ids")
 check(idx.find("+120(100-129) to maximum Life", "fractured") == "fractured.stat_3299347043", "fractured stat")
+# which of its lines are the item's own: a weapon's speed and accuracy, armour's defences and block. Speed and accuracy on gloves, helmets and quivers are the
+# character's (25 Dec 2026: eight real gloves had their speed as 681332047, none as the local one; asked for as local, the site finds nothing)
+SPEED, ACC, ARMOUR, BLOCK = ("explicit.stat_681332047", "explicit.stat_210067635"), ("explicit.stat_803737631", "explicit.stat_691932474"), ("explicit.stat_809229260", "explicit.stat_3484657501"), ("explicit.stat_4147897060", "explicit.stat_2481353198")
+lines = ["8% increased Attack Speed", "+100 to Accuracy Rating", "+90 to Armour", "20% increased Block chance"]
+def asked(cls, said=False):
+    copied = TR.build_query(f"Item Class: {cls}\nRarity: Rare\nDoom Song\nSome Base\n--------\nItem Level: 82\n--------\n" + "\n".join(lines) + "\n", idx, 90, said)[0]
+    made = TR.finished_query(cls, "Some Base", 82, [[l] for l in lines], 4, idx, said)[0]
+    got = [[f["id"] for f in x["query"]["stats"][0]["filters"]] for x in (copied, made)]; check(got[0] == got[1], (cls, got)); return got[0]
+for cls, own in (("Gloves", "0011"), ("Helmets", "0011"), ("Body Armours", "0011"), ("Bucklers", "0011"), ("Quivers", "0000"), ("Rings", "0000"), ("Jewels", "0000"), ("Bows", "1111"), ("Two Hand Maces", "1111"), ("Spears", "1111")):
+    check(asked(cls) == asked(cls, cls in TR.LOCAL_CLASSES or own == "1111") == [pair[int(o)] for pair, o in zip((SPEED, ACC, ARMOUR, BLOCK), own)], (cls, asked(cls)))
+import poe2_affixes as AX
+KIND = {cls: next(r["Category"] for f in fams.values() for r in f.tiers.get("T1", [])[:1]) for cls, fams in AX.AffixData().classes.items()}
+check({c: TR.own_lines(c) for c in KIND} == {c: "weapon" if k == "Weapons" else "armour" if k == "Armour" or k == "Off-hand" and c != "Quivers" else "" for c, k in KIND.items()}, "every kind of item in the game's data")
 check(TR.line_value("Adds 10(8-12) to 20(18-22) Physical Damage") == 15, "two-number line uses the average")
 check(TR.line_value("+45(41-45)% to Fire Resistance") == 45, "rolled value, not the range")
 BOW = ("Item Class: Bows\nRarity: Rare\nDoom Song\nWarmonger Bow\n--------\nItem Level: 82\n--------\n"
@@ -68,7 +87,7 @@ with tempfile.TemporaryDirectory() as d:
     data = TR.parse_stats(RAW)
     data["fetched"] = 1_000_000
     json.dump(data, open(p, "w"))
-    check(len(TR.load_stats(p, now=1_000_100)["entries"]) == 12, "cached list used while fresh")
+    check(len(TR.load_stats(p, now=1_000_100)["entries"]) == 18, "cached list used while fresh")
     try:
         TR.load_stats(os.path.join(d, "none.json"), fetch=False)
         check(False, "no cache, no fetch should fail")

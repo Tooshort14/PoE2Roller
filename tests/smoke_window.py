@@ -38,13 +38,14 @@ def scaled(self, *a, **k):
 
 
 tk.Tk.__init__ = scaled
-n = 0
+n, bad = 0, []
 
 
 def ck(ok, what):
     global n
     n += 1
-    assert ok, what
+    if not ok:
+        bad.append(what)                        # all of them are told at the end: this often runs on a machine far away
 
 
 def wait(app, ms=500):
@@ -248,4 +249,5 @@ for SCALE[0] in SCALES:
         ck(lbl.winfo_width() >= lbl.winfo_reqwidth() - 2 and lbl.winfo_x() + lbl.winfo_width() <= card.winfo_width(),
            ("the status text", SCALE[0], kind, lbl.winfo_width(), lbl.winfo_reqwidth(), card.winfo_width()))
     app.destroy()
+assert not bad, "\n".join(str(x) for x in bad)
 print("stats window ok:", n, "checks at", ", ".join(f"{x:.0%}" for x in SCALES))

@@ -16,6 +16,29 @@ def before(size):
     return None
 
 
+TEXT = float(os.environ.get("TEXT_SIZE") or 1)          # 1.25 or 1.5: as where Windows shows text larger (Settings > Display > Scale)
+
+
+def larger_text(tk):
+    """Before the window opens: what Windows' display setting does. Nothing at 100%."""
+    made = tk.Tk.__init__
+
+    def scaled(self, *a, **k):
+        made(self, *a, **k)
+        self.tk.call("tk", "scaling", 96 / 72 * TEXT)
+    if TEXT != 1:
+        tk.Tk.__init__ = scaled
+
+
+def size(window, wide, high):
+    """Makes the window as large as it would be then: a width and height at 100%, never larger than the screen."""
+    window.geometry(f"{min(round(wide * TEXT), window.winfo_screenwidth())}x{min(round(high * TEXT), window.winfo_screenheight())}+0+0")
+    end = time.time() + 1
+    while time.time() < end:
+        window.update()
+        time.sleep(0.02)
+
+
 def cut_off(box):
     """The texts in it that don't get the room they need, or aren't shown at all for lack of it."""
     out = []
@@ -41,7 +64,7 @@ def shot(window, name, at=None):
     for _ in range(30):                          # the page is drawn a moment later
         window.update()
         time.sleep(0.02)
-    path, (x, y, w, h) = os.path.join(folder, name + ".png"), (window.winfo_rootx(), window.winfo_rooty(), window.winfo_width(), window.winfo_height())
+    path, (x, y, w, h) = os.path.join(folder, name + ("" if TEXT == 1 else f"_{round(TEXT * 100)}") + ".png"), (window.winfo_rootx(), window.winfo_rooty(), window.winfo_width(), window.winfo_height())
     if sys.platform == "win32":
         from PIL import ImageGrab
         ImageGrab.grab((x, y, x + w, y + h)).save(path)

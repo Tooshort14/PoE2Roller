@@ -6,13 +6,13 @@ os.environ.setdefault("POE2ROLLER_EDITION", "safe")
 sys.path.insert(0, ROOT); sys.dont_write_bytecode = True
 def check(ok, what):
     if not ok:
-        print("FAILED:", what); os._exit(1)
+        print("FAILED:", what, flush=True); os._exit(1)
 import urllib.request
 def no_net(*a, **k): raise OSError("no network in the tests")
 urllib.request.urlopen = no_net
 import poe2_build as BD, poe2_engine as EN, poe2_trade as TR, poe2_upgrades as U
 import poe2_roller as m
-from own_screen import cut_off, shot
+from own_screen import cut_off, larger_text, shot, size
 DIR, AGAIN = sys.argv[1], len(sys.argv) > 2
 m.DATA_DIR = DIR; m.CONFIG_FILE = os.path.join(DIR, "c.json"); m.ERROR_LOG = os.path.join(DIR, "errors.log")
 
@@ -56,7 +56,7 @@ class Route:                                                       # what the ro
     def per_item(self, n): return self.uses[n]
 goals_asked = []
 
-a = m.App(); a.geometry("1300x940+0+0")
+larger_text(m.tk); a = m.App(); size(a, 1300, 940)
 def until(done, s=90):
     t = time.time()
     while time.time() - t < s and not done():
@@ -92,7 +92,7 @@ if AGAIN:                                                          # the app was
     st = a._up_stage(); st.code = ""; a._up_changed(); check(done() and a.up_guide is None and a.up_rows["Ring 1"]["guide"]["name"] == "Guide Loop", a.up_state)
     check("no numbers" in a.up_gnote.cget("text") and "nothing to compare" in a.up_pnote.cget("text"), (a.up_gnote.cget("text"), a.up_pnote.cget("text")))
     check(not os.path.exists(m.ERROR_LOG), open(m.ERROR_LOG).read()[-900:] if os.path.exists(m.ERROR_LOG) else "")
-    a._close(); print("window ok"); os._exit(0)
+    a._close(); print("window ok", flush=True); os._exit(0)
 
 # ---- nothing loaded, then only a guide
 v["chaos_per_div"].set("20"); v["ex_per_chaos"].set("10"); v["orb_prices"].set(json.dumps({"exalted orb": 0.005, "chaos orb": 0.05})); v["prices_when"].set(str(time.time()))
@@ -173,9 +173,9 @@ v["orb_prices"].set(keep["orb_prices"]); check("Counted with old prices" in find
 # ---- nothing is cut off: with a long name and all that can stand beside it, a price in Exalted Orbs, and the smallest window
 site.answer = [entry(80, "Pandemonium Spiral", "+70 to maximum Life", *FIT, "20% increased Lightning Damage", "Nobody has seen this line before", cur="exalted", who="L"), *SALE]; site.answer[0]["item"]["corrupted"] = True; find()
 for wide in (1300, 1240):
-    a.geometry(f"{wide}x940+0+0"); until(lambda: False, .6); said = words(a.up_sale_box); check(all(x in said for x in ("Pandemonium Spiral", "most for its price", "corrupted", "not all counted", "Fix: switch 2 attribute passives")), said); shot(a, f"upgrades_long_{wide}", a.up_sale_box)
+    size(a, wide, 940); said = words(a.up_sale_box); check(all(x in said for x in ("Pandemonium Spiral", "most for its price", "corrupted", "not all counted", "Fix: switch 2 attribute passives")), said); shot(a, f"upgrades_long_{wide}", a.up_sale_box)
     check(not any(cut_off(x) for x in (a.up_sale_box, a.up_list, a.up_box, a.up_craft_box)), (f"cut off in a window {wide} wide", [cut_off(x) for x in (a.up_sale_box, a.up_list, a.up_box, a.up_craft_box)]))
-a.geometry("1300x940+0+0"); site.answer = None; find()
+size(a, 1300, 940); site.answer = None; find()
 
 # ---- the arrow: which stats bring that, and one he doesn't want to lose
 def arrows(w): return ([w] if w.winfo_class() == "Label" and str(w.cget("text")) in ("▸", "▾") else []) + [x for c in w.winfo_children() for x in arrows(c)]
@@ -195,7 +195,7 @@ for i, row in enumerate(todo):
     click(arrows(a.up_list)[i]); check(until(lambda: "YOUR NUMBERS" in words(a.up_list)) and a.up_sel == was, ("the arrow doesn't pick the place", row["slot"], words(a.up_list))); his = row["guide"] and row["guide"].get("score") is not None
     if not i: shot(a, "upgrades_next", a.up_list)
     for wide in (1240, 1300) if i < 2 else ():
-        a.geometry(f"{wide}x940+0+0"); until(lambda: a.winfo_width() == wide, 5); until(lambda: False, .4); check("YOUR NUMBERS" in words(a.up_list) and not cut_off(a.up_list), (f"cut off in a window {wide} wide", cut_off(a.up_list)))
+        size(a, wide, 940); check("YOUR NUMBERS" in words(a.up_list) and not cut_off(a.up_list), (f"cut off in a window {wide} wide", cut_off(a.up_list)))
     got = next(x for k, x in a.why_got.items() if k[2:5] == (row["slot"], row["text"], True)); one = m.WY.with_passives(got, "", row["new"]) if row.get("fix") else got; d, s = EN.verdict(a.up_all["now"], row["new"])
     check(abs(one["damage"] - d) < 1e-6 and abs(one["survivability"] - s) < 1e-6 and "An example of a good one, with middle rolls." in words(a.up_list), ("what the list says for a good rare", row["slot"], one["damage"], d)); click(arrows(a.up_list)[i]); check("YOUR NUMBERS" not in words(a.up_list), "closed")
 site.answer = [entry(1, "Thin Loop", *FIT, "Adds 5 to 50 Lightning damage to Spells", "40% increased Lightning Damage")]; find(); click(arrows(a.up_sale_box)[0]); check(until(lambda: "GONE" in words(a.up_sale_box)) and "+40 to maximum Life" in words(a.up_sale_box).split("GONE")[1], words(a.up_sale_box))
@@ -337,4 +337,4 @@ a.tabs.select(page["Upgrades"]); check(done(), ""); a._up_mine(BD.encode(OWN)); 
 a._up_got("Ring 1", U.listing_text(SALE[0]["item"])); check(done(), ""); a._save_config(quiet=True)
 check(not os.path.exists(m.ERROR_LOG), open(m.ERROR_LOG).read()[-900:] if os.path.exists(m.ERROR_LOG) else "")
 a._close(); time.sleep(0.5); check(a.en.p is None, "the engine ends with the app")
-print("window ok"); os._exit(0)
+print("window ok", flush=True); os._exit(0)

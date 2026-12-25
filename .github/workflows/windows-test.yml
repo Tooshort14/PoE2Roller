@@ -26,12 +26,25 @@ jobs:
       - name: A screen as large as a player's
         run: |
           python -c "import win32api as w; d = w.EnumDisplaySettings(None, -1); print('was', d.PelsWidth, d.PelsHeight); d.PelsWidth, d.PelsHeight, d.Fields = 1920, 1080, 0x180000; print('answer', w.ChangeDisplaySettings(d, 0)); d = w.EnumDisplaySettings(None, -1); print('is', d.PelsWidth, d.PelsHeight)"
-      - name: The pages in real windows, one after the other
+      - name: The pages in real windows, one after the other, with Windows text at 100, 125 and 150%
         shell: bash
-        env: {PYTHONUTF8: "1", PYTHONIOENCODING: utf-8, WINDOW_TESTS: "1", SHOTS: "${{ github.workspace }}/test-results/windows"}
+        env: {PYTHONUTF8: "1", PYTHONIOENCODING: utf-8, SHOTS: "${{ github.workspace }}/test-results/windows"}
         run: |
           mkdir -p test-results/windows
-          for t in smoke_engine smoke_upgrades; do python tests/$t.py 2>&1 | tee -a test-results/windows/windows.txt; done
+          bad=0
+          try() { echo "== $TEXT_SIZE $*"; python "$@" 2>&1 || bad=1; }
+          {
+            for TEXT_SIZE in 1 1.25 1.5; do
+              export TEXT_SIZE
+              folder=$(mktemp -d)
+              try tests/window_engine.py
+              POE2ROLLER_EDITION=safe try tests/window_upgrades.py "$folder"
+              POE2ROLLER_EDITION=full try tests/window_upgrades.py "$folder" again
+            done
+            try tests/smoke_window.py
+          } > test-results/windows/windows.txt
+          cat test-results/windows/windows.txt
+          exit $bad
       - name: Every test
         if: always()
         shell: bash

@@ -819,7 +819,7 @@ NEED_TEXT.update({"Max" + k: "+{}% to Maximum " + k + " Resistance" for k in RES
 
 def _need_groups(needs_, index, locks, local, leave_out=(), lean=0):
     """The needs and the lines he keeps as "at least": groups for the query. lean: 1: without the site's totals (they take the most points), 2: only the first two
-    needs. local: armour or a weapon, whose lines are its own armour or damage and another stat on the site than the character's."""
+    needs. local: poe2_trade.own_lines(), which of its lines are the item's own and another stat on the site than the character's."""
     needs_, out = {k: n for k, n in beside(needs_, locks).items() if k not in leave_out}, []
     all_ = [needs_.pop(k) for k in SHARED[0][0] if k in needs_] if sum(k in needs_ for k in SHARED[0][0]) > 1 else []
     if all_ and index.find(f"+{max(all_)}% to all Maximum Elemental Resistances"):
@@ -832,8 +832,10 @@ def _need_groups(needs_, index, locks, local, leave_out=(), lean=0):
             out.append({"id": sid, "value": {"min": n}, "disabled": False})
     out, either = out[:2] if lean > 1 else out, []
     for line in locks or []:
-        v = TR.line_value(line)
-        same = [{"id": sid, "disabled": False, **({"value": {"min": _least(v)}} if v else {})} for sid in index.find_all(line, "explicit", local)]
+        v, ids, sign = TR.line_value(line), index.find_all(line, "explicit", local), 1
+        if not ids:
+            ids, sign = index.other_words(line, "explicit", local)
+        same = [{"id": sid, "disabled": False, **({"value": {"min": _least(v)} if sign > 0 else {"max": -_least(v)}} if v else {})} for sid in ids]
         if len(same) > 1:                                        # two stats with the same words: either will do
             either.append({"type": "count", "value": {"min": 1}, "filters": same})
         out += same if len(same) == 1 else []
@@ -878,14 +880,14 @@ def search(row, index, level, most=None, locks=(), leave_out=(), attributes=None
     character's, for armour and weapons. lean: 1 or 2 for a simpler question. None: there aren't that many stats to look for."""
     good, seen = [], set()
     for line in row["good"]:
-        ids = [i for i in index.find_all(line, "explicit", row["cls"] not in JEWELLERY)[:2] if i not in seen]
+        ids = [i for i in index.find_all(line, "explicit", TR.own_lines(row["cls"]))[:2] if i not in seen]
         if ids and len(good) < (6, 5, 4)[lean]:
             seen.update(ids)
             good.append([{"id": i, "value": {"min": _least(TR.line_value(line) or 1)}, "disabled": False} for i in ids])
     if not good or enough > len(good):
         return None
     stats = [{"type": "count", "value": {"min": enough}, "filters": [f for g in good for f in g]}] + \
-        _need_groups(row["needs"], index, locks, row["cls"] not in JEWELLERY, set(leave_out) | set(row.get("cant") or ()), lean)
+        _need_groups(row["needs"], index, locks, TR.own_lines(row["cls"]), set(leave_out) | set(row.get("cant") or ()), lean)
     return {"query": {"status": {"option": TR.MARKET_STATUS}, "filters": _filters(row, level, most, attributes, lean), "stats": stats},
             "sort": {"price": "asc"} if enough > 2 else {f"stat.{good[0][0]['id']}": "desc"}}       # three good ones: the cheapest of them first; fewer: the best rolls
 
@@ -958,11 +960,11 @@ SUM, STAT, FILTER = 54, 4, 3
 def best_first(row, index, level, most=None, locks=(), attributes=None):
     """The trade query for the player's browser: every stat with what a point of it brings, the site puts the best first. Only for somebody who is logged
     in there. None when there is nothing to look for."""
-    must, filters = _need_groups(row["needs"], index, locks, row["cls"] not in JEWELLERY, row.get("cant") or ()), _filters(row, level, most, attributes)
+    must, filters = _need_groups(row["needs"], index, locks, TR.own_lines(row["cls"]), row.get("cant") or ()), _filters(row, level, most, attributes)
     left = MOST - SUM - 2 * STAT - STAT * sum(len(g["filters"]) for g in must) - 8 - FILTER * sum(len(f["filters"]) for k, f in filters.items() if k != "type_filters")          # 8: to spare
     sums, seen = [], set()
     for line, w in row["weights"]:
-        for sid in index.find_all(line, "explicit", row["cls"] not in JEWELLERY)[:2]:
+        for sid in index.find_all(line, "explicit", TR.own_lines(row["cls"]))[:2]:
             if left < STAT:
                 break
             if sid not in seen:
