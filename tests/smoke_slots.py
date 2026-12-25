@@ -21,6 +21,7 @@ a = m.App()
 a.clog.enabled = False
 a._save_config = lambda *x, **k: None
 a.icons = NS(get=lambda name: None, ask=lambda names, done: None)       # no downloads in tests
+a._g_load_prices = lambda: None                                         # and no prices from poe.ninja
 POOL, NAMES = a.pool, a.extra.names
 
 

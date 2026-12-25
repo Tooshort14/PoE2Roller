@@ -162,6 +162,41 @@ a._up_set_weight("damage"); check(done() and "Good Loop" in words(a.up_sale_box)
 keep = {k: v[k].get() for k in ("prices_when", "orb_prices")}
 v["prices_when"].set(""); v["orb_prices"].set("{}"); n = len(site.asked); check("There are no prices yet and poe.ninja doesn't answer" in find() and len(site.asked) == n, ("the rates the app came with aren't prices", a.up_sale_note.cget("text")))
 v["orb_prices"].set(keep["orb_prices"]); check("Counted with old prices" in find(), a.up_sale_note.cget("text"))
+
+# ---- the arrow: which stats bring that, and one he doesn't want to lose
+def arrows(w): return ([w] if w.winfo_class() == "Label" and str(w.cget("text")) in ("▸", "▾") else []) + [x for c in w.winfo_children() for x in arrows(c)]
+shut = lambda w: "".join(str(x.cget("text")) for x in arrows(w))
+said = words(a.up_sale_box); check(shut(a.up_sale_box) == "▸" * 3 and "CHANGED" not in said and "click its arrow" in a.up_sale_note.cget("text"), (shut(a.up_sale_box), said))
+click(arrows(a.up_sale_box)[0]); check(until(lambda: "CHANGED" in words(a.up_sale_box)), words(a.up_sale_box)); said = words(a.up_sale_box)
+check(shut(a.up_sale_box) == "▾▸▸" and all(x in said for x in ("NEW", "40% increased Lightning Damage", "Adds 5 to 50 Lightning damage to Spells", "+40 → +60 to maximum Life", "+25% → +20% to Cold Resistance", "YOUR NUMBERS", "a second", "Each stat is counted on its own"))
+      and "GONE" not in said and "Keep it" not in said, ("the first one, the only one that is open", said))
+gain = next(r for r in a.up_found[("Ring 1", "rare")]["rows"] if r["name"] == "Good Loop"); got = next(x for k, x in a.why_got.items() if k[3] == gain["text"])
+check(abs(got["damage"] - gain["damage"]) < 1e-6 and abs(got["survivability"] - gain["survivability"]) < 1e-6, ("the same numbers as in the row", got["damage"], gain["damage"]))
+click(arrows(a.up_sale_box)[2]); check(until(lambda: "GONE" in words(a.up_sale_box)) and "2 attribute passives: Dexterity → Intelligence" in words(a.up_sale_box) and "+6 to Intelligence" in words(a.up_sale_box).split("GONE")[1], ("the one that needs passives", words(a.up_sale_box)))
+gain = a.up_found[("Ring 1", "rare")]["fixed"][0]; n = len(a.why_got); click(arrows(a.up_sale_box)[2]); click(arrows(a.up_sale_box)[0]); check(shut(a.up_sale_box) == "▸" * 3 and "CHANGED" not in words(a.up_sale_box) and gain["name"] == "Dumb Loop", "closed again")
+click(arrows(a.up_sale_box)[0]); check("CHANGED" in words(a.up_sale_box) and len(a.why_got) == n, "opened again: at once, the engine isn't asked twice"); click(arrows(a.up_sale_box)[0])
+todo = U.order(list(a.up_rows.values()))[0]; was = a.up_sel; check(shut(a.up_list) == "▸" * len(todo) and "or its arrow" in a.up_rest.cget("text"), (shut(a.up_list), len(todo)))
+for i, row in enumerate(todo):
+    click(arrows(a.up_list)[i]); check(until(lambda: "YOUR NUMBERS" in words(a.up_list)) and a.up_sel == was, ("the arrow doesn't pick the place", row["slot"], words(a.up_list))); his = row["guide"] and row["guide"].get("score") is not None
+    got = next(x for k, x in a.why_got.items() if k[2:] == (row["slot"], row["text"], True)); one = m.WY.with_passives(got, "", row["new"]) if row.get("fix") else got; d, s = EN.verdict(a.up_all["now"], row["new"])
+    check(abs(one["damage"] - d) < 1e-6 and abs(one["survivability"] - s) < 1e-6 and "An example of a good one, with middle rolls." in words(a.up_list), ("what the list says for a good rare", row["slot"], one["damage"], d)); click(arrows(a.up_list)[i]); check("YOUR NUMBERS" not in words(a.up_list), "closed")
+site.answer = [entry(1, "Thin Loop", *FIT, "Adds 5 to 50 Lightning damage to Spells", "40% increased Lightning Damage")]; find(); click(arrows(a.up_sale_box)[0]); check(until(lambda: "GONE" in words(a.up_sale_box)) and "+40 to maximum Life" in words(a.up_sale_box).split("GONE")[1], words(a.up_sale_box))
+click(arrows(a.up_list)[0]); check(until(lambda: "YOUR NUMBERS" in words(a.up_list)), ""); n = len(site.asked); places = len(arrows(a.up_list)); button(a.up_sale_box, "Keep it").invoke(); a.update()
+check(json.loads(v["up_keep"].get()) == {"Ring 1": ["+40 to maximum Life"]} and a.up_after == {"Ring 1"}, (v["up_keep"].get(), a.up_after))
+check(a.up_state != "done" and a.up_card.winfo_ismapped() and a.up_sale.winfo_ismapped() and len(arrows(a.up_list)) == places and "Good as it is" in words(a.up_list) and str(a.up_find_btn.cget("state")) == str(a.up_craft_btn.cget("state")) == "disabled",
+      ("while it works everything out again, what was there stays on the page", a.up_state, len(arrows(a.up_list)), places, words(a.up_list)))
+check("Looking for ones that have that, too" in held_() and "Thin Loop" in words(a.up_sale_box) and "It doesn't have what you want to keep: +40 to maximum Life." in words(a.up_sale_box), ("the ones found before are looked at again at once", held_(), words(a.up_sale_box)))
+check(done() and until(lambda: len(site.asked) > n and not a.up_trading) and '{"id": "explicit.life", "disabled": false, "value": {"min": 40}}' in json.dumps(site.asked[n]) and not a.up_after, ("looked for again at once, only with it", site.asked[n:n + 1]))
+said = words(a.up_sale_box); check("It doesn't have what you want to keep: +40 to maximum Life." in said and "KEPT" in said and "Keep it" not in said and shut(a.up_sale_box) == "▾", ("still open, and it says why this one is out", said))
+check(str(a.up_find_btn.cget("state")) == str(a.up_craft_btn.cget("state")) == "normal", ""); click(label(a.up_box, "+40 to maximum Life")[0]); check(v["up_keep"].get() == "{}" and done() and not a.up_after, "let go again: nothing is looked for")
+class Slower(Site):                                                 # two lines, one after the other, the second while the site is still being asked
+    def look(self, q): time.sleep(1.0); return [entry(1, "Thin Loop", "+30% to Fire Resistance", "+20% to Cold Resistance", "Adds 5 to 50 Lightning damage to Spells", "40% increased Lightning Damage")]
+a.trade_client = Slower(); find(); click(arrows(a.up_sale_box)[0]); check(until(lambda: words(a.up_sale_box).count("Keep it") == 2), words(a.up_sale_box)); button(a.up_sale_box, "Keep it").invoke(); check(until(lambda: a.up_trading and a.up_state == "done"), "it looks again")
+check("Asking the trade site" in held_() and "Thin Loop" in words(a.up_sale_box) and words(a.up_sale_box).count("Keep it") == 1, ("the list stays while the site is asked", held_(), words(a.up_sale_box))); n = len(site.asked)
+button(a.up_sale_box, "Keep it").invoke(); check("Thin Loop" in words(a.up_sale_box) and until(lambda: a.up_state == "done" and not a.up_trading and not a.up_after) and len(json.loads(v["up_keep"].get())["Ring 1"]) == 2 and len(site.asked) > n
+                                                 and "explicit.life" in json.dumps(site.asked[-1]) and words(a.up_sale_box).count("KEPT") == 2, ("both are kept, and it looked again for both", v["up_keep"].get(), words(a.up_sale_box)))
+a.trade_client = site; v["up_keep"].set("{}"); a._up_again(); check(done(), ""); site.answer = None
+check("YOUR NUMBERS" in words(a.up_list), "worked out again: what was open stays open"); click(arrows(a.up_list)[0]); check("YOUR NUMBERS" not in words(a.up_list), ""); find()
 v["prices_when"].set(str(time.time() - 12.5 * 86400)); check("Counted with prices 12 days old: press Load prices" in find(), a.up_sale_note.cget("text"))
 for k, x in keep.items(): v[k].set(x)
 v["prices_league"].set("The old one"); check("Counted with prices from The old one: press Load prices" in find(), ("poe.ninja has none for the new league yet", a.up_sale_note.cget("text"))); v["prices_league"].set("Test")
@@ -204,7 +239,13 @@ class Tired(Site):                                                  # the last s
     def look(self, q):
         if "pseudo.pseudo_total_intelligence" not in json.dumps(q): raise TR.RateLimited("later")
         return SALE
-a.trade_client = Tired(); check("Good Loop" in find(), a.up_sale_note.cget("text")); a.trade_client = site
+more = "The trade site got busy on the way (later): there is more to look at."
+a.trade_client = Tired(); said = find(); check("Good Loop" in said and more in said and str(a.up_sale_note.cget("fg")) == m.ORANGE, ("the ones without the Intelligence weren't asked for", said))
+class Tired0(Tired):                                                # and nobody sells one with the Intelligence
+    def look(self, q): return super().look(q) and []
+a.trade_client = Tired0(); said = find(); check("Nobody sells one with what your build needs" in said and more in said, said); a.trade_client = site
+site.answer = [entry(1 + i / 10, f"Loop {i}", "+60 to maximum Life", *FIT, "Adds 5 to 50 Lightning damage to Spells", who=f"o{i}", **({} if i % 2 else {"base": "Ring From The Next Patch"})) for i in range(16)]; said = find()
+check("8 of the 16 that fit, for up to 5 Divine with three or more of the stats that help you. Path of Building doesn't know the base of 8 more yet: what those do for you is unknown." in said and "the cheapest" not in said, ("half of them can't be tried", said)); site.answer = None
 class Held(Site):                                                   # the app's own brake: he sees that it waits, and how long
     def look(self, q): self.brake.pause = self.clock() + 30; time.sleep(1.6); self.brake.pause = 0; return SALE
 a.trade_client = Held(); a._up_find(); held = lambda: a.up_sale_note.cget("text"); said = "Asking the trade site... It allows only so many questions in ten minutes: going on in "; check(until(lambda: held().startswith(said + "30 s") or held().startswith(said + "2"), 9), held()); check(until(lambda: not a.up_trading) and "going on" not in held(), held())
@@ -233,6 +274,15 @@ site.answer = SALE; find(); said = words(a.up_craft_box); check("As good for sal
 site.answer = [entry(1 + i / 10, f"Loop {i}", "+90 to maximum Life", *FIT, "Adds 5 to 90 Lightning damage to Spells", "60% increased Lightning Damage", who=f"m{i}") for i in range(50)]; find(); said = words(a.up_craft_box)
 check("As good for sale: ≈ 1.0 div, 20 sellers. The cheapest of the 20 tried: there can be cheaper ones." in said and "from ≈" not in said, said)
 site.answer = [SALE[3]]; find(); check("The one tried isn't as good." in words(a.up_craft_box), words(a.up_craft_box)); site.answer = None
+class Short(Site):                                                  # as good ones, all without the Intelligence he needs: the best two are the dear ones
+    many = 10
+    def look(self, q):
+        if "pseudo.pseudo_total_intelligence" in json.dumps(q): return [SALE[3]]
+        return [entry(1 + i / 10, f"Loop {i}", f"+{90 + i % 10} to maximum Life", "+30% to Fire Resistance", "+20% to Cold Resistance", "Adds 5 to 90 Lightning damage to Spells", "60% increased Lightning Damage", who=f"p{i}") for i in range(self.many)]
+a.trade_client = Short(); said = find(); box = words(a.up_craft_box); fixed = a.up_found[("Ring 1", "rare")]["fixed"]
+check(len(fixed) == 10 and "As good for sale: from ≈ 1.0 div, 10 sellers (with the passives switched)" in box and "there can be cheaper" not in box, ("the cheapest that is as good, not the best two", len(fixed), box))
+check(said.count("Fix: switch") == 3 and all(x in said for x in ("Loop 9 ", "Loop 8 ", "Loop 0 ")) and said.count("most for its price") == 1 and "Each of these needs a few passives switched" in said, ("the best two, and the one that brings the most for its price", said))
+Short.many = 40; find(); box = words(a.up_craft_box); check("As good for sale: ≈ 1.0 div, 10 sellers (with the passives switched). The cheapest of the 11 tried: there can be cheaper ones." in box, ("ten of forty were tried", box)); a.trade_client = site
 v["prices_when"].set(str(time.time() - 3 * 86400)); n = len(goals_asked); said = craft(k); check(len(goals_asked) == n + 1 and "The costs use prices 3 days old: press Load prices on the Craft planner" in said and not any(x != k for x in a.up_crafts["Ring 1"]["res"]), ("other prices: worked out again, and it says how old they are", said))
 v["prices_when"].set(str(time.time())); site.whites = 1; said = craft(k); check("from only 1 seller: not a market price" in said and "days old" not in said, said)
 v["prices_when"].set(str(time.time() + 1)); site.whites = OSError("x"); said = craft(k); check("≈ 2.5 div + about 24 white" in said and "(no price)" in said and "Unlucky: unknown without that price" in said and "6.0 div" not in said, ("a base without a price is never free", said))

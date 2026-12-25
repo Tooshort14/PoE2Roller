@@ -299,7 +299,9 @@ FakeClient.listings = FakeClient.listings_orig
 # Find routes on a build item hands its best route to the tile
 a._pb_store_planner({"cheapest": FakeRes(3.0, 7.0), "notes": []})
 p0 = a._pb_price_of(rares[0])
-check(p0["craft"] == 3.0 and p0["bad"] == 7.0, p0)
+check(p0["craft"] == 3.0 and p0["bad"] == 7.0 and p0["base_few"] == 0, p0)
+a._pb_store_planner({"cheapest": FakeRes(3.0, 7.0), "notes": [], "base_few": 1}); check(a._pb_price_of(rares[0])["base_few"] == 1, "the one seller of its white base isn't forgotten")
+a._pb_store_planner({"cheapest": FakeRes(3.0, 7.0), "notes": []}); p0 = a._pb_price_of(rares[0])
 # the Buy it instead card
 a.vars["pb_prices"].set(json.dumps({**json.loads(a.vars["pb_prices"].get())}))
 key = a._pb_key(rares[0]); allp = json.loads(a.vars["pb_prices"].get())

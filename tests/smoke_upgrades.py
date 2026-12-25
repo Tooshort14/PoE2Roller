@@ -362,7 +362,9 @@ check(by["Boots"]["needs"]["Speed"] == 20 and "Movement Speed" in " ".join(s.nam
 other = U.plan(ask, dict(job, now=dict(now, CombinedDPS=now["CombinedDPS"] * 9, TotalDPS=now["TotalDPS"] * 9)))
 check([x["score"] for x in other] == [x["score"] for x in rows], ("the numbers of the skill he picked count, not those the build came with", [x["score"] for x in other][:3], [x["score"] for x in rows][:3]))
 check(R["at"] == "Ring 1", "its place in the build")
-check(all(not {U.template(l) for l in x["good"]} & {U.template(l) for k in x["keep"] for l in k.lines.split("\n")} for x in rows) and any(x["keep"] for x in rows), ("a stat he needs is no extra one that helps", [(x["slot"], x["good"]) for x in rows]))
+extra = lambda x: [(TR.line_value(l), k.least) for k in x["keep"] for l in x["good"] if U.template(l) in {U.template(y) for y in k.lines.split("\n")}]
+check(all(got > least for x in rows for got, least in extra(x)) and any(x["keep"] for x in rows), ("so much of a stat he needs that every item there has it is no extra one", [(x["slot"], extra(x)) for x in rows]))
+check(all(not {(s.side, s.fam.family) for s in x["go"]} & {(k.side, k.fam.family) for k in x["keep"]} for x in rows), "never the same mod twice on what to get")
 # without a guide: the base that does most for him
 alone = {x["slot"]: x for x in U.plan(ask, dict(job, guide={}))}
 one = ask("bases", {"slot": "Ring 1", "bases": ["Sapphire Ring", "Iron Ring", "Rawhide Boots", alone["Ring 1"]["base"]]})["each"]
@@ -383,6 +385,7 @@ check(U.easiest(some((.01, .05), (.1, .13), (.3, .3)))["n"] == 2 and U.easiest(s
       "the fewest stats that are always better than his and bring a good part of what all of them would")
 todo, fine = U.order(rows); check(todo[0]["slot"] in ("Ring 1", "Belt") and not {x["slot"] for x in todo} & {x["slot"] for x in fine} and len(todo) + len(fine) == 4, [x["slot"] for x in todo])
 rows2 = U.plan(ask, dict(job, skip=["Ring 1"], keep={"Boots": ["+60 to maximum Life"]}, weight="survivability", goals={"spare": 60})); by2 = {x["slot"]: x for x in rows2}
+life = extra(by2["Boots"]); check(len(life) == 1 and life[0][0] > 60 == life[0][1] and any("maximum Life" in l and w > 0 for l, w in by2["Boots"]["weights"]), ("he keeps 60 life, and more of it still helps: the search and the browser's list know that", life, by2["Boots"]["weights"][:4]))
 check(by2["Ring 1"]["new"] is None and by2["Ring 1"] in U.order(rows2)[1] and "Life" in [s.name for s in by2["Boots"]["keep"]], "one he won't replace, a line he keeps")
 check(any("Resistance" in s.name for s in by2["Boots"]["go"] + by2["Belt"]["go"]), ("a goal he hasn't reached counts", [s.name for s in by2["Belt"]["go"]]))
 stop = []; check(len(U.plan(ask, job, lambda kind, d: stop.append(1) if kind == "row" else None, lambda: len(stop) >= 2)) == 2, "stopped half way")
@@ -506,6 +509,15 @@ same = U.rate(ask, "Ring 1", [{"text": it("New Loop", "Iron Ring", *[U.NEED_TEXT
 check(all(w[2].count("counts") == 0 or "that count" in w[2] for w in R["why"]) and "times on your build" not in str(by["Boots"]["why"]), "not a word about it when a point is a point")
 near = twin.replace("20% increased Strength", "10% increased Strength"); near = U.wear(U.wear(near, "Ring 1", it("Old Loop", "Iron Ring", "+6 to Strength")), "Ring 2", it("Plain Loop", "Iron Ring", "+5 to maximum Life")); r = ask("load", {"xml": near}); n_ = r["now"]
 R3 = {x["slot"]: x for x in U.plan(ask, dict(J2, worn=r["slots"], now=n_, goals={"Str": round(n_["Str"])}))}["Ring 1"]; check(R3["needs"]["Str"] in (6, 7) and ("times on your build" in str(R3["why"])) == (U.needs(n_, R3["bare"], {"Str": round(n_["Str"])})["Str"] != R3["needs"]["Str"]), ("only when it changes the amount", R3["needs"], R3["why"]))
+# the guide's weapon needs both hands: what is in the other one goes, and the page says so
+armed = U.wear(U.wear(own, "Weapon 1", it("Old Stick", "Withered Wand", "60% increased Spell Damage")), "Weapon 2", it("Old Orb", "Twig Focus", "50% increased Spell Damage")); big = "Rarity: UNIQUE\nBig Staff\nAshen Staff\nItem Level: 80\nImplicits: 0\n200% increased Spell Damage"
+r = ask("load", {"xml": armed}); H_ = {x["slot"]: x for x in U.plan(ask, dict(job, worn=r["slots"], now=r["now"], guide={"Weapon 1": {"text": big, "name": "Big Staff", "base": "Ashen Staff", "rarity": "unique"}}))}["Weapon 1"]
+check(H_["guide"]["hand"] == "Old Orb, Twig Focus" and by["Belt"]["guide"]["hand"] is None and H_["guide"]["text"] == big, H_["guide"])
+got = U.rate(ask, "Weapon 1", [{"text": big}, {"text": it("New Stick", "Withered Wand", "90% increased Spell Damage")}], r["now"], {}); check(sorted((x["hand"] or "", "Staff" in x["raw"]) for x in got) == [("", False), ("Old Orb, Twig Focus", True)], [x["hand"] for x in got])
+import poe2_why as W
+for text, dress, new in ((H_["guide"]["text"], False, H_["guide"]["new"]), (H_["text"], True, H_["new"])):
+    one = W.answer(ask, {"slot": "Weapon 1", "text": text, "dress": dress}); check(one["with"] == new, ("the arrow explains the numbers of the list", one["damage"], EN.verdict(r["now"], new)))
+ask("load", {"xml": own}); one = [W.answer(ask, {"slot": s, "text": x["text"], "dress": True}) for s, x in by.items() if x["new"]]; check([x["with"] for x in one] == [x["new"] for x in by.values() if x["new"]] and len(one) > 2, "and so in every place")
 ask("load", {"xml": own})
 r = ask("raise", {"kind": "Fire"}); check(any(x["name"] == "Soul Core of Puhuarte" for x in r["sockets"]) and all(not x["line"].startswith("-") for x in r["sockets"] + r["passives"]) and ask("raise", {"kind": "Chaos"})["sockets"] == [], r)
 

@@ -714,7 +714,7 @@ def plan(ask, job, tell=lambda kind, data: None, stopped=lambda: False):
         row = {"slot": slot, "at": at.get("at") or slot, "worn": worn, "base": use.get(slot), "cls": of.get(use.get(slot)), "needs": {}, "along": False, "why": [], "go": [], "keep": [], "left": [], "cant": set(), "bad": [], "new": None,
                "bare": None, "score": None, "weights": [], "good": [], "sum": 0, "guide": None, "same": False, "skip": slot in job["skip"], "ilvl": ilvl}
         if his:
-            row["guide"] = {"name": his["name"], "base": his["base"], "rarity": his["rarity"], "new": at.get("guide"),
+            row["guide"] = {"name": his["name"], "base": his["base"], "rarity": his["rarity"], "text": his.get("text"), "hand": at.get("guide_hand"), "new": at.get("guide"),
                             "bad": _broken(his.get("text"), now, at["guide"], goals, job["keep"].get(slot), speed_of((worn or {}).get("lines"))) if at.get("guide") else []}
             if his["rarity"] == "unique" and at.get("guide") and not row["guide"]["bad"]:
                 row["guide"]["score"] = value(at["guide"]) - value(now)
@@ -743,8 +743,7 @@ def work_out(ask, job, row, at):
     must = on_item(ask, slot, base, False, now, must, goals, times, along, speed)
     row["keep"], row["left"], row["cant"] = cover(must, one, names, ilvl, room, locks)
     with_ = [l for s in row["keep"] for l in s.lines.split("\n")]
-    kept = {(s.side, s.fam.family) for s in row["keep"]}
-    found = [s for s in stats_for(one, names, ilvl) if (s.side, s.fam.family) not in kept]
+    least, found = {(s.side, s.fam.family): s.least for s in row["keep"]}, stats_for(one, names, ilvl)
     r = ask("rolls", {"slot": slot, "base": base, "with": with_, "lines": [s.lines for s in found]})
     if not r["now"]:
         return
@@ -752,11 +751,12 @@ def work_out(ask, job, row, at):
     start = value(r["now"])
     for s, new in zip(found, r["each"]):
         s.gain = value(new) - start if new else 0.0
-    row["weights"], row["good"] = weights(found), good_lines(found)
-    row["go"] = choose(found, row["keep"], room)
+    # he keeps 40 life: every item there has that, but more of it still helps. A second mod of the kind can't be on it
+    row["weights"], row["good"] = weights(found), good_lines([s for s in found if s.low > least.get((s.side, s.fam.family), -1)])
+    row["go"] = choose([s for s in found if (s.side, s.fam.family) not in least], row["keep"], room)
     row["sum"] = sum(1000 * s.gain for s in row["go"])
     r = ask("rolls", {"slot": slot, "base": base, "with": with_ + [l for s in row["go"] for l in s.lines.split("\n")], "lines": []})
-    row["new"] = r["now"] or None
+    row["new"], row["text"] = r["now"] or None, r["text"]
     if row["new"]:
         row["bad"] = EN.warnings(now, row["new"], goals)
         spare = spare_passives(now, at["bare"], row["needs"], job["passives"], goals) if row["bad"] and row["cant"] else {}
@@ -1184,7 +1184,7 @@ def rate(ask, slot, found, now, goals, weight="both", locks=(), speed=0):
         new = got["new"]
         d, s = EN.verdict(now, new)
         out.append(dict(f, raw=got["raw"], damage=d, survivability=s, score=value(new) - value(now), bad=_broken(got["raw"], now, new, goals, locks, speed), rows=EN.rows(now, new), unread=got["left"],
-                        lost=got["lost"], new=new))
+                        lost=got["lost"], hand=got.get("hand"), new=new))
     return sorted(out, key=lambda x: (bool(x["bad"]), -x["score"]))
 
 
@@ -1197,9 +1197,9 @@ def rate_again(rows, now, goals, weight="both", locks=(), speed=0):
 
 
 def fixed_again(rows, now, goals, weight="both", locks=(), speed=0):
-    """The same for the ones that fit after a few passives are switched: those that still do."""
+    """The same for the ones that fit after a few passives are switched: those that still do, the best first."""
     value = valuer(now, goals, weight)
-    return [dict(r, score=value(r["fix"]["new"]) - value(now)) for r in rows if not _broken(r["raw"], now, r["fix"]["new"], goals, locks, speed)]
+    return sorted((dict(r, score=value(r["fix"]["new"]) - value(now)) for r in rows if not _broken(r["raw"], now, r["fix"]["new"], goals, locks, speed)), key=lambda r: -r["score"])
 
 
 def _broken(raw, now, new, goals, locks, speed):

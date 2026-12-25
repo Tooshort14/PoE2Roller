@@ -55,6 +55,7 @@ import poe2_desktop as DK
 import poe2_ears as EA
 import poe2_engine as EN
 import poe2_upgrades as UG
+import poe2_why as WY
 
 # Game input. Missing libraries leave the window usable and say what to do.
 INPUT_ERROR = None
@@ -1902,6 +1903,7 @@ class App(tk.Tk):
                     borderwidth=1, bordercolor=ACCENT, focusthickness=0)
         s.map("Accent.TButton", background=[("active", "#4d3d22"), ("disabled", CARD)],
               foreground=[("disabled", MUTED)])
+        s.configure("Small.TButton", padding=(8, 1), font=("Segoe UI", 8))
         s.configure("Hero.TButton", background=ACCENT, foreground="#14161a", padding=(18, 9),
                     borderwidth=1, bordercolor="#e6c47a", focusthickness=0, font=("Segoe UI", 10, "bold"))
         s.map("Hero.TButton", background=[("active", "#e0bd78"), ("disabled", CARD)],
@@ -2482,7 +2484,7 @@ class App(tk.Tk):
         self.sc_ask_btn = ttk.Button(bar, text=f"Ask the market about the best {self.SC_ASK}", command=self._sc_ask)
         self.sc_ask_btn.pack(side="right", padx=(12, 0))
         Tooltip(self.sc_ask_btn, "Appraises them one after the other: what finishing each one costs and what it sells for. Up to 5 searches on the "
-                                 "trade site per item, nothing else.")
+                                 "trade site per item, nothing else. The site allows only 30 questions in ten minutes, so the last one can have to wait.")
         side = tk.Frame(bar, bg=CARD)
         side.pack(side="left", fill="x", expand=True)
         self.sc_best_note = tk.Label(side, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=grown(300))
@@ -3602,12 +3604,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.en_look.grid(row=2, column=1, sticky="new", pady=(12, 0))
         self.en, self.en_ready, self.en_slots, self.en_skills, self.en_unit, self.en_now, self.en_level = None, "", {}, [], "", None, 0
         self.en_names, self.en_label, self.en_listed = [], "", None                   # his skills, the one the numbers are for, and for which build the list has every skill's damage
+        self.why_open, self.why_got = set(), {}                                       # the arrows that are open, and what the engine said for them
         c.bind("<Map>", lambda e: self._en_need(), add="+")          # only when the page is looked at: the engine takes 400 MB
 
     def _en_reset(self):
         """No build: nothing to compare."""
         self.en_ready, self.en_slots, self.en_skills, self.en_text, self.en_now = "", {}, [], "", None
         self.en_names, self.en_label, self.en_listed = [], "", None
+        self.why_open, self.why_got = set(), {}
         for box in (self.en_box, self.en_lines, self.en_look):
             for w in box.winfo_children():
                 w.destroy()
@@ -3644,7 +3648,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if self.en_ready == key:
             self._en_list()
             return True
-        self.en_ready, self.en_now, self.en_names, self.en_skills, self.en_listed = key, None, [], [], None
+        self.en_ready, self.en_now, self.en_names, self.en_skills, self.en_listed, self.why_got = key, None, [], [], None, {}
         if self.en is None:
             self.en = EN.Engine()
         self.en_note.config(text="Starting Path of Building's engine: a few seconds...", fg=MUTED)
@@ -3787,7 +3791,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if not small:
                     self._en_line(box, f"Couldn't calculate it: {err[:200]}" if err else "Your build can't wear this item.", ORANGE if err else MUTED)
             else:
-                self._en_result(box, r, small)
+                self._en_result(box, r, text, small)
             if then:
                 then()
         self._en_ask(self.en.ask, "item", {"text": text}, then=show)
@@ -3797,19 +3801,28 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _en_color(p):
         return MUTED if p is None or abs(p) < 0.05 else GREEN if p > 0 else RED
 
-    def _en_result(self, box, r, small=False):
+    def _en_result(self, box, r, text, small=False):
         def good(p):
             d, s = EN.verdict(r["now"], p["new"])
             return -((d or 0) + (s or 0))
-        for p in sorted(r["places"], key=good)[:2 if small else 4]:
+
+        def again():
+            if box.winfo_exists():
+                for w in box.winfo_children():
+                    w.destroy()
+                self._en_result(box, r, text, small)
+        for i, p in enumerate(sorted(r["places"], key=good)[:2 if small else 4]):
             d, s = EN.verdict(r["now"], p["new"])
+            key = (str(box), p["slot"], text)
             head = tk.Frame(box, bg=CARD)
             head.pack(fill="x", pady=(4 if small else 12, 0))
             if small:
                 tk.Label(head, text=f"{p['slot']}:", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
             else:
+                self._why_arrow(head, key, again)
                 tk.Label(head, text=p["slot"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11)).pack(side="left")
-                tk.Label(head, text=f"instead of {p['old']}" if p["old"] else "nothing there yet", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(8, 0))
+                gone = " and ".join(x for x in (p["old"], p.get("hand")) if x)
+                tk.Label(head, text=(f"instead of {gone}" if gone else "nothing there yet") + (": it takes both hands" if p.get("hand") else ""), bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(8, 0))
                 head = tk.Frame(box, bg=CARD)
                 head.pack(fill="x", pady=(2, 0))
             for name, v in (("Damage" + self.en_unit, d), ("Survivability", s)):
@@ -3820,14 +3833,119 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 bad = EN.warnings(r["now"], p["new"], self._up_goals())
                 if bad:
                     tk.Label(box, text="⚠ " + bad[0], bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(330), justify="left").pack(anchor="w")
+                most = WY.biggest(self._why_ask(p["slot"], text, False, again) or WY.NOTHING) if i == 0 else []
+                if most:
+                    tk.Label(box, text="Mostly: " + ", ".join(f"{t} ({what} {EN.percent(x)})" for t, x, what in most), bg=CARD, fg=TEXT, font=("Segoe UI", 9), wraplength=grown(330),
+                             justify="left").pack(anchor="w")
                 continue
             ch = EN.rows(r["now"], p["new"])
             if ch:
                 self._en_line(box, "   ·   ".join(f"{n} {a:,}{u} → {b:,}{u}" for n, a, b, u in ch), TEXT, pad=(2, 0))
             for w in EN.warnings(r["now"], p["new"], self._up_goals()):
                 self._en_line(box, "⚠ " + w, ORANGE, pad=(2, 0))
+            if key in self.why_open:
+                self._why_show(box, self._why_ask(p["slot"], text, False, again), numbers=False).pack(fill="x", pady=(6, 2), padx=(18, 0))
         if r["left"] and not small:
             self._en_line(box, "Path of Building doesn't count: " + "; ".join(r["left"]) + ".", pad=(8, 0))
+
+    # ---------- the arrow: which stats bring the plus or the minus (poe2_why) ----------
+    WHY_BG = "#171a20"
+
+    def _why_arrow(self, parent, key, again, bg=CARD):
+        """The little arrow before a name: a click opens what stands behind the numbers, the next one closes it. again(): shows the page's part anew."""
+        t = tk.Label(parent, text="▾" if key in self.why_open else "▸", bg=bg, fg=ACCENT, font=("Segoe UI", 10), cursor="hand2", padx=0)
+        t.pack(side="left", padx=(0, 7))
+        t.bind("<Button-1>", lambda e: (self.why_open.symmetric_difference_update({key}), again()))
+        Tooltip(t, "Which stats bring that: what comes with this item, what changes and what goes.")
+        return t
+
+    def _why_ask(self, slot, text, dress, again):
+        """poe2_why's answer for an item in this place. "": the engine works on it, then comes again(). None: it can't say."""
+        key = (self._en_key(), self.en_label, slot, text, dress)
+        if key not in self.why_got:
+            self.why_got[key] = ""
+
+            def got(r, err):
+                self.why_got[key] = None if err else r
+                again()
+            self._en_ask(self.en.ask, "why", {"slot": slot, "text": text, "dress": dress}, then=got)
+        return self.why_got[key]
+
+    def _why_show(self, parent, r, keep=None, kept=(), numbers=True, note=""):
+        """An open arrow's box: every stat that comes, changes or goes with what it brings on its own, and his numbers before and after. keep(line): a new item has to have
+        this stat, too. kept: the lines of his item for which that is so already."""
+        bg = self.WHY_BG
+        f = tk.Frame(parent, bg=bg, highlightthickness=1, highlightbackground=BORDER, padx=14, pady=10)
+        f.columnconfigure(0, weight=1)
+        lines, side, pairs, at = [], {}, [], 0
+
+        def put(text, col=0, fg=TEXT, font=("Segoe UI", 9), span=1, top=1):
+            t = tk.Label(f, text=text, bg=bg, fg=fg, font=font, anchor="e" if col else "w", justify="left", wraplength=0 if col else grown(280))
+            t.grid(row=at, column=col, columnspan=span, sticky="e" if col else "w", padx=(18 if col else 0, 0), pady=(top, 1))
+            if not col:
+                lines.append((t, span))
+            elif span == 1:
+                side[col] = max(side.get(col, 0), t.winfo_reqwidth() + 18)
+            return t
+        if not r:
+            put("Working it out..." if r == "" else "Path of Building can't say which stats do it.", fg=MUTED)
+            return f
+        still = [x for x in r["new"] if x[1] is not None or x[2] is not None]
+        for title, rows in (("NEW", [x for x in still if any(x[1:3])]), ("CHANGED", r["changed"]), ("GONE", r["gone"])):
+            if not rows:
+                continue
+            put(title, fg=ACCENT, font=("Segoe UI Semibold", 8), top=8 if at else 0)
+            for j, name in enumerate(() if at else ("Damage", "Survivability"), 1):
+                put(name, j, MUTED, ("Segoe UI", 8), top=0)
+            at += 1
+            for text, d, s, line in rows:
+                put(text)
+                if d is None and s is None:
+                    put("not counted", 1, MUTED, span=2)
+                for j, x in enumerate((d, s) if (d, s) != (None, None) else (), 1):
+                    put(EN.percent(x) if x else "–", j, self._en_color(x), ("Segoe UI Semibold", 9))
+                if line and line in kept:
+                    put("KEPT", 3, ACCENT, ("Segoe UI Semibold", 8))
+                elif line and keep:
+                    b = ttk.Button(f, text="Keep it", width=7, style="Small.TButton", command=lambda x=line: keep(x))
+                    b.grid(row=at, column=3, sticky="e", padx=(18, 0), pady=1)
+                    side[3] = b.winfo_reqwidth() + 18
+                    Tooltip(b, "A new item has to have this, too: the app looks again, only for ones that do. To let it go again, click the line of your item under What to get.")
+                at += 1
+        if numbers:
+            put("YOUR NUMBERS", fg=ACCENT, font=("Segoe UI Semibold", 8), top=8 if at else 0)
+            at += 1
+            g = tk.Frame(f, bg=bg)
+            g.grid(row=at, column=0, columnspan=4, sticky="w")
+            at += 1
+            both = [(name, self._en_short(a), self._en_short(b), unit) for name, a, b, unit in (("Damage", EN.damage(r["now"]), EN.damage(r["with"]), self.en_unit or " a second"),
+                                                                                                ("Survivability", r["now"].get("TotalEHP") or 0, r["with"].get("TotalEHP") or 0, "")) if a or b]
+            for name, a, b, unit in both + [(name, f"{a:,}{u}", f"{b:,}{u}", "") for name, a, b, u in r["numbers"]]:
+                p = tk.Frame(g, bg=bg)
+                tk.Label(p, text=name, bg=bg, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(0, 6))
+                tk.Label(p, text=f"{a} → {b}{unit}" if a != b else f"{b}{unit}, as before", bg=bg, fg=TEXT, font=("Segoe UI", 9)).pack(side="left")
+                pairs.append(p)
+        small = ("Segoe UI", 8)
+        for start, some in (("Doesn't change damage or survivability", [x[0] for x in still if not any(x[1:3])]), ("Path of Building doesn't count", [x[0] for x in r["new"] if x not in still])):
+            if some:
+                put(f"{start}: {'; '.join(some)}.", fg=MUTED, font=small, span=4, top=8 if at else 0)
+                at += 1
+        put((note + " " if note else "") + ("Each stat is counted on its own. Together they can bring more or less." if at else "It changes nothing."), fg=MUTED, font=small, span=4, top=4)
+        seen = [0]
+
+        def fit(e):
+            wide = e.width - 30
+            if abs(wide - seen[0]) < 3:
+                return
+            seen[0] = wide
+            for t, span in lines:
+                t.config(wraplength=max(grown(110), wide - (0 if span > 1 else sum(side.values())) - 4))
+            each = max((p.winfo_reqwidth() for p in pairs), default=1) + 22
+            for i, p in enumerate(pairs):
+                n = max(1, wide // each)
+                p.grid(row=i // n, column=i % n, sticky="w", padx=(0, 22))
+        f.bind("<Configure>", fit)
+        return f
 
     def _en_slot_now(self):
         i = self.en_slot.current()
@@ -3970,6 +4088,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.up_seq, self.up_key, self.up_state = 0, None, "idle"                       # which work counts, for which builds, and how far it is
         self.up_all, self.up_guide, self.up_rows, self.up_sel, self.up_found, self.up_crafts = None, None, {}, None, {}, {}
         self.up_trading, self.up_line, self.up_ticks, self.up_lean = False, [], False, 0      # the search that runs, those after it, its countdown, how simple they have to be for the site
+        self.up_after = set()                                                          # places to look for on trade again when the list is worked out: he keeps another line
+        self.up_was = {}                                                               # the places as they were, shown until each is worked out again
         self.up_craft_run = 0                                                          # which price of a craft is being worked out
         self.up_raise, self.up_tries, self.up_ages = {}, 0, ["", "", ""]
         self.up_buy_plan, self.up_buy_busy, self.up_buy_said, self.up_buy_run, self.up_buy_back, self.up_stock = None, "", ("", MUTED), 0, False, {}      # the budget plan, and what it found for sale
@@ -4080,7 +4200,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.up_list.columnconfigure(2, weight=13)
         self.up_list.columnconfigure(3, weight=7)
         self.up_wide = 0
-        self.up_list.bind("<Configure>", lambda e: self.after_idle(self._up_show_list) if abs(e.width - self.up_wide) > 30 and self.up_rows else None)
+        self.up_list.bind("<Configure>", lambda e: self.after_idle(self._up_show_list) if abs(e.width - self.up_wide) > 30 and self._up_places() else None)
         self.up_rest = self._up_text(f, 3, 2)
 
         self.up_buy_card, f = self._card(root, "BUDGET PLAN")
@@ -4350,7 +4470,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if what is None or what[0] != (self.up_key or (None,))[0]:                      # another build: nothing found for the old one counts
             self.up_seq += 1
             self.up_all, self.up_guide, self.up_rows, self.up_sel, self.up_found, self.up_crafts, self.up_raise, self.up_state = None, None, {}, None, {}, {}, {}, "idle"
-            self.up_key = None
+            self.up_key, self.up_after, self.up_was = None, set(), {}
+            self.why_open.clear()
             self._up_show()
         elif self.up_found or self.up_crafts:                                            # he wants something else now: the items found are looked at again
             self.up_crafts = {}
@@ -4365,14 +4486,19 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             return False
 
+    def _up_places(self):
+        """What the page shows of each place: worked out now, or still from before he changed what he wants."""
+        return {**self.up_was, **self.up_rows}
+
     def _up_look_again(self):
         """The items for sale that are on the page, after he changed a goal, a line to keep or what matters most."""
         if self.up_all is None:
             return
         goals, weight = self._up_goals(), self.vars["up_weight"].get()
         for key, out in list(self.up_found.items()):
-            if isinstance(key, tuple) and out.get("rows"):
-                row = self.up_rows.get(key[0]) or {"needs": {}}
+            out = isinstance(key, tuple) and (out.get("was") or out)                     # being looked for again: what was found before
+            if out and out.get("rows"):
+                row = self._up_places().get(key[0]) or {"needs": {}}
                 same = (self.up_all["now"], goals, weight, self._up_json("up_keep", {}).get(key[0], []), row["needs"].get("Speed") or 0)
                 self.up_found[key] = dict(out, fixed=UG.fixed_again(out["fixed"], *same), rows=UG.rate_again(out["rows"], *same))
 
@@ -4442,7 +4568,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         job = {"worn": self.en_slots, "guide": guide, "level": self.en_level, "goals": self._up_goals(), "weight": self.vars["up_weight"].get(),
                "keep": self._up_json("up_keep", {}), "skip": self._up_json("up_skip", []), "pool": self.pool.data, "names": self.extra.names, "bases": self.base_stats,
                "slots": self.pool.slots, "now": self.en_now}
-        self.up_rows, self.up_count = {}, len([s for s in UG.SLOTS if s in job["worn"] or s in guide])
+        self.up_was, self.up_rows, self.up_count = self._up_places(), {}, len([s for s in UG.SLOTS if s in job["worn"] or s in guide])
         ask = self._up_sync(seq)
         post = lambda fn: self.q.put(("engine", lambda: fn() if seq == self.up_seq else None))
         self._up_say(self.up_status, "Looking at your gear...")
@@ -4463,7 +4589,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _up_failed(self, err):
         if self.up_state in ("idle", "done"):
             return
-        self.up_state = "failed"
+        self.up_state, self.up_was = "failed", {}
+        self.up_after.clear()
         self._up_say(self.up_status, f"Path of Building's engine can't work with this build: {err[:200]}", RED)
         if self.en_now is not None:
             self._en_list()
@@ -4477,9 +4604,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self.up_rows[d["slot"]] = d
             self._up_say(self.up_status, f"Working out what helps you most: {len(self.up_rows)} of {self.up_count} places...")
             self._up_show_list()
+            if d["slot"] == self.up_sel:
+                self._up_show_slot()
 
     def _up_done(self):
-        self.up_state = "done"
+        self.up_state, self.up_was = "done", {}
         todo, _fine = UG.order(list(self.up_rows.values()))
         text, col = "" if todo else "Nothing here that a good rare would make better. To go on: better rolls of the same stats, passives and gems.", MUTED
         if not self.en_slots:                                        # half an import is easy to do: the passives have a button of their own
@@ -4489,7 +4618,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._up_say(self.up_status, text, col)
         if self.up_sel not in self.up_rows:
             self.up_sel = todo[0]["slot"] if todo else None
+        again, self.up_after = sorted(self.up_after), set()
         self._up_show()
+        for slot in again:
+            self._up_find("rare", slot, was=self.up_found.get((slot, "rare")))
         self._en_list()
         if self.up_buy_back:
             self.up_buy_back = False
@@ -4565,6 +4697,16 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.vars["up_keep"].set(json.dumps({k: v for k, v in keep.items() if v}))
         self._up_again()
         self._up_show_slot()
+
+    def _up_keep_it(self, slot, line):
+        """From an open arrow: a new item has to have this stat, too. What was found for sale is looked for again, with it."""
+        if line not in self._up_json("up_keep", {}).get(slot, []):
+            out = self.up_found.get((slot, "rare")) or {}
+            out = out.get("was") or out                              # it was just looking again
+            if "budget" in out:
+                self.up_found[(slot, "rare")] = out
+                self.up_after.add(slot)
+            self._up_toggle_line(slot, line)
 
     def _up_toggle_slot(self, slot):
         skip = self._up_json("up_skip", [])
@@ -4670,7 +4812,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             t.config(bg="#3a2f1b" if on else CARD, fg=ACCENT if on else MUTED)
         for w in self.up_list.winfo_children():
             w.destroy()
-        rows = list(self.up_rows.values())
+        rows = list(self._up_places().values())
         if self.up_all is None or not rows:
             if self._up_what() is None:
                 self._up_say(self.up_status, "Load your character above. Then every place of your gear shows up here, the best upgrade first.")
@@ -4684,11 +4826,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         for j, (h, side) in enumerate((("", "w"), ("Place", "w"), ("Go for", "w"), ("Has to keep", "w"), ("Damage", "e"), ("Survivability", "e"))):
             tk.Label(L, text=h, bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 9)).grid(row=0, column=j, sticky=side, padx=(8, 8), pady=(0, 4))
         for i, row in enumerate(todo):
-            on = row["slot"] == self.up_sel
+            on, at = row["slot"] == self.up_sel, 3 * i + 1
             bg = "#262318" if on else CARD
-            tk.Frame(L, bg=BORDER, height=1).grid(row=2 * i + 1, column=0, columnspan=6, sticky="ew")
+            tk.Frame(L, bg=BORDER, height=1).grid(row=at, column=0, columnspan=6, sticky="ew")
             line = tk.Frame(L, bg=bg)
-            line.grid(row=2 * i + 2, column=0, columnspan=6, sticky="nsew")
+            line.grid(row=at + 1, column=0, columnspan=6, sticky="nsew")
             his = row["guide"] if row["guide"] and row["guide"].get("score") is not None and row["guide"]["score"] > (row["score"] if row["score"] is not None else -9) else None
             d, v = self._up_gain(his["new"] if his else row["new"], now)
             go = f"{his['name']}, like the guide" if his else UG.in_words(s.name + (" (your goal)" if s.serves(miss) else "") for s in row["go"]) or "The same stats, better rolls"
@@ -4697,20 +4839,26 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             n = (row.get("fix") or {}).get("n")
             if row["bad"] or n:
                 keep += (", " if keep else "") + (f"and switch {n} passive{'s' if n != 1 else ''}" if n else "no room for " + ", ".join(row["left"]) if row["left"] else row["bad"][0])
-            cells = [tk.Label(L, text=str(i + 1), bg=bg, fg=ACCENT if on else MUTED, font=("Segoe UI Semibold", 10))]
-            who = tk.Frame(L, bg=bg)
+            nr = tk.Frame(L, bg=bg)
+            self._why_arrow(nr, ("plan", row["slot"]), self._up_show_list, bg)
+            tk.Label(nr, text=str(i + 1), bg=bg, fg=ACCENT if on else MUTED, font=("Segoe UI Semibold", 10)).pack(side="left")
+            cells, who = [nr], tk.Frame(L, bg=bg)
             tk.Label(who, text=row["slot"], bg=bg, fg=TEXT, font=("Segoe UI Semibold", 10), anchor="w").pack(anchor="w")
             tk.Label(who, text=row["worn"]["title"] if row["worn"] else "nothing there yet", bg=bg, fg=MUTED, font=("Segoe UI", 9), anchor="w").pack(anchor="w")
             cells += [who, tk.Label(L, text=go, bg=bg, fg=TEXT, font=("Segoe UI", 10), anchor="w", justify="left", wraplength=int(room * 0.65) - 16),
                       tk.Label(L, text=keep or "nothing", bg=bg, fg=ORANGE if row["bad"] or n else BLUE if keep else MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=int(room * 0.35) - 16)]
             cells += [tk.Label(L, text=EN.percent(x) if x is not None else "unknown", bg=bg, fg=self._en_color(x), font=("Segoe UI Semibold", 11)) for x in (d, v)]
             for j, w in enumerate(cells):
-                w.grid(row=2 * i + 2, column=j, sticky="w" if j < 4 else "e", padx=(8, 8), pady=5)
-            for w in [line] + cells + who.winfo_children():
+                w.grid(row=at + 1, column=j, sticky="w" if j < 4 else "e", padx=(8, 8), pady=5)
+            for w in [line] + cells + who.winfo_children() + nr.winfo_children()[1:]:
                 w.config(cursor="hand2")
                 w.bind("<Button-1>", lambda e, s=row["slot"]: self._up_pick(s))
-        for i, row in enumerate(fine if self.up_state == "done" else []):                 # in one line each: they can still be looked at
-            on, at = row["slot"] == self.up_sel, 2 * (len(todo) + i) + 1
+            if ("plan", row["slot"]) in self.why_open:
+                r = self._why_ask(row["slot"], his["text"], False, self._up_show_list) if his else self._why_ask(row["slot"], row["text"], True, self._up_show_list)
+                self._why_show(L, r if his or not r or not row.get("fix") else WY.with_passives(r, self._up_switched(row["fix"]), row["new"]), None if his else lambda x, s=row["slot"]: self._up_keep_it(s, x),
+                               locks, note="" if his else "An example of a good one, with middle rolls.").grid(row=at + 2, column=0, columnspan=6, sticky="ew", padx=(30, 8), pady=(0, 10))
+        for i, row in enumerate(r for r in fine if self.up_state == "done" or r["slot"] in self.up_was):                 # in one line each: they can still be looked at
+            on, at = row["slot"] == self.up_sel, 3 * len(todo) + 2 * i + 1
             bg = "#262318" if on else CARD
             tk.Frame(L, bg=BORDER, height=1).grid(row=at, column=0, columnspan=6, sticky="ew")
             line = tk.Frame(L, bg=bg)
@@ -4723,7 +4871,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             for w in [line] + cells:
                 w.config(cursor="hand2")
                 w.bind("<Button-1>", lambda e, s=row["slot"]: self._up_pick(s))
-        self._up_say(self.up_rest, "Click a place to see what to get." if todo else "")
+        self._up_say(self.up_rest, "Click a place to see what to get, or its arrow to see which stats would do it." if todo else "")
+
+    @staticmethod
+    def _up_switched(fix):
+        """The passives that are switched for an item, in words."""
+        names = dict(UG.ATTRIBUTES)
+        return f"{fix['n']} attribute passive{'s' if fix['n'] != 1 else ''}: {names[fix['from']]} → {names[fix['to']]}"
 
     def _up_pick(self, slot):
         self.up_sel = slot
@@ -4773,7 +4927,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         return f
 
     def _up_show_slot(self):
-        row = self.up_rows.get(self.up_sel)
+        row = self._up_places().get(self.up_sel)
         for w in self.up_box.winfo_children():
             w.destroy()
         cards = (self.up_card, self.up_sale, self.up_craft_card)
@@ -4826,7 +4980,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         his = row["guide"]
         if his:
             d, v = self._up_gain(his["new"], now)
-            bad = "".join(" " + b for b in his["bad"])
+            bad = "".join(" " + b for b in his["bad"]) + (f" It takes both hands: your {his['hand']} has to go. That's counted." if his["hand"] and not row["same"] else "")
             para(f"The guide wears {his['name']} here" + (": your own number could be the same." if row["same"] else f". On your character: damage {EN.percent(d)}, survivability {EN.percent(v)}.{bad}"
                                                           if his["new"] else ". What it does for you is unknown."), ORANGE if bad else MUTED)
         b = tk.Frame(side, bg=CARD)
@@ -4844,7 +4998,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self.up_find_unique.pack(side="left", padx=(6, 0))
         else:
             self.up_find_unique.pack_forget()
-        self.up_find_btn.config(state="normal" if row["weights"] and row["cls"] in UG.CATEGORY and not (self.up_found.get((slot, "rare")) or {}).get("busy") else "disabled")
+        new = slot in self.up_rows                                   # not from before
+        self.up_find_btn.config(state="normal" if new and row["weights"] and row["cls"] in UG.CATEGORY and not (self.up_found.get((slot, "rare")) or {}).get("busy") else "disabled")
+        self.up_craft_btn.config(state="normal" if new else "disabled")
         self._up_show_found()
         self._up_show_craft()
 
@@ -4874,8 +5030,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         return league, cpd, epc, prices, stamp, was if was != league else ""
 
     # ---- for sale
-    def _up_find(self, kind="rare", slot=None):
-        """One click: the trade site's best items for this place, put on the build one by one. While another place has its turn: after that."""
+    def _up_find(self, kind="rare", slot=None, was=None):
+        """One click: the trade site's best items for this place, put on the build one by one. While another place has its turn: after that. was: what was found
+        before, to stay on the page until the new ones are there."""
         row = self.up_rows.get(slot or self.up_sel)
         if row is None or self.up_all is None or (self.up_found.get((row["slot"], kind)) or {}).get("busy"):
             return
@@ -4890,7 +5047,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         slot, seq, now = row["slot"], self.up_seq, self.up_all["now"]
         if self.up_trading:
             self.up_line.append((slot, kind, seq))
-            self.up_found[(slot, kind)] = {"busy": "In line."}
+            self.up_found[(slot, kind)] = {"busy": "In line.", "was": was}
             self._up_show_slot()
             return
         goals, weight = self._up_goals(), self.vars["up_weight"].get()
@@ -4898,7 +5055,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         key = (slot, kind)
         spare = UG.spare_passives(now, row["bare"] or now, row["needs"], passives, goals) if kind == "rare" else {}
         self.up_trading = key
-        self.up_found[key] = {"busy": "Asking the trade site..."}
+        self.up_found[key] = {"busy": "Asking the trade site...", "was": was}
         self._up_show_slot()
         if not self.up_ticks:
             self._up_tick()
@@ -4907,7 +5064,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
         def work():
             out = {"rows": [], "total": 0, "tried": 0, "got": 0, "more": 0, "least": 1, "by": "price", "budget": budget, "kind": kind, "error": "", "url": "", "fixed": [], "other": "",
-                   "cut": "", "spare": sorted(spare)}
+                   "cut": "", "rest": False, "few": 6 if row.get("fix") else 2, "spare": sorted(spare)}
             try:
                 index, client = self._market()
                 client = client.patient(lambda: seq != self.up_seq)
@@ -4943,16 +5100,17 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     post(lambda: self._up_busy(key, seq, "Looking for better ones that a few passives would make fit..."))
                     seen = {(x["seller"], x["text"]) for x in found}
                     try:
-                        _n, ids, which = client.search(q2[0], league)
+                        n, ids, which = client.search(q2[0], league)
+                        out["rest"] = n > 10                         # there are more of those than it tries
                         more = [x for x in tried(client.fetch(UG.pick(ids, 10, q2[1]), which) if ids else []) if (x["seller"], x["text"]) not in seen]
-                    except (TR.RateLimited, TR.TooComplex, OSError):                                          # then without those
-                        more = []
+                    except (TR.RateLimited, TR.TooComplex, OSError) as e:                                     # then without those
+                        more, out["cut"] = [], out["cut"] or ("" if isinstance(e, TR.TooComplex) else f"{e}" if isinstance(e, TR.RateLimited) else "it didn't answer")
                     more = rate(more)
                     out["more"], rows = len(more), sorted(rows + more, key=lambda r_: (bool(r_["bad"]), -r_["score"]))
                     out["rows"] = rows
                 best = max([r_["score"] for r_ in rows if not r_["bad"]], default=0.0)
                 for r_ in [x for x in rows if x["bad"] and x["score"] >= best + 0.03] if spare else []:       # clearly better ones that fall short
-                    f = UG.fix(ask, slot, r_["raw"], now, r_["new"], spare, goals) if len(out["fixed"]) < (6 if row.get("fix") else 2) else None
+                    f = UG.fix(ask, slot, r_["raw"], now, r_["new"], spare, goals)
                     for one in UG.fixed_again([dict(r_, fix=f)], now, goals, weight, locks, speed) if f else []:              # only when nothing else is missing
                         d, v = EN.verdict(now, f["new"])
                         out["fixed"].append(dict(one, damage=d, survivability=v))
@@ -4971,7 +5129,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _up_busy(self, key, seq, text):
         if seq == self.up_seq:
-            self.up_found[key] = {"busy": text}
+            self.up_found.setdefault(key, {})["busy"] = text
             self._up_show_found()
 
     def _up_busy_now(self):
@@ -5011,12 +5169,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 out.update(at=self.vars["league"].get(), when=time.strftime("%H:%M"), clock=time.time(), priced=self._price_age())
                 self.up_found[key] = out
                 self.up_found[key[0]] = key[1]                       # which of the two searches is shown
-        elif (self.up_found.get(key) or {}).get("busy"):             # he changed something meanwhile
+        elif (self.up_found.get(key) or {}).get("busy") and (*key, self.up_seq) not in self.up_line:      # he changed something meanwhile, and doesn't look for it again
             self.up_found.pop(key)
         while self.up_line and not self.up_trading:
-            slot, kind, was = self.up_line.pop(0)
-            if (self.up_found.get((slot, kind)) or {}).get("busy") and self.up_found.pop((slot, kind)) and was == self.up_seq:
-                self._up_find(kind, slot)
+            slot, kind, then = self.up_line.pop(0)
+            if (self.up_found.get((slot, kind)) or {}).get("busy"):
+                was = self.up_found.pop((slot, kind)).get("was")
+                if then == self.up_seq:
+                    self._up_find(kind, slot, was)
         self._up_show_slot()
 
     def _up_show_found(self):
@@ -5024,7 +5184,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         for w in box.winfo_children():
             w.destroy()
         busy, out = self._up_busy_now(), self.up_found.get((slot, self.up_found.get(slot)))
-        if busy or out is None:
+        if slot in self.up_after:
+            busy = "Looking for ones that have that, too: a few seconds..."
+        elif busy:
+            out = out and out.get("was")
+        if out is None or busy and out["error"]:
             self._up_say(self.up_sale_note, busy or "Click Find it on trade: the best ones that fit are tried on your build, and you see what each would do.")
             return
         whole = lambda master: ttk.Button(master, text="Open the whole list", command=lambda: self._open_url(out["url"]))
@@ -5036,43 +5200,52 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         good = [r_ for r_ in out["rows"] if not r_["bad"] and r_["score"] >= UG.LEAST]
         value = UG.best_value(good)
         shown = good[:6] + ([value] if value and value not in good[:6] else [])
-        loss = [] if good or out["fixed"] else [r_ for r_ in out["rows"] if r_["bad"] and r_["score"] >= UG.LEAST][:3]          # nothing fits: the best ones all the same
+        fixed, most = out["fixed"][:out["few"]], max((r_ for r_ in out["fixed"] if r_["price"]), key=lambda r_: r_["score"] / r_["price"], default=None)
+        fixed += [most] if most and most not in fixed else []
+        loss = [] if good or fixed else [r_ for r_ in out["rows"] if r_["bad"] and r_["score"] >= UG.LEAST][:3]          # nothing fits: the best ones all the same
         n, uni = out["tried"], out["kind"] == "unique"
-        of, asks = max(n, out["total"]), f"for up to {out['budget']:g} Divine"
+        odd = out["got"] - n                                         # Path of Building doesn't know their base yet
+        of, asks = max(n + odd, out["total"]), f"for up to {out['budget']:g} Divine"
         some = "" if uni else f" with {dict(enumerate(('one', 'two', 'three', 'four', 'five'), 1)).get(out['least'], 'some')} or more of the stats that help you"
         what = f"Tried on your build at {out['when']}: " + (f"the only one{'' if uni else ' that fits'}, {asks}{some}." if of == 1 else f"all {n}{'' if uni else ' that fit'}, {asks}{some}." if n >= of else
-                f"the {n} cheapest of {of:,}, {asks}." if uni else f"{n} of the {of:,} that fit, {asks}{some}" + ("." if out["cut"] else ", the cheapest and some dearer ones." if out["by"] == "price" else
+                f"{n} of the {of:,}{'' if uni else ' that fit'}, {asks}{some}." if n + odd >= of else
+                f"the {n + odd} cheapest of {of:,}, {asks}." if uni else f"{n} of the {of:,} that fit, {asks}{some}" + ("." if out["cut"] else ", the cheapest and some dearer ones." if out["by"] == "price" else
                                                                                                                   ", the best rolls first."))
+        what += f" Path of Building doesn't know the base of {odd} more yet: what {'that one does' if odd == 1 else 'those do'} for you is unknown." if odd and n else ""
         lack = " and ".join(dict(UG.ATTRIBUTES)[k] for k in out["spare"])
         what += f" Also tried: {out['more']} without the {lack} your build needs, because passives can give it." if out["more"] else ""
-        what += f" The trade site got busy on the way ({out['cut']}): there is more to look at." if out["cut"] else ""
         what += f" Counted with {self.up_ages[0]}: press Load prices on the Craft planner for today's." if self.up_ages[0] else ""
-        if out["got"] > n and not n and not out["fixed"]:
-            what = f"{out['got']} for sale, but Path of Building doesn't know {'its' if out['got'] == 1 else 'their'} base yet, so what {'it does' if out['got'] == 1 else 'they do'} for you is unknown."
-        elif not n and not out["fixed"]:
+        if odd and not n and not fixed:
+            what = f"{odd} for sale, but Path of Building doesn't know {'its' if odd == 1 else 'their'} base yet, so what {'it does' if odd == 1 else 'they do'} for you is unknown."
+        elif not n and not fixed:
             what = f"Nobody sells one with what your build needs for up to {out['budget']:g} Divine. Try a higher price" + (", or let go of a line you keep." if self._up_json("up_keep", {}).get(slot) else ".")
         elif not n:
-            what = f"Nobody sells one with everything your build needs for up to {out['budget']:g} Divine. {'Each of these needs' if len(out['fixed']) > 1 else 'This one needs'} a few passives switched for it."
+            what = f"Nobody sells one with everything your build needs for up to {out['budget']:g} Divine. {'Each of these needs' if len(fixed) > 1 else 'This one needs'} a few passives switched for it."
         elif not good:
-            what += f" {'Each of these needs' if len(out['fixed']) > 1 else 'It needs'} a few passives switched, too." if out["fixed"] else \
+            what += f" {'Each of these needs' if len(fixed) > 1 else 'It needs'} a few passives switched, too." if fixed else \
                 " None fits without a loss. You see the best ones and what each would cost you." if loss else " None of them is better than what you wear."
             shown = loss
-        self._up_say(self.up_sale_note, what + (" Point at a name to see the item." if shown else ""), MUTED if good and not out["cut"] else ORANGE)
-        if not (shown or out["fixed"]):
+        what += f" The trade site got busy on the way ({out['cut']}): there is more to look at." if out["cut"] else ""
+        what += " Point at a name to see the item, click its arrow to see which stats do it." if shown or fixed else ""
+        self._up_say(self.up_sale_note, busy or what, MUTED if busy or good and not out["cut"] else ORANGE)
+        if not (shown or fixed):
             if out["url"] and out["rows"]:
                 whole(box).grid(row=0, column=0, sticky="w", pady=(6, 0))
             return
         for j, (h, side) in enumerate((("Item", "w"), ("Asking price", "e"), ("Damage", "e"), ("Survivability", "e"), ("", "e"))):
             tk.Label(box, text=h, bg=CARD, fg=MUTED, font=("Segoe UI Semibold", 9)).grid(row=0, column=j, sticky=side, padx=(0, 10), pady=(4, 2))
-        for i, r_ in enumerate(shown + out["fixed"]):
-            tk.Frame(box, bg=BORDER, height=1).grid(row=2 * i + 1, column=0, columnspan=5, sticky="ew")
+        locks = self._up_json("up_keep", {}).get(slot, [])
+        for i, r_ in enumerate(shown + fixed):
+            at, key = 3 * i + 1, ("sale", slot, r_["text"])
+            tk.Frame(box, bg=BORDER, height=1).grid(row=at, column=0, columnspan=5, sticky="ew")
             who = tk.Frame(box, bg=CARD)
-            who.grid(row=2 * i + 2, column=0, sticky="w", pady=5)
+            who.grid(row=at + 1, column=0, sticky="w", pady=5)
             top = tk.Frame(who, bg=CARD)
             top.pack(anchor="w")
+            self._why_arrow(top, key, self._up_show_found)
             name = tk.Label(top, text=r_["name"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10))
             name.pack(side="left")
-            if r_ is value and len(good) > 1:
+            if r_ is value and len(good) > 1 or r_ is most and len(fixed) > 1 and not value:
                 tk.Label(top, text="most for its price", bg="#1d3a28", fg="#7fd79a", font=("Segoe UI", 8), padx=6).pack(side="left", padx=(8, 0))
             if r_["corrupted"]:
                 tk.Label(top, text="corrupted", bg=CARD, fg=MUTED, font=("Segoe UI", 8)).pack(side="left", padx=(8, 0))
@@ -5085,19 +5258,25 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                          bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(300), justify="left").pack(anchor="w")
             elif r_["bad"]:
                 tk.Label(who, text=" ".join(r_["bad"]), bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(300), justify="left").pack(anchor="w")
+            if r_["hand"]:
+                tk.Label(who, text=f"It takes both hands: your {r_['hand']} has to go. That's counted.", bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(300), justify="left").pack(anchor="w")
             if r_["lost"]:
                 tk.Label(who, text=f"You'd lose: {'; '.join(r_['lost'])}.", bg=CARD, fg=ORANGE, font=("Segoe UI", 9), wraplength=grown(300), justify="left").pack(anchor="w")
-            tk.Label(box, text=self._up_price(r_), bg=CARD, fg=TEXT, font=("Segoe UI", 10)).grid(row=2 * i + 2, column=1, sticky="e", padx=(0, 10))
+            tk.Label(box, text=self._up_price(r_), bg=CARD, fg=TEXT, font=("Segoe UI", 10)).grid(row=at + 1, column=1, sticky="e", padx=(0, 10))
             for j, x in enumerate((r_["damage"], r_["survivability"])):
-                tk.Label(box, text=EN.percent(x), bg=CARD, fg=self._en_color(x), font=("Segoe UI Semibold", 11)).grid(row=2 * i + 2, column=2 + j, sticky="e", padx=(0, 10))
+                tk.Label(box, text=EN.percent(x), bg=CARD, fg=self._en_color(x), font=("Segoe UI Semibold", 11)).grid(row=at + 1, column=2 + j, sticky="e", padx=(0, 10))
             b = tk.Frame(box, bg=CARD)
-            b.grid(row=2 * i + 2, column=4, sticky="e")
+            b.grid(row=at + 1, column=4, sticky="e")
             ttk.Button(b, text="Open", width=6, command=lambda x=r_: self._open_url(TR.search_url(UG.seller_search(x), out["league"]))).pack(side="left")
-            got = ttk.Button(b, text="I got it", width=7, command=lambda x=r_: self._up_got(self.up_rows[slot]["at"], x["raw"]))
+            got = ttk.Button(b, text="I got it", width=7, command=lambda x=r_: self._up_got(self._up_places()[slot]["at"], x["raw"]))
             got.pack(side="left", padx=(4, 0))
             Tooltip(got, "Puts it on your character here, so the page goes on to the next upgrade. When you import and save in Path of Building again, that counts instead.")
+            if key in self.why_open:
+                r = self._why_ask(slot, r_["text"], True, self._up_show_found)
+                self._why_show(box, WY.with_passives(r, self._up_switched(r_["fix"]), r_["fix"]["new"]) if r and r_.get("fix") else r, None if uni else lambda x: self._up_keep_it(slot, x),
+                               locks).grid(row=at + 2, column=0, columnspan=5, sticky="ew", padx=(19, 0), pady=(0, 10))
         foot = tk.Frame(box, bg=CARD)
-        foot.grid(row=2 * len(shown + out["fixed"]) + 2, column=0, columnspan=5, sticky="ew", pady=(8, 0))
+        foot.grid(row=3 * len(shown + fixed) + 1, column=0, columnspan=5, sticky="ew", pady=(8, 0))
         b = whole(foot)
         b.pack(side="left")
         if out["kind"] == "rare":
@@ -5413,7 +5592,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         threading.Thread(target=work, daemon=True).start()
 
     def _up_show_craft(self):
-        box, row, one, self.up_ages = self.up_craft_box, self.up_rows.get(self.up_sel), self.up_crafts.get(self.up_sel) or {}, self._up_ages()
+        box, row, one, self.up_ages = self.up_craft_box, self._up_places().get(self.up_sel), self.up_crafts.get(self.up_sel) or {}, self._up_ages()
         for w in box.winfo_children():
             w.destroy()
         if row is None or not row["go"]:
@@ -5470,7 +5649,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if res is not None and res["craft"] is not None and c is not None and sale.get("rows"):
             like = [r_ for r_ in [x for x in sale["rows"] if not x["bad"]] + sale["fixed"] if r_["score"] >= c["mean"]]
             known = sorted((r_ for r_ in like if r_["price"] is not None), key=lambda r_: r_["price"])
-            part = sale["total"] > sale["tried"] or sale["cut"]          # only some of a long list were tried: what is between them is unknown
+            part = sale["total"] > sale["tried"] or sale["cut"] or sale["rest"]              # only some of a long list were tried: what is between them is unknown
             say(f"As good for sale: {'' if part else 'from '}{self._g_money(known[0]['price'])}, {self._sellers(len({r_['seller'] for r_ in known}))}" + (" (with the passives switched)" if known[0].get("fix") else "") +
                 (f". The cheapest of the {len(sale['rows'])} tried: there can be cheaper ones." if part else "")
                 if known else f"As good for sale: for {like[0]['asks'] or 'an unknown price'}" if like else f"None of the {len(sale['rows'])} tried is as good." if len(sale["rows"]) > 1 else
@@ -5479,7 +5658,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _up_to_planner(self):
         """The planner with these stats, for a new item from a white base."""
-        row = self.up_rows.get(self.up_sel)
+        row = self._up_places().get(self.up_sel)
         if row is None:
             return
         n = (self.up_crafts.get(self.up_sel) or {}).get("n") or min(2, len(row["go"]))
@@ -5687,7 +5866,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             fl, lk = res.get("floor"), res.get("like")
             main = lk or fl
             if not main:
-                return title, "Not listed", "#e0a050", ["Nobody is selling one right now."]
+                n = res.get("floor_total")
+                return (title, "No price", "#e0a050", [f"{n} {'are' if n != 1 else 'is'} listed, but at no price that can be read."]) if n else (
+                    title, "Not listed", "#e0a050", ["Nobody is selling one right now."])
             lines = []
             if fl:
                 lines.append(f"Any copy: from {fc(fl['min'])}  ({self._sellers(fl['n'])}, {res['floor_total']} listed)")
@@ -5699,7 +5880,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if lk:
                 lines.append(f"Rolled like yours: {fc(lk['low'])}  ({self._sellers(lk['n'])}, {res['like_total']} listed)")
             elif res.get("used"):
-                lines.append("None listed with rolls as good as yours.")
+                lines.append(f"{res['like_total']} with rolls as good as yours, but at no price that can be read." if res.get("like_total") else "None listed with rolls as good as yours.")
             if res.get("roll") is not None:
                 lines.append(f"Your rolls: {round(100 * res['roll'])}% of their ranges")
             return title, f"≈ {fc(main['low'])}", ORANGE if few else GREEN, lines
@@ -5955,6 +6136,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
         self._head(head, "Net worth", "Scan your tabs with the Stash scanner, add them here, and track your wealth.")
         self.nw_items, self.nw_uniques, self.nw_snap, self.nw_running = [], {}, None, None
+        self.nw_few, self.nw_league = set(), None                    # priced from one or two sellers; the league the prices are from
         left = tk.Frame(root, bg=BG)
         left.grid(row=1, column=0, sticky="nw", padx=(0, 14))
         c1, f1 = self._card(left, "TOTAL")
@@ -6016,23 +6198,27 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _nw_clear(self):
         self._nw_stop()
-        self.nw_items, self.nw_uniques = [], {}
+        self.nw_items, self.nw_uniques, self.nw_few = [], {}, set()
         self.nw_note.config(text="", foreground=MUTED)
         self._nw_refresh()
 
     def _nw_refresh(self):
+        if self.nw_league not in (None, self.vars["league"].get()):  # the uniques' prices are from another league
+            self.nw_uniques, self.nw_few, self.nw_league = {}, set(), None
         snap = PR.nw_total(self.nw_items, self.book, self.nw_uniques)
-        self.nw_snap = snap
+        self.nw_snap, self.nw_todo, kinds = snap, 0, {x[3] for x in snap["lines"]}
         cpd, epc = self._rates()
         f = lambda d: PR.fmt_div(d, cpd, epc)
-        self.nw_total.config(text=f(snap["divine"]) if snap["items"] else "—")
+        self.nw_total.config(text=f(snap["divine"]) if snap["priced"] else "unknown" if snap["items"] else "—")
         if snap["items"]:
             uniq = {AX.parse_item(it["text"]).get("name") for it in self.nw_items if "Rarity: Unique" in (it.get("text") or "")}
-            todo, none = len(uniq - set(self.nw_uniques)), sum(1 for x in uniq if self.nw_uniques.get(x, 0) is None)
-            self.nw_parts.config(text=f"Exchange items {f(snap['currency_div'])}  ·  uniques "
-                                      f"{f(snap['unique_div'])}\n{snap['items']} items, {snap['priced']} priced"
-                                      + (f"  ·  {todo} unique{'s' if todo != 1 else ''} not priced yet" if todo else "")
-                                      + (f"\n{none} unique{'s' if none != 1 else ''} nobody sells: {'their' if none != 1 else 'its'} value is unknown" if none else ""))
+            todo, none, few = len(uniq - set(self.nw_uniques)), sum(1 for x in uniq if self.nw_uniques.get(x, 0) is None), len(uniq & self.nw_few)
+            self.nw_todo, s = todo, lambda n: f"{n} unique{'s' if n != 1 else ''}"
+            self.nw_parts.config(text=f"Exchange items {f(snap['currency_div']) if 'exchange' in kinds or self.book.prices else 'unknown'}  ·  uniques "
+                                      f"{f(snap['unique_div']) if 'unique' in kinds or not uniq else 'unknown'}\n{snap['items']} items, {snap['priced']} priced"
+                                      + (f"  ·  {s(todo)} not priced yet" if todo else "")
+                                      + (f"\n{s(none)} without a price: {'their' if none != 1 else 'its'} value is unknown" if none else "")
+                                      + (f"\n{s(few)} priced from fewer than {TR.MIN_SELLERS} sellers: rough" if few else ""))
         else:
             self.nw_parts.config(text="No items added yet.")
         self.nw_tree.delete(*self.nw_tree.get_children())
@@ -6060,7 +6246,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         run = self.nw_running = object()
         self.nw_price_btn.config(text="Stop")
         wanted = lambda: self.nw_running is run
-        found = self.nw_uniques                                      # "Start over" begins a new one
+        found, few = self.nw_uniques, self.nw_few                    # "Start over" begins new ones
+        self.nw_league = self.vars["league"].get()
 
         def work():
             done, msg, col = 0, "", GREEN
@@ -6077,9 +6264,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         break
                     fl = MK.unique_value(text, index, client, lg, conv, like=False).get("floor")
                     found[nm] = PR.chaos_to_div(fl["low"], cpd) if (fl and cpd) else None
+                    if fl and fl["n"] < TR.MIN_SELLERS:
+                        few.add(nm)
                     done += 1
                     self.after(0, lambda d=done: self.nw_note.config(text=f"Priced {d} of {len(names)}...") if wanted() else None)
-                msg = f"Priced {done} unique(s) (average of the 5 cheapest copies)."
+                got = sum(found.get(nm) is not None for nm in names)
+                msg = f"Priced {got} of {done} unique{'s' if done != 1 else ''} (average of the 5 cheapest copies)." + (
+                    f" {done - got} ha{'ve' if done - got != 1 else 's'} no price: unknown." if done > got else "")
             except TR.RateLimited as e:
                 msg, col = f"Trade site busy after {done}: {e}. Press again later.", "#e0a050"
             except Exception as e:
@@ -6101,9 +6292,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if not self.nw_snap or not self.nw_snap["items"]:
             self.nw_note.config(text="Add a scan first.", foreground="#e0a050")
             return
+        if not self.nw_snap["priced"]:                               # 0 would look like he lost it all
+            self.nw_note.config(text="Nothing has a price yet: click Price uniques, or load prices on the Craft planner first.", foreground="#e0a050")
+            return
         snap = dict(self.nw_snap, time=time.strftime("%Y-%m-%d %H:%M"), league=self.book.league or self._league_now())
         PR.nw_save(DATA_DIR, snap)
-        self.nw_note.config(text="Snapshot saved.", foreground=GREEN)
+        n = self.nw_todo
+        self.nw_note.config(text=f"Snapshot saved without {n} unique{'s that aren' if n != 1 else ' that isn'}'t priced yet." if n else "Snapshot saved.", foreground="#e0a050" if n else GREEN)
         self._nw_chart()
 
     def _nw_chart(self):
@@ -6736,7 +6931,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 limited = False
                 for r in state.due(rows, 8 if manual else 5, time.time(), every * 0.9):
                     try:
-                        state.markets[r["id"]] = {"ts": time.time(), "mk": SH.market(client, r, league, conv, acct)}
+                        odd = []
+                        state.markets[r["id"]] = {"ts": time.time(), "mk": SH.market(client, r, league, conv, acct, odd=odd), "odd": len(odd)}
                     except TR.RateLimited:
                         limited = True
                         break
@@ -6765,6 +6961,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if not mk and status == "ok" and not reason:                 # a check compares only a few: the trade site allows no more
                 if not SH.compare_queries(r):
                     status = "unknown"
+                elif (self.shop_state.markets.get(r["id"]) or {}).get("odd"):
+                    n = self.shop_state.markets[r["id"]]["odd"]
+                    status, reason = "unknown", f"{n} other{'s sell' if n != 1 else ' sells'} one, but at no price that can be read"
                 elif r["id"] in self.shop_state.markets:
                     reason = "nobody else sells one like it"
                 else:
@@ -7963,6 +8162,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             low_priority_thread()
             client = self.__dict__.get("_g_trade") or TR.TradeClient(APP_VERSION)
             self._g_trade = client
+            client = client.patient() if show else client        # several in a row (the scanner): the third one waits for the trade site
             lg = job["league"]
             if not job["manual"]:
                 try:
@@ -8011,11 +8211,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 lines = keep_lines + [PC.tier_lines(f, 2, job["ilvl"], names, "low")[0] for f in add]
                 say(f"Finish {i + 1} of {len(targets)}: checking what it sells for...")
                 q3, sk3 = self._ap_query(job, lines, rarity="rare")
-                fin = {"add": add, "lines": lines, "sell": None, "sellers": 0, "url": ""}
+                fin = {"add": add, "lines": lines, "sell": None, "sellers": 0, "url": "", "listed": False}
                 if not sk3:
                     _t3, rows3 = client.listings(q3, lg)
                     s3 = TR.seller_summary([(to_div(p), who) for p, who in rows3])
-                    fin["url"] = TR.search_url(q3, lg)
+                    fin["url"], fin["listed"] = TR.search_url(q3, lg), bool(rows3)
                     if s3:
                         fin["sell"], fin["sellers"] = s3["low"], s3["sellers"]
                 say(f"Finish {i + 1} of {len(targets)}: working out the craft (this can take a minute)...")
@@ -8045,7 +8245,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     fin.update(cost=None, bad=None, p=0.0, uses=[])
                 fin["unknown"] = unknown
                 fin["value"] = value                     # part of cost and bad: instead of crafting you could sell it
-                fin["verdict"] = AP.verdict(fin["cost"], fin["bad"], fin["sell"], fin["sellers"], unknown, own=value is not None)
+                fin["verdict"] = AP.verdict(fin["cost"], fin["bad"], fin["sell"], fin["sellers"], unknown, own=value is not None, listed=fin["listed"])
                 out["finishes"].append(fin)
         except TR.RateLimited as e:
             out["error"] = f"The trade site is busy ({e})."
@@ -8125,7 +8325,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if best["unknown"] == ["your item"] and best.get("p"):
             cost_t += f"  ·  {best['p'] * 100:.0f}% chance per try from your item"
         sell_t = (f"{self._g_money(best['sell'])}  ·  average of the cheapest sellers, {best['sellers']} seller"
-                  f"{'s' if best['sellers'] != 1 else ''}" if best["sell"] is not None else "unknown (nobody sells one)")
+                  f"{'s' if best['sellers'] != 1 else ''}" if best["sell"] is not None else "unknown (no price that can be read)" if best.get("listed") else "unknown (nobody sells one)")
         both = [("Your item and the crafting", self._g_money(cost))] if value and sure else []
         for j, (a_, b_) in enumerate([("Your item as it is", as_is), ("Crafting on top of it", cost_t)] + both +
                                      [("What a finished one sells for", sell_t)]):
@@ -10343,7 +10543,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if R.get("base_unknown"):
             unknown.append(f"white {plan['base']}")
         res.update({"t": int(time.time()), "sig": self._pb_sig(plan), "craft": r.mean_cost(),
-                    "bad": bad if bad != float("inf") else None, "unknown": unknown, "why_craft": "", "base_few": 0,
+                    "bad": bad if bad != float("inf") else None, "unknown": unknown, "why_craft": "", "base_few": R.get("base_few", 0),
                     "uses": {(f"{plan['base']} (white)" if nm == GD.BASE else nm): r.per_item(nm)
                              for nm in r.uses if r.uses[nm]}})
         allp[key] = res
@@ -11599,6 +11799,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if note:
                     notes.append(note)
                 base_unknown = look_base and bx is None
+                if base_unknown:                                 # not what the last base cost (never a price he typed: that one isn't looked up)
+                    self.after(0, lambda: (self.vars["g_base_price"].set(""), self.vars["g_base_auto"].set("")))
                 if look_base and bx is not None:
                     base_div = self._g_ex_to_div(bx)
                     self.after(0, lambda: (self.vars["g_base_price"].set(f"{round(bx, 1):g}"),
@@ -11625,7 +11827,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     # the best routes again, from a magic base that already has the hardest stat (not a new search)
                     R["part"] = GD.recheck(R, goal, pool, cls, price=price, base_price=part[1], essences=ess,
                                            start=part[0], start_repeat=True, allowed=allowed)
-                    R["part_label"] = part[2]
+                    R["part_label"], R["part_div"] = part[2], part[1]
                 alt = getattr(self, "_g_alt_base", None) if look_base else None
                 if alt:
                     self.after(0, lambda: seq == self._g_seq and self.g_status.config(
@@ -11638,7 +11840,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     if lo:
                         R["lowil"], R["lowil_info"] = lo, alt
                 R["goal"], R["pool"], R["cls"], R["base"], R["ilvl"], R["own"], R["plan"] = goal, pool, cls, base, ilvl, start is not None, plan_sig
-                R["notes"], R["base_unknown"] = notes, base_unknown
+                R["notes"], R["base_unknown"], R["base_div"], R["base_few"] = notes, base_unknown, base_div, self._g_base_few if look_base else 0
                 self.after(0, lambda: self._g_found(seq, R))
             except Exception as e:
                 self.after(0, lambda e=e: self._g_failed(seq, e))
@@ -11661,6 +11863,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         bx = px = None
         note, known, fail = "", False, ""          # known: every question that the white base's price needs was answered
         self._g_alt_base = None       # (item level, white price ex, [(stat, x rarer)]): cheaper lower-level bases
+        self._g_base_few = 0          # the white base's price is from only one or two sellers: how many
         if not epc:                    # without the rate every price would come out as 0 ex: free. Unknown instead.
             return None, None, "No Exalted per Chaos rate yet (Load prices): base prices are unknown."
         try:
@@ -11681,9 +11884,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                                           else f" (none listed at item level {ilvl}+)."))
                         bx = s2["low"]
                         few = s2["n"] if s2["n"] < TR.MIN_SELLERS else None
-                known = True
+                known, self._g_base_few = True, few or 0
                 if bx is None:
-                    note = f"No white {base} (item level {low or ilvl}+) listed: its price is unknown."
+                    note = (f"White {base} (item level {low or ilvl}+): {len(ps)} {'are' if len(ps) != 1 else 'is'} listed, but at no price that can be read. Its price is unknown." if ps else
+                            f"No white {base} (item level {low or ilvl}+) listed: its price is unknown.")
                 elif few:
                     note = (note + " " if note else "") + (f"White {base}: only {self._sellers(few)}, so its "
                                                             "price is rough (not a market price yet).")
@@ -12037,6 +12241,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         ttk.Button(inner, text="Check the trade site" if not p else "Check again",
                    command=lambda it=item: self._pb_price_stage(only=it)).pack(fill="x", pady=(4, 0))
 
+    def _g_base_div(self, R, res):
+        """What one base of this route costs in Divine Orbs: the price it was worked out with. None: unknown."""
+        if res is not None and res is R.get("part"):
+            return R.get("part_div")
+        if res is not None and res is R.get("lowil"):
+            return self._g_ex_to_div(R["lowil_info"][1])
+        return None if R.get("base_unknown") else R.get("base_div", 0.0)
+
     def _g_show_steps(self, res):
         R = self.g_routes
         box = self.g_steps
@@ -12079,15 +12291,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             ut = "\n".join(f"≈ {v:,.1f} {self._g_short(n)}" if v < 10 else f"≈ {v:,.0f} {self._g_short(n)}"
                            for n, v in uses)
             if uses:
-                cost = sum((self._g_price(n) or 0) * v for n, v in uses if n != GD.BASE)
-                if any(n == GD.BASE for n, _v in uses):
-                    try:
-                        bpx = AX.number(self.vars["g_base_price"].get() or 0)
-                    except Exception:
-                        bpx = 0.0
-                    cost += self._g_ex_to_div(bpx) * dict(uses).get(GD.BASE, 0)
+                known = [(self._g_price(n) if n != GD.BASE else self._g_base_div(R, res), v) for n, v in uses]
+                cost, gap = sum(p * v for p, v in known if p is not None), any(p is None for p, _v in known)
                 if cost:
-                    ut += f"\n{self._g_money(cost)}"
+                    ut += f"\nat least {self._g_money(cost)[2:]}" if gap else f"\n{self._g_money(cost)}"
+                elif gap:
+                    ut += "\nno price"
             tk.Label(card, text=ut, bg=CARD, fg=MUTED, font=("Segoe UI", 8), justify="right", anchor="ne").grid(
                 row=0, column=2, rowspan=2, sticky="ne", padx=(8, 12), pady=10)
         # shopping list
@@ -13177,15 +13386,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _pl_market_show(self, league, base, base_total, base_s, fin_total, fin_s, skipped, fixed=False):
         few = lambda s: bool(s) and s["n"] < TR.MIN_SELLERS
 
-        def fmt(s):
+        num = lambda x: f"{x:,.1f}" if x >= 1 else f"{x:.2g}"        # 1 Exalted Orb is 0.03 Chaos, not 0
+
+        def fmt(s, total):
             if not s:
-                return "no prices"
-            if few(s):
-                return (f"{s['low']:,.1f} Chaos (cheapest {s['min']:,.1f}; only {self._sellers(s['n'])}: rough, "
-                        "not a market price yet)")
-            return f"{s['low']:,.1f} Chaos (cheapest {s['min']:,.1f}, {self._sellers(s['n'])})"
-        parts = [f"Market ({league}): plain {base}: {fmt(base_s)}, {base_total} listed.",
-                 f"Finished item: {fmt(fin_s)}, {fin_total} listed."]
+                return f"no price that can be read, {total} listed" if total else "nobody sells it"
+            return (f"{num(s['low'])} Chaos (cheapest {num(s['min'])}; only {self._sellers(s['n'])}: rough, not a market price yet)" if few(s) else
+                    f"{num(s['low'])} Chaos (cheapest {num(s['min'])}, {self._sellers(s['n'])})") + f", {total} listed"
+        parts = [f"Market ({league}): plain {base}: {fmt(base_s, base_total)}.", f"Finished item: {fmt(fin_s, fin_total)}."]
         if fixed:
             parts.append("⚠ The cheapest finished items look price-fixed (odd currencies): check the trade site.")
         if skipped:
@@ -13204,7 +13412,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 self.vars["pl_sell_price"].set(f"{fin_s['low']:g}")
                 filled.append("Sells for")
         elif not fin_total:
-            parts.append("Nobody sells it: you'd set the price.")
+            parts.append("You'd set the price.")
         if filled:
             parts.append(" and ".join(filled) + (" is" if len(filled) == 1 else " are")
                          + " filled in (average of the 5 cheapest sellers).")
@@ -17979,13 +18187,11 @@ class GuideHelper(tk.Toplevel):
     def set_route(self, res):
         self.res = res
         self.policy = res.policy
-        app = self.app
-        try:
-            base_div = app._g_ex_to_div(AX.number(app.vars["g_base_price"].get() or 0))
-        except Exception:
-            base_div = 0.0
+        app, R = self.app, self.app.g_routes
+        base_div = 0.0 if R.get("own") else app._g_base_div(R, res)
         self.luck = LuckSession(app._g_price, base_div, app._g_money)
-        R = self.app.g_routes
+        if base_div is None:
+            self.luck.unknown.add("the white base")
         self.steps = GD.guide(res, R["base"], R["ilvl"],
                               start_label=R.get("part_label") if res is R.get("part") else None)
         self.last_text = self.item = self.adv = None       # the item of the last copy, and what comes next for it

@@ -82,12 +82,14 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
   (from Search regex) and says run it or reroll it.
 - **Vaal**: what a Vaal Orb can do to an item, with every corruption enchantment it can add and the chance of each.
 - **Build**: paste your Path of Building 2 code. Copy an item, and it says how much damage and survivability you would
-  gain or lose with it (worked out by Path of Building's own engine, which comes with the app). It also shows what
+  gain or lose with it (worked out by Path of Building's own engine, which comes with the app). The little arrow shows
+  which stats do it: what comes, what changes and what goes, each with what it brings. It also shows what
   each line on your gear is worth to you, and which stats to look for on a new one.
 - **Upgrades**: load the build you follow and your own character (the file Path of Building 2 saves after an import from the game). It says which
   piece of gear to replace next and which stats to go for, and never forgets what your build has to have: the last 6 Strength for a gem, capped
   resistances, Spirit. Want 82% fire resistance? Set your own goals. One click tries items from the trade site on your build (the site only allows 30 questions
   in ten minutes, your browser included: the app waits and goes on by itself), another prices the craft, and two bars show how far it still is to the guide (all estimates).
+  The arrow beside an item shows which stats bring the plus or the minus. One you don't want to lose? Click **Keep it**, and it only looks for items that have it, too.
   **Budget plan**: type how many Divine Orbs you want to spend, and it says what to buy and in which order, one item for sale right now for each place, tried on your
   build together.
 - **Prices**: what anything is worth: currency, omens, essences and runes from poe.ninja, uniques and rares from

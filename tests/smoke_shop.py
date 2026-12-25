@@ -146,7 +146,9 @@ check(len(sent) == 1 and "Sold" in sent[0][2] and "Undercut" in sent[0][2], sent
 r3 = dict(r2, id="m3", indexed=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
 a._shop_rows_from([r3]); got = a.shop_rows[0]; check(got["status"] == "unknown" and "next checks" in got["reason"], ("not compared yet: the site allows only so many questions, and that isn't OK", got["status"], got["reason"]))
 a.shop_state.markets["m3"] = {"ts": 1, "mk": None}; a._shop_rows_from([r3]); got = a.shop_rows[0]
-check(got["status"] == "ok" and got["reason"] == "nobody else sells one like it", ("compared, and there is nothing to compare with", got["status"], got["reason"])); a.shop_state.markets.pop("m3")
+check(got["status"] == "ok" and got["reason"] == "nobody else sells one like it", ("compared, and there is nothing to compare with", got["status"], got["reason"])); a.shop_state.markets["m3"] = {"ts": 1, "mk": None, "odd": 8}; a._shop_rows_from([r3]); got = a.shop_rows[0]
+check(got["status"] == "unknown" and got["reason"] == "8 others sell one, but at no price that can be read", ("listed in an orb without a rate isn't nobody", got["status"], got["reason"])); a.shop_state.markets.pop("m3")
+check([SH.fmt_c(x) for x in (12.4, 1.25, 0.4, 0.0299, 0.0004)] == ["12c", "1.2c", "0.4c", "0.03c", "0.0004c"], ("1 Exalted Orb isn't 0 Chaos", [SH.fmt_c(x) for x in (12.4, 1.25, 0.4, 0.0299, 0.0004)]))
 a._shop_rows_from([dict(r3, amount=1, currency="exalted")]); check(a.shop_rows[0]["status"] == "ok" and "not watched" in a.shop_rows[0]["reason"], a.shop_rows[0]["reason"]); a._shop_rows_from([r1, r2])
 a._shop_show([r1, r2], [], 2, "League", False)
 check(len(sent) == 1, "same problem doesn't ping twice")

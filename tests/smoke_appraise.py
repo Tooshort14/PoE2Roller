@@ -125,6 +125,8 @@ check(AP.verdict(4.0, 8.0, 3.0, 5)[0] == "no", "below the average")
 check(AP.verdict(1.0, 2.0, 3.0, 2)[0] == "unknown", "2 sellers isn't a market price")
 check(AP.verdict(1.0, 2.0, None, 0)[0] == "unknown", "nobody sells one")
 check(AP.verdict(None, None, 3.0, 5)[0] == "unknown", "no route")
+check("nobody sells" in AP.verdict(1.0, 2.0, None, 0)[1] and AP.verdict(1.0, 2.0, None, 0, listed=True) == ("unknown", "the finished ones for sale have no price that can be read"), "listed in a currency without a rate isn't nobody")
+check([AP.finish_order({"verdict": (k, ""), "cost": 1, "sell": 1})[0] for k in ("worth", "gamble", "unknown", "no")] == [0, 1, 2, 3], "one way doesn't pay and the other is unknown: the item is unknown, not \"Not worth it\"")
 check(AP.verdict(1.0, 2.0, 3.0, 5, unknown=["Omen of Light"])[0] == "unknown", "an unpriced part")
 check(AP.verdict(5.0, 9.0, 3.0, 5, unknown=["Omen of Light"])[0] == "no", "below even the priced part: not worth it")
 print(ok, "module checks passed")
@@ -172,9 +174,10 @@ STATE = {"as_is": 5, "sell": 4.0, "n": 20}
 
 class FakeClient:
     def __init__(self, *x, **k): pass
+    def patient(self, stop=None, room=0): c = FakeClient(); c.waits = True; return c
     def book(self, n):
         booked.append(n)
-        if n > STATE.get("room", 99): raise TR.RateLimited("too many requests: try again in 8 minutes")
+        if n > STATE.get("room", 99) and not getattr(self, "waits", False): raise TR.RateLimited("too many requests: try again in 8 minutes")
     def items(self, q, lg, n=20):
         queries.append(("items", q))
         return 30, [({"amount": 9, "currency": "divine"}, f"d{i}", [TR.mod_line({"description": l}) for l in DEAR[i]])
@@ -185,7 +188,8 @@ class FakeClient:
         rar = q["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"]
         if rar == "magic":
             return STATE["as_is"], [({"amount": 50, "currency": "exalted"}, f"m{i}") for i in range(STATE["as_is"])]
-        return 12, [({"amount": STATE["sell"], "currency": "divine"}, f"s{i}") for i in range(6)]
+        both = len(q["query"]["stats"][0]["filters"]) == 4                                          # the finish with two more stats
+        return 12, [({"amount": STATE["both"] if both and "both" in STATE else STATE["sell"], "currency": STATE.get("coin", "divine")}, f"s{i}") for i in range(STATE.get("few", 6) if both else 6)]
 
 
 booked = []
@@ -254,6 +258,11 @@ out, said = appraise(room=5); check(booked == [9] and not queries and "busy" in 
 out, said = appraise(as_is=0); check("unknown (nobody sells one like it)" in said, said)
 out, said = appraise(answers=2, sell=4.0); check(len(out["finishes"]) == 1 and out["finishes"][0]["verdict"][0] == "worth" and "Only 1 of 2 ways to finish it was checked" in said and "busy" in said, said)
 out, said = appraise(answers=2, sell=0.5); check(out["finishes"][0]["verdict"][0] == "unknown" and "the other one wasn't checked" in out["finishes"][0]["verdict"][1] and "Not worth it" not in said, (out["finishes"][0]["verdict"], said))
+out, said = appraise(sell=0.5, both=60, few=2); check([f["verdict"][0] for f in out["finishes"]] == ["unknown", "no"] and "Unknown" in said.split("OTHER FINISH")[0] and "Not worth it" not in said.split("OTHER FINISH")[0], ("two sellers at 60: that one is unknown, and it comes first", said))
+line = a._sc_market({"market": out})[0]; check(line.startswith("Unknown: only 2 sellers"), ("the scanner says so, too", line))
+out, said = appraise(coin="some-new-orb"); check("unknown (no price that can be read)" in said and "nobody sells" not in said, ("six for sale in an orb without a rate", said))
+done_ = []; STATE["room"] = 5; job_ = a._ap_plan(AX.analyze_item(helm, a.affixes, a.pool, a.extra), helm)[1]; queries.clear(); a._ap_work(job_, dict(a._g_prices()), done_.append, lambda t: None); STATE.pop("room")
+check(len(done_) == 1 and not done_[0]["error"] and len(done_[0]["finishes"]) == 2, ("three in a row need 27 questions and 26 fit in ten minutes: the scanner's third one waits, it isn't refused", done_[0]["error"]))
 out, said = appraise(answers=1); check(not out["finishes"] and "Sell it as it is: ≈" in said, said); m.tk.Label = plain
 # a list stat at a low tier isn't built on; no prices loaded: nothing is asked
 weak = helm.replace("(Tier: 1)", "(Tier: 6)")

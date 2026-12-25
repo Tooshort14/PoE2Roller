@@ -144,11 +144,22 @@ local function taken(old, it)                  -- what he would lose without a n
   end
   return r
 end
+local function gone_with(it, name)             -- what has to leave the other hand for this item. When it's only tried, Path of Building leaves that out by itself (CalcSetup)
+  local o, may = name == "Weapon 1" and worn("Weapon 2"), build.itemsTab.lastWeaponFlagState or {}
+  if not it or not o or not it.base.type or (data.weaponTypeInfo[it.base.type] or {}).oneHand then return nil end
+  local new, its = it.base.type, o.base.type
+  local both = new == "Bow" and (its == "Quiver" or may.arcaneArchery and its == "Wand") or new == "Staff" and may.instrumentsOfPower and its == "Focus"
+    or new == "Talisman" and may.lordOfTheWilds and its == "Sceptre" and o.rarity ~= "UNIQUE" and o.rarity ~= "RELIC" or may.giantsBlood and o.type ~= "Quiver" and new:match("^Two Hand ")
+  return not both and o.name or nil
+end
 local do_ = {}
 function do_.gear() return { slots = gear(true) } end
 function do_.load(q)
   loadBuildFromXML(q.xml, "build"); settle()
   if __mainObject__.promptMsg then local m = __mainObject__.promptMsg; __mainObject__.promptMsg = nil; error(m) end
+  if q.changed and gone_with(worn("Weapon 1"), "Weapon 1") then         -- something else was put into the build: Path of Building empties the other hand then
+    build.itemsTab.slots[real("Weapon 2")]:SetSelItemId(0); build.buildFlag = true; settle()
+  end
   local quests = 0
   for _, node in pairs(build.spec.allocNodes) do if node.isQuestReward then quests = quests + 1 end end
   return { now = numbers(build.calcsTab.mainOutput), slots = gear(), set = weapons(), quests = quests, tree = build.spec.treeVersion, main = build.mainSocketGroup, level = build.characterLevel, average = average() }
@@ -182,7 +193,7 @@ function do_.item(q)
   local r = {}
   for _, name in ipairs(places(it)) do
     local old = worn(name)
-    r[#r + 1] = { slot = name, old = old and old.name or "", new = numbers(calc({ repSlotName = real(name), repItem = it })) }
+    r[#r + 1] = { slot = name, old = old and old.name or "", hand = gone_with(it, name), new = numbers(calc({ repSlotName = real(name), repItem = it })) }
   end
   return { now = numbers(base), places = r, left = unread(it), name = it.name }
 end
@@ -266,7 +277,7 @@ function do_.slots(q)
       end
       local b = q.bases and q.bases[name] or old and old.baseName
       if b then one.bare, one.base = with(dressed(bare(b), name)), with(dressed(bare(b, true), name)) end
-      if q.guide and q.guide[name] then local it = item_of(q.guide[name]); one.guide = with(it); one.guide_name = it and it.name or nil end
+      if q.guide and q.guide[name] then local it = item_of(q.guide[name]); one.guide = with(it); one.guide_name, one.guide_hand = it and it.name or nil, gone_with(it, name) end
       r[name] = one
     end
   end
@@ -299,10 +310,45 @@ function do_.try(q)
   local r, old = {}, worn(q.slot)
   for i, text in ipairs(q.items) do
     local it = dressed(text, q.slot)
-    r[i] = valid(it, q.slot) and { new = numbers(calc({ repSlotName = real(q.slot), repItem = it })), left = unread(it, old), lost = taken(old, it),
+    r[i] = valid(it, q.slot) and { new = numbers(calc({ repSlotName = real(q.slot), repItem = it })), left = unread(it, old), lost = taken(old, it), hand = gone_with(it, q.slot),
       raw = it:BuildRaw(), name = it.name, base = it.baseName } or false
   end
   return { now = numbers(base), each = r }
+end
+-- ---- which stats bring the plus or the minus (poe2_why)
+local function swapped(q) if q.dress then return dressed(q.text, q.slot) end return item_of(q.text) end
+local function by_line(it)
+  local r = {}
+  for _, kind in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
+    for i, l in ipairs(it[kind] or {}) do r[#r + 1] = { kind = kind, at = i, line = StripEscapes(l.line), extra = l.extra and true or false } end
+  end
+  return { base = it.baseName, lines = r }
+end
+function do_.parts(q)
+  -- the item worn in this place and the new one, line by line. q.dress: the new one as the player would wear it
+  local it, old = swapped(q), worn(q.slot)
+  if not valid(it, q.slot) then return { new = false } end
+  local calc, base = build.calcsTab:GetMiscCalculator()
+  return { now = numbers(base), with = numbers(calc({ repSlotName = real(q.slot), repItem = it })), new = by_line(it), old = old and by_line(old) or false, hand = gone_with(it, q.slot) }
+end
+function do_.without(q)
+  -- the numbers with one of the two (one.new: the new one) changed: without its lines one.drop ({kind, number}), with the lines one.add
+  local calc, r, raw = build.calcsTab:GetMiscCalculator(), {}, {}
+  local it, old = swapped(q), worn(q.slot)
+  raw[true], raw[false] = it and it:BuildRaw(), old and old:BuildRaw()
+  for i, one in ipairs(q.each) do
+    local x = raw[one.new] and item_of(raw[one.new])
+    if x then
+      for _, d in ipairs(one.drop) do x[d[1]][d[2]].gone = true end
+      for _, kind in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
+        for n = #(x[kind] or {}), 1, -1 do if x[kind][n].gone then table.remove(x[kind], n) end end
+      end
+      x:BuildAndParseRaw()
+      if #one.add > 0 then x = item_of(x:BuildRaw() .. "\n" .. table.concat(one.add, "\n")) end
+    end
+    r[i] = x and numbers(calc({ repSlotName = real(q.slot), repItem = x })) or false
+  end
+  return { each = r }
 end
 function do_.switch(q)
   -- an item with q.n attribute passives changed from one attribute to another; afterwards they are as before
@@ -557,7 +603,7 @@ class Engine:
         """The same build in another fight. One that can't be changed stays as it is."""
         plain = self.build
         try:
-            self.build = ("load", {"xml": change(plain[1]["xml"])})
+            self.build = ("load", {"xml": change(plain[1]["xml"]), "changed": True})
             return dict(self._one(n, *self.build), own=answer["now"])
         except ValueError:
             self.build = plain
@@ -580,6 +626,14 @@ class Engine:
             for q in (mine, skill):
                 if q:
                     self._one(n, *q)
+
+    def _why(self, n, with_):
+        """What each stat of a new item brings, and each one that goes (poe2_why.answer): the engine's questions "parts" and "without"."""
+        import poe2_why                                    # it needs this module: not at the top
+        try:
+            return poe2_why.answer(lambda what, q: self._one(n, what, q), with_)
+        except (KeyError, IndexError, TypeError, AttributeError) as e:                             # an odd item isn't a reason to start the engine again
+            raise ValueError(f"{type(e).__name__}: {e}")
 
     def _run(self):
         n = 0
@@ -610,7 +664,7 @@ class Engine:
                         if with_.get("change"):
                             answer = self._changed(n, answer, with_["change"])
                     else:
-                        answer = self._look(n, with_) if what == "look" else self._one(n, what, with_)
+                        answer = self._look(n, with_) if what == "look" else self._why(n, with_) if what == "why" else self._one(n, what, with_)
                     error = ""
                     break
                 except ValueError as e:                    # the engine's own answer: asking again won't change it

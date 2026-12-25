@@ -71,7 +71,9 @@ def broken(q):
 (bx, px, note), n = ask_bases(25, lambda q: []); check(bx is None and "busy" in note and "listed: its price is unknown" not in note, ("not asked isn't nobody", bx, note))
 real, m.GD.lowest_ilvl = m.GD.lowest_ilvl, lambda goal, pool: 60                      # a question more, for bases that would do with worse odds
 few = lambda q: [(500, "exalted", "rich")] if low_of(q) >= 82 else [(2, "exalted", "s1"), (2, "exalted", "s2")]
-(bx, px, note), n = ask_bases(22, few, goal=object()); check(bx == 2.0 and "only 2 sellers" in note and "busy" in note and "price is unknown" not in note, ("the base is priced, only the other way isn't checked", bx, note)); m.GD.lowest_ilvl = real
+(bx, px, note), n = ask_bases(22, few, goal=object()); check(bx == 2.0 and a._g_base_few == 2 and "only 2 sellers" in note and "busy" in note and "price is unknown" not in note, ("the base is priced, only the other way isn't checked", bx, note)); m.GD.lowest_ilvl = real
+(bx, px, note), n = ask_bases(0); check(a._g_base_few == 0, "ten sellers")
+(bx, px, note), n = ask_bases(0, lambda q: [(3, "some-new-orb", f"s{i}") for i in range(9)]); check(bx is None and note == "White Sapphire Ring (item level 75+): nine are listed, but at no price that can be read. Its price is unknown.".replace("nine", "9"), ("listed in an orb without a rate isn't nobody", bx, note))
 a._g_trade = c = web(0, bases); a._g_trade_bases(cls, base, ilvl, pool, None, need=75); a._g_trade_bases(cls, base, ilvl, pool, None, need=75); check(len(c.asked) == 2, ("a second click asks nothing again", len(c.asked)))
 # ---- Net worth: every unique by name, two questions each. Nobody sells it: unknown, never 0
 said = lambda w: " | ".join(str(c[1].get("text")) for c in w.config.call_args_list)
@@ -82,7 +84,17 @@ def worth(used, answer=sells, items=("Mageblood", "Lost Belt", "Headhunter")):
     a.nw_items, a.nw_uniques = [uni(x) for x in items], {}; a.trade_client = c = web(used, answer); a.nw_note.config.reset_mock(); a.nw_parts.config.reset_mock(); a._nw_price_uniques(); return c
 c = worth(0); check(a.nw_uniques == {"Mageblood": 2.0, "Lost Belt": None, "Headhunter": 5.0} and len(c.brake.at) == 5, ("two questions each, one when nobody sells it", a.nw_uniques, len(c.brake.at)))
 check(a.nw_snap["divine"] == 7.0 and a.nw_snap["priced"] == 2 and ("Lost Belt", 1, None, "unknown") in a.nw_snap["lines"], a.nw_snap)
-check("1 unique nobody sells: its value is unknown" in said(a.nw_parts) and "not priced yet" not in said(a.nw_parts).split(" | ")[-1] and any(x[1]["values"][2] == "unknown" for x in a.nw_tree.insert.call_args_list), said(a.nw_parts))
+check("1 unique without a price: its value is unknown" in said(a.nw_parts) and "not priced yet" not in said(a.nw_parts).split(" | ")[-1] and any(x[1]["values"][2] == "unknown" for x in a.nw_tree.insert.call_args_list), said(a.nw_parts))
+last_ = lambda w: str(w.config.call_args_list[-1][1].get("text")); check("Priced 2 of 3 uniques (average of the 5 cheapest copies). 1 has no price: unknown." in said(a.nw_note), said(a.nw_note))
+check("1 unique priced from fewer than 3 sellers: rough" in last_(a.nw_parts), ("Headhunter has two sellers", last_(a.nw_parts)))
+# nothing has a price: unknown, not 0, and no snapshot that looks like he lost it all
+import poe2_prices as PR
+snaps = lambda: len(PR.nw_history(m.DATA_DIR)); n = snaps(); a._nw_save(); check(snaps() == n + 1 and "Snapshot saved." in last_(a.nw_note), last_(a.nw_note))
+a._nw_clear(); a.nw_items = [uni("Mageblood"), uni("Headhunter")]; a._nw_refresh(); check(last_(a.nw_total) == "unknown" and "uniques unknown" in last_(a.nw_parts) and "2 uniques not priced yet" in last_(a.nw_parts), (last_(a.nw_total), last_(a.nw_parts)))
+a._nw_save(); check(snaps() == n + 1 and "Nothing has a price yet" in last_(a.nw_note), last_(a.nw_note))
+a.nw_uniques = {"Mageblood": 2.0}; a._nw_refresh(); a._nw_save(); check(snaps() == n + 2 and "without 1 unique that isn't priced yet" in last_(a.nw_note) and last_(a.nw_total) == "2.0 Div", (last_(a.nw_note), last_(a.nw_total)))
+c = worth(0, lambda q: [(5, "some-new-orb", f"s{i}") for i in range(9)], ["Mageblood"]); check(a.nw_uniques == {"Mageblood": None} and "nobody" not in said(a.nw_parts) + said(a.nw_note) and "Priced 0 of 1" in said(a.nw_note) and last_(a.nw_total) == "unknown", ("nine for sale in an orb without a rate", said(a.nw_note)))
+c = worth(0); was = a.vars["league"].get(); a.vars["league"].set("The next one"); a._nw_refresh(); check(a.nw_uniques == {} and last_(a.nw_total) == "unknown", ("prices of another league", a.nw_uniques)); a.vars["league"].set(was)
 c = worth(20); check(a.nw_uniques.get("Headhunter") == 5.0 and c.clock.t > 1300 and c.most == TR.AT_MOST, ("a long list leaves room for checking a price in between, and waits", c.clock.t))
 c = worth(18); quick = c.clock.t; c2 = web(18, sells); c2.prices({"query": {"name": "Mageblood"}}, "Test"); check(quick > 1300 and c2.clock.t < 1010, "a single price doesn't wait")
 def pressed(q): a._nw_price_uniques(); return sells(q)                           # he clicks Stop while the first one is asked

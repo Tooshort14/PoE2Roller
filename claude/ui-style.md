@@ -58,6 +58,8 @@ Start / Pause / Stop sit in one row, equal width, Start on the left. Button text
 - A number with a few places (Fast mode's speed): `Slider`, gold up to the knob, a dot for each place, arrow keys work, the wheel scrolls the page. What the
   place means stands above it on the right, what it leads to in a MUTED line under it.
 - A choice of two to four that stay visible (Upgrades: Damage / Both / Survivability): small labels side by side, 1 px BORDER, the chosen one `#3a2f1b` with gold text.
+- What stands behind a number: a little arrow `▸` / `▾` in ACCENT before the name (`_why_arrow`, `_why_show`). All start closed, a click opens a box under the row: `#171a20` with a
+  BORDER edge, small gold heads (NEW, CHANGED, GONE, YOUR NUMBERS), the same columns as the row, "–" where a stat changes nothing. A button inside a line: `Small.TButton`.
 - Boxes most players never need (Upgrades: own goals) stay behind one button in the card's corner; what they decide is visible without them.
 - Combobox drop-down list: FIELD bg, selection gold with dark text.
 - Checkbuttons / radiobuttons: 17 px indicator, FIELD when off, gold when on.

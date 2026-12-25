@@ -178,6 +178,27 @@ for found, free in (((None, None, "Couldn't check base prices on the trade site.
     txt = a._g_cost(a.g_routes["cheapest"])
     check(txt == ("At least 12.4 div" if free else "≈ 12.4 div"), (found, txt))
     check(("the least it takes" in last(a.g_status)) == free and "free" not in last(a.g_status), last(a.g_status))
+# another base was priced before: its price doesn't stay in the box, and never his own one goes
+a._g_trade_bases = lambda *x, **k: (90.0, None, ""); V["g_base_price"].set(""); a._g_find(); check((V["g_base_price"].get(), V["g_base_auto"].get()) == ("90", "90"), V["g_base_price"].get())
+a._g_trade_bases = lambda *x, **k: (None, None, "Trade site busy: what a white Fanatic Bow costs is unknown."); a._g_find(); check((V["g_base_price"].get(), V["g_base_auto"].get()) == ("", "") and a.g_routes["base_unknown"], ("the last base's price", V["g_base_price"].get()))
+V["g_base_price"].set("7"); a._g_find(); check(V["g_base_price"].get() == "7" and not a.g_routes["base_unknown"], "a price he typed is his")
+said_, plain_ = [], m.tk.Label
+m.tk.Label = lambda *x, **k: (said_.append(str(k.get("text"))), plain_(*x, **k))[1]
+_guide, _list = GD.guide, GD.shopping_list
+GD.shopping_list = lambda res: []
+GD.guide = lambda *x, **k: [{"id": "a", "n": 1, "title": "Step", "lines": [], "uses": {GD.BASE: 20.0, "Chaos Orb": 10.0}}, {"id": "b", "n": 2, "title": "Step", "lines": [], "uses": {GD.BASE: 20.0}}, {"id": "c", "n": 3, "title": "Step", "lines": [], "uses": {"Omen of Light": 1.0, "Chaos Orb": 10.0}},
+                            {"id": "d", "n": 4, "title": "Step", "lines": [], "uses": {"Chaos Orb": 10.0}}]
+def steps(**k): said_.clear(); a.g_routes = dict({"cheapest": route(12.4), "base": "Fanatic Bow", "ilvl": 80, "base_unknown": False, "base_div": 0.02}, **k); a._g_show_steps(a.g_routes["cheapest"]); return [x for x in said_ if x.startswith("≈ ") and "\n" in x]
+got = steps(base_unknown=True, base_div=0.0); check([x.split("\n")[-1] for x in got] == ["at least " + a._g_money(.4)[2:], "no price", "at least " + a._g_money(.4)[2:], a._g_money(.4)], ("what each step costs, with a base and an omen without a price", got))
+got = steps(); check([x.split("\n")[-1] for x in got] == [a._g_money(.8), a._g_money(.4), "at least " + a._g_money(.4)[2:], a._g_money(.4)], ("the price the routes were worked out with, not what stands in the box", got))
+part_, low_ = route(5.0), route(6.0); more = {"part": part_, "part_div": 0.05, "part_label": "T1 speed", "lowil": low_, "lowil_info": (60, 0.01 / a._g_ex_to_div(1), [])}
+def base_of(res, **k): return a._g_base_div(dict(a.g_routes, **more, **k), res)
+steps(); check([round(base_of(x), 6) for x in (a.g_routes["cheapest"], part_, low_)] == [0.02, 0.05, 0.01] and base_of(a.g_routes["cheapest"], base_unknown=True) is None and base_of(part_, base_unknown=True) == 0.05, "every route with the price of its own kind of base")
+helper = NS(app=a, _tell=lambda *x, **k: None, _show=lambda *x, **k: None)
+for more_, res_, spent, gap in (({}, "cheapest", 0.02, False), (more, "part", 0.05, False), ({"base_unknown": True}, "cheapest", 0.0, True), ({"own": True}, "cheapest", 0.0, False)):
+    a.g_routes = dict({"cheapest": route(12.4), "base": "Fanatic Bow", "ilvl": 80, "base_unknown": False, "base_div": 0.02}, **more_); a.g_routes[res_].policy = None
+    m.GuideHelper.set_route(helper, a.g_routes[res_]); check(abs(helper.luck.spent - spent) < 1e-9 and bool(helper.luck.unknown) == gap, ("the luck card begins with what this base cost, and a base without a price is said", res_, more_.keys(), helper.luck.spent, helper.luck.unknown))
+m.tk.Label, GD.guide, GD.shopping_list = plain_, _guide, _list
 GD.best_routes, GD.essence_routes, m.threading.Thread, a._g_trade_bases = _find, _ess, _thread, _bases
 a.g_routes = {"cheapest": route(3.0, ["Omen of Light"])}
 check(a._g_cost(a.g_routes["cheapest"]) == "At least 3.0 div", a._g_cost(a.g_routes["cheapest"]))

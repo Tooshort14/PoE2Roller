@@ -204,14 +204,14 @@ def finishes(counts, n_listings, room, groups_taken=()):
     return out
 
 
-def verdict(cost, bad, sell, sellers, unknown=(), own=False):
+def verdict(cost, bad, sell, sellers, unknown=(), own=False, listed=False):
     """("worth"/"gamble"/"no"/"unknown", reason). cost and bad: one finished item's average and unlucky (9 in 10 cost
     less) cost, in Divine Orbs; bad None = too swingy to bound. sell: what the finished item sells for (average of the
     cheapest sellers); sellers: how many. unknown: what has no price. own: the costs include what your item sells for now (instead of crafting
-    you could sell it). Never guesses: a missing number is unknown."""
+    you could sell it). listed: finished ones are for sale, also when none has a price that can be read. Never guesses: a missing number is unknown."""
     if sell is None or sellers < MIN_SELLERS:
         return "unknown", (f"only {sellers} seller{'s' if sellers != 1 else ''} of a finished one: not a market price"
-                           if sell is not None else "nobody sells a finished one")
+                           if sell is not None else "the finished ones for sale have no price that can be read" if listed else "nobody sells a finished one")
     if cost is None or cost == float("inf"):
         return "unknown", "no way to finish it was found"
     if unknown:
@@ -230,8 +230,9 @@ def verdict(cost, bad, sell, sellers, unknown=(), own=False):
 
 
 def finish_order(f):
-    """Sort key, the one to show first: worth it before a gamble before not worth it before unknown, then by what is left over."""
-    return ("worth", "gamble", "no", "unknown").index(f["verdict"][0]), (f.get("cost") or 0) - (f.get("sell") or 0)
+    """Sort key, the one to show first: worth it before a gamble before unknown before not worth it (when one way doesn't pay, the unknown one still can),
+    then by what is left over."""
+    return ("worth", "gamble", "unknown", "no").index(f["verdict"][0]), (f.get("cost") or 0) - (f.get("sell") or 0)
 
 
 VERDICT_TEXT = {"worth": "Worth crafting", "gamble": "A gamble", "no": "Not worth it", "unknown": "Unknown"}
