@@ -77,7 +77,8 @@ hot = dict(now, FireResist=82, FireResistTotal=100); cold = dict(bare, FireResis
 check(U.needs(hot, cold, {"Fire": 82}) == dict(U.needs(hot, cold), MaxFire=3) and "Fire" in U.needs(hot, dict(cold, FireResistTotal=70), {"Fire": 82}), ("3% of the maximum come from it", U.needs(hot, cold, {"Fire": 82})))
 check(U.needs(hot, cold)["MaxFire"] == 3 and U.needs(hot, dict(cold, FireResistTotal=70))["Fire"] == 12 and "MaxFire" not in U.needs(hot, cold, {"Fire": 79}) and U.needs(hot, dict(cold, FireResistTotal=70), {"Fire": 75})["Fire"] == 5,
       ("a maximum above 75% that comes from this item is kept, until he asks for less", U.needs(hot, cold), U.needs(hot, cold, {"Fire": 79})))
-check("Your maximum Fire Resistance is 82%, and 3% of it comes from this item. If you don't need that much, set your own goal to 79." == U.why("MaxFire", 3, hot, cold), U.why("MaxFire", 3, hot, cold))
+check("Your Fire Resistance is 82%, and without this item it couldn't be more than 79%. If that's enough for you, set your own goal to 79." == U.why("MaxFire", 3, hot, cold), U.why("MaxFire", 3, hot, cold))
+near = dict(hot, FireResist=80, MissingFireResist=2, FireResistTotal=80); check(U.needs(near, cold)["MaxFire"] == 1 and "is 80%, and without this item it couldn't be more than 79%" in U.why("MaxFire", 1, near, cold) and "MaxFire" not in U.needs(near, cold, {"Fire": 79}), ("below his maximum", U.why("MaxFire", 1, near, cold)))
 check([U.need_words(k, n) for k, n in (("Str", 6), ("Cold", 16), ("Spirit", 25), ("Speed", 30), ("MaxFire", 3))] == ["6 Strength", "16% Cold Resistance", "25 Spirit", "30% Movement Speed", "3% maximum Fire Resistance"], "words")
 check(U.why("Str", 6, now, bare) == "Your gear and gems need 163 Strength. You have exactly 163, and 6 of it comes from this item.", U.why("Str", 6, now, bare))
 check(U.why("Cold", 16, now, bare) == "You have 86% Cold Resistance altogether for the 76% that count, and 26% comes from this item.", U.why("Cold", 16, now, bare))
@@ -111,7 +112,7 @@ room = {"prefix": 3, "suffix": 3}
 got, left, cant = U.cover({"Str": 6, "Cold": 16}, ring, X.names, 82, room)
 check([s.text for s in got] == ["+(9-12) to Strength", "+(16-20)% to Cold Resistance"] and not left, ([s.text for s in got], left))
 got, left, cant = U.cover({"Str": 6, "Fire": 10, "Cold": 12, "Lightning": 8}, ring, X.names, 82, room)
-check([s.name for s in got] == ["all Elemental Resistances", "Strength"] and got[0].low >= 12 and not left, ("one line for three resistances when they don't all fit", [s.text for s in got], left))
+check([s.name for s in got] == ["Strength", "all Elemental Resistances"] and got[1].low >= 12 and not left, ("one line for three resistances when they don't all fit", [s.text for s in got], left))
 got, left, cant = U.cover({"Str": 6, "Fire": 40, "Cold": 40, "Lightning": 40, "Speed": 25}, ring, X.names, 82, room)
 check(len(got) == 3 and left == ["40% Lightning Resistance", "25% Movement Speed"], ("what a ring can't hold", left))
 # a line he wants to keep that is needed as well: on the new item once, and what it brings isn't asked for again
@@ -126,9 +127,20 @@ check(least(got) == [("all Elemental Resistances", 15), ("Fire Resistance", 20)]
 got, left, cant = U.cover({"Lightning": 25}, ring, X.names, 82, room, ["+60% to Lightning Resistance"]); check(least(got) == [("Lightning Resistance", 25)] and left == ["+60% to Lightning Resistance"] and not cant, ("a line no new one can have, but what the build needs of it", least(got), left))
 got, left, cant = U.cover({"Fire": 30, "Cold": 30, "Lightning": 30}, ring, X.names, 82, room, ["+33% to Lightning Resistance", "+10 to Strength"])
 check(sorted(least(got)) == [("Cold Resistance", 30), ("Fire Resistance", 30), ("Lightning Resistance", 33)] and left == ["+10 to Strength"], ("three suffixes, all of them used", least(got), left))
+kept = lambda l, one=ring: U.cover({}, one, X.names, 82, room, [l])
+got, left, cant = kept("Adds 14 to 30 Fire damage to Attacks"); check(not left and got[0].text == "Adds (13-19) to (27-32) Fire damage to Attacks" and got[0].at_least == "at least adds 14 to 30 Fire damage to Attacks" and got[0].tight and got[0].value >= 22, ("a line of two numbers: the tier it has", got[0].text if got else None, left))
+got, left, cant = kept("+33% to Lightning Resistance"); check(got[0].text == "+(31-35)% to Lightning Resistance" and got[0].tight and got[0].value == 33 and got[0].at_least == "at least +33% to Lightning Resistance", ("the tier he has", got[0].text, got[0].lines, got[0].at_least))
+got, left, cant = kept("+31% to Lightning Resistance"); check(got[0].text == "+(31-35)% to Lightning Resistance" and not got[0].tight, ("every roll of that tier is as good", got[0].text))
+got, left, cant = U.cover({"Lightning": 33}, ring, X.names, 82, room); check(got[0].low >= 33 and not got[0].tight, ("what the build needs: a tier whose every roll is enough", got[0].text))
+got, left, cant = U.cover({"Int": 10, "Fire": 42, "Cold": 12, "Lightning": 12}, ring, X.names, 82, room)
+check(sorted(least(got)) == [("Fire Resistance", 30), ("Intelligence", 10), ("all Elemental Resistances", 12)] and not left and not cant, ("a ring like his own has it all", least(got), left))
+got, left, cant = U.cover({"Fire": 58, "Int": 5}, ring, X.names, 82, room); check(sorted(least(got)) == [("Fire Resistance", 45), ("Intelligence", 5), ("all Elemental Resistances", 13)] and not left, ("more than one line can have: two lines", least(got), left))
+got, left, cant = U.cover({"Fire": 70}, ring, X.names, 82, room); check(left and cant == {"Fire"}, ("more than two can have", least(got), left))
+got, left, cant = U.cover({"Int": 10, "Str": 25, "Fire": 42, "Cold": 12, "Lightning": 30}, ring, X.names, 82, room); check(len(got) == 3 and len(left) == len(cant) == 2, ("too much for any ring: as little as possible is missing", least(got), left))
 # the best tier goes from 41 to 45: 44 is possible, and the item to go for has that much
 got, left, cant = U.cover({"Fire": 44, "Str": 5}, ring, X.names, 82, room); check(got[0].floor == 1 and got[0].value == 44 and got[0].least == 44 and not left, ("a good roll of the best tier", got[0].text, got[0].lines, left))
-got, left, cant = U.cover({"Fire": 46}, ring, X.names, 82, room); check(left == ["46% Fire Resistance"] and cant == {"Fire"} and not got, ("more than any roll", left, cant))
+gloves = P.data["Gloves"]["Massive Mitts"]
+got, left, cant = U.cover({"Fire": 46}, gloves, X.names, 82, room); check(left == ["46% Fire Resistance"] and cant == {"Fire"} and not got, ("more than any roll, and gloves have no line for all three", left, cant))
 amulet = P.data["Amulets"]["Amber Amulet"]
 got, left, cant = U.cover({"Fire": 12, "Cold": 12, "Str": 6, "Spirit": 30}, amulet, X.names, 82, room); check(sorted(least(got)) == [("Cold Resistance", 12), ("Fire Resistance", 12), ("Spirit", 30), ("Strength", 6)] and not left, ("Spirit is a prefix: everything fits as it is", least(got), left))
 got, left, cant = U.cover({"Fire": 40, "Cold": 40, "Str": 6, "Int": 9}, amulet, X.names, 82, room); check(sorted(least(got)) == [("Cold Resistance", 40), ("Fire Resistance", 40), ("all Attributes", 9)] and not left, ("one line for two attributes", least(got), left))
@@ -205,13 +217,15 @@ class Shop:
 def look(have, simple=0, lean=0, top=6):
     shop = Shop(have, simple); got = U.offers(shop, "x", lambda enough, lean: {"enough": enough, "lean": lean} if enough <= top else None, lean)
     ids = [x["id"] for x in got["found"]]; check(len(ids) == len(set(ids)) <= 20, ("each once", ids))
-    return [q["enough"] for q in shop.asked], [sum(i.startswith(f"{n}-") for i in ids) for n in range(6, 0, -1)], got["lean"], got["total"], got["enough"]
-check(look({3: 30}) == ([3], [0, 0, 0, 20, 0, 0], 0, 30, 3), look({3: 30}))
-check(look({3: 900, 4: 30}) == ([3, 4], [0, 0, 20, 0, 0, 0], 0, 930, 4) and look({3: 900, 4: 200, 5: 6, 6: 1}) == ([3, 4, 5], [1, 6, 13, 0, 0, 0], 0, 1107, 5), ("many: those with more of the good stats", look({3: 900, 4: 200, 5: 6, 6: 1})))
-check(look({3: 900, 4: 4}) == ([3, 4], [0, 0, 4, 16, 0, 0], 0, 904, 4) and look({3: 900}) == ([3, 4], [0, 0, 0, 20, 0, 0], 0, 900, 3) and look({3: 900}, top=3) == ([3], [0, 0, 0, 20, 0, 0], 0, 900, 3), ("the rest with one less", look({3: 900, 4: 4})))
-check(look({3: 4, 2: 90}) == ([3, 2], [0, 0, 0, 4, 16, 0], 0, 94, 3) and look({2: 2, 1: 7}) == ([3, 2, 1], [0, 0, 0, 0, 2, 7], 0, 9, 2) and look({}) == ([3, 2, 1], [0] * 6, 0, 0, 0), ("few: also with fewer", look({3: 4, 2: 90}), look({2: 2, 1: 7}), look({})))
-check(look({2: 90}, top=2) == ([2], [0, 0, 0, 0, 20, 0], 0, 90, 2) and look({1: 9}, top=1) == ([1], [0, 0, 0, 0, 0, 9], 0, 9, 1) and look({}, top=0) == ([], [0] * 6, 0, 0, 0), "fewer good stats than three")
-check(look({3: 30}, simple=1) == ([3, 3], [0, 0, 0, 20, 0, 0], 1, 30, 3) and look({3: 30}, simple=2, lean=1) == ([3, 3], [0, 0, 0, 20, 0, 0], 2, 30, 3), ("too complex: asked again in a simpler way, and it says which way worked", look({3: 30}, simple=1)))
+    return [q["enough"] for q in shop.asked], [sum(i.startswith(f"{n}-") for i in ids) for n in range(6, 0, -1)], got["total"], (got["enough"], got["least"], got["by"], got["lean"])
+check(look({3: 30, 5: 10}) == ([3, 4], [0, 10, 0, 10, 0, 0], 40, (4, 3, "price", 0)), ("the ones with more of the stats, too, when there are more than it can try", look({3: 30, 5: 10})))
+check(look({3: 900, 4: 30, 5: 10}) == ([3, 4, 5], [0, 10, 10, 0, 0, 0], 940, (5, 3, "price", 0)), look({3: 900, 4: 30, 5: 10}))
+check(look({3: 900, 4: 200, 5: 6, 6: 1}) == ([3, 4, 5], [1, 6, 13, 0, 0, 0], 1107, (5, 3, "price", 0)), ("many: those with more of the good stats", look({3: 900, 4: 200, 5: 6, 6: 1})))
+check(look({3: 900, 4: 4}) == ([3, 4], [0, 0, 4, 16, 0, 0], 904, (4, 3, "price", 0)) and look({3: 900}) == ([3, 4], [0, 0, 0, 20, 0, 0], 900, (3, 3, "price", 0)) and look({3: 900}, top=3) == ([3], [0, 0, 0, 20, 0, 0], 900, (3, 3, "price", 0)), ("the rest with one less", look({3: 900, 4: 4})))
+check(look({3: 14, 2: 500}) == ([3, 2], [0, 0, 0, 14, 6, 0], 514, (3, 2, "rolls", 0)) and look({3: 4, 2: 90}) == ([3, 2], [0, 0, 0, 4, 16, 0], 94, (3, 2, "rolls", 0)), ("few: also with two, those with the best rolls first", look({3: 14, 2: 500})))
+check(look({2: 2, 1: 7}) == ([3, 2, 1], [0, 0, 0, 0, 2, 7], 9, (2, 1, "rolls", 0)) and look({3: 20}) == ([3], [0, 0, 0, 20, 0, 0], 20, (3, 3, "price", 0)) and look({}) == ([3, 2, 1], [0] * 6, 0, (0, 1, "price", 0)), (look({2: 2, 1: 7}), look({3: 20}), look({})))
+check(look({2: 90}, top=2) == ([2], [0, 0, 0, 0, 20, 0], 90, (2, 2, "rolls", 0)) and look({1: 9}, top=1) == ([1], [0, 0, 0, 0, 0, 9], 9, (1, 1, "rolls", 0)) and look({}, top=0) == ([], [0] * 6, 0, (0, 0, "price", 0)), "fewer good stats than three")
+check(look({3: 20}, simple=1) == ([3, 3], [0, 0, 0, 20, 0, 0], 20, (3, 3, "price", 1)) and look({3: 20}, simple=2, lean=1) == ([3, 3], [0, 0, 0, 20, 0, 0], 20, (3, 3, "price", 2)), ("too complex: asked again in a simpler way, and it says which way worked", look({3: 20}, simple=1)))
 try: look({3: 50}, simple=3); check(False, "no error")
 except TR.TooComplex: check(True, "")
 shop = Shop({3: 900, 4: 200, 5: 6}); U.offers(shop, "x", lambda enough, lean: {"enough": enough, "lean": lean}); check(shop.got == [("q5", 6), ("q4", 10), ("q4", 4)], ("ten at a time, each from its own search", shop.got))
@@ -325,6 +339,8 @@ check(U.spare_passives(now, S_["slots"]["Ring 1"]["bare"], R["needs"], S_["passi
 was = dict(now, ReqInt=140); f = U.fix(ask, "Ring 1", out[2]["raw"], was, dict(out[2]["new"], ReqInt=140), spare); check(f and f["n"] == 1, ("he was 3 short before: one passive is enough to be no worse off", f and f["n"]))
 f = U.fix(ask, "Ring 1", out[2]["raw"], now, out[2]["new"], spare); check(f and (f["n"], f["from"], f["to"]) == (2, "Dex", "Int") and EN.warnings(now, f["new"]) == [] and f["new"]["Dex"] < now["Dex"], f and (f["n"], f["from"], f["to"]))
 check(ask("slots", {})["now"] == S_["now"], "the passives are as before afterwards")
+F_ = [dict(out[2], fix=f, score=9)]; again = U.fixed_again(F_, now, {}, "damage")
+check([round(x["score"], 6) for x in again] == [round(U.valuer(now, {}, "damage")(f["new"]) - U.valuer(now, {}, "damage")(now), 6)] and U.fixed_again(F_, now, {"Dex": round(now["Dex"])}) == [] and U.fixed_again(F_, now, {}, locks=["+99 to Spirit"]) == [], ("still there after another wish, gone when it doesn't fit any more", again))
 check(U.fix(ask, "Ring 1", out[0]["raw"], now, out[0]["new"], spare) is None and U.fix(ask, "Ring 1", out[2]["raw"], now, out[2]["new"], {}) is None, "nothing to fix, or no way to")
 none = U.rate(ask, "Ring 1", [U.listing(sale(mods("+5 to maximum Life", name="Bad Loop")), div)], now, {})[0]; check(U.fix(ask, "Ring 1", none["raw"], now, none["new"], spare) is None, "resistances are missing, too: passives don't help")
 # he got it
@@ -346,7 +362,8 @@ for place, x in (("Amulet", it("Mind Charm", "Amber Amulet", "+124 to Intelligen
                  ("Weapon 2", it("Old Wall", "Leather Buckler", "+3% to Maximum Fire Resistance", "+20% to Fire Resistance"))): smith = U.wear(smith, place, x)
 r = ask("load", {"xml": smith}); hot = r["now"]; check([round(hot[k + "Resist"]) for k in U.ELEMENTS] == [78, 70, 78], [hot[k + "Resist"] for k in U.ELEMENTS])
 J = dict(job, worn=r["slots"], guide={}, now=hot); S_ = {x["slot"]: x for x in U.plan(ask, J)}
-check(S_["Weapon 2"]["needs"] == {"MaxFire": 3, "Fire": 20} and S_["Ring 1"]["needs"] == {"Fire": 40}, ("one line of fire brings all three", S_["Weapon 2"]["needs"], S_["Ring 1"]["needs"]))
+check(S_["Weapon 2"]["needs"] == {"MaxFire": 3, "Fire": 18} and S_["Ring 1"]["needs"] == {"Fire": 38} and S_["Ring 1"]["along"] and S_["Weapon 2"]["along"], ("one line of fire brings all three", S_["Weapon 2"]["needs"], S_["Ring 1"]["needs"]))
+check([(x.name, x.least) for x in S_["Weapon 2"]["keep"]] == [("Maximum Fire Resistance", 3), ("Fire Resistance", 20)] and "40% comes from this item" in S_["Ring 1"]["why"][0][2] and not by["Ring 1"]["along"], ("a little more of it on the new one", [(x.name, x.least) for x in S_["Weapon 2"]["keep"]], S_["Ring 1"]["why"]))
 check(len(U.needs(hot, ask("slots", {})["slots"]["Weapon 2"]["bare"])) > 2 and [w[0] for w in S_["Weapon 2"]["why"]] == ["MaxFire", "Fire"] and S_["Weapon 2"]["bad"] == [] and S_["Weapon 2"]["cant"] == set(), S_["Weapon 2"]["why"])
 low = {x["slot"]: x for x in U.plan(ask, dict(J, goals={k: 75 for k in U.ELEMENTS}))}; check("MaxFire" not in low["Weapon 2"]["needs"] and low["Weapon 2"]["score"] >= S_["Weapon 2"]["score"], ("75% is enough for him", low["Weapon 2"]["needs"]))
 wall = it("New Wall", "Leather Buckler", "+99 to maximum Life", "+25% to Fire Resistance"); lost = U.rate(ask, "Weapon 2", [{"text": wall}], hot, {})[0]
@@ -354,6 +371,19 @@ check(lost["bad"][0] == "Your fire resistance falls from 78% to 75%: its maximum
 check(U.rate(ask, "Weapon 2", [{"text": wall + "\n+3% to Maximum Fire Resistance"}], hot, {})[0]["bad"] == [], "and one with it")
 kept = {x["slot"]: x for x in U.plan(ask, dict(J, keep={"Weapon 2": ["+3% to Maximum Fire Resistance"], "Ring 1": ["+40% to Fire Resistance"]}))}
 check([(s.name, s.least) for s in kept["Weapon 2"]["keep"]] == [("Maximum Fire Resistance", 3), ("Fire Resistance", 20)] and [(s.name, s.least) for s in kept["Ring 1"]["keep"]] == [("Fire Resistance", 40)] and not kept["Ring 1"]["left"], ("needed, and kept by him as well: once", [(s.name, s.least) for s in kept["Ring 1"]["keep"]]))
+# a line can count more than once: Kalandra's Touch copies the other ring, and some have increased Strength
+twin = NEW.replace("</ConfigSet>", '<CustomModifierBlock title="Mine" enabled="true">20% increased Strength</CustomModifierBlock></ConfigSet>', 1)
+for place, x in (("Amulet", it("Mind Charm", "Amber Amulet", "+124 to Intelligence", "+100% to Fire Resistance", "+80% to Cold Resistance", "+90% to Lightning Resistance")), ("Ring 1", it("Old Loop", "Iron Ring", "+20 to Strength", "+30% to Fire Resistance", "+20% to Cold Resistance")),
+                 ("Ring 2", "Rarity: UNIQUE\nKalandra's Touch\nRing\nImplicits: 0\nReflects opposite Ring")): twin = U.wear(twin, place, x)
+r = ask("load", {"xml": twin}); two = r["now"]; J2 = dict(job, worn=r["slots"], guide={}, now=two, goals={"Str": round(two["Str"])}); T = {x["slot"]: x for x in U.plan(ask, J2)}; R2 = T["Ring 1"]
+raw = U.needs(two, ask("slots", {})["slots"]["Ring 1"]["bare"], J2["goals"])
+check(raw["Fire"] == 2 * R2["needs"]["Fire"] or raw["Fire"] == 2 * R2["needs"]["Fire"] - 1, ("half of it on the ring is enough", raw, R2["needs"])); check(raw["Str"] == 48 and R2["needs"]["Str"] == 20, (raw, R2["needs"]))
+check(R2["left"] == [] and R2["bad"] == [] and "Each point of it on the item counts 2 times on your build." in " ".join(w[2] for w in R2["why"]) and "counts 2.4 times" in " ".join(w[2] for w in R2["why"]), (R2["needs"], R2["left"], R2["bad"], R2["why"]))
+same = U.rate(ask, "Ring 1", [{"text": it("New Loop", "Iron Ring", *[U.NEED_TEXT[k].format(n) for k, n in R2["needs"].items()])}], two, J2["goals"])[0]; check(same["bad"] == [], ("exactly that much is enough", R2["needs"], same["bad"]))
+same = U.rate(ask, "Ring 1", [{"text": it("New Loop", "Iron Ring", *[U.NEED_TEXT[k].format(n - 1) for k, n in R2["needs"].items()])}], two, J2["goals"])[0]; check(len(same["bad"]) == len(R2["needs"]), ("and one less isn't", R2["needs"], same["bad"]))
+check(all(w[2].count("counts") == 0 or "that count" in w[2] for w in R["why"]) and "times on your build" not in str(by["Boots"]["why"]), "not a word about it when a point is a point")
+near = twin.replace("20% increased Strength", "10% increased Strength"); near = U.wear(U.wear(near, "Ring 1", it("Old Loop", "Iron Ring", "+6 to Strength")), "Ring 2", it("Plain Loop", "Iron Ring", "+5 to maximum Life")); r = ask("load", {"xml": near}); n_ = r["now"]
+R3 = {x["slot"]: x for x in U.plan(ask, dict(J2, worn=r["slots"], now=n_, goals={"Str": round(n_["Str"])}))}["Ring 1"]; check(R3["needs"]["Str"] in (6, 7) and ("times on your build" in str(R3["why"])) == (U.needs(n_, R3["bare"], {"Str": round(n_["Str"])})["Str"] != R3["needs"]["Str"]), ("only when it changes the amount", R3["needs"], R3["why"]))
 ask("load", {"xml": own})
 r = ask("raise", {"kind": "Fire"}); check(any(x["name"] == "Soul Core of Puhuarte" for x in r["sockets"]) and all(not x["line"].startswith("-") for x in r["sockets"] + r["passives"]) and ask("raise", {"kind": "Chaos"})["sockets"] == [], r)
 

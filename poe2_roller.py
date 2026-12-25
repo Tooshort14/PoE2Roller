@@ -458,6 +458,7 @@ DEFAULTS = {
     "league_manual": False,          # True once the user picks a league; otherwise follow poe.ninja's current one
     "orb_prices": "{}",              # poe.ninja prices in Divine Orbs, by lowercase currency name (JSON)
     "prices_when": "",               # when these prices were fetched (time.time())
+    "prices_league": "",             # and for which league
     "price_times": "{}",             # prices with a time of their own (JSON): a rate the player typed in, and orbs that the
                                      # last fetch didn't have
     # Transmute & Augment
@@ -3950,7 +3951,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.up_all, self.up_guide, self.up_rows, self.up_sel, self.up_found, self.up_crafts = None, None, {}, None, {}, {}
         self.up_trading, self.up_lean = False, 0                                        # how simple the searches have to be for the site
         self.up_craft_run = 0                                                          # which price of a craft is being worked out
-        self.up_raise, self.up_tries = {}, 0
+        self.up_raise, self.up_tries, self.up_ages = {}, 0, ["", ""]
         two = tk.Frame(root, bg=BG)
         two.grid(row=1, column=0, sticky="ew", pady=(0, 12))
         for i in range(2):
@@ -4209,18 +4210,27 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     self.up_tries = 0 if self._up_open(path, quiet=self.up_tries < 5) else self.up_tries + 1
                 elif self._up_is_open():
                     self._up_show_builds()                         # "saved 2 minutes ago"
-            self._up_same_league()
+            self._up_still_true()
         except Exception as e:
             log_error("watching the build file", type(e), e, e.__traceback__)
         self.after(3000, self._up_watch)
 
-    def _up_same_league(self):
-        """Items and prices from the league he played before don't count any more."""
+    def _up_old(self, x):
+        """What to say about the prices in a result (the items found, a craft): "prices 12 days old", "" within a day."""
+        return "" if "priced" not in x else f"prices from {x['other']}" if x["other"] else self._age_words(x["priced"])
+
+    def _up_ages(self):
+        """That for the results that are shown."""
+        one = self.up_crafts.get(self.up_sel) or {}
+        return [self._up_old(x or {}) for x in (self.up_found.get((self.up_sel, self.up_found.get(self.up_sel))), (one.get("res") or {}).get(one.get("n")))]
+
+    def _up_still_true(self):
+        """Items and prices from the league he played before don't count any more, and prices get older while the app is open."""
         league, old = self.vars["league"].get(), False
         for box in (self.up_found, self.up_crafts):
             for key in [k for k, x in box.items() if isinstance(x, dict) and x.get("at", league) != league]:
                 old = bool(box.pop(key))
-        if old:
+        if old or self.up_ages != self._up_ages():
             self._up_show_slot()
 
     def _up_show_builds(self):
@@ -4317,8 +4327,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         for key, out in list(self.up_found.items()):
             if isinstance(key, tuple) and out.get("rows"):
                 row = self.up_rows.get(key[0]) or {"needs": {}}
-                self.up_found[key] = dict(out, fixed=[], rows=UG.rate_again(out["rows"], self.up_all["now"], goals, weight, self._up_json("up_keep", {}).get(key[0], []),
-                                                                            row["needs"].get("Speed") or 0))
+                same = (self.up_all["now"], goals, weight, self._up_json("up_keep", {}).get(key[0], []), row["needs"].get("Speed") or 0)
+                self.up_found[key] = dict(out, fixed=UG.fixed_again(out["fixed"], *same), rows=UG.rate_again(out["rows"], *same))
 
     def _up_again(self):
         self._save_config(quiet=True)
@@ -4752,7 +4762,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             f, names = row["fix"], dict(UG.ATTRIBUTES)
             para(f"A new one can't have {', '.join(row['left'])}. Switch {f['n']} attribute passive{'s' if f['n'] != 1 else ''} from {names[f['from']]} to {names[f['to']]} for it, for some Gold. "
                  "That's counted here.", ORANGE)
-        elif row["left"]:
+        elif row["along"] and row["needs"]:
+            para("Fire counts for cold and lightning, too, on your build: no line for those is asked for.")
+        if row["left"] and not row.get("fix"):
             para("A new one can't hold everything your build needs from this place: " + ", ".join(row["left"]) + " has to come from somewhere else. Hard to replace.", ORANGE)
         if worn and worn.get("passive") and row["cls"] == "Amulets" and not row["same"]:
             para(f"Counted with your anointed passive, {', '.join(x.replace('Allocates ', '') for x in worn['passive'])}. A new amulet has to be anointed for it again: that costs extra.")
@@ -4784,8 +4796,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._up_show_craft()
 
     def _up_prices(self, wanted):
-        """In a thread: (league, Chaos per Divine, Exalted per Chaos, {orb: Divine Orbs}, their _price_stamp), from poe.ninja when the saved ones are more than an
-        hour old. It doesn't answer: the ones every other page uses. There are none at all: ValueError, the rates the app came with aren't prices."""
+        """In a thread: (league, Chaos per Divine, Exalted per Chaos, {orb: Divine Orbs}, their _price_stamp, another league they are from or ""), from poe.ninja when
+        the saved ones are more than an hour old. It doesn't answer: the ones every other page uses. There are none at all: ValueError, the rates the app came
+        with aren't prices."""
         league = self._league_now()
         try:
             self.book.refresh(league)
@@ -4796,16 +4809,16 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         def take():
             self._sync_prices()
             typed = self._price_times()
-            box.append((self._prices_when() > 0 or bool(self._g_prices()) or all(k in typed for k in RATES), *self._rates(), dict(self._g_prices()), self._price_stamp()))
+            box.append((self._prices_when() > 0 or bool(self._g_prices()) or all(k in typed for k in RATES), *self._rates(), dict(self._g_prices()), self._price_stamp(), self.vars["prices_league"].get()))
             ev.set()
         self.q.put(("engine", take))
         while not ev.wait(0.3):
             if not wanted():
                 raise UG.Stopped
-        known, cpd, epc, prices, stamp = box[0]
+        known, cpd, epc, prices, stamp, was = box[0]
         if not (known and cpd and epc):
             raise ValueError("there are no prices yet and poe.ninja doesn't answer: try again later, or click Load prices on the Craft planner")
-        return league, cpd, epc, prices, stamp
+        return league, cpd, epc, prices, stamp, was if was != league else ""
 
     # ---- for sale
     def _up_find(self, kind="rare"):
@@ -4833,10 +4846,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         post = lambda fn: self.q.put(("engine", fn))
 
         def work():
-            out = {"rows": [], "total": 0, "tried": 0, "budget": budget, "kind": kind, "error": "", "url": "", "fixed": []}
+            out = {"rows": [], "total": 0, "tried": 0, "least": 1, "by": "price", "budget": budget, "kind": kind, "error": "", "url": "", "fixed": [], "other": ""}
             try:
                 index, client = self._market()
-                league, cpd, epc, prices, _stamp = self._up_prices(lambda: seq == self.up_seq)
+                league, cpd, epc, prices, _stamp, out["other"] = self._up_prices(lambda: seq == self.up_seq)
                 out["league"], most = league, budget * cpd * epc
 
                 def to_div(p):
@@ -4854,7 +4867,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     if q is None or not any(make(1, x) for x in (0, 1, 2)):
                         raise ValueError("there is no stat here that the trade site can look for")
                     r = UG.offers(client, league, make, self.up_lean)
-                    out["total"], got, self.up_lean = r["total"], r["found"], r["lean"]
+                    out.update(total=r["total"], least=r["least"], by=r["by"])
+                    got, self.up_lean = r["found"], r["lean"]
                     q2 = next((q_ for n in (r["enough"] or 2, 1) for q_ in [make(n, self.up_lean, leave_out=set(spare))] if q_), None) if spare else None
                 out["url"] = TR.search_url(q, league)
                 found = tried(got)
@@ -4899,7 +4913,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if out is None:
                 self.up_found.pop(key, None)
             else:
-                out.update(at=self.vars["league"].get(), when=time.strftime("%H:%M"), old=self._price_note())
+                out.update(at=self.vars["league"].get(), when=time.strftime("%H:%M"), priced=self._price_age())
                 self.up_found[key] = out
                 self.up_found[key[0]] = key[1]                       # which of the two searches is shown
         elif (self.up_found.get(key) or {}).get("busy"):             # he changed something meanwhile
@@ -4907,7 +4921,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._up_show_slot()
 
     def _up_show_found(self):
-        slot, box = self.up_sel, self.up_sale_box
+        slot, box, self.up_ages = self.up_sel, self.up_sale_box, self._up_ages()
         for w in box.winfo_children():
             w.destroy()
         busy = next((v["busy"] for k, v in self.up_found.items() if isinstance(k, tuple) and k[0] == slot and v.get("busy")), None)
@@ -4923,9 +4937,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         shown = good[:6] + ([value] if value and value not in good[:6] else [])
         n, asks = out["tried"], f"on the trade site for up to {out['budget']:g} Divine"
         of = max(n, out["total"])
-        what = f"Tried on your build at {out['when']}: " + (f"the only one {asks}." if of == 1 else f"all {n} {asks}." if n >= of else f"the {n} cheapest of {of:,} {asks}." if
-                out["kind"] == "unique" else f"{n} of the {of:,} {asks}, the cheapest of those with the most stats that help you.")
-        what += f" Counted with {out['old']}: press Load prices on the Craft planner for today's." if out["old"] else ""
+        some = {2: " with two or more of the stats that help you", 3: " with three or more of the stats that help you"}.get(out["least"], "") if out["kind"] == "rare" else ""
+        what = f"Tried on your build at {out['when']}: " + (f"the only one {asks}{some}." if of == 1 else f"all {n} {asks}{some}." if n >= of else f"the {n} cheapest of {of:,} {asks}." if
+                out["kind"] == "unique" else f"{n} of the {of:,} {asks}, " + ("the cheapest of those with the most stats that help you." if out["by"] == "price" else
+                "those with the most stats that help you, the best rolls first."))
+        what += f" Counted with {self.up_ages[0]}: press Load prices on the Craft planner for today's." if self.up_ages[0] else ""
         if not n and not out["fixed"]:
             what = f"Nobody sells one with what your build needs for up to {out['budget']:g} Divine. Try a higher price" + (", or let go of a line you keep." if self._up_json("up_keep", {}).get(slot) else ".")
         elif not n:
@@ -5013,7 +5029,6 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         for x in self.up_crafts.values():
             x["busy"] = ""
         one["error"] = ""
-        one.pop("at", None)
         all_omens = bool(self.vars["g_all_omens"].get())
         if one.get("for") != (self._price_stamp(), all_omens):       # other prices since: worked out again
             one.update(res={}, white=None)
@@ -5021,6 +5036,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             one["n"] = n
             self._up_show_craft()
             return
+        one.pop("at", None)                                          # until there is a price again
         jobs = {k: self._pb_goal(self._up_plan(row, k)) for k in range(1, len(row["go"]) + 1)}
         if not all(jobs.values()):
             one["error"] = "The Craft planner doesn't know this item type."
@@ -5046,7 +5062,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 k = n or (UG.easiest(choices) or {"n": len(jobs)})["n"]
                 job = jobs[k]
                 tell(choices=choices, n=k, busy="Finding the cheapest way: about a minute...")
-                league, cpd, epc, prices, stamp = self._up_prices(wanted)
+                league, cpd, epc, prices, stamp, other = self._up_prices(wanted)
                 if not prices:
                     raise ValueError("the orbs have no prices yet: click Load prices on the Craft planner")
                 omen = sorted(v for name, v in prices.items() if name.startswith("omen"))
@@ -5068,7 +5084,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 res = self._craft_cost(job, price, white["low"] if white else None, ess, going)
 
                 def store():
-                    res["old"] = self._old_prices(tuple(x for x in res["uses"] if not x.endswith(" (white)"))).strip().replace("press Load prices", "press Load prices on the Craft planner")
+                    res.update(priced=self._price_age(*(x for x in res["uses"] if not x.endswith(" (white)"))), other=other)
                     one.update(busy="", white=white, at=self.vars["league"].get(), res={**(one["res"] if same else {}), k: res}, **{"for": (stamp, all_omens)})
                     self._up_show_craft()
                 self.q.put(("engine", lambda: store() if wanted() else None))
@@ -5081,7 +5097,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         threading.Thread(target=work, daemon=True).start()
 
     def _up_show_craft(self):
-        box, row, one = self.up_craft_box, self.up_rows.get(self.up_sel), self.up_crafts.get(self.up_sel) or {}
+        box, row, one, self.up_ages = self.up_craft_box, self.up_rows.get(self.up_sel), self.up_crafts.get(self.up_sel) or {}, self._up_ages()
         for w in box.winfo_children():
             w.destroy()
         if row is None or not row["go"]:
@@ -5123,9 +5139,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 say(f"With {bases}, {self._g_money(white['low'])} each" + (f" from only {self._sellers(white['sellers'])}: not a market price." if few else "."), ORANGE if few else MUTED)
             tight = [st for st in row["keep"] if st.tight]
             if tight:
-                say(f"Not counted: Divine Orbs until it has {tight[0].at_least}. The best tier starts at {tight[0].low:g}.", ORANGE)
-            if res.get("old"):
-                say(res["old"], ORANGE)
+                say(f"Not counted: Divine Orbs until it rolls high enough, {tight[0].at_least}.", ORANGE)
+            if self._up_old(res):
+                say(f"The costs use {self._up_old(res)}: press Load prices on the Craft planner for today's.", ORANGE)
         if c is not None:
             for name, (low, high) in (("Damage", c["damage"]), ("Survivability", c["survivability"])):
                 if low is not None:
@@ -5204,10 +5220,18 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return {}
 
     def _price_note(self, *orbs):
-        """What to say beside a cost about the age of its prices, the oldest one counts: nothing within a day. orbs: the
+        """What to say beside a cost about its prices: that they are from another league, or how old the oldest one is, nothing within a day. orbs: the
         names of the orbs in it (both rates are in every cost)."""
+        was, league = self.vars["prices_league"].get(), (self.vars["league"].get() or "").strip()
+        return f"prices from {was}" if was and league and was != league else self._age_words(self._price_age(*orbs))
+
+    def _price_age(self, *orbs):
+        """When the oldest of these prices is from."""
         own, fetched = self._price_times(), self._prices_when()
-        when = min(own.get(k.lower(), fetched) for orb in RATES + orbs for k in orb.split(" + "))
+        return min(own.get(k.lower(), fetched) for orb in RATES + orbs for k in orb.split(" + "))
+
+    @staticmethod
+    def _age_words(when):
         if when <= 0:
             return "old prices"
         days = int((time.time() - when) // 86400)
@@ -5223,7 +5247,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         a rate he typed. cpd, epc: Chaos per Divine and Exalted per Chaos, when they are worked out already."""
         cpd = cpd or prices["divine orb"] / prices["chaos orb"]
         epc = epc or prices["chaos orb"] / prices["exalted orb"]
-        for k, v in (("league", league), ("chaos_per_div", f"{cpd:.2f}"), ("ex_per_chaos", f"{epc:.2f}"),
+        for k, v in (("league", league), ("prices_league", league), ("chaos_per_div", f"{cpd:.2f}"), ("ex_per_chaos", f"{epc:.2f}"),
                      ("orb_prices", json.dumps(prices)), ("prices_when", str(time.time())), ("price_times", "{}")):
             self.vars[k].set(v)
         self._rates_seen = {k: str(self.vars[k].get()) for k in RATES}
@@ -5251,7 +5275,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         own = {k: t for k, t in own.items() if k not in book.prices}
         fresh = {"chaos_per_div": f"{book.cpd:.2f}", "ex_per_chaos": f"{book.epc:.2f}", "orb_prices":
                  json.dumps({**orbs, **book.prices}), "prices_when": str(book.when), "price_times": json.dumps(own),
-                 "league": book.league or league}
+                 "league": book.league or league, "prices_league": book.league or league}
         for k, v in fresh.items():
             if k not in own:
                 self.vars[k].set(v)

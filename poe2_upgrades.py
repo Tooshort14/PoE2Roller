@@ -7,8 +7,9 @@ for sale fit, and how far it still is to the guide.
   same_fight(): both are calculated with the guide's settings (enemy, charges, flasks), so that it's like with like.
 - needs(): what a new item has to bring, as amounts: the numbers with a bare item of that base against what the build has to have. Attributes for gear
   and gems, resistances up to the build's own maximum (75% to 90%, as it is now), Spirit that is reserved, movement speed on boots. goals: the player's
-  own, for example 82% fire resistance or 20% to spare. When a build is short already, an item has to bring what the old one did. alone(): without
-  what comes along with another need (Smith of Kitava: fire resistance and its maximum count for cold and lightning, too).
+  own, for example 82% fire resistance or 20% to spare. When a build is short already, an item has to bring what the old one did. counting(),
+  on_item(): what the item's lines have to say for that, where a point on it counts more than once (Kalandra's Touch copies the other ring, increased
+  attributes) or for more than one need (Smith of Kitava: fire resistance and its maximum count for cold and lightning, too).
 - plan(): a good rare for a place: the needed stats at the lowest tier that covers them, then the stats that bring the most, one by one, at the third
   best tier the character's level can use, in the middle of their rolls. Gains there put the places in order.
 - search(), offers(): what the app asks the trade site: items with as many as possible of the stats that help most (three, then more or fewer by how many
@@ -303,7 +304,8 @@ def why(key, n, now, bare, goals=None):
     if key.startswith("Max"):
         kind = key[3:]
         if goals.get(kind) is None:
-            return f"Your maximum {kind} Resistance is {EN.highest(now, kind):.0f}%, and {n}% of it comes from this item. If you don't need that much, set your own goal to {EN.highest(now, kind) - n:.0f}."
+            top = EN.highest(bare, kind)
+            return f"Your {kind} Resistance is {now.get(kind + 'Resist') or 0:.0f}%, and without this item it couldn't be more than {top:.0f}%. If that's enough for you, set your own goal to {top:.0f}."
         return f"Your goal is {goals[kind]}% {kind} Resistance, and {n}% of the maximum comes from this item."
     if key == "Spirit":
         return f"{n} of the Spirit you use comes from this item." if not goals.get("Spirit") else f"{n} of your Spirit has to come from this item, to keep {goals['Spirit']} free."
@@ -422,6 +424,11 @@ def in_words(names):
     return t[:1].upper() + t[1:]
 
 
+def rolls(text):
+    """(lowest, highest) of what a tier's line can roll, the way the trade site counts it: the average of two numbers ("Adds 14 to 30")."""
+    return tuple(TR.line_value(re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", part, text.split(" / ")[0])) or 0.0 for part in (r"\1", r"\2"))
+
+
 class Stat:
     """One stat a base can roll, at the tier to go for. floor: that tier (1 = best), text: with its ranges, lines: in the middle of them."""
 
@@ -429,8 +436,8 @@ class Stat:
         self.fam, self.floor, self.side = fam, floor, fam.side
         self.text = names[fam.tiers[floor - 1][0]][1]
         self.lines = EN.middle(self.text)
-        self.low = fam.tiers[floor - 1][3][0][1]
-        self.gain, self.least = 0.0, 0                           # least: how much of it is needed, for a stat that has to be there
+        self.low = rolls(self.text)[0]
+        self.gain, self.least, self.own = 0.0, 0, ""             # least: how much of it is needed, for a stat that has to be there; own: the line he keeps
 
     @property
     def name(self):
@@ -443,13 +450,13 @@ class Stat:
     @property
     def at_least(self):
         """"at least 16% to Cold Resistance": what a new item has to have of a needed stat."""
-        line = re.sub(r"\(?[+-]?[\d.]+(?:-[\d.]+\))?", f"{self.least:g}", self.text.split(" / ")[0], count=1)
+        line = self.own or re.sub(r"\(?[+-]?[\d.]+(?:-[\d.]+\))?", f"{self.least:g}", self.text.split(" / ")[0], count=1)
         return "at least " + line[:1].lower() + line[1:]
 
     @property
     def tight(self):
         """Not every roll of the tier is enough: 44% of the best tier's 41 to 45."""
-        return self.least > self.low
+        return self.least > self.low + 1e-6
 
     def serves(self, kinds):
         """Whether it brings the build closer to one of these (to_go's names)."""
@@ -476,77 +483,132 @@ def item_level(level):
     return max(1, min(82, int((level or 100) / 0.8)))
 
 
+def _ways(rest, most):
+    """Every way to ask for the needs, the usual one first: [[(line, amount, the needs it is for)]]. Each need with a line of its own, or one line for all
+    elements (all attributes) with the most of what they need, or with less of it and what's missing then on top. A higher maximum for all three: in one
+    line first. most(line): how much a line can have; what's more than that takes both lines, too."""
+    order, out = list(rest), [[(NEED_LINE[k], rest[k], (k,)) for k in rest if not any(k in kinds for kinds, _line in SHARED)]]
+    for kinds, line in SHARED:
+        some = {k: rest[k] for k in order if k in kinds}
+        ways = [[(NEED_LINE[k], n, (k,)) for k, n in some.items()]]
+        much = {n - most(NEED_LINE[k]) for k, n in some.items() if n > most(NEED_LINE[k]) > 0} | (set(some.values()) if len(some) > 1 else set())
+        one = [[(line, x, tuple(some))] + [(NEED_LINE[k], n - x, (k,)) for k, n in some.items() if n > x] for x in sorted(much, reverse=True)]
+        ways = one + ways if line == ALL_MAXIMUM and len(some) > 1 else ways + one
+        out = [w + more for w in out for more in ways]
+    return [sorted(w, key=lambda x: (order.index(x[2][0]), -len(x[2]))) for w in out]
+
+
 def cover(must, one, names, ilvl, room, locks=()):
     """The needed stats as lines of a new item: ([Stat], [what doesn't fit, in words], {needs that don't fit}). Each at the lowest tier that is enough. locks:
-    the lines he keeps: what they bring isn't asked for again. Too many for the item's suffixes: one stat for all elements instead of two or three
-    resistances, one for all attributes, if it's enough."""
-    fams, got, left, cant, rest = {}, [], [], set(), dict(must)
+    the lines he keeps, at the tier they have: what they bring isn't asked for again. When not every need gets a line of its own: one for several of
+    them (_ways), so that as little as possible is missing."""
+    fams, spans = {}, {}
     for f in PC.families(one, names):
         if len(f.temps) == 1 and tiers_for(f, ilvl):
             fams.setdefault(next(iter(f.temps)), f)
 
-    def add(line, amount):
-        """Whether the item can have this line with so much, and room for it."""
+    def can(line):
+        """[(tier, lowest, highest roll)] of a line, best first."""
+        if line not in spans:
+            f = fams.get(line)
+            spans[line] = [(t, *rolls(names[f.tiers[t - 1][0]][1])) for t in tiers_for(f, ilvl)] if f else []
+        return spans[line]
+
+    def with_(got, line, amount, own=""):
+        """got with this line on top, or None: this kind of item can't have so much of it, or there is no room. own: a line he keeps."""
         f = fams.get(line)
         if f is None or any(g.fam is f for g in got) or sum(g.side == f.side for g in got) >= room.get(f.side, 3):
-            return False
-        can = tiers_for(f, ilvl)
-        enough = [t for t in can if f.tiers[t - 1][3][0][1] >= amount]
-        if not enough and f.tiers[can[0] - 1][3][0][2] < amount:
-            return False
-        s = Stat(f, enough[-1] if enough else can[0], names)                                  # not enough: a good roll of the best tier
-        s.least = amount
+            return None
+        enough = [t for t, low, high in can(line) if (high if own else low) >= amount - 1e-6] or [t for t, _low, high in can(line)[:1] if high >= amount - 1e-6]
+        if not enough:
+            return None
+        s = Stat(f, enough[-1], names)                                                        # a good roll of the best tier, when no tier is always enough
+        s.least, s.own = amount, own
         if s.value < amount:
-            s.lines = re.sub(r"[\d.]+", f"{amount:g}", s.lines, count=1)
-        got.append(s)
-        return True
-    others = []
+            s.lines = own or re.sub(r"[\d.]+", f"{amount:g}", s.lines, count=1)
+        return got + [s]
+    got, left, rest, others = [], [], dict(must), []
     for l in locks:                                                                           # first the lines he keeps that the build needs as well
         line, v, gives = template(l), TR.line_value(l) or 0, [k for k in brings(l) if k in rest]
         if not gives:
             others.append(l)
             continue
         need = rest[gives[0]] if line in NEED_LINE.values() else 0                            # a line for just this need: all of it at once
-        took = next((n for n in (max(v, need), v, need) if n and add(line, n)), 0)
+        took = 0
+        for n, own in ([(need, "")] if need > v else []) + [(v, l)] + ([(need, "")] if 0 < need < v else []):
+            new = with_(got, line, n, own)
+            if new:
+                got, took = new, n
+                break
         left += [l] if took < v else []
-        for k in gives:
-            rest[k] -= took
-    rest = {k: n for k, n in rest.items() if n > 0}
-    for kinds, line in SHARED:
-        both = [k for k in kinds if k in rest]
-        full = sum(NEED_LINE[k] not in fams or fams[NEED_LINE[k]].side == "suffix" for k in rest) + sum(g.side == "suffix" for g in got) > room.get("suffix", 3)
-        if len(both) > 1 and (full or line == ALL_MAXIMUM) and add(line, max(rest[k] for k in both)):
-            rest = {k: n for k, n in rest.items() if k not in both}
-    for k, n in rest.items():
-        if not add(NEED_LINE[k], n):
-            left.append(need_words(k, n))
-            cant.add(k)
-    return got, left + [l for l in others if not add(template(l), TR.line_value(l) or 0)], cant
+        rest = {k: n - (took if k in gives else 0) for k, n in rest.items()}
+        rest = {k: n for k, n in rest.items() if n > 0}
+    best = None
+    for way in _ways(rest, lambda line: max([high for _t, _low, high in can(line)], default=0)):
+        new, lost = got, {}
+        for line, n, keys in way:
+            more = with_(new, line, n)
+            new = more or new
+            for k in () if more else keys:
+                lost[k] = lost.get(k, 0) + n
+        if best is None or len(lost) < len(best[1]):
+            best = new, lost
+        if not lost:
+            break
+    got, lost = best
+    left += [need_words(k, n) for k, n in lost.items()]
+    for l in others:
+        new = with_(got, template(l), TR.line_value(l) or 0, l)
+        got, left = (new, left) if new else (got, left + [l])
+    return got, left, set(lost)
 
 
-def alone(ask, slot, base, plain, now, must, goals, speed=0):
-    """The needs that take a line of their own. With some passives fire resistance (and its maximum) counts for cold and lightning, too: one line after the
-    other goes on a bare item, fire's first, and only what is still missing then takes the next one. A few percent (10 at most) more of the first line
-    are better than another line. plain: without the base's own line."""
-    kinds = [k for k in must if k in RESISTANCES or k.startswith("Max")]
-    left, lines, out = {k: must[k] for k in kinds}, [], {k: n for k, n in must.items() if k not in kinds}
+def counting(ask, slot, base, must):
+    """How much a point on an item in this place counts in the build's numbers, for each need: (times, along). {need: times}: twice when Kalandra's Touch copies
+    the ring, more with increased attributes; only what isn't once. along: it counts for another need as well (Smith of Kitava: fire resistance and its
+    maximum for cold and lightning)."""
+    much = {k: n if k.startswith("Max") else max(n, 100) for k, n in must.items() if k != "Speed"}
+    if not much:
+        return {}, False
+    r = ask("rolls", {"slot": slot, "base": base, "with": [], "lines": [NEED_TEXT[k].format(n) for k, n in much.items()]})
+    times, along = {}, False
+    for (k, n), new in zip(much.items(), r["each"]):
+        if r["now"] and new:
+            got = {x: _has(new, x) - _has(r["now"], x) for x in much}
+            times.update({k: got[k] / n} if got[k] > 0 and abs(got[k] / n - 1) > 0.005 else {})
+            along = along or any(abs(v) > 0.5 for x, v in got.items() if x != k)
+    return times, along
+
+
+def on_item(ask, slot, base, plain, now, must, goals, times, along, speed=0):
+    """{need: how much of it the item's line has to say}, where a point counts more than once or for more than one need (counting). One line after the other
+    goes on a bare item, fire's first, and only what is still missing then takes the next one. A few percent (10 at most) more of a line are better than
+    another line. plain: what the old item gave, without the base's own line, and without those few percent more."""
+    if not times and not along:
+        return dict(must)
+    left, lines, out = {k: n for k, n in must.items() if k != "Speed"}, [], {}
 
     def then(k, n):
         r = ask("rolls", {"slot": slot, "base": base, "plain": plain, "with": lines + [NEED_TEXT[k].format(n)], "lines": []})["now"]
-        still = needs(now, r, goals, speed) if r else left
-        return {x: still[x] for x in left if x in still}
+        return needs(now, r, goals, speed) if r else {}
     while left:
-        k = next(iter(left))
-        out[k] = left.pop(k)
-        if left:
-            still = then(k, out[k])
-            more = [_up(n * out[k] / (left[x] - n)) for x, n in still.items() if n < left[x]]
-            if more and max(more) <= 10:
-                out[k] += max(more)
-                still = then(k, out[k])
-            left = still
-            lines.append(NEED_TEXT[k].format(out[k]))
-    return {k: out[k] for k in must if k in out}
+        k, n = next(iter(left.items()))
+        n = max(1, int(n / times[k])) if k in times else n
+        still = then(k, n)
+        for _ in range(2):                                                                    # Path of Building rounds, up or down
+            if k in still:
+                n += 1
+                still = then(k, n)
+        out[k] = n
+        left.pop(k)
+        more = [_up(still[x] * n / (left[x] - still[x])) for x in left if x in still and still[x] < left[x]]
+        if more and max(more) <= 10:
+            n += max(more)
+            still = then(k, n)
+            out[k] = out[k] if plain else n
+        left = {x: still[x] for x in left if x in still}
+        lines.append(NEED_TEXT[k].format(n))
+    return {k: out.get(k, n) for k, n in must.items() if k in out or k == "Speed"}
 
 
 GOAL = 0.25               # reaching one of the player's own goals counts like 25% more damage or survivability
@@ -649,7 +711,7 @@ def plan(ask, job, tell=lambda kind, data: None, stopped=lambda: False):
         if at is None:
             continue
         worn = at.get("item")
-        row = {"slot": slot, "at": at.get("at") or slot, "worn": worn, "base": use.get(slot), "cls": of.get(use.get(slot)), "needs": {}, "why": [], "go": [], "keep": [], "left": [], "cant": set(), "bad": [], "new": None,
+        row = {"slot": slot, "at": at.get("at") or slot, "worn": worn, "base": use.get(slot), "cls": of.get(use.get(slot)), "needs": {}, "along": False, "why": [], "go": [], "keep": [], "left": [], "cant": set(), "bad": [], "new": None,
                "bare": None, "score": None, "weights": [], "good": [], "sum": 0, "guide": None, "same": False, "skip": slot in job["skip"], "ilvl": ilvl}
         if his:
             row["guide"] = {"name": his["name"], "base": his["base"], "rarity": his["rarity"], "new": at.get("guide"),
@@ -671,10 +733,14 @@ def work_out(ask, job, row, at):
     room = dict(zip(("prefix", "suffix"), job["slots"](row["cls"], base)))
     speed = speed_of((row["worn"] or {}).get("lines"))
     row["bare"] = at["bare"]
-    row["needs"] = alone(ask, slot, base, True, now, needs(now, at["bare"], goals, speed), goals, speed)          # whatever it is that gives it: the base's own line counts, too
-    row["why"] = [(k, n, why(k, n, now, at["bare"], goals)) for k, n in row["needs"].items()]
+    all_ = needs(now, at["bare"], goals, speed)                                               # whatever it is that gives it: the base's own line counts, too
+    times, along = counting(ask, slot, base, all_)
+    row["needs"] = on_item(ask, slot, base, True, now, all_, goals, times, along, speed)
+    row["along"] = len(row["needs"]) < len(all_)                                              # fire that counts for cold and lightning
+    row["why"] = [(k, n, why(k, all_[k], now, at["bare"], goals) + (f" Each point of it on the item counts {round(times[k], 1):g} times on your build." if n != all_[k] and k in times else ""))
+                  for k, n in row["needs"].items()]
     must = needs(now, at.get("base") or at["bare"], goals, speed)                             # what the mods have to bring
-    must = alone(ask, slot, base, False, now, must, goals, speed) if at.get("base") else dict(row["needs"])
+    must = on_item(ask, slot, base, False, now, must, goals, times, along, speed)
     row["keep"], row["left"], row["cant"] = cover(must, one, names, ilvl, room, locks)
     with_ = [l for s in row["keep"] for l in s.lines.split("\n")]
     found = [s for s in stats_for(one, names, ilvl) if not any(s.fam is k.fam for k in row["keep"])]
@@ -821,11 +887,11 @@ def search(row, index, level, most=None, locks=(), leave_out=(), attributes=None
 
 
 def offers(client, league, make, lean=0, want=20):
-    """Ask the trade site for the items with the most of the good stats. First for three of them; while there are more than twice as many items as can be
-    tried, for one more (up to five): that way a higher price finds better ones. When there are too few, for two, then one. make(enough, lean): the
-    query or None. The answer: {"found": the site's entries, those with more of the stats first, "total": how many the widest search found, "enough": the
-    most good stats any of them has, "lean": how simple the questions had to be}. One to three searches, one more for each time a question was too
-    complex, and one request for every ten items."""
+    """Ask the trade site for the items with the most of the good stats, as many as can be tried (want). First for three of them; while there are more than
+    that, for one more (up to five): that way a higher price finds better ones. While there are fewer, for one less. make(enough, lean): the query or None.
+    The answer: {"found": the site's entries, those with more of the stats first, "total": how many the widest search found, "least": how many of the good
+    stats it asked for, "enough": the most any of them has, "by": the last ones taken are the cheapest ("price") or have the best "rolls" (search's order),
+    "lean": how simple the questions had to be}. One to three searches, one more for each time a question was too complex, and one request for every ten."""
     hits = {}
 
     def search_(enough):
@@ -839,13 +905,13 @@ def offers(client, league, make, lean=0, want=20):
                     raise
                 lean += 1
         return 0
-    found, seen = [], set()
+    found, seen, last = [], set(), 9
     try:
         n = search_(3)
-        if n > 2 * want:
-            if search_(4) > 2 * want:
+        if n > want:
+            if search_(4) > want:
                 search_(5)
-        elif n < 12 and search_(2) < 5:
+        elif n < want and search_(2) < want:
             search_(1)
     except (TR.RateLimited, TR.TooComplex, OSError):                 # what it said before that counts
         if not any(ids for _n, ids, _q in hits.values()):
@@ -854,13 +920,15 @@ def offers(client, league, make, lean=0, want=20):
         _n, ids, which = hits[enough]
         ids = [i for i in ids if i not in seen][:want - len(seen)]
         seen.update(ids)
+        last = enough if ids else last
         for i in range(0, len(ids), 10):
             try:
                 found += client.fetch(ids[i:i + 10], which)
             except (TR.RateLimited, OSError):
                 if not found:
                     raise
-    return {"found": found, "total": hits[min(hits)][0] if hits else 0, "enough": max([k for k, h in hits.items() if h[1]], default=0), "lean": lean}
+    return {"found": found, "total": hits[min(hits)][0] if hits else 0, "least": min(hits, default=0), "enough": max([k for k, h in hits.items() if h[1]], default=0),
+            "by": "price" if last > 2 else "rolls", "lean": lean}
 
 
 MOST = 200                # points the site takes for one query of somebody who is logged in
@@ -991,6 +1059,12 @@ def rate_again(rows, now, goals, weight="both", locks=(), speed=0):
     for r in rows:
         out.append(dict(r, bad=_broken(r["raw"], now, r["new"], goals, locks, speed), score=value(r["new"]) - value(now)))
     return sorted(out, key=lambda x: (bool(x["bad"]), -x["score"]))
+
+
+def fixed_again(rows, now, goals, weight="both", locks=(), speed=0):
+    """The same for the ones that fit after a few passives are switched: those that still do."""
+    value = valuer(now, goals, weight)
+    return [dict(r, score=value(r["fix"]["new"]) - value(now)) for r in rows if not _broken(r["raw"], now, r["fix"]["new"], goals, locks, speed)]
 
 
 def _broken(raw, now, new, goals, locks, speed):

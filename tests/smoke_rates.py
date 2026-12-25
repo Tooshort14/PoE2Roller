@@ -108,7 +108,7 @@ check(first("11.9", {}, 21 * DAY) == 19.0 and "21 days" in a._price_note(), "a n
 check(first("27", {"chaos orb": 0.037}, 3600, "Standard", True, "New League") == 27.0, "prices of another league than the chosen one")
 check(first("27", {"chaos orb": 0.037}, 3600, "Old League", False, "New League") == 19.0 and V["league"].get() == "New League",
       "without a choice it is the newest league")
-V["league_manual"].set(False); V["league"].set("L1")
+check(V["prices_league"].get() == "New League", V["prices_league"].get()); V["league_manual"].set(False); V["league"].set("L1"); V["prices_league"].set("L1")
 
 # many people write a decimal comma: "27,5" was read as 275, so every cost was ten times too low
 for text, want in (("27,5", 27.5), ("27.5", 27.5), ("1,234", 1234.0), ("1,234.5", 1234.5), ("1.234,5", 1234.5), (" 12 ", 12.0),
@@ -130,6 +130,8 @@ V["orb_prices"].set(json.dumps({"orb of transmutation": 0.001, "orb of augmentat
 txt = a.ta_cost_text({"p": 0.1, "augs": 0.5, "weighted": True})
 check("Divine" in txt and "prices 2 days old" in txt, txt)
 check("prices 2 days old" in a.chaos_more_than(400000) and "Divine" in a.chaos_more_than(400000), a.chaos_more_than(400000))
+V["prices_league"].set("Old League"); was = V["league"].get(); V["league"].set("New League")
+check(a._price_note() == "prices from Old League" and "The costs use prices from Old League" in a._old_prices(), ("another league's prices, however fresh", a._price_note())); V["prices_league"].set("New League"); check("days old" in a._price_note(), a._price_note()); V["prices_league"].set(""); V["league"].set(was)
 V["prices_when"].set("rubbish")
 check(a._price_note() == "old prices", "a broken setting is no reason to trust them")
 # the pages with a Load prices button say it under their result

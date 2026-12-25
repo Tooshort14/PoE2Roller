@@ -1014,21 +1014,24 @@ How it works: `poe2_upgrades.py` is the logic, `_up_*` in poe2_roller.py the pag
 - What an item has to bring = the numbers with a bare base against what the build needs (Str/Dex/Int against Req..., the resistances' total against the build's own maximum
   and that maximum as it is now, Spirit, movement speed on boots, his goals). Short already: only what the old item gave. A stat that kind of item can't have (`cant`):
   from attribute passives if there are some to spare (`fix`), otherwise the place goes to the end of the list in orange.
-- One line for several needs (`alone`): on a Smith of Kitava fire resistance counts half for cold and lightning (Coal Stoker) and its maximum in full (Forged in Flame), so
-  the app puts one line after the other on a bare item and asks only for what is still missing. A line he keeps that is needed as well goes on once (`brings`, `cover`).
+- What the item's own line has to say for that (`counting`, `on_item`): a point on an item can count twice (Kalandra's Touch copies the other ring: all three real builds
+  tried here wear one), more with increased attributes, and on a Smith of Kitava fire resistance counts half for cold and lightning (Coal Stoker) and its maximum in full
+  (Forged in Flame). The engine says how much, then one line after the other goes on a bare item and only what is still missing takes another one.
+- The lines for it (`cover`): each at the lowest tier whose every roll is enough; a line he keeps at the tier it has; one line for all elements (attributes, maximums) when
+  they don't all fit, with the rest on top (`_ways`). A line that is kept and needed goes on once (`brings`).
 - A new amulet gets the old one's anointed passive (that costs him extra, the page says so), never what a Vaal Orb put on the old one: Path of Building copies both.
 - What to go for: a good rare, not a perfect one (GOOD_TIER 3, GOOD_MODS 5, middle rolls). A goal he hasn't reached counts like 25% more damage or survivability (GOAL).
   The base: the guide's if he can wear it, else the best one by the engine for weapons and plain jewellery (never for wands, staves, sceptres: their base gives a skill).
 - Trade without a login: the site refuses every weighted sum ("Query is too complex. ... Logging in will increase this limit."), even with one stat (path-of-assistant,
   pull request 43, measured 22 Dec 2026; the same in poe2brain's source; Exiled Exchange 2's help page says totals count a lot, too). So `search()` asks for three
-  of the best stats (a "count" group) and the needs. More than 40 of them: `offers()` asks for four, then five, so a higher price finds better ones; fewer than 12: for
+  of the best stats (a "count" group) and the needs. More than the 20 it can try: `offers()` asks for four, then five, so a higher price finds better ones; fewer: for
   two, then one. The items with most stats are tried first, the cheapest of them first; in a simpler way when it's too complex. The engine decides which is best. The weighted sum (`best_first()`) is the link "Open the whole list": in the browser, logged in.
 - Craft price: all five stats at a good tier on one item cost 1,000 Divine and more in the planner and take it 2 to 3 minutes. So: everything it has to keep and any 1, 2 ...
   of the stats to go for, starting with the fewest that bring 40% of the gain (`easiest`), on the highest item level he can use (cheaper than the lowest one that fits:
   the ring 7.7 instead of 27 Divine).
 
 - Prices: a click on Find it on trade or Price the craft fetches poe.ninja's when the saved ones are more than an hour old (`_up_prices`, like a price check). It doesn't
-  answer: the saved ones, with their age beside the result; none at all: no search and no price.
+  answer: the saved ones, with their age beside the result, or the league they are from (`prices_league`, on every page with costs); none at all: no search and no price.
 
 Which builds gain from more than 75% (24 Dec 2026, from the data of Path of Building 0.27.0 and the app's mod data): Smith of Kitava (Forged in Flame: modifiers to maximum fire
 resistance also count for cold and lightning) and Acolyte of Chayula (+10% to maximum chaos resistance); anybody with a shield, jewels or the passives in
@@ -1038,9 +1041,10 @@ Found and fixed on the way:
 - `poe2_engine.warnings` asked for FireResistMax, which Path of Building doesn't give, so it always counted from 75%. Missing<...>Resist is the right number.
 - A skill of the second weapon set: 0.27 has sets 1 to 3 (`weaponSet`, places "Weapon 1 Swap" and "Weapon 1 Set 3"), the app looked for the old name. 0.22.0 says "no change"
   for every weapon then.
-- The number check of 25 Dec 2026 found, before anybody had the page: a line both needed and kept counted twice; "none as good for sale" although only the 20 cheapest were
-  tried; a white base without a price counted as free in the unlucky cost; old prices and the rates the app comes with used without a word; the maximum above 75% that a
-  shield gives not kept; 42 to 45% of a resistance called impossible; prices rounded down in the search. All fixed and in the tests.
+- The number check of 25 Dec 2026 (twice) found, before anybody had the page: a line both needed and kept counted twice; "none as good for sale" although only the 20
+  cheapest were tried; a white base without a price counted as free in the unlucky cost; old prices, those of another league and the rates the app comes with used without a
+  word; the maximum above 75% that a shield gives not kept; 42 to 45% of a resistance, or three resistances on one ring, called impossible. All fixed and in the tests.
+  Afterwards 1,000 random places (Smith, Kalandra's Touch, increased attributes): what the page asks for was always enough and never a point too much.
 - A campaign reward of two lines lost the second one (`carry_over`; XML readers turn a line break in an attribute into a space: `tree()`).
 
 Not tried yet: the real trade site (not reachable from the workspace; the browser pane gets a bot check there), a character really imported from the game, and Windows.
