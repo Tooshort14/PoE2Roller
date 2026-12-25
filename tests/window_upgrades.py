@@ -161,7 +161,7 @@ a._up_auto(); check(v["up_goals"].get() == "{}" and done() and not a.up_auto.win
 # ---- for sale: found, nothing, busy, and one he got
 held_ = lambda: a.up_sale_note.cget("text")
 def find(kind="rare"): a._up_find(kind); check(until(lambda: not a.up_trading), "no answer"); return a.up_sale_note.cget("text") + " | " + words(a.up_sale_box)
-a._up_pick("Ring 1"); v["up_budget"].set("x"); check("Type the most you want to pay" in find() and not site.asked, "no price"); v["up_budget"].set("5")
+a._up_pick("Ring 1"); v["up_budget"].set("x"); check("Type the most you want to pay." in find() and not site.asked, "no price"); v["up_budget"].set("5")
 said = find(); n = len(site.asked)
 check(n == 4 and ": all 4 that fit, for up to 5 Divine with three or more of the stats that help you." in said and "Tried on your build at " in said and "Counted with" not in said and "5 div" in said and "100 ex (≈ 0.5 div)" in said and "most for its price" in said and "Weak Loop" not in said, (n, said))
 told = [json.dumps(q) for q in site.asked]; groups = [q["query"]["stats"][0] for q in site.asked]
@@ -343,6 +343,18 @@ check(buy("8") and len(site.asked) == n and sorted(got()) == ["Good Loop", "Life
 said = buy("3"); check(len(site.asked) > n and sorted(got()) == ["Cheap Loop", "Life Cord"] and "≈ 2.5 div" in said, (got(), said))
 said = buy("0.6"); check(got() in (["Cheap Loop", "Thin Cord"], ["Thin Cord", "Cheap Loop"]) and "≈ 0.5 div" in said and ("≈ 0.1 div" in said or "≈ 0.6 div" in said), ("all of it in Divine Orbs, not the first ones in Exalted", said))
 said = buy("0.02"); check("Nothing for sale for that money." in said and "I got it" not in said and "Nobody sells one" in said, said)
+# his money in another orb: picked in one place, picked in both, and every price on the page goes along
+coins = [w for w in every(a) if w.winfo_class() == "TCombobox" and tuple(w.cget("values")) == ("Divine", "Chaos", "Exalted")]
+check(len(coins) == 2 and [w.get() for w in coins] == ["Divine"] * 2, ("at the plan and at the items for sale", len(coins)))
+def coin(name, box=0): coins[box].set(name); coins[box].event_generate("<<ComboboxSelected>>"); a.update()
+cpd, epc = a._rates(); said = buy("8"); plan_, n = a.up_buy_plan, len(site.asked); coin("Chaos")
+whole = lambda x: f"{x:,.0f}" if x >= 100 else f"{x:,.1f}"
+check(coins[1].get() == "Chaos" == v["up_coin"].get() and v["up_money"].get() == "8" and a.up_buy_plan is plan_ and len(site.asked) == n, "nothing is asked for that, and what he typed stays")
+check(f"2 items for ≈ {whole(7 * cpd)} chaos" in plan_says() and f"5 div (≈ {whole(5 * cpd)} chaos)" in plan_says() and "Something changed" not in plan_says(), plan_says())
+said = buy(str(round(8 * cpd))); check(sorted(got()) == ["Good Loop", "Life Cord"] and len(site.asked) == n, ("the same money in Chaos: the same plan, and nothing is asked twice", got(), len(site.asked) - n))
+said = buy(str(round(2.6 * cpd))); check(sorted(got()) == ["Cheap Loop", "Life Cord"], ("Chaos, not Divine", got()))
+coin("Exalted", 1); said = buy(str(round(2.6 * cpd * epc))); check(sorted(got()) == ["Cheap Loop", "Life Cord"] and "100 ex" in words(a.up_buy_box) and "100 ex (" not in words(a.up_buy_box) and " ex)" in words(a.up_buy_box), (got(), said))
+check("Type how much you want to spend." in buy("x"), plan_says()); coin("Divine"); check("≈ 2.5 div" in plan_says() or "≈ 2.5 div" in buy("3"), plan_says())
 # the arrow in the plan: with the ones above it on
 said = buy("8"); rows = a.up_buy_plan["rows"]; check(shut(a.up_buy_box) == "▸▸" and "NEW" not in said and "The arrow shows which stats do it." in said, said)
 for i in (1, 0): click(arrows(a.up_buy_box)[i]); check(until(lambda: words(a.up_buy_box).count("YOUR NUMBERS") == 2 - i), words(a.up_buy_box))

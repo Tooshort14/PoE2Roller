@@ -1171,6 +1171,29 @@ def listing(entry, to_div):
             "asks": asks, "seller": ((lst.get("account") or {}).get("name") or ""), "text": listing_text(item), "corrupted": bool(item.get("corrupted"))}
 
 
+# ---- what he counts his money in: {its name: (the trade site's word, the one on the page)}
+COINS = {"Divine": ("divine", "div"), "Chaos": ("chaos", "chaos"), "Exalted": ("exalted", "ex")}
+
+
+def per_divine(coin, cpd, epc):
+    """How many of these orbs a Divine Orb is worth. cpd: Chaos per Divine, epc: Exalted per Chaos."""
+    return {"Chaos": cpd, "Exalted": cpd * epc}.get(coin, 1)
+
+
+def amount(divine, coin="Divine", rate=1):
+    """So many Divine Orbs in the orb he counts in: "7.0 div", "2,380 ex". rate: per_divine()."""
+    n, word = divine * rate, COINS.get(coin, COINS["Divine"])[1]
+    return f"< 0.1 {word}" if n < 0.05 else f"{n:,.0f} {word}" if n >= 100 else f"{n:,.1f} {word}"
+
+
+def asking(asks, worth, coin="Divine", rate=1):
+    """What the seller asks. In another orb than the one he counts in: that one in brackets. worth: in Divine Orbs, None: unknown."""
+    own = next((name for name, (site, _word) in COINS.items() if asks.endswith(" " + site)), "")
+    if own:
+        asks = asks[:-len(COINS[own][0])] + COINS[own][1]
+    return (asks or "no price") + (f" (≈ {amount(worth, coin, rate)})" if worth is not None and own != coin and worth * rate >= 0.1 else "")
+
+
 def has_line(raw, line):
     """Whether an item (Path of Building's text) has this line, at least as high. His runes don't count: they are on every item that is tried."""
     it, want, t = PC.PobItem("", raw), TR.line_value(line) or 0, template(line)

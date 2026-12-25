@@ -404,8 +404,9 @@ DEFAULTS = {
     "up_goals": "{}",                # what he wants to have at least: {"Fire": 82, "spare": 20, "Str": 200} (JSON)
     "up_keep": "{}",                 # lines of his items a new one has to have, too: {"Ring 1": ["+31 to Spirit"]} (JSON)
     "up_skip": "[]",                 # places he doesn't want to change (JSON)
-    "up_budget": "5",                # the highest price in Divine Orbs
-    "up_money": "10",                # the budget plan: what he has to spend in Divine Orbs
+    "up_budget": "5",                # the highest price
+    "up_money": "10",                # the budget plan: what he has to spend
+    "up_coin": "Divine",             # ... and which orb both are in: Divine, Chaos or Exalted
     "up_log": "[]",                  # his damage and survivability over time (JSON)
     "pb_stage": "",                  # My build: the stage (PoB item set) last shown
     "pb_extra": "[]",                # My build: stages added from more codes, [{"title", "code"}] (JSON)
@@ -4322,7 +4323,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         e = ttk.Entry(b, textvariable=self.vars["up_money"], width=6)
         e.pack(side="left", padx=(8, 6))
         e.bind("<Return>", lambda ev: None if self.up_buy_busy else self._up_buy())
-        ttk.Label(b, text="Divine to spend").pack(side="left")
+        self._up_coin_box(b)
+        ttk.Label(b, text="to spend").pack(side="left", padx=(6, 0))
         self.up_buy_btn = ttk.Button(b, text="Make a plan", style="Accent.TButton", command=self._up_buy)
         self.up_buy_btn.pack(side="left", padx=(12, 0))
         InfoIcon(b, self.UP_BUY_TIP).pack(side="left", padx=(8, 0))
@@ -4348,7 +4350,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         b.grid(row=1, column=0, sticky="w")
         ttk.Label(b, text="Up to").pack(side="left")
         ttk.Entry(b, textvariable=self.vars["up_budget"], width=6).pack(side="left", padx=(8, 6))
-        ttk.Label(b, text="Divine").pack(side="left")
+        self._up_coin_box(b)
         self.up_find_btn = ttk.Button(b, text="Find it on trade", style="Hero.TButton", command=self._up_find)
         self.up_find_btn.pack(side="left", padx=(12, 0))
         self.up_find_unique = ttk.Button(b, text="", command=lambda: self._up_find("unique"))
@@ -5157,10 +5159,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             budget = 0
         if not budget or budget <= 0:
-            self._up_say(self.up_sale_note, "Type the most you want to pay, in Divine Orbs.", RED)
+            self._up_say(self.up_sale_note, "Type the most you want to pay.", RED)
             return
         self._save_config(quiet=True)
-        slot, seq, now = row["slot"], self.up_seq, self.up_all["now"]
+        slot, seq, now, coin = row["slot"], self.up_seq, self.up_all["now"], self.vars["up_coin"].get()
         if self.up_trading:
             self.up_line.append((slot, kind, seq))
             self.up_found[(slot, kind)] = {"busy": "In line.", "was": was}
@@ -5179,13 +5181,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         post = lambda fn: self.q.put(("engine", fn))
 
         def work():
-            out = {"rows": [], "total": 0, "tried": 0, "got": 0, "more": 0, "least": 1, "by": "price", "budget": budget, "kind": kind, "error": "", "url": "", "fixed": [], "other": "",
+            out = {"rows": [], "total": 0, "tried": 0, "got": 0, "more": 0, "least": 1, "by": "price", "budget": f"{budget:g} {coin}", "kind": kind, "error": "", "url": "", "fixed": [], "other": "",
                    "cut": "", "rest": False, "few": 6 if row.get("fix") else 2, "spare": sorted(spare)}
             try:
                 index, client = self._market()
                 client = client.patient(lambda: seq != self.up_seq)
                 league, cpd, epc, prices, _stamp, out["other"] = self._up_prices(lambda: seq == self.up_seq)
-                out["league"], most = league, budget * cpd * epc
+                out["league"], out["rates"], most = league, (cpd, epc), budget / UG.per_divine(coin, cpd, epc) * cpd * epc
 
                 def to_div(p):
                     c = TR.to_chaos(p, cpd, epc, prices)
@@ -5321,7 +5323,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         loss = [] if good or fixed else [r_ for r_ in out["rows"] if r_["bad"] and r_["score"] >= UG.LEAST][:3]          # nothing fits: the best ones all the same
         n, uni = out["tried"], out["kind"] == "unique"
         odd = out["got"] - n                                         # Path of Building doesn't know their base yet
-        of, asks = max(n + odd, out["total"]), f"for up to {out['budget']:g} Divine"
+        of, asks = max(n + odd, out["total"]), f"for up to {out['budget']}"
         some = "" if uni else f" with {dict(enumerate(('one', 'two', 'three', 'four', 'five'), 1)).get(out['least'], 'some')} or more of the stats that help you"
         what = f"Tried on your build at {out['when']}: " + (f"the only one{'' if uni else ' that fits'}, {asks}{some}." if of == 1 else f"all {n}{'' if uni else ' that fit'}, {asks}{some}." if n >= of else
                 f"{n} of the {of:,}{'' if uni else ' that fit'}, {asks}{some}." if n + odd >= of else
@@ -5334,9 +5336,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if odd and not n and not fixed:
             what = f"{odd} for sale, but Path of Building doesn't know {'its' if odd == 1 else 'their'} base yet, so what {'it does' if odd == 1 else 'they do'} for you is unknown."
         elif not n and not fixed:
-            what = f"Nobody sells one with what your build needs for up to {out['budget']:g} Divine. Try a higher price" + (", or let go of a line you keep." if self._up_json("up_keep", {}).get(slot) else ".")
+            what = f"Nobody sells one with what your build needs for up to {out['budget']}. Try a higher price" + (", or let go of a line you keep." if self._up_json("up_keep", {}).get(slot) else ".")
         elif not n:
-            what = f"Nobody sells one with everything your build needs for up to {out['budget']:g} Divine. {'Each of these needs' if len(fixed) > 1 else 'This one needs'} a few passives switched for it."
+            what = f"Nobody sells one with everything your build needs for up to {out['budget']}. {'Each of these needs' if len(fixed) > 1 else 'This one needs'} a few passives switched for it."
         elif not good:
             what += f" {'Each of these needs' if len(fixed) > 1 else 'It needs'} a few passives switched, too." if fixed else \
                 " None fits without a loss. You see the best ones and what each would cost you." if loss else " None of them is better than what you wear."
@@ -5375,7 +5377,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 who.note(f"Your {r_['hand']} has to go for it, that's counted.")
             if r_["lost"]:
                 who.note(f"You'd lose: {'; '.join(r_['lost'])}.")
-            tk.Label(box, text=self._up_price(r_), bg=CARD, fg=TEXT, font=("Segoe UI", 10)).grid(row=at + 1, column=1, sticky="e", padx=(0, 10))
+            tk.Label(box, text=UG.asking(r_["asks"], r_["price"], *self._up_worth(out)), bg=CARD, fg=TEXT, font=("Segoe UI", 10)).grid(row=at + 1, column=1, sticky="e", padx=(0, 10))
             for j, x in enumerate((r_["damage"], r_["survivability"])):
                 tk.Label(box, text=EN.percent(x), bg=CARD, fg=self._en_color(x), font=("Segoe UI Semibold", 11)).grid(row=at + 1, column=2 + j, sticky="e", padx=(0, 10))
             b = tk.Frame(box, bg=CARD)
@@ -5403,14 +5405,21 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             ("Path of Building doesn't count: ", r_["unread"]), ("You would lose this, and that isn't counted either: " if r_["unread"] else "You would lose this, and it isn't counted: ", r_["lost"])) if x]
         return "\n\n".join(x for x in tip if x)
 
-    @staticmethod
-    def _up_price(r_):
-        """What the seller asks. Not in Divine Orbs: the same in brackets."""
-        if r_["price"] is None:
-            return r_["asks"] or "no price"
-        if r_["asks"].endswith(" divine"):
-            return r_["asks"].replace(" divine", " div")
-        return r_["asks"].replace(" exalted", " ex") + (f" (≈ {r_['price']:.1f} div)" if r_["price"] >= 0.1 else "")
+    def _up_coin_box(self, master):
+        """The orb his money is in. The same one at the plan and at the items for sale; what he typed stays."""
+        def picked(_e):
+            box.selection_clear()
+            self._save_config(quiet=True)
+            self._up_buy_show()
+            self._up_show_found()
+        box = ttk.Combobox(master, textvariable=self.vars["up_coin"], values=tuple(UG.COINS), state="readonly", width=8)
+        box.bind("<<ComboboxSelected>>", picked)
+        box.pack(side="left")
+
+    def _up_worth(self, got):
+        """(the orb he counts in, how many of them a Divine Orb was worth when these were found)"""
+        coin = self.vars["up_coin"].get()
+        return coin, UG.per_divine(coin, *got["rates"])
 
     def _up_got(self, place, raw):
         """He has it now: on his character here, until its file is saved again."""
@@ -5431,16 +5440,16 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             money = 0
         if not money or money <= 0:
-            self.up_buy_said = ("Type how much you want to spend, in Divine Orbs.", RED)
+            self.up_buy_said = ("Type how much you want to spend.", RED)
             self._up_buy_show()
             return
         if self.up_state != "done" or self.up_all is None:
             return
         self._save_config(quiet=True)
         self.up_buy_run += 1
-        run, seq, now, level, places = self.up_buy_run, self.up_seq, self.up_all["now"], self.en_level, dict(self.up_rows)
+        run, seq, now, level, places, coin = self.up_buy_run, self.up_seq, self.up_all["now"], self.en_level, dict(self.up_rows), self.vars["up_coin"].get()
         todo, goals, weight, keep = UG.order(list(places.values()))[0], self._up_goals(), self.vars["up_weight"].get(), self._up_json("up_keep", {})
-        plan = {"money": money, "now": now, "guide": (self.up_guide or {}).get("now"), "what": self._up_buy_key(), "had": dict(self._own_got())}
+        plan = {"now": now, "guide": (self.up_guide or {}).get("now"), "what": self._up_buy_key(), "had": dict(self._own_got())}
         before = {}                                                  # what "Find it on trade" found a moment ago
         for key, out in self.up_found.items():
             if isinstance(key, tuple) and time.time() - out.get("clock", 0) < 600:
@@ -5462,12 +5471,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 index, client = self._market()
                 client = client.patient(lambda: not wanted())
                 league, cpd, epc, prices, _stamp, plan["other"] = self._up_prices(wanted)
-                plan["league"] = league
+                plan["league"], plan["rates"] = league, (cpd, epc)
+                divine = money / UG.per_divine(coin, cpd, epc)
 
                 def to_div(p):
                     c = TR.to_chaos(p, cpd, epc, prices)
                     return c / cpd if c is not None else None
-                jobs, keys = UG.jobs(todo, index, level, money * cpd * epc, keep, now), {}
+                jobs, keys = UG.jobs(todo, index, level, divine * cpd * epc, keep, now), {}
                 for slot, make, query in jobs:                       # the same question within ten minutes: not asked again
                     keys[slot] = json.dumps([league, next((UG.question(q) for q in (make(n, 0) for n in (4, 3, 2, 1)) if q), None), query])
                 have = {slot: stock[slot] for slot in keys if slot in stock and stock[slot][0] == keys[slot] and time.time() - stock[slot][1] < 600}
@@ -5500,7 +5510,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 def tick():
                     if not wanted():
                         raise UG.Stopped
-                plan["rows"] = UG.shopping(trying, shops, now, money, goals, weight, keep, {slot: row["needs"].get("Speed") or 0 for slot, row in places.items()}, tick, told)
+                plan["rows"] = UG.shopping(trying, shops, now, divine, goals, weight, keep, {slot: row["needs"].get("Speed") or 0 for slot, row in places.items()}, tick, told)
                 for x in plan["rows"]:
                     x["at"] = places[x["slot"]]["at"]
                 plan.update(told)
@@ -5566,7 +5576,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self._up_say(self.up_buy_note, self.up_buy_busy or said or self.UP_BUY_NOTE, col if said and not self.up_buy_busy else MUTED)
             return
         names = lambda slots: ", ".join(slots[:-1]) + (" and " if slots[1:] else "") + slots[-1]
-        div = lambda n: f"≈ {n:,.1f} div" if n >= 0.05 else "< 0.1 div"
+        worth = self._up_worth(p)
+        div = lambda n: "≈ {}".format(UG.amount(n, *worth)).replace("≈ <", "<")
         rows, changed, old = p["rows"], self._up_buy_changed(), self._up_old(p)
         note = f"Found at {time.strftime('%H:%M', time.localtime(p['clock']))}: " + (
             f"{len(rows)} item{'s' if len(rows) > 1 else ''} for {div(rows[-1]['paid'])}, out of {p['tried']} for sale, tried on your build together. Buy from the top: what brings "
@@ -5604,7 +5615,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if r_["lost"]:
                 who.note(f"You'd lose: {'; '.join(r_['lost'])}.")
             cells = [nr, tk.Label(box, text=x["slot"], bg=CARD, fg=TEXT, font=("Segoe UI", 10)), who,
-                     tk.Label(box, text=self._up_price(r_), bg=CARD, fg=TEXT, font=("Segoe UI", 10)), tk.Label(box, text=div(x["paid"]), bg=CARD, fg=MUTED, font=("Segoe UI", 10))]
+                     tk.Label(box, text=UG.asking(r_["asks"], r_["price"], *worth), bg=CARD, fg=TEXT, font=("Segoe UI", 10)), tk.Label(box, text=div(x["paid"]), bg=CARD, fg=MUTED, font=("Segoe UI", 10))]
             cells += [tk.Label(box, text=EN.percent(n), bg=CARD, fg=self._en_color(n), font=("Segoe UI Semibold", 11)) for n in (x["damage"], x["survivability"])]
             for j, w in enumerate(cells):
                 w.grid(row=at + 1, column=j, sticky="ew" if j in (0, 2) else "w" if j < 3 else "e", padx=(0, 14), pady=4)

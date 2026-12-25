@@ -342,6 +342,13 @@ magic = {"rarity": "Magic", "name": "", "typeLine": "Stout Plate Belt", "baseTyp
 check(U.listing_text(magic) == "Rarity: Magic\nStout Plate Belt\nImplicits: 1\n+101 to Armour\n+61 to maximum Life", U.listing_text(magic))
 sale = lambda it, amount=3, cur="divine", who="Me#1": {"item": it, "listing": {"price": {"amount": amount, "currency": cur}, "account": {"name": who}}}
 div = lambda p: p["amount"] if p["currency"] == "divine" else None
+# the orb he counts his money in: Divine, Chaos or Exalted (the owner, 25 Dec 2026). 68 Chaos and 340 Exalted for a Divine
+per = lambda coin: U.per_divine(coin, 68, 5); check((per("Divine"), per("Chaos"), per("Exalted")) == (1, 68, 340), "how many a Divine is worth")
+check([U.amount(7, c, per(c)) for c in U.COINS] == ["7.0 div", "476 chaos", "2,380 ex"] and [U.amount(n, "Chaos", 68) for n in (0.0001, 0.01, 0.5, 1.6)] == ["< 0.1 chaos", "0.7 chaos", "34.0 chaos", "109 chaos"], [U.amount(n, "Chaos", 68) for n in (0.0001, 0.01, 0.5, 1.6)])
+for asks, worth, want in (("3 divine", 3, ("3 div", "3 div (≈ 204 chaos)", "3 div (≈ 1,020 ex)")), ("40 chaos", 40 / 68, ("40 chaos (≈ 0.6 div)", "40 chaos", "40 chaos (≈ 200 ex)")),
+                          ("100 exalted", 100 / 340, ("100 ex (≈ 0.3 div)", "100 ex (≈ 20.0 chaos)", "100 ex")), ("2 annulment", .5, ("2 annulment (≈ 0.5 div)", "2 annulment (≈ 34.0 chaos)", "2 annulment (≈ 170 ex)")),
+                          ("1 exalted", 1 / 340, ("1 ex", "1 ex (≈ 0.2 chaos)", "1 ex")), ("2 odd orb", None, ("2 odd orb",) * 3), ("", None, ("no price",) * 3)):
+    check(tuple(U.asking(asks, worth, c, per(c)) for c in U.COINS) == want, (asks, [U.asking(asks, worth, c, per(c)) for c in U.COINS]))
 got = U.listing(sale(item), div); check((got["name"], got["base"], got["price"], got["asks"], got["seller"], got["corrupted"]) == ("Doom Loop", "Topaz Ring", 3, "3 divine", "Me#1", True), got)
 check(U.listing(sale(item, 2, "odd orb"), div)["price"] is None and U.listing(sale(item, 2, "odd orb"), div)["asks"] == "2 odd orb" and U.listing({"item": item, "listing": {"account": None}}, div)["price"] is None and U.listing(None, div) is None, "a price we can't read is unknown, never 0")
 r_ = lambda score, price, bad=(): {"score": score, "price": price, "bad": list(bad)}
