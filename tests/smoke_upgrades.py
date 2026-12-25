@@ -328,6 +328,43 @@ stop = []; check(len(U.plan(ask, job, lambda kind, d: stop.append(1) if kind == 
 # the guide's unique that he wears already
 same = U.plan(ask, dict(job, worn=dict(r["slots"], Amulet=dict(r["slots"]["Amulet"])), guide={"Amulet": G["Amulet"]})); check(not next(x for x in same if x["slot"] == "Amulet")["same"], "a rare of the same name isn't the unique")
 
+# the budget plan: what to buy with so many Divine Orbs. A made-up engine: damage and survivability multiply, each item has fire resistance (75 needed)
+import math, random
+check([U.evenly(list(range(50)), 5), U.evenly([1, 2], 5), U.evenly([], 5)] == [[0, 12, 24, 36, 49], [1, 2], []], U.evenly(list(range(50)), 5))
+class World:
+    def __init__(self, fire=80): self.fire, self.asked, self.old = fire, [], {}
+    def numbers(self, on):
+        d = e = 1000.0; fire = self.fire
+        for slot, text in on.items(): a, b, c, _who = text.split("/"); d *= 1 + float(a); e *= 1 + float(b); fire += float(c) - self.old.get(slot, 0)
+        return {"CombinedDPS": d, "TotalEHP": e, "FireResist": min(75, fire), "MissingFireResist": max(0, 75 - fire), "FireResistTotal": fire}
+    def __call__(self, what, q):
+        self.asked.append((what, q["slot"], len(q["items"]))); on = q.get("worn") or {}
+        return {"now": self.numbers(on), "each": [{"new": self.numbers(dict(on, **{q["slot"]: t})), "raw": t, "left": [], "lost": []} for t in q["items"]]}
+def thing(price, dmg, ehp=0.0, fire=0, who=None): thing.n += 1; return {"name": f"T{thing.n}", "price": price, "seller": who or f"s{thing.n}", "text": f"{dmg}/{ehp}/{fire}/{who or thing.n}", "asks": f"{price} divine"}
+thing.n = 0
+w = World(); got = U.shopping(w, {"A": [thing(1, .10), thing(5, .12), thing(9, .40)], "B": [thing(2, 0, .2), thing(4, .3)], "C": [thing(None, 9.0), thing(50, 9.0)]}, w.numbers({}), 13)
+check([(x["slot"], x["item"]["price"], x["paid"]) for x in got] == [("B", 4, 4), ("A", 9, 13)] and abs(got[0]["damage"] - 30) < 1e-6 and abs(got[1]["damage"] - 82) < 1e-6 and got[1]["bad"] == [], ("the best for the money, in the order to buy it, and what everything up to there brings", [(x["slot"], x["item"]["price"], x["paid"], x["damage"]) for x in got]))
+check(U.shopping(w, {"A": [thing(3, .5)], "B": []}, w.numbers({}), 2) == [] and U.shopping(w, {}, w.numbers({}), 5) == [], "nothing for that")
+w.old = {"A": 10, "B": 10}; got = U.shopping(w, {"A": [thing(1, .3, 0, 5), thing(3, .28, 0, 12)], "B": [thing(1, .3, 0, 5), thing(3, .28, 0, 12)]}, w.numbers({}), 9)
+check(sorted(x["item"]["price"] for x in got) == [1, 3] and all(x["bad"] == [] for x in got) and w.numbers({x["slot"]: x["item"]["text"] for x in got})["FireResist"] == 75, ("each alone keeps the fire resistance, both cheap ones together don't", [(x["slot"], x["item"]["price"]) for x in got]))
+w = World(75); w.old = {"A": 10, "B": 0}; got = U.shopping(w, {"A": [thing(1, .5, 0, 0)], "B": [thing(4, .02, 0, 12)]}, w.numbers({}), 9)
+check([x["slot"] for x in got] == ["B", "A"] and all(x["bad"] == [] for x in got), ("the one that gives the resistance comes first, although it brings less", [(x["slot"], x["bad"]) for x in got]))
+one = thing(2, .4, who="same"); w = World(); got = U.shopping(w, {"Weapon 1": [one, thing(3, .1)], "Weapon 2": [dict(one), thing(3, .2)]}, w.numbers({}), 9)
+check(len(got) == 2 and len({(x["item"]["seller"], x["item"]["text"]) for x in got}) == 2 and sorted(x["item"]["price"] for x in got) == [2, 3], ("the same mace isn't bought twice", [x["item"]["text"] for x in got]))
+stops = []; got = U.shopping(w, {"A": [thing(1, .1)], "B": [thing(1, .1)]}, w.numbers({}), 9, tick=lambda: stops.append(1)); check(len(got) == 2 and stops, "it can be stopped between two questions")
+# how good is it: against the very best choice of made-up markets like the real one (prices from 0.05 to 60 Divine, the dear ones only somewhat better)
+random.seed(5); worst, sums = 1.0, []
+for _round in range(100):
+    market = {}
+    for slot in "ABCDEFGHI":
+        top = random.uniform(.05, .45); market[slot] = [thing(round(p, 2), round(top * (1 - math.exp(-(.6 + random.random()) * (p + .3) ** .5)) * random.uniform(.6, 1), 4)) for p in (10 ** random.uniform(-1.3, 1.8) for _i in range(10))]
+    money = 10 ** random.uniform(0, 2); w = World(); got = U.shopping(w, market, w.numbers({}), money); paid = sum(x["item"]["price"] for x in got); check(paid <= money + 1e-9 and (not got or abs(got[-1]["paid"] - paid) < 1e-9), (paid, money))
+    steps = 400; best = [0.0] * (steps + 1)                             # the best sum for each amount: every place, one item or none
+    for slot, items in market.items():
+        best = [max([best[m]] + [best[m - c] + math.log(1 + float(t["text"].split("/")[0])) for t in items for c in [math.ceil(t["price"] / money * steps)] if c <= m]) for m in range(steps + 1)]
+    mine = sum(math.log(1 + float(x["item"]["text"].split("/")[0])) for x in got); sums.append(mine / best[-1] if best[-1] else 1.0)
+check(min(sums) > 0.96 and sum(sums) / len(sums) > 0.995, ("against the best possible: worst and average", round(min(sums), 3), round(sum(sums) / len(sums), 4)))
+
 # a listed item as the player reads it, not as a file
 text = "Rarity: Rare\nEagle Band\nPrismatic Ring\nItem Level: 81\nQuality: 20\nSockets: S S\nLevelReq: 60\nImplicits: 2\n{enchant}{rune}+12% to Fire Resistance\n+7% to all Elemental Resistances\n{fractured}Adds 18 to 29 Fire damage to Attacks\n{desecrated}+30 to Intelligence\nCorrupted"
 check(U.readable(text) == "Eagle Band\nPrismatic Ring\nItem level 81, requires level 60\nQuality +20%, 2 sockets\n\nRune: +12% to Fire Resistance\n+7% to all Elemental Resistances\n\nAdds 18 to 29 Fire damage to Attacks (fractured)\n+30 to Intelligence (desecrated)\nCorrupted", U.readable(text))

@@ -336,7 +336,24 @@ function do_.raw(q)                            -- a copied item the way Path of 
   local it = item_of(q.text)
   return it and { raw = it:BuildRaw(), name = it.name, base = it.baseName, type = it.type } or {}
 end
-return function(what, q) return do_[what](q) end
+local on = {}
+local function wear(want)                      -- what a budget plan has bought so far, place -> text: on for this question, off again for the next one without it
+  local changed = false
+  for name, o in pairs(on) do
+    if want[name] ~= o.text then o.slot:SetSelItemId(o.was); build.itemsTab:DeleteItem(o.item, true); on[name], changed = nil, true end
+  end
+  for name, text in pairs(want) do
+    local slot, it = build.itemsTab.slots[real(name)], not on[name] and item_of(text)
+    if slot and it then
+      build.itemsTab:AddItem(it, true); on[name], changed = { text = text, slot = slot, was = slot.selItemId, item = it }, true; slot:SetSelItemId(it.id)
+    end
+  end
+  if changed then build.buildFlag = true; settle() end
+end
+return function(what, q)
+  if what == "load" then on = {} else wear(q.worn or {}) end
+  return do_[what](q)
+end
 '''
 
 

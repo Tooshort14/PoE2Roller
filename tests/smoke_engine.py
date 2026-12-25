@@ -126,6 +126,13 @@ odd, line = "Rarity: RARE\nOdd Loop\nTopaz Ring\nItem Level: 80\nImplicits: 1\nY
 a2, err = ask(e.ask, "try", {"slot": "Ring 1", "items": [odd]}); check(not err and (a2["each"][0]["left"], a2["each"][0]["lost"]) == (line, []), (err, a2 and a2["each"][0]))
 a2, err = ask(e.ask, "item", {"text": odd}); check(not err and a2["left"] == line, (err, a2 and a2["left"]))
 import poe2_upgrades as U
+# a budget plan asks about a build with several new items on: the same numbers as with them in the file, and afterwards nothing is left of it
+plain, err = ask(e.ask, "try", {"slot": "Ring 1", "items": [odd]}); life, more = ring("+110(100-119) to maximum Life"), ring("+50(40-59) to maximum Life", "+20(17-20)% to Fire Resistance")
+tried, err = ask(e.ask, "try", {"slot": "Ring 1", "items": [life, odd]}); on, belt = {"Ring 2": tried["each"][0]["raw"]}, "Rarity: RARE\nNew Cord\nPlate Belt\nItem Level: 80\nImplicits: 0\n+80 to maximum Life\n+15% to Cold Resistance"
+got, err = ask(e.ask, "try", {"slot": "Ring 1", "items": [more, odd], "worn": dict(on, Belt=belt)}); check(not err and got["now"]["Life"] > plain["now"]["Life"] + 100 and got["each"][0]["new"]["Life"] > got["each"][1]["new"]["Life"], (err, got and got["now"]["Life"], plain["now"]["Life"]))
+less, err = ask(e.ask, "try", {"slot": "Ring 1", "items": [more], "worn": on}); check(not err and got["now"]["Life"] > less["now"]["Life"] > plain["now"]["Life"], "one of the two is off again")
+back, err = ask(e.ask, "try", {"slot": "Ring 1", "items": [odd]}); g, err = ask(e.ask, "gear", {}); check(back["now"] == plain["now"] and back["each"] == plain["each"] and "New Cord" not in str(g) and "Ring 2" not in g["slots"], ("a question without a plan: the player's own gear", {k: (v, plain["now"].get(k)) for k, v in back["now"].items() if v != plain["now"].get(k)}))
+both = loaded(U.wear(U.wear(OLD, "Ring 2", on["Ring 2"]), "Belt", belt))["now"]; loaded(OLD); check({k: v for k, v in both.items() if abs(v - got["now"].get(k, 0)) > 1e-6 * max(1, abs(v))} == {}, ("the same as with both in the file", {k: (v, got["now"].get(k)) for k, v in both.items() if v != got["now"].get(k)}))
 loaded(U.wear(OLD, "Ring 1", odd)); a2, err = ask(e.ask, "try", {"slot": "Ring 1", "items": [odd, ring("+5 to Strength")]})
 check(not err and [(x["left"], x["lost"]) for x in a2["each"]] == [([], []), ([], line)], ("the same line on both is no difference, and what he'd lose isn't counted either", err, a2 and [(x["left"], x["lost"]) for x in a2["each"]])); loaded(OLD)
 check("Topaz Ring" in a["each"][0]["raw"] and a["each"][0]["raw"].startswith("Rarity: RARE") and a["each"][0]["base"] == "Topaz Ring", "its text for a build")

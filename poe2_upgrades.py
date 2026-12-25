@@ -1114,6 +1114,92 @@ def best_value(rows):
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# the budget plan: what to buy with so many Divine Orbs, and in which order
+# ---------------------------------------------------------------------------------------------------------------
+def evenly(ids, most):
+    """So many of a list sorted by price, from all over it: a plan needs cheap ones, dear ones and those in between."""
+    return ids if len(ids) <= most else [ids[i * (len(ids) - 1) // (most - 1)] for i in range(most)]
+
+
+def shopping(ask, places, now, money, goals=None, weight="both", locks=None, speeds=None, tick=lambda: None):
+    """What to buy with `money` Divine, one item a place. places: {place: [listing()]}; locks, speeds: {place: ...} as in rate(). The engine tries the
+    items together: one more fire resistance ring doesn't help when the first one was enough, and two items that each leave just enough resistance can be
+    short together. tick() is called between two questions and may raise.
+    [{"slot", "item", "paid", "damage", "survivability", "bad"}] in the order to buy them: what brings the most for its price first, and never something that
+    breaks the build until the next one is there (if there is no such order, bad says what). paid and the percentages are for everything up to that line."""
+    value, plan, seen = valuer(now, goals, weight), {}, {}
+    rows = {slot: [r for r in found if r["price"] is not None and r["price"] <= money] for slot, found in places.items()}
+    who = lambda r: (r["seller"], r["text"])
+
+    def look(slot, items, others):
+        tick()
+        a = ask("try", {"slot": slot, "items": [r["text"] for r in items], "worn": others})
+        base = value(a["now"])
+        return [dict(r, raw=g["raw"], new=g["new"], gain=value(g["new"]) - base, bad=_broken(g["raw"], now, g["new"], goals, (locks or {}).get(slot), (speeds or {}).get(slot) or 0))
+                for r, g in zip(items, a["each"]) if g]
+
+    def around(slot):
+        return {s_: r["raw"] for s_, r in plan.items() if s_ != slot}
+
+    def step(slot):
+        """The best next move in this place, as far as it was looked at: (gain for the price, item)."""
+        had, left, taken = plan.get(slot), money - sum(r["price"] for r in plan.values()), {who(r) for s_, r in plan.items() if s_ != slot}
+        had = next((r for r in seen[slot][1] if had and who(r) == who(had)), None)
+        gain, paid = (had["gain"], had["price"]) if had else (0.0, 0.0)
+        able = [r for r in seen[slot][1] if not r["bad"] and r["gain"] >= gain + LEAST and r["price"] - paid <= left + 1e-9 and who(r) not in taken]
+        return max(((r["gain"] - gain) / max(r["price"] - paid, 0.001), i) for i, r in enumerate(able)) + (able,) if able else None
+
+    def fresh(slot):
+        others = around(slot)
+        if seen.get(slot, (None,))[0] != others:
+            seen[slot] = others, look(slot, rows[slot], others)
+            return True
+        return False
+    def another():
+        """Step by step can end beside the best choice, with money left that is too little for the next step anywhere. So the best sum of all places is worked
+        out as if the items didn't change each other, and taken when the engine agrees that it's better."""
+        parts, table = 200, [(0.0, {})] * 201
+        for slot in seen:
+            able = [(r, math.ceil(r["price"] / money * parts)) for r in seen[slot][1] if not r["bad"] and r["gain"] >= LEAST]
+            table = [max([table[m]] + [(table[m - c][0] + r["gain"], dict(table[m - c][1], **{slot: r})) for r, c in able if c <= m], key=lambda x: x[0]) for m in range(parts + 1)]
+        new, had = table[-1][1], sum(next(r["gain"] for r in seen[slot][1] if who(r) == who(r_)) for slot, r_ in plan.items())
+        if table[-1][0] < had + 2 * LEAST or len({who(r) for r in new.values()}) < len(new):
+            return False
+        whole = lambda some_: [look(slot, [r], {s_: x["raw"] for s_, x in some_.items() if s_ != slot})[0] for slot, r in some_.items()]
+        tried = whole(new)
+        if any(r["bad"] for r in tried) or value(tried[0]["new"]) < (value(whole(plan)[0]["new"]) if plan else value(now)) + LEAST:
+            return False
+        plan.clear()
+        plan.update(new)
+        return True
+    for slot in rows:
+        if rows[slot]:
+            fresh(slot)
+    tries = 3
+    while True:                                                      # always the move that brings the most for its price, also a better one in a place that has one
+        moves = sorted(((m[0], slot, m[2][m[1]]) for slot in seen for m in [step(slot)] if m), key=lambda x: -x[0])
+        if not moves:
+            if any([fresh(slot) for slot in seen]):                   # nothing left to do: seen with everything else on, too?
+                continue
+            tries -= 1
+            if tries < 0 or not another():
+                break
+            continue
+        _ratio, slot, item = moves[0]
+        if not fresh(slot):
+            plan[slot] = item
+    out, on, paid = [], {}, 0.0
+    while plan:
+        tried = [(slot, look(slot, [r], on)[0]) for slot, r in plan.items()]
+        slot, r = min(tried, key=lambda x: (len(x[1]["bad"]), -x[1]["gain"] / max(x[1]["price"], 0.001)))
+        paid, on = paid + r["price"], dict(on, **{slot: r["raw"]})
+        d, s = EN.verdict(now, r["new"])
+        out.append({"slot": slot, "item": r, "paid": paid, "damage": d, "survivability": s, "bad": r["bad"]})
+        del plan[slot]
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
 # attributes from passives instead
 # ---------------------------------------------------------------------------------------------------------------
 def spare_passives(now, bare, needs_, passives, goals=None):
