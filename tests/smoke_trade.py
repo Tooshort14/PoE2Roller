@@ -83,7 +83,7 @@ def site(code, body, seen):
         seen.append((req.get_method(), req.full_url, json.loads(req.data) if req.data else None))
         if code != 200: raise urllib.error.HTTPError(req.full_url, code, "no", {}, io.BytesIO(json.dumps(body).encode()))
         return Answer(json.dumps(body[len(seen) - 1]).encode())
-    return TR.TradeClient("1", opener=opener, sleep=lambda s: None)
+    return TR.TradeClient("1", opener=opener, sleep=lambda s: None, clock=iter(range(0, 10**6, 2)).__next__)
 def says(code, message):
     try: site(code, {"error": {"code": 2, "message": message}}, []).entries({}, "x"); return None
     except Exception as e: return type(e).__name__
@@ -92,4 +92,52 @@ check(says(400, "Query is too complex. Please reduce the amount of filters used.
 seen = []; ids = [f"i{n}" for n in range(30)]
 got = site(200, [{"id": "Q1", "total": 1234, "result": ids}, {"result": [{"id": x} for x in ids[:10]]}, {"result": [{"id": x} for x in ids[10:15]] + [None]}], seen).entries({"query": 1}, "My League", 15)
 check(got == (1234, [{"id": x} for x in ids[:15]]) and [x[1].split("/api/trade2/")[1] for x in seen] == ["search/poe2/My%20League", f"fetch/{','.join(ids[:10])}?query=Q1&realm=poe2", f"fetch/{','.join(ids[10:15])}?query=Q1&realm=poe2"], seen)
+# the brake: the site's counters don't show it, but about 30 requests of any kind lock the address out for 10 minutes (three times on 25 Dec 2026)
+class Clock:
+    def __init__(self): self.t, self.slept = 1000.0, []
+    def __call__(self): return self.t
+    def sleep(self, s): self.slept.append(s); self.t += s
+def client(clock, brake, sent, headers=None, code=200, patience=900):
+    def opener(req, timeout=0):
+        sent.append((clock.t, req.full_url.split("/api/trade2/")[1].split("/")[0])); clock.t += 0.3
+        if code != 200: raise urllib.error.HTTPError(req.full_url, code, "no", headers or {}, io.BytesIO(b""))
+        r = Answer(b'{"id": "Q", "total": 1, "result": ["a"]}'); r.headers = headers or {}; return r
+    return TR.TradeClient("1", opener=opener, sleep=clock.sleep, clock=clock, brake=brake, patience=patience)
+c, b, sent = Clock(), TR.Brake(), []
+one, two = client(c, b, sent), client(c, b, sent)                     # two pages of the app, each with a client of its own
+for i in range(50): (one if i % 3 else two).search({}, "x"); (two if i % 2 else one).fetch(["a"], "Q")
+at, W, N = [t for t, _k in sent], TR.WINDOW, TR.AT_MOST
+def counted(t, start):                                                # as Cloudflare says it counts: this window, and the one before for the part that is still in reach
+    return sum(start <= x <= t for x in at) + sum(start - W <= x < start for x in at) * (1 - (t - start) / W)
+worst = max(counted(t, start) for t in at for start in [t - W + 0.01 * W * k for k in range(1, 101)])
+check(len(at) == 100 and (W, N) == (300, 26) and worst <= N + 0.3, (len(at), worst)); check(max(sum(t <= x < t + W for x in at) for t in at) == N, "it uses what there is")
+check(at[N - 1] - at[0] < 40 and at[N] - at[0] > W - 40 and max(y - x for x, y in zip(at[N:], at[N + 1:])) < 20, ("26 at once, a break, then one after the other", at[N] - at[0]))
+n = len(sent); c.t += 2 * W; t = c.t; [one.search({}, "x") for _i in range(N)]; check(c.t - t < 40, "after a longer break 26 at once again")
+quick = client(c, b, sent, patience=90); n = len(sent)                # somebody who waits for one price: he's told, nobody waits for minutes
+try: quick.search({}, "x"); check(False, "no error")
+except TR.RateLimited as e: check(str(e) in ("too many requests: try again in 4 minutes", "too many requests: try again in 5 minutes") and len(sent) == n, str(e))
+check(TR.TradeClient("1").brake is TR.TradeClient("2").brake and site(200, [], []).brake is not TR.TradeClient("1").brake and TR.TradeClient("1").patience == 90, "all pages of the app count together")
+long = TR.TradeClient("1").patient(); check(long.patience >= 2 * W and long.brake is TR.BRAKE, "for a long list")
+n, t = len(sent), c.t; mind = client(c, b, sent).patient(lambda: c.t > t + 7)                                             # the player presses Stop, or wants something else
+try: mind.search({}, "x"); check(False, "no error")
+except TR.RateLimited: check(len(sent) == n and 6 < c.t - t < 10 and b.pause == 0, ("it stops within a second", c.t - t))
+seen = []; rows = site(200, [{"id": "Q1", "total": 99, "result": [f"i{n}" for n in range(30)]}, {"result": [{"listing": {"price": {"amount": 1, "currency": "chaos"}, "account": {"name": "x"}}}, None]}], seen).listings({"query": {}}, "x")
+check(rows == (99, [({"amount": 1, "currency": "chaos"}, "x"), (None, "?")]) and len(seen) == 2 and seen[1][1].count(",") == 9 and seen[0][2]["query"]["filters"]["trade_filters"]["filters"]["collapse"] == {"option": "true"}, ("a price takes two requests: ten sellers, each once", rows, seen))
+check([TR.how_long(x) for x in (3.2, 59.6, 89, 90, 125, 299)] == ["3 s", "60 s", "89 s", "1 min 30 s", "2 min 5 s", "4 min 59 s"], [TR.how_long(x) for x in (3.2, 59.6, 89, 90, 125, 299)])
+c, b, sent = Clock(), TR.Brake(), []                                  # searches nearly used up: only the next search waits
+near = client(c, b, sent, {"X-Rate-Limit-Policy": "trade-search-request-limit", "X-Rate-Limit-Ip": "5:10:60,15:60:300", "X-Rate-Limit-Ip-State": "4:10:0,4:60:0"})
+near.search({}, "x"); near.fetch(["a"], "Q"); t = c.t; near.search({}, "x")
+check(sent[1][0] - sent[0][0] < 2 and sent[2][0] - sent[0][0] >= 10, sent)
+c, b, sent = Clock(), TR.Brake(), []
+def told(cl):
+    cl.patience = 90
+    try: cl.search({}, "x"); return None
+    except TR.RateLimited as e: return str(e)
+locked = client(c, b, sent, {"Retry-After": "600"}, 429); other = client(c, b, sent)
+first = told(locked); c.t += 100; n = len(sent)
+check(first == "too many requests: try again in 10 minutes" and told(other) == "too many requests: try again in 9 minutes" and len(sent) == n, (first, told(other), len(sent), n))
+c.t += 430; again = told(other); check(again is None and len(sent) == n + 1 and c.slept[-1] > 60, (again, c.slept))                       # the last bit it waits for by itself
+c, b = Clock(), TR.Brake(); seen = []; cl = client(c, b, []); cl.sleep = lambda s: (seen.append(b.pause - c.t), c.sleep(s))
+for i in range(28): cl.search({}, "x")
+check(200 < max(seen) < 300 and b.pause == 0, ("a page can say how long it waits", max(seen)))
 print(f"{len(ok)} checks passed")

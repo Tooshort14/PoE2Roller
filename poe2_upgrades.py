@@ -886,13 +886,19 @@ def search(row, index, level, most=None, locks=(), leave_out=(), attributes=None
             "sort": {"price": "asc"} if enough > 2 else {f"stat.{good[0][0]['id']}": "desc"}}       # three good ones: the cheapest of them first; fewer: the best rolls
 
 
+def some(ids, most):
+    """As many of a list sorted by price as can be tried: the cheapest ones and the dearest ones, because the best are often at the top of what he wants to pay."""
+    return ids if len(ids) <= most else ids[:most - most // 2] + ids[len(ids) - most // 2:]
+
+
 def offers(client, league, make, lean=0, want=20):
-    """Ask the trade site for the items with the most of the good stats, as many as can be tried (want). First for three of them; while there are more than
-    that, for one more (up to five): that way a higher price finds better ones. While there are fewer, for one less. make(enough, lean): the query or None.
-    The answer: {"found": the site's entries, those with more of the stats first, "total": how many the widest search found, "least": how many of the good
-    stats it asked for, "enough": the most any of them has, "by": the last ones taken are the cheapest ("price") or have the best "rolls" (search's order),
-    "lean": how simple the questions had to be}. One to three searches, one more for each time a question was too complex, and one request for every ten."""
-    hits = {}
+    """Ask the trade site for items to try, those with the most of the good stats, in as few requests as possible: it allows about 30 in 5 minutes. First for
+    four of the stats; with a hundred of those for five, with under ten for three, two, one. The ones with a stat less are only taken when there are under ten:
+    of a hundred real items (25 Dec 2026) none of those came near the best ones. make(enough, lean): the query or None.
+    The answer: {"found": the site's entries, those with more of the stats first, "total": how many the last search they are from found, "least": how many of
+    the good stats that one asked for, "enough": the most any of them has, "by": the last ones are the cheapest and the dearest ("price") or have the best
+    "rolls" (search's order), "lean": how simple the questions had to be}. Mostly one search and two times ten items."""
+    hits, few = {}, want // 2
 
     def search_(enough):
         nonlocal lean
@@ -905,30 +911,32 @@ def offers(client, league, make, lean=0, want=20):
                     raise
                 lean += 1
         return 0
-    found, seen, last = [], set(), 9
     try:
-        n = search_(3)
-        if n > want:
-            if search_(4) > want:
-                search_(5)
-        elif n < want and search_(2) < want:
-            search_(1)
+        n = search_(4)
+        if n > 5 * want:                                             # about one in 60 has one more of them: with fewer the answer is "none"
+            search_(5)
+        for enough in (3, 2, 1):
+            n = n if n >= few else search_(enough)
     except (TR.RateLimited, TR.TooComplex, OSError):                 # what it said before that counts
         if not any(ids for _n, ids, _q in hits.values()):
             raise
+    found, seen, last = [], set(), min(hits, default=0)
     for enough in sorted(hits, reverse=True):
         _n, ids, which = hits[enough]
-        ids = [i for i in ids if i not in seen][:want - len(seen)]
-        seen.update(ids)
-        last = enough if ids else last
+        most = 0 if len(seen) >= few else few if seen else want
+        ids = [i for i in ids if i not in seen]
+        ids = some(ids, most) if enough > 2 else ids[:most]
+        if ids:
+            seen.update(ids)
+            last = enough
         for i in range(0, len(ids), 10):
             try:
                 found += client.fetch(ids[i:i + 10], which)
             except (TR.RateLimited, OSError):
                 if not found:
                     raise
-    return {"found": found, "total": hits[min(hits)][0] if hits else 0, "least": min(hits, default=0), "enough": max([k for k, h in hits.items() if h[1]], default=0),
-            "by": "price" if last > 2 else "rolls", "lean": lean}
+    return {"found": found, "total": hits[last][0] if hits else 0, "least": last, "enough": max([k for k, h in hits.items() if h[1]], default=0),
+            "by": "price" if last > 2 or not found else "rolls", "lean": lean}
 
 
 MOST = 200                # points the site takes for one query of somebody who is logged in
@@ -1049,7 +1057,8 @@ def rate(ask, slot, found, now, goals, weight="both", locks=(), speed=0):
             continue
         new = got["new"]
         d, s = EN.verdict(now, new)
-        out.append(dict(f, raw=got["raw"], damage=d, survivability=s, score=value(new) - value(now), bad=_broken(got["raw"], now, new, goals, locks, speed), rows=EN.rows(now, new), unread=got["left"], new=new))
+        out.append(dict(f, raw=got["raw"], damage=d, survivability=s, score=value(new) - value(now), bad=_broken(got["raw"], now, new, goals, locks, speed), rows=EN.rows(now, new), unread=got["left"],
+                        lost=got["lost"], new=new))
     return sorted(out, key=lambda x: (bool(x["bad"]), -x["score"]))
 
 

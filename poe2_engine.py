@@ -119,6 +119,19 @@ local function gear(whole)                     -- what is worn, with the weapons
   end
   return r
 end
+local function unread(it, other)               -- its lines that the engine can't count, those of the base, too. other: only what that one doesn't have
+  local function odd(i)
+    local r = {}
+    for _, kind in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
+      for _, l in ipairs(i and i[kind] or {}) do if l.extra then r[#r + 1] = StripEscapes(l.line) end end
+    end
+    return r
+  end
+  local r, same = {}, {}
+  for _, l in ipairs(odd(other)) do same[l] = true end
+  for _, l in ipairs(odd(it)) do if not same[l] then r[#r + 1] = l end end
+  return r
+end
 local do_ = {}
 function do_.gear() return { slots = gear(true) } end
 function do_.load(q)
@@ -159,9 +172,7 @@ function do_.item(q)
     local old = worn(name)
     r[#r + 1] = { slot = name, old = old and old.name or "", new = numbers(calc({ repSlotName = real(name), repItem = it })) }
   end
-  local left = {}
-  for _, l in ipairs(it.explicitModLines or {}) do if l.extra then left[#left + 1] = StripEscapes(l.line) end end
-  return { now = numbers(base), places = r, left = left, name = it.name }
+  return { now = numbers(base), places = r, left = unread(it), name = it.name }
 end
 function do_.lines(q)
   -- what each line is worth on one item: worn as it is, and once without each of its lines
@@ -223,11 +234,6 @@ local function dressed(text, name)             -- as the player would wear it: f
   end
   return it
 end
-local function unread(it)
-  local r = {}
-  for _, l in ipairs(it.explicitModLines or {}) do if l.extra then r[#r + 1] = StripEscapes(l.line) end end
-  return r
-end
 local ATTRIBUTE = { Str = 1, Dex = 2, Int = 3 }
 local NAME = { Strength = "Str", Dexterity = "Dex", Intelligence = "Int" }
 local function attribute(node) return node.isAttribute and (node.allocMode or 0) == 0 and NAME[node.dn] or nil end
@@ -278,10 +284,11 @@ end
 function do_.try(q)
   -- items for one place, each as the player would wear it
   local calc, base = build.calcsTab:GetMiscCalculator()
-  local r = {}
+  local r, old = {}, worn(q.slot)
   for i, text in ipairs(q.items) do
     local it = dressed(text, q.slot)
-    r[i] = valid(it, q.slot) and { new = numbers(calc({ repSlotName = real(q.slot), repItem = it })), left = unread(it), raw = it:BuildRaw(), name = it.name, base = it.baseName } or false
+    r[i] = valid(it, q.slot) and { new = numbers(calc({ repSlotName = real(q.slot), repItem = it })), left = unread(it, old), lost = unread(old, it),
+      raw = it:BuildRaw(), name = it.name, base = it.baseName } or false
   end
   return { now = numbers(base), each = r }
 end

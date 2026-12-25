@@ -89,7 +89,7 @@ def opener(req, timeout=20):
         return Resp({"id": "q", "total": 57, "result": [f"i{k}" for k in range(10)]})
     return Resp({"result": [{"listing": {"price": {"amount": p, "currency": "chaos"},
                                          "account": ({"name": a} if a else {})}} for a, p in ROWS]})
-cl = TR.TradeClient("t", opener=opener, sleep=lambda s: None, clock=lambda: 0)
+cl = TR.TradeClient("t", opener=opener, sleep=lambda s: None, clock=iter(range(0, 10**6, 2)).__next__)
 total, ps = cl.prices(q0, "L")
 check(total == 57 and [p["amount"] for p in ps] == [1, 3, 4, 5, 6, 7], ("each seller's cheapest copy only", ps))
 check(sent[0]["query"]["filters"]["trade_filters"]["filters"]["collapse"] == {"option": "true"},

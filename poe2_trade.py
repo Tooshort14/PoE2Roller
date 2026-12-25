@@ -4,6 +4,7 @@ The trade site's own stat list (api/trade2/data/stats) maps each mod line ("+# t
 id. It is downloaded once and cached for a week next to the config. A search opens in the browser as
 https://www.pathofexile.com/trade2/search/poe2/<league>?q=<query>. Nothing is bought or listed; it only
 opens a search page."""
+import copy
 import json
 import os
 import re
@@ -337,21 +338,72 @@ def seller_summary(rows):
             "low": sum(v[:5]) / len(v[:5])}
 
 
+# The trade site has a second limit that its counters (X-Rate-Limit-*) don't show: about 30 requests of any kind, then every request is answered with 429 and
+# "Retry-After: 600". Seen three times on 25 Dec 2026: 30, 29 and 30 went through within 122, 73 and 144 s, the next one didn't, while the counters were at half
+# of their limits. The app stays below it. The rest is for the player's own browser: it counts, too.
+WINDOW, AT_MOST = 300, 26
+
+
+def how_long(secs):
+    secs = round(secs)
+    return f"{secs} s" if secs < 90 else f"{secs // 60} min {secs % 60} s"
+
+
+class Brake:
+    """What the app has asked the trade site for. The site counts per internet address, so all pages share one."""
+    def __init__(self):
+        self.last, self.until, self.at, self.pause, self.lock = 0.0, {}, [], 0.0, threading.RLock()
+
+    def full(self, now):
+        """What the site would count with one more request at this time. Its windows can start any time, and of the one before it counts the share that
+        is still in reach (Cloudflare's way), so this is the worst of all of them."""
+        near = [t for t in self.at if now - t < 2 * WINDOW]
+        return 1 + max(sum(t >= start for t in near) + sum(start - WINDOW <= t < start for t in near) * (1 - (now - start) / WINDOW)
+                       for start in [now] + [t if now - t < WINDOW else t + WINDOW for t in near])
+
+    def wait(self, now):
+        """Seconds until there is room for one more."""
+        early, late = 0.0, 0.0 if self.full(now) <= AT_MOST else 2.0 * WINDOW
+        while late - early > 0.5:                                   # it only gets less while nothing is asked
+            half = (early + late) / 2
+            early, late = (early, half) if self.full(now + half) <= AT_MOST else (half, late)
+        return late
+
+    def sent(self, now):
+        self.last, self.at = now, [t for t in self.at if now - t < 2 * WINDOW] + [now]
+
+    def hold(self, kind, until):
+        self.until[kind] = max(self.until.get(kind, 0), until)
+
+
+BRAKE = Brake()
+
+
+def _too_many(secs):
+    return RateLimited("too many requests: try again in " + (f"{int(-(-secs // 60))} minutes" if secs > 90 else "a minute"))
+
+
 class TradeClient:
-    """The trade site's API, gently: one request at a time, at least `gap` seconds apart, and it follows the
-    site's rate-limit headers (X-Rate-Limit-*, Retry-After). 429 or a long wait -> RateLimited."""
-    def __init__(self, version, gap=1.5, opener=None, sleep=None, clock=None):
+    """The trade site's API, gently: one request at a time, at least `gap` seconds apart, so many in five minutes (Brake), and
+    it follows the site's rate-limit headers (X-Rate-Limit-*, Retry-After). RateLimited: 429, or the site or the brake wants it to wait for long
+    (the brake: longer than `patience`)."""
+    def __init__(self, version, gap=1.5, opener=None, sleep=None, clock=None, brake=None, patience=90):
         self.ua = TRADE_UA.format(ver=version)
         self.gap = gap
         self.opener = opener or urllib.request.urlopen
         self.sleep = sleep or time.sleep
-        self.clock = clock or time.time
-        self.last = 0.0
-        self.wait_until = 0.0
-        self.lock = threading.RLock()
+        self.clock = clock or time.monotonic
+        self.brake = brake or (Brake() if opener else BRAKE)
+        self.patience, self.stop = patience, None
 
-    def _limits(self, headers):
-        """Wait before the next request if any window is nearly used up."""
+    def patient(self, stop=None):
+        """The same one for a long list: it rather waits for minutes than gives up, until stop() says so."""
+        other = copy.copy(self)
+        other.patience, other.stop = 2 * WINDOW, stop
+        return other
+
+    def _limits(self, headers, kind):
+        """Wait before the next request of this kind if any window is nearly used up: searches and fetches are counted apart."""
         for rule_h, state_h in (("X-Rate-Limit-Ip", "X-Rate-Limit-Ip-State"),
                                 ("X-Rate-Limit-Account", "X-Rate-Limit-Account-State")):
             rules, states = headers.get(rule_h), headers.get(state_h)
@@ -364,50 +416,60 @@ class TradeClient:
                 except ValueError:
                     continue
                 if banned:
-                    self.wait_until = max(self.wait_until, self.clock() + banned)
+                    self.brake.hold(kind, self.clock() + banned)
                 elif hits >= hits_max - 1:
-                    self.wait_until = max(self.wait_until, self.clock() + period)
+                    self.brake.hold(kind, self.clock() + period)
 
-    def _req(self, url, body=None, max_wait=90):
-        with self.lock:                          # several features share one client: one request at a time
-            return self._req1(url, body, max_wait)
+    def _req(self, url, body=None):
+        b, kind = self.brake, "fetch" if "/fetch/" in url else "search"
+        while True:
+            with b.lock:                         # one request at a time. Nobody holds it while he waits: a price check of one item is told at once
+                now = self.clock()
+                own, site = b.wait(now), max(b.until.get(kind, 0), b.until.get("all", 0)) - now
+                if own > self.patience or site > 90:
+                    raise _too_many(max(own, site))
+                wait = max(own, site, b.last + self.gap - now)
+                if wait <= 0:
+                    return self._send(url, body, kind)
+            b.pause, over = now + wait, False    # a page can say how long
+            while self.stop and not over and self.clock() < now + wait - 1:
+                self.sleep(1)
+                over = self.stop()
+            if not over:
+                self.sleep(max(0, now + wait - self.clock()))
+            b.pause = 0.0
+            if over:
+                raise RateLimited("stopped")
 
-    def _req1(self, url, body=None, max_wait=90):
-        now = self.clock()
-        wait = max(self.last + self.gap, self.wait_until) - now
-        if wait > max_wait:
-            raise RateLimited(f"the trade site asks to wait {int(wait)} s")
-        if wait > 0:
-            self.sleep(wait)
+    def _send(self, url, body, kind):
+        b = self.brake
         data = json.dumps(body).encode("utf-8") if body is not None else None
         req = urllib.request.Request(url, data=data, method="POST" if body is not None else "GET",
                                      headers={"User-Agent": self.ua, "Content-Type": "application/json",
                                               "Accept": "application/json"})
-        self.last = self.clock()
+        b.sent(self.clock())
         try:
             with self.opener(req, timeout=20) as r:
-                self._limits(r.headers)
+                self._limits(r.headers, kind)
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
-            self._limits(e.headers or {})
+            self._limits(e.headers or {}, kind)
             if e.code == 429:
                 try:
                     secs = int((e.headers or {}).get("Retry-After", 60))
                 except ValueError:
                     secs = 60
-                self.wait_until = max(self.wait_until, self.clock() + secs)
-                left = int(self.wait_until - self.clock())
-                raise RateLimited("too many requests: try again in "
-                                  + (f"{left // 60 + (left % 60 > 0)} minutes" if left > 90 else "a minute"))
+                b.hold("all", self.clock() + secs)
+                raise _too_many(secs)
             if e.code == 400 and b"too complex" in (e.read() or b"").lower():
                 raise TooComplex("Query is too complex.") from None
             raise
 
-    def listings(self, query, league, n=20):
-        """(total listings, [(price dict or None, seller account)] of the cheapest n): a market price needs to know
-        how many sellers it comes from."""
+    def listings(self, query, league, n=10):
+        """(total listings, [(price dict or None, seller account)] of the cheapest n sellers, each one's cheapest copy): a market price needs to
+        know how many sellers it comes from."""
         lg = urllib.parse.quote(league)
-        res = self._req(f"{TRADE_API}/search/poe2/{lg}", query)
+        res = self._req(f"{TRADE_API}/search/poe2/{lg}", one_per_seller(query))
         ids = (res.get("result") or [])[:n]
         out = []
         for i in range(0, len(ids), 10):                 # the fetch call takes 10 items at a time

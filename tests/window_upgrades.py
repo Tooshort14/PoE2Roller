@@ -151,7 +151,7 @@ a._up_auto(); check(v["up_goals"].get() == "{}" and done() and not a.up_auto.win
 def find(kind="rare"): a._up_find(kind); check(until(lambda: not a.up_trading), "no answer"); return a.up_sale_note.cget("text") + " | " + words(a.up_sale_box)
 a._up_pick("Ring 1"); v["up_budget"].set("x"); check("Type the most you want to pay" in find() and not site.asked, "no price"); v["up_budget"].set("5")
 said = find(); n = len(site.asked)
-check(n == 4 and ": all 4 on the trade site for up to 5 Divine." in said and "Tried on your build at " in said and "Counted with" not in said and "5 div" in said and "100 ex (≈ 0.5 div)" in said and "most for its price" in said and "Weak Loop" not in said, (n, said))
+check(n == 4 and ": all 4 on the trade site for up to 5 Divine with three or more of the stats that help you." in said and "Tried on your build at " in said and "Counted with" not in said and "5 div" in said and "100 ex (≈ 0.5 div)" in said and "most for its price" in said and "Weak Loop" not in said, (n, said))
 told = [json.dumps(q) for q in site.asked]; groups = [q["query"]["stats"][0] for q in site.asked]
 check([(g["type"], g["value"]["min"]) for g in groups] == [("count", 3), ("count", 2), ("count", 1), ("count", 3)] and not any("weight" in t for t in told), ("no weighted sum: the site refuses it without a login", groups))
 check(site.asked[0]["query"]["filters"]["trade_filters"]["filters"]["price"] == {"max": 1000} and ["pseudo.pseudo_total_intelligence" in t for t in told] == [True, True, True, False], "the last search is without what passives can give")
@@ -167,8 +167,8 @@ v["prices_league"].set("The old one"); check("Counted with prices from The old o
 check("Counted" not in find(), ""); real = time.time; time.time = lambda: real() + 3 * 86400; a._up_still_true(); time.time = real; check("Counted with prices 3 days old" in a.up_sale_note.cget("text"), ("the app was open for three days", a.up_sale_note.cget("text")))
 site.answer = SALE[:2]; said = find(); check("Good Loop" in said, said); v["league"].set("Another"); a._up_still_true(); check("Good Loop" not in words(a.up_sale_box) and "Click Find it on trade" in a.up_sale_note.cget("text"), ("items of another league", a.up_sale_note.cget("text")))
 many = [entry(1 + i / 10, f"Loop {i}", "+60 to maximum Life", *FIT, "Adds 5 to 50 Lightning damage to Spells", who=f"m{i}") for i in range(50)]; site.answer = many; n = len(site.asked); said = find()
-check("20 of the 50 on the trade site for up to 5 Divine, the cheapest of those with the most stats that help you." in said and len(site.asked) == n + 2, (said[:300], len(site.asked) - n))
-site.answer = [SALE[0]]; check(": the only one on the trade site for up to 5 Divine." in find(), a.up_sale_note.cget("text"))
+check("20 of the 50 on the trade site for up to 5 Divine with three or more of the stats that help you, the cheapest and some dearer ones." in said and len(site.asked) == n + 1, (said[:300], len(site.asked) - n))
+site.answer = [SALE[0]]; check(": the only one on the trade site for up to 5 Divine with three or more of the stats that help you." in find(), a.up_sale_note.cget("text"))
 site.answer = []; check("Nobody sells one" in find(), a.up_sale_note.cget("text"))
 site.answer = TR.RateLimited("wait 60 seconds"); check("busy" in find(), a.up_sale_note.cget("text")); site.answer = OSError("x"); check("didn't answer" in find(), a.up_sale_note.cget("text"))
 class Lost(Site):                                                   # nobody has the Intelligence as well
@@ -191,6 +191,19 @@ class Tired(Site):                                                  # the last s
         if "pseudo.pseudo_total_intelligence" not in json.dumps(q): raise TR.RateLimited("later")
         return SALE
 a.trade_client = Tired(); check("Good Loop" in find(), a.up_sale_note.cget("text")); a.trade_client = site
+class Held(Site):                                                   # the app's own brake: he sees that it waits, and how long
+    def look(self, q): self.brake.pause = self.clock() + 30; time.sleep(1.6); self.brake.pause = 0; return SALE
+a.trade_client = Held(); a._up_find(); held = lambda: a.up_sale_note.cget("text"); said = "Asking the trade site... It allows only so many questions in five minutes: going on in "; check(until(lambda: held().startswith(said + "30 s") or held().startswith(said + "2"), 9), held()); check(until(lambda: not a.up_trading) and "going on" not in held(), held())
+a.trade_client = Slow(); a._up_find(); a._up_pick("Belt"); check(str(a.up_find_btn.cget("state")) == "normal", "the button works for another place, too"); a.up_find_btn.invoke(); a._up_pick("Amulet"); a.up_find_btn.invoke()
+check(held() == "First Ring 1 and Belt, then this one.", held()); a._up_pick("Belt")
+check("First Ring 1, then this one." in held() and str(a.up_find_btn.cget("state")) == "disabled", held()); check(until(lambda: not a.up_trading and not a.up_line) and "Nobody sells one" in held(), held()); a._up_pick("Ring 1"); check("Nobody sells one" in held(), held())
+a._up_find(); a._up_pick("Belt"); a._up_find(); a._up_set_weight("damage"); check(until(lambda: not a.up_trading) and done() and not a.up_line and "Click Find it on trade" in held(), ("another wish: both are off", held())); a._up_set_weight("both"); check(done(), "")
+a._up_pick("Ring 1"); a.trade_client, site.answer = site, TR.TooComplex("x"); find(); check("Open the whole list" in words(a.up_sale_box), "too complex without a login: the link to it"); site.answer = TR.RateLimited("too many requests: try again in 10 minutes"); find()
+check("The trade site is busy (too many requests: try again in 10 minutes)." == held() and "Open the whole list" not in words(a.up_sale_box), held()); site.answer = None
+nav = a.tabs; TR.BRAKE.pause = time.monotonic() + 40; check(until(lambda: "Trade site: waits 3" in words(nav.side) or "Trade site: waits 40 s" in words(nav.side), 9), "on every page: it waits, it doesn't hang"); TR.BRAKE.pause = 0; check(until(lambda: "Trade site" not in words(nav.side) or not nav.note.winfo_ismapped(), 9), "")
+class Strange(Site):                                                # a base that does something the engine can't count
+    def look(self, q): e = entry(1, "Odd Loop", "+60 to maximum Life", *FIT, "Adds 5 to 50 Lightning damage to Spells"); e["item"]["implicitMods"] = [{"description": "Your Strikes are Holyflame Boosted"}]; return [e, SALE[0]]
+a.trade_client = Strange(); find(); check(words(a.up_sale_box).count("not all counted") == 1, words(a.up_sale_box)); a.trade_client = site
 
 # ---- or craft it
 a._up_craft(); busy = lambda: a.up_crafts["Ring 1"]["busy"]; check(until(lambda: not busy()), busy()); said = words(a.up_craft_box); check(goals_asked, (said, open(m.ERROR_LOG).read()[-900:] if os.path.exists(m.ERROR_LOG) else "")); go = len(a.up_rows["Ring 1"]["go"]); k = a.up_crafts["Ring 1"]["n"]
@@ -204,6 +217,8 @@ site.answer = [SALE[3]]; find(); check("The one tried isn't as good." in words(a
 v["prices_when"].set(str(time.time() - 3 * 86400)); n = len(goals_asked); said = craft(k); check(len(goals_asked) == n + 1 and "The costs use prices 3 days old: press Load prices on the Craft planner" in said and not any(x != k for x in a.up_crafts["Ring 1"]["res"]), ("other prices: worked out again, and it says how old they are", said))
 v["prices_when"].set(str(time.time())); site.whites = 1; said = craft(k); check("from only 1 seller: not a market price" in said and "days old" not in said, said)
 v["prices_when"].set(str(time.time() + 1)); site.whites = OSError("x"); said = craft(k); check("≈ 2.5 div + about 24 white" in said and "(no price)" in said and "Unlucky: unknown without that price" in said and "6.0 div" not in said, ("a base without a price is never free", said))
+check("The trade site didn't answer." in said, said); v["prices_when"].set(str(time.time() + 2)); site.whites = TR.RateLimited("too many requests: try again in 9 minutes"); check("The trade site is busy (too many requests: try again in 9 minutes)." in craft(k), words(a.up_craft_box))
+v["prices_when"].set(str(time.time() + 3)); site.whites = 0; said = craft(k); check("Nobody sells a white" in said and "(no price)" in said, said)
 v["prices_when"].set(""); keep = v["orb_prices"].get(); v["orb_prices"].set("{}"); check("there are no prices yet" in craft(k), words(a.up_craft_box)); v["orb_prices"].set(keep); v["prices_when"].set(str(time.time())); site.whites = 3; said = craft(k); check("≈ 2.5 div" in said, said)
 other = k % go + 1; craft(other); craft(k); check(a.up_crafts["Ring 1"]["n"] == k and "≈ 2.5 div" in words(a.up_craft_box), "back to the first one"); was = v["league"].get(); v["league"].set("A third one"); a._up_still_true()
 check("≈ 2.5 div" not in words(a.up_craft_box) and "What it would cost" in words(a.up_craft_box), ("a craft with the old league's prices", words(a.up_craft_box))); v["league"].set(was); craft(k)

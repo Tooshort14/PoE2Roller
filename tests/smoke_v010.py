@@ -198,7 +198,9 @@ total, ps = cl.prices(bq, "Conquerors of Wraeclast")
 check(total == 15 and len(ps) == 10 and calls[0][0] == "POST" and "Conquerors%20of%20Wraeclast" in calls[0][1]
       and calls[1][1].endswith("query=Q1&realm=poe2") and calls[1][1].count(",") == 9, "search then fetch 10")
 check(calls[0][2].startswith("RollsOfExile/0.10.0"), "identifies itself to the trade site")
-check(slept and slept[-1] >= 9, "nearly used-up rate window: waits before the next request")
+check(max(slept) < 2, "searches nearly used up: the site counts fetches apart, they go on")
+cl.search(bq, "Conquerors of Wraeclast")
+check(slept[-1] >= 7, "nearly used-up rate window: waits before the next search")
 def busy(req, timeout=20):
     raise urllib.error.HTTPError(req.full_url, 429, "Too Many", {"Retry-After": "30"}, io.BytesIO(b""))
 cl2 = TR.TradeClient("0.10.0", opener=busy, sleep=lambda s: None)

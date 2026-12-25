@@ -122,6 +122,12 @@ a, err = ask(e.ask, "rolls", {"slot": "Ring 1", "base": "Topaz Ring", "with": ["
 check(not err and a["each"][0]["Life"] > a["now"]["Life"] and a["each"][1]["FireResistTotal"] == a["now"]["FireResistTotal"] + 20 and a["each"][2]["Life"] == a["now"]["Life"], err)
 a, err = ask(e.ask, "try", {"slot": "Ring 1", "items": [ring("+110(100-119) to maximum Life"), ring("Something nobody knows about"), "hello", ring("+5 to Strength").replace("Rings", "Boots").replace("Topaz Ring", "Rawhide Boots")]})
 check(not err and [bool(x) for x in a["each"]] == [True, True, False, False] and a["each"][1]["left"] == ["Something nobody knows about"] and a["each"][0]["name"].startswith("Doom Loop"), (err, a and a["each"]))
+odd, line = "Rarity: RARE\nOdd Loop\nTopaz Ring\nItem Level: 80\nImplicits: 1\nYour Strikes are Holyflame Boosted\n+5 to Strength", ["Your Strikes are Holyflame Boosted"]      # what the base itself does
+a2, err = ask(e.ask, "try", {"slot": "Ring 1", "items": [odd]}); check(not err and (a2["each"][0]["left"], a2["each"][0]["lost"]) == (line, []), (err, a2 and a2["each"][0]))
+a2, err = ask(e.ask, "item", {"text": odd}); check(not err and a2["left"] == line, (err, a2 and a2["left"]))
+import poe2_upgrades as U
+loaded(U.wear(OLD, "Ring 1", odd)); a2, err = ask(e.ask, "try", {"slot": "Ring 1", "items": [odd, ring("+5 to Strength")]})
+check(not err and [(x["left"], x["lost"]) for x in a2["each"]] == [([], []), ([], line)], ("the same line on both is no difference, and what he'd lose isn't counted either", err, a2 and [(x["left"], x["lost"]) for x in a2["each"]])); loaded(OLD)
 check("Topaz Ring" in a["each"][0]["raw"] and a["each"][0]["raw"].startswith("Rarity: RARE") and a["each"][0]["base"] == "Topaz Ring", "its text for a build")
 a, err = ask(e.ask, "raw", {"text": ring("+110(100-119) to maximum Life")}); check(not err and a["name"].startswith("Doom Loop") and a["type"] == "Ring", (err, a))
 import poe2_pobcraft as PC

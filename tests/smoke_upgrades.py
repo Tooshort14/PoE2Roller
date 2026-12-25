@@ -205,40 +205,44 @@ many = TR.StatIndex({"entries": [{"id": f"explicit.s{i}", "text": f"# to Thing{'
 check(len(U.search(dict(row, good=[f"+5 to Thing{'x' * i}" for i in range(60)]), many, 90, enough=3)["query"]["stats"][0]["filters"]) == 6, "never too many")
 Q = U.best_first(dict(row, weights=[(f"+5 to Thing{'x' * i}", 1) for i in range(60)]), many, 90, most=5)["query"]
 check(54 + 4 * len(Q["stats"][0]["filters"]) + 4 * len(Q["stats"][1]["filters"]) + 3 * 2 + 8 <= 200 and len(Q["stats"][0]["filters"]) > 25, len(Q["stats"][0]["filters"]))
-# more good stats while there are more items than can be tried, fewer when there are too few: a higher price finds better ones
+check([U.some(list(range(9)), n) for n in (0, 1, 2, 5, 9, 20)] == [[], [0], [0, 8], [0, 1, 2, 7, 8], list(range(9)), list(range(9))], [U.some(list(range(9)), n) for n in (0, 1, 2, 5, 9, 20)])
+# four good stats first, more of them while there are plenty of items, fewer when there are under ten. Every question counts: the site allows about 30 in 5 minutes
 class Shop:
     def __init__(self, have, simple=0): self.have, self.simple, self.asked, self.got = have, simple, [], []       # have: {so many good stats: so many items}, each one also has fewer
     def search(self, q, league):
         self.asked.append(q)
         if q["lean"] < self.simple: raise TR.TooComplex("Query is too complex.")
         ids = [f"{n}-{i}" for n in range(9, q["enough"] - 1, -1) for i in range(self.have.get(n, 0))]
-        return len(ids), sorted(ids, key=lambda x: -int(x.split("-")[1]))[:100], f"q{q['enough']}"                 # by price, whatever stats they have
-    def fetch(self, ids, search): self.got.append((search, len(ids))); return [{"id": i} for i in ids]
+        return len(ids), sorted(ids, key=lambda x: -int(x.split("-")[1]))[:50], f"q{q['enough']}"                  # by price, whatever stats they have
+    def fetch(self, ids, search): self.got.append((search, list(ids))); return [{"id": i} for i in ids]
 def look(have, simple=0, lean=0, top=6):
     shop = Shop(have, simple); got = U.offers(shop, "x", lambda enough, lean: {"enough": enough, "lean": lean} if enough <= top else None, lean)
-    ids = [x["id"] for x in got["found"]]; check(len(ids) == len(set(ids)) <= 20, ("each once", ids))
+    ids = [x["id"] for x in got["found"]]; check(len(ids) == len(set(ids)) <= 20 and len(shop.got) <= 3, ("each once", ids))
     return [q["enough"] for q in shop.asked], [sum(i.startswith(f"{n}-") for i in ids) for n in range(6, 0, -1)], got["total"], (got["enough"], got["least"], got["by"], got["lean"])
-check(look({3: 30, 5: 10}) == ([3, 4], [0, 10, 0, 10, 0, 0], 40, (4, 3, "price", 0)), ("the ones with more of the stats, too, when there are more than it can try", look({3: 30, 5: 10})))
-check(look({3: 900, 4: 30, 5: 10}) == ([3, 4, 5], [0, 10, 10, 0, 0, 0], 940, (5, 3, "price", 0)), look({3: 900, 4: 30, 5: 10}))
-check(look({3: 900, 4: 200, 5: 6, 6: 1}) == ([3, 4, 5], [1, 6, 13, 0, 0, 0], 1107, (5, 3, "price", 0)), ("many: those with more of the good stats", look({3: 900, 4: 200, 5: 6, 6: 1})))
-check(look({3: 900, 4: 4}) == ([3, 4], [0, 0, 4, 16, 0, 0], 904, (4, 3, "price", 0)) and look({3: 900}) == ([3, 4], [0, 0, 0, 20, 0, 0], 900, (3, 3, "price", 0)) and look({3: 900}, top=3) == ([3], [0, 0, 0, 20, 0, 0], 900, (3, 3, "price", 0)), ("the rest with one less", look({3: 900, 4: 4})))
-check(look({3: 14, 2: 500}) == ([3, 2], [0, 0, 0, 14, 6, 0], 514, (3, 2, "rolls", 0)) and look({3: 4, 2: 90}) == ([3, 2], [0, 0, 0, 4, 16, 0], 94, (3, 2, "rolls", 0)), ("few: also with two, those with the best rolls first", look({3: 14, 2: 500})))
-check(look({2: 2, 1: 7}) == ([3, 2, 1], [0, 0, 0, 0, 2, 7], 9, (2, 1, "rolls", 0)) and look({3: 20}) == ([3], [0, 0, 0, 20, 0, 0], 20, (3, 3, "price", 0)) and look({}) == ([3, 2, 1], [0] * 6, 0, (0, 1, "price", 0)), (look({2: 2, 1: 7}), look({3: 20}), look({})))
-check(look({2: 90}, top=2) == ([2], [0, 0, 0, 0, 20, 0], 90, (2, 2, "rolls", 0)) and look({1: 9}, top=1) == ([1], [0, 0, 0, 0, 0, 9], 9, (1, 1, "rolls", 0)) and look({}, top=0) == ([], [0] * 6, 0, (0, 0, "price", 0)), "fewer good stats than three")
-check(look({3: 20}, simple=1) == ([3, 3], [0, 0, 0, 20, 0, 0], 20, (3, 3, "price", 1)) and look({3: 20}, simple=2, lean=1) == ([3, 3], [0, 0, 0, 20, 0, 0], 20, (3, 3, "price", 2)), ("too complex: asked again in a simpler way, and it says which way worked", look({3: 20}, simple=1)))
-try: look({3: 50}, simple=3); check(False, "no error")
+check(look({3: 900, 4: 14}) == ([4], [0, 0, 14, 0, 0, 0], 14, (4, 4, "price", 0)), ("ten or more with four of them: those with three never came near them (tonight's 100 real items)", look({3: 900, 4: 14})))
+check(look({3: 900, 4: 95, 5: 5}) == ([4], [0, 0, 20, 0, 0, 0], 100, (4, 4, "price", 0)), ("a hundred with four: on the real site one or none of them has five", look({3: 900, 4: 95, 5: 5})))
+check(look({4: 200, 5: 26, 6: 1}) == ([4, 5], [1, 19, 0, 0, 0, 0], 27, (5, 5, "price", 0)), ("plenty: those with five", look({4: 200, 5: 26, 6: 1})))
+check(look({4: 200, 5: 6}) == ([4, 5], [0, 6, 10, 0, 0, 0], 206, (5, 4, "price", 0)), ("and ten more with four when there are few", look({4: 200, 5: 6})))
+check(look({3: 900, 4: 4}) == ([4, 3], [0, 0, 4, 10, 0, 0], 904, (4, 3, "price", 0)) and look({3: 49}) == ([4, 3], [0, 0, 0, 20, 0, 0], 49, (3, 3, "price", 0)) and look({3: 900}, top=3) == ([3], [0, 0, 0, 20, 0, 0], 900, (3, 3, "price", 0)), ("few with four", look({3: 900, 4: 4})))
+check(look({3: 4, 2: 90}) == ([4, 3, 2], [0, 0, 0, 4, 10, 0], 94, (3, 2, "rolls", 0)) and look({3: 14, 2: 500}) == ([4, 3], [0, 0, 0, 14, 0, 0], 14, (3, 3, "price", 0)), ("few with three: also with two, those with the best rolls first", look({3: 4, 2: 90})))
+check(look({2: 2, 1: 7}) == ([4, 3, 2, 1], [0, 0, 0, 0, 2, 7], 9, (2, 1, "rolls", 0)) and look({}) == ([4, 3, 2, 1], [0] * 6, 0, (0, 1, "price", 0)), (look({2: 2, 1: 7}), look({})))
+check(look({2: 90}, top=2) == ([2], [0, 0, 0, 0, 20, 0], 90, (2, 2, "rolls", 0)) and look({1: 9}, top=1) == ([1], [0, 0, 0, 0, 0, 9], 9, (1, 1, "rolls", 0)) and look({}, top=0) == ([], [0] * 6, 0, (0, 0, "price", 0)), "fewer good stats than four")
+check(look({4: 20}, simple=1) == ([4, 4], [0, 0, 20, 0, 0, 0], 20, (4, 4, "price", 1)) and look({4: 20}, simple=2, lean=1) == ([4, 4], [0, 0, 20, 0, 0, 0], 20, (4, 4, "price", 2)), ("too complex: asked again in a simpler way, and it says which way worked", look({4: 20}, simple=1)))
+try: look({4: 50}, simple=3); check(False, "no error")
 except TR.TooComplex: check(True, "")
-shop = Shop({3: 900, 4: 200, 5: 6}); U.offers(shop, "x", lambda enough, lean: {"enough": enough, "lean": lean}); check(shop.got == [("q5", 6), ("q4", 10), ("q4", 4)], ("ten at a time, each from its own search", shop.got))
+shop = Shop({4: 40}); U.offers(shop, "x", lambda enough, lean: {"enough": enough, "lean": lean})
+check(shop.got == [("q4", [f"4-{i}" for i in range(39, 29, -1)]), ("q4", [f"4-{i}" for i in range(9, -1, -1)])], ("the ten cheapest and the ten dearest: the best ones are often at the top of what he wants to pay", shop.got))
+shop = Shop({2: 40}); U.offers(shop, "x", lambda enough, lean: {"enough": enough, "lean": lean} if enough < 3 else None); check([len(x[1]) for x in shop.got] == [10, 10] and shop.got[1][1][0] == "2-29", ("by rolls: the best ones", shop.got))
 class Dry(Shop):                                                    # the site gets tired half way: what was found before counts
     def search(self, q, league):
-        if q["enough"] != 3: raise TR.RateLimited("later")
+        if q["enough"] != 4: raise TR.RateLimited("later")
         return super().search(q, league)
-check([len(U.offers(Dry(h), "x", lambda enough, lean: {"enough": enough, "lean": lean})["found"]) for h in ({3: 900}, {3: 5})] == [20, 5], "a search too many")
+check([len(U.offers(Dry(h), "x", lambda enough, lean: {"enough": enough, "lean": lean})["found"]) for h in ({4: 900}, {4: 5})] == [20, 5], "a search too many")
 class Picky(Shop):                                                  # or finds the next question too complex, however simple
     def search(self, q, league):
-        if q["enough"] != 3: raise TR.TooComplex("Query is too complex.")
+        if q["enough"] != 4: raise TR.TooComplex("Query is too complex.")
         return super().search(q, league)
-check(len(U.offers(Picky({3: 900}), "x", lambda enough, lean: {"enough": enough, "lean": lean})["found"]) == 20, "a question too complex after a good one")
+check(len(U.offers(Picky({4: 900}), "x", lambda enough, lean: {"enough": enough, "lean": lean})["found"]) == 20, "a question too complex after a good one")
 try: U.offers(Dry({}), "x", lambda enough, lean: {"enough": enough, "lean": lean}); check(False, "no error")
 except TR.RateLimited: check(True, "")
 check(all(c in U.CATEGORY for c in P.data if c not in ("Charms", "Jewels", "Life Flasks", "Mana Flasks", "Relics", "Tablet", "Waystones")), "every item type that is worn has its name on the site")
@@ -331,6 +335,7 @@ dumb = mods("+80 to maximum Life", "+30% to Fire Resistance", "+20% to Cold Resi
 found = [U.listing(sale(x, n), div) for x, n in ((dumb, 1), (good, 2), (dict(good, name="Boot", typeLine="Rawhide Boots", baseType="Rawhide Boots"), 1), (mods("Nobody knows this", "+20 to Intelligence", "+30% to Fire Resistance", "+20% to Cold Resistance", name="Odd Loop"), 4))]
 out = U.rate(ask, "Ring 1", found, now, {})
 check([x["name"] for x in out] == ["Good Loop", "Odd Loop", "Dumb Loop"] and out[0]["bad"] == [] and out[0]["damage"] > 0 and out[1]["unread"] == ["Nobody knows this"] and "6 Intelligence short" in out[2]["bad"][0], [(x["name"], x["bad"], x["damage"]) for x in out])
+check([x["lost"] for x in out] == [[], [], []], [x["lost"] for x in out])
 check(out[2]["score"] > out[0]["score"] and "Good Loop" in out[0]["raw"] and U.best_value(out)["name"] == "Good Loop", "the best one breaks something: it goes last")
 check(U.rate(ask, "Ring 1", [found[1]], now, {}, locks=["+70 to maximum Life"])[0]["bad"] == ["It doesn't have what you want to keep: +70 to maximum Life."] and U.rate(ask, "Ring 1", [], now, {}) == [], "a line he keeps, and nothing found")
 S_ = ask("slots", {}); check(S_["passives"] == {"Str": 0, "Dex": 6, "Int": 0}, S_["passives"])

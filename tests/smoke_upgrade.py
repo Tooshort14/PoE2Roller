@@ -115,6 +115,7 @@ def routes(goal, pool, cls, **k):
 class Client:
     def __init__(self, *x): pass
     def base_query(self, *x): return {}
+    def patient(self, stop=None): return self
     def listings(self, q, lg, *x): return 0, []
 real = (m.threading.Thread, m.TR.TradeClient, m.TR.load_stats, m.AX.fetch_leagues, m.GD.best_routes, m.low_priority_thread)
 m.threading.Thread, m.TR.TradeClient, m.TR.load_stats, m.AX.fetch_leagues, m.GD.best_routes, m.low_priority_thread = Now, Client, lambda c: {"result": []}, lambda: [], routes, lambda: None

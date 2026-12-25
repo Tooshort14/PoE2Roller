@@ -216,6 +216,8 @@ SELLERS = {"n": 4}
 
 class FakeClient:
     def __init__(self, *x, **k): pass
+    def patient(self, stop=None): return self
+
     def listings(self, q, lg, n=20):
         searches.append(q)
         if q["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"] == "normal":
