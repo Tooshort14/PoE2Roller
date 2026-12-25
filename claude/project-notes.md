@@ -255,6 +255,8 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   late server answers, counts) pushed 2026-12-23 on the owner's go, after the runs with real orbs and omens.
   0.20.1 (non-Latin keyboards; keys on Shift or Shift + Ctrl; clearer messages) pushed 2026-12-23 on the owner's go, after runs with 10
   Chaos Orbs.
+  0.23.0 (Upgrades page with the arrow and Keep it; right price questions for speed, accuracy and items copied without details; full cells that
+  looked empty) pushed 2026-12-25 on the owner's go, after tries in real windows on GitHub's Windows machine.
   0.14.0 (step-by-step Craft planner: desecration, Forgemarks, Bloodmarks, Arcane Flux, upgrades, live base prices,
   faster Find routes) released 2026-12-19 on the owner's go.
 - 2026-12-17 evening, after v0.11.0 (not pushed): **My shop** page (Trade & Maps, `poe2_shop.py`, test
