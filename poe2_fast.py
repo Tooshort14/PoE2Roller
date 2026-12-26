@@ -205,7 +205,7 @@ class Watch:
     def __init__(self, grab, search):
         self.grab, self.search = grab, search
         self.line = self.cell = self.window = self.why = None
-        self.strikes = 0
+        self.strikes = self.seen = 0              # times that nothing new showed after a click; good orbs since the last of them
 
     def picture(self, box):
         raw = self.grab(box)

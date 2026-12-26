@@ -216,13 +216,18 @@ check((end, st["chaos"], len(GAME.used), log[0][:4]) == ("DONE", 5, 5, "DONE"), 
 PAGES = ((a._launch, lambda: Bow(3), 3, {"keep_orb": False}), (a._launch, lambda: Bow(3), 3, {"keep_orb": True}),
          (a._ta_launch, lambda: Bow(white=True), 2, {"keep_orb": False}), (a._wr_launch, Stone, 3, {}))
 for start, thing, hit, sets in PAGES:
-    for wait in (1500, 2900, 3100, 3300, 3500) + (() if sets.get("keep_orb") else (3700, 3900, 4100)):
+    for wait in (1500, 2900, 3100, 3300, 3500, 4600, 5500) + (() if sets.get("keep_orb") else (3700, 3900, 4100, 6200)):          # 4.5 s at most until 0.23.0
         for nth in range(1, hit + 1):
             end, text, log, st = run(start, Game(thing(), lag={nth: wait}), **sets)
             used = st if start == a._launch else st["trans"] + st["augs"] if start == a._ta_launch else st["chaos"]
             check((end in ("MATCH FOUND", "HIT", "DONE"), len(GAME.used), used) == (True, hit, hit),
                   ("late, not missed", start.__name__, sets, wait, nth, end, text, used, GAME.used))
             check(not any("missed" in x.lower() for x in log), ("nothing was missed", log))
+# a click that the game really missed takes that long now, too: not longer
+for keep in (False, True):
+    ms_ = [(run(a._launch, Game(Bow(5), deaf), keep_orb=keep), GAME.ms)[1] for deaf in ((), {3})]
+    check(ms_[1] - ms_[0] < 8000, ("a missed click costs", keep, ms_[1] - ms_[0]))
+a.vars["keep_orb"].set(False)
 # once an answer came that late, the app waits longer for each roll of that run: the next one may be later still
 end, text, log, used = run(a._launch, Game(Bow(3), lag={1: 3300, 3: 5000}), keep_orb=False)
 check((end, used, len(GAME.used)) == ("MATCH FOUND", 3, 3) and sum("late" in x for x in log) == 1, (end, used, GAME.used, log))

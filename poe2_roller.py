@@ -15623,13 +15623,16 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self._in_hand, tell = False, True
         return result[:2] + (result[2] + " If an orb hangs on your mouse now, right-click its stack to put it back.",) if tell else result
 
+    def _stack_says(self, cfg):
+        """(orbs on the stack now, did the last click use one?) The number changes together with the item."""
+        left, n = self._orb_left.get(self._orb_at, 0), orb_stack(self._copy_at(*self._orb_at, cfg))[0]
+        return n, n <= left and bool(n or not left)
+
     def _same_roll(self, cfg):
         """The item is as it was. True: the orb was used and brought the same roll again (its stack has one less). False: the game missed
         the click, and the orb is off the mouse now."""
-        left = self._orb_left.get(self._orb_at, 0)
-        n = orb_stack(self._copy_at(*self._orb_at, cfg))[0]
-        self._orb_left[self._orb_at] = n
-        if n <= left and (n or not left):
+        self._orb_left[self._orb_at], used = self._stack_says(cfg)
+        if used:
             self._in_hand = False
             return True
         self._drop_orb(missed=True)
@@ -15677,13 +15680,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self._orb_left = {}               # orbs may have been used or moved by hand: read the stacks again
         return paused
 
-    def _read_result(self, x, y, before, cfg):
+    def _read_result(self, x, y, before, cfg, limit=None):
         """_read_result_raw, then the craft log gets the roll (what self._use_ctx says was just used). Returns (text, whether the orb
         was used): False means that the game missed a click."""
-        text, changed = self._read_result_raw(x, y, before, cfg)
+        text, changed = self._read_result_raw(x, y, before, cfg, limit)
         if text and not changed and not cfg.get("dry_run"):
             changed = self._same_roll(cfg)
-            text, late = self._read_result_raw(x, y, before, cfg, 200)        # once more, right before the next orb: the server can be slow
+            # A missed click, or a server that is slow: then the next orb would land on the new roll, even on a hit. So seven more looks, about six seconds in all
+            text, late = self._read_result_raw(x, y, before, cfg, 200 if changed else 7 * (60 + cfg["copy_ms"]))
             if text and late:
                 changed, self._orb_left = True, {}
                 cfg["verify_ms"] = min(WAITS["verify_ms"][1], 2 * cfg.get("verify_ms", 1500))      # the next answer may be later still
@@ -16305,22 +16309,27 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 n, why = self._fast_orbs(cfg, fast, limit - used, used) if fast else (0, "")
                 used += n
                 self.clog.unread(n)
-                if why == "late":                     # nothing new came after the last click: from here on as without Fast mode
-                    prev = self._copy_item(cfg)
-                elif not n:
-                    self._use_ctx = ("Chaos spam", cfg.get("orb_name", "Chaos Orb"))
-                    self._use_chaos(cfg)
                 if why == "late" or not n:
+                    if why != "late":
+                        self._use_ctx = ("Chaos spam", cfg.get("orb_name", "Chaos Orb"))
+                        self._use_chaos(cfg)
                     used += 1
                     if not cfg["dry_run"]:
                         q.put(("used", used))
                     self._sleep(cfg["action_ms"])
-                    text, changed = self._read_result(cfg["item_x"], cfg["item_y"], prev, cfg)
+                    text, changed = self._fast_late(cfg) if why == "late" else self._read_result(cfg["item_x"], cfg["item_y"], prev, cfg)
                 else:                                 # n orbs, each with a new roll on the screen: read what is on the item now
                     text, changed = self._read_result_raw(cfg["item_x"], cfg["item_y"], prev, cfg)[0], True
                     self._in_hand = bool(self.__dict__.get("_orb_held")) and self._in_hand
                 if fast and text:
-                    fast = self._fast_true(fast, text, why)
+                    fast, late = self._fast_true(fast, text, why, n)
+                    if late:                          # the light belongs to another roll than the text: did the server answer right after the item was read?
+                        again = self._copy_item(cfg)
+                        if again != text:
+                            self.clog.unread(not changed)
+                            text, changed, self._orb_left = again, True, {}
+                        else:
+                            fast = self._fast_off("the light and the item's text don't agree (was the search changed?)", clear=False)
                 if not text:
                     used -= 1                         # most likely the game missed the right-click on the stack: it still has it
                     if not cfg["dry_run"]:
@@ -16377,7 +16386,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             else:
                 result = ("ERROR", RED, went_wrong(e))
         finally:
-            result = self._hand_free(result)
+            result = self._search_back(cfg, self._hand_free(result))
             self._waits_note(cfg)
             q.put(("done", 0 if cfg.get("dry_run") else used) + result)
 
@@ -16386,6 +16395,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         """Put a text into the search box of the open stash: Ctrl+F, all, paste, Enter. "" empties it."""
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
+        self._searched = text or self.__dict__.get("_searched", "")          # the run's own words in the box: they go again, see _search_back
         pyperclip.copy(text)
         release_modifiers()
         pyautogui.hotkey("ctrl", "f")
@@ -16397,18 +16407,29 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             pyautogui.press("delete")
         self._sleep(40)
         pyautogui.press("enter")
+        self._searched = text
         self._sleep(350)                              # the light follows in a frame or two; the paste can take a moment
+
+    def _search_back(self, cfg, result):
+        """The end of a run: Fast mode's words go out of the stash's search box, or everything in the stash would stay grey. After Stop or the corner no key is pressed any more, and
+        without an open stash those keys would do something else in the game. Then the result (label, color, detail) says what to do."""
+        if not self.__dict__.get("_searched"):
+            return result
+        try:
+            if not self.stop_event.is_set() and result[0] != "ABORTED" and self._copy_item(cfg):
+                self._type_search("")
+        except Exception:                             # Stop, or the mouse is in a corner now
+            pass
+        left, self._searched = self._searched, ""
+        return result[:2] + (result[2] + " Fast mode's search is still in your stash's search box, so nearly everything looks grey: press Ctrl+F and empty it.",) if left else result
 
     def _fast_ready(self, cfg, targets, goal, text, hits):
         """Types the search for the wanted stats and finds the line around the item that lights up. A poe2_fast.Watch, or None: then the log says why,
         and the run goes on as always."""
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
-        typed = False
         def off(why):
-            if typed:
-                self._type_search("")                 # or his whole stash stays grey
-            self.q.put(("log", f"Fast mode is off for this run: {why}. It goes on the normal way.", ACCENT))
+            return self._fast_off(why, "this run", " It goes on the normal way.")
         raw = self._raw(text)
         if goal:
             want, why = goal.search.text, ""
@@ -16427,7 +16448,6 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         try:
             box, shots = fast.around(x, y, rect), []
             for words in (own, FM.NOTHING):
-                typed = True
                 self._type_search(words)
                 shots.append(fast.picture(box))
             if not fast.learn_line(box, *shots, x, y):
@@ -16506,21 +16526,44 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             fast.why = str(e)
             return n, "late" if self._in_hand == "maybe" else ""
 
-    def _fast_true(self, fast, text, why):
-        """After the item was read: does the light tell the truth? The Watch, or None to go on without it."""
+    def _fast_late(self, cfg):
+        """Fast mode clicked, and no new roll showed on the screen. (the item's text, was the orb used?) One orb less on the stack: the answer is there, so the same roll came again.
+        Else it is still on its way, or the game missed the click: from here on as without Fast mode."""
+        x, y = cfg["item_x"], cfg["item_y"]
+        prev = self._copy_item(cfg)
+        n, used = self._stack_says(cfg) if prev else (0, False)
+        if used:
+            self._orb_left[self._orb_at], self._in_hand = n, False
+            text, changed = self._read_result_raw(x, y, prev, cfg, 200)[0], True         # a moment more, should the item ever change after the number
+        else:
+            text, changed = self._read_result(x, y, prev, cfg, 200)                      # the usual wait for a roll is over already
+        self.clog.unread(bool(text) and changed)
+        return text, changed
+
+    def _fast_off(self, why, how_long="the rest of this run", then="", clear=True):
+        """No Fast mode from here on. clear: its search goes out of the box at once, not only at the end of the run: his whole stash is grey meanwhile."""
+        if not clear:
+            self._searched = ""                       # these are the player's own words
+        elif self.__dict__.get("_searched"):
+            self._drop_orb()
+            self._type_search("")
+        self.q.put(("log", f"Fast mode is off for {how_long}: {why}.{then}", ACCENT))
+
+    def _fast_true(self, fast, text, why, n):
+        """After the item was read: does the light tell the truth? (the Watch, or None to go on without it; does the item have to be read once more?) n: orbs whose new roll was seen
+        since the last time. A server that is slow for a moment, or the same roll twice, is no reason to stop: only when that happens four times with hardly a good orb in between."""
         try:
             light = fast.light()
         except LookupError:
             light = ""
-        says = "lit" if fast.search.matches(self._raw(text)) else "grey"
-        if light != says or why == "late":
-            fast.strikes += 1
-        if fast.why or light and light != says or fast.strikes >= 4:
-            why = fast.why or ("the light and the item's text don't agree (was the search changed?)" if light and light != says else
-                               "the screen or the server isn't steady enough")
-            self.q.put(("log", f"Fast mode is off for the rest of this run: {why}.", ACCENT))
-            return None
-        return fast
+        if light and light != ("lit" if fast.search.matches(self._raw(text)) else "grey"):
+            return fast, True
+        fast.seen += n
+        if not light or why == "late":
+            fast.strikes, fast.seen = 1 if fast.seen >= 5 else fast.strikes + 1, 0
+        if fast.why or fast.strikes >= 4:
+            return self._fast_off(fast.why or "the screen or the server isn't steady enough"), False
+        return fast, False
 
     # ---------- Craft planner: run the route in the game ----------
     def _pl_ready_check(self):

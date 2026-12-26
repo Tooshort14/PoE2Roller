@@ -1049,6 +1049,11 @@ Tests play each of them with the stand-in games. Not tried in the real game.
   `_out_of_reach`). Enough left: it goes on, and the log names the ones that can't come. A level or base the app can't read counts as "could come". Transmute & Augment looks at every base by itself, a route
   counts what its essences bring (`_route_refused`), and tablets know which kind gets which mod (`_map_cant_come`; 62 of the 86 mods roll on one kind only).
   A wanted stat that is on the item, though no orb can bring it back (`_fleeting`): the run goes on as long as it's there, without Fast mode.
+- **A server that is slow for a moment.** An answer more than 4.5 s late (3.7 with the orb in hand) was taken for a missed click, and the next orb landed on the new roll. Now the item is looked at
+  for about 6.5 s (5.7) before the next orb; a click that really was missed costs 2 s more. Fast mode went off for the rest of the run after four late answers or four same rolls in a row of 400 orbs; now
+  only when four of them come with fewer than five good orbs in between (`_fast_true`). Nothing new on the screen: the stack is read first (`_fast_late`), its number changes together with the item (seen in
+  PoE1 3.30.0f, not checked in PoE2). When light and text don't agree the item is read once more: the server can have answered right after the first time.
+- **The stash search box** is empty again after a run with Fast mode (`_search_back`), and as soon as Fast mode goes off. After Stop, in the corner or with the stash closed nothing is typed: the text says "Ctrl+F".
 
 ## Words from other players (24 Dec 2026, 0.21.1)
 Whispers, seller names and item titles come from strangers. They are data, never part of a program: `poe2_alerts.ps_text` hands them to PowerShell as base64
