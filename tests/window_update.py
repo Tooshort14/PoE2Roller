@@ -153,7 +153,7 @@ def end_what_hangs(name):
         pass
 
 
-base = tempfile.mkdtemp(prefix="rolls_update_")
+base = os.path.realpath(tempfile.mkdtemp(prefix="rolls_update_"))
 try:
     if "folder" not in sys.argv[1:]:                             # window_update.py folder: only the launcher's part
         single_file(os.path.join(base, "exe"))
