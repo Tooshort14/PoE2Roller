@@ -1398,7 +1398,7 @@ class CraftOverlay:
     def __init__(self, app, text, res, pool_one, pos=None):
         self.app, self.text, self.res, self.pool_one = app, text, res, pool_one
         self.item = OV.item_from(res, pool_one)
-        self.item["corrupted"] = any(l.strip() == "Corrupted" for l in text.splitlines())
+        self.item["corrupted"] = AX.is_corrupted(text)
         self.ilvl = res.get("ilvl") or 82
         self.photos = {}
         tg, self.need = app.odds_targets(res.get("item_class"))
@@ -3319,7 +3319,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                      font=("Segoe UI", 9), anchor="w").pack(anchor="w")
             return
         item = OV.item_from(res, pool_one)
-        item["corrupted"] = any(l.strip() == "Corrupted" for l in (text or "").splitlines())
+        item["corrupted"] = AX.is_corrupted(text)
         tg, need = self.odds_targets(cls)
         ids = [AX.target_ids(t) for t in tg]
 
@@ -16432,7 +16432,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         """The result that ends a Chaos spam run before its first orb because no Chaos Orb can bring this item to the goal,
         or None. goal: the run's poe2_regex.Goal, or None for picked stats. When only some of them can't come, the log says so."""
         self._fleeting = False
-        if re.search(r"^\s*(?:Twice )?Corrupted\s*$", text, re.M | re.I):
+        if AX.is_corrupted(text):
             return "CORRUPTED", RED, "The item is corrupted: Chaos Orbs can't change it. Nothing was used."
         if goal:
             return self._rx_refused(goal, text)

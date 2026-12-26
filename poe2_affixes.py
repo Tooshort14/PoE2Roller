@@ -983,6 +983,11 @@ def plain_copy(text):
     return "\n".join(lines[:head[2]] + lines[cuts[0] + 1:])
 
 
+def is_corrupted(text):
+    """Does the copied item say so? The game ends its lines with \\r\\n, and an item can be corrupted twice."""
+    return bool(re.search(r"^\s*(?:Twice )?Corrupted\s*$", text or "", re.M))
+
+
 def simulate(pool, targets, need=1, ilvl=82, fractured="Prefix", trials=1500, max_rolls=4000, seed=None,
              min_level=0, avoid=(), budget=None, room=(3, 3), stop=None, start=None):
     """Monte Carlo of Chaos Orbs on a rare. room: its prefix and suffix slots (ModPool.slots).

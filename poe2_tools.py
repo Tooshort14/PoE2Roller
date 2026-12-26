@@ -13,7 +13,7 @@ import random
 import re
 import zlib
 
-from poe2_affixes import template, eligible, target_ids, CHAOS_TIERS, ORB_TIERS
+from poe2_affixes import template, eligible, is_corrupted, target_ids, CHAOS_TIERS, ORB_TIERS
 
 # ---------------------------------------------------------------------------------------------------------------
 # regex helpers
@@ -211,7 +211,7 @@ class MapMods:
         for k, v in summed.items():
             totals.setdefault(k, v)           # no header line: the mods' own bonuses (a lower bound)
         rarity = re.search(r"Rarity:\s*(\w+)", text or "")
-        return {"have": have, "totals": totals, "corrupted": bool(re.search(r"^Corrupted$", text or "", re.M)),
+        return {"have": have, "totals": totals, "corrupted": is_corrupted(text),
                 "rarity": rarity.group(1).lower() if rarity else "", "mods": len(have)}
 
     @staticmethod
@@ -496,7 +496,7 @@ def item_state(text):
     st = {"rarity": (info.get("rarity") or "").lower(), "prefix": 0, "suffix": 0,
           "slots": dict(zip(("prefix", "suffix"), mod_slots(info.get("item_class"), text))),
           "free_prefix": 0, "free_suffix": 0, "advanced": info.get("advanced", False),
-          "corrupted": any(l.strip() == "Corrupted" for l in (text or "").splitlines())}
+          "corrupted": is_corrupted(text)}
     for b in info.get("blocks", []):
         k = b["affix"].lower()
         if k not in ("prefix", "suffix"):
