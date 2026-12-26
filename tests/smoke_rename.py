@@ -139,6 +139,14 @@ OLD_SAFE_RE = re.compile(r"^PoE2Roller-Safe-[\d.]+\.zip$", re.I)
 # ---- release files: new names, plus byte-identical old-named copies for apps that haven't updated yet
 spec = importlib.util.spec_from_file_location("mrz", os.path.join(ROOT, "tools", "make_release_zip.py"))
 mrz = importlib.util.module_from_spec(spec); spec.loader.exec_module(mrz)
+# every module the app imports is in the zip, also one that only another module needs (without poe2_lang_mods the zip of 25 Dec 2026 wouldn't have started)
+inside, todo = set(), ["poe2_roller"]
+while todo:
+    one = todo.pop()
+    if one not in inside:
+        inside.add(one)
+        todo += re.findall(r"^\s*(?:import|from) (poe2_\w+)", open(os.path.join(ROOT, one + ".py"), encoding="utf-8").read(), re.M)
+check(len(inside) > 30 and not {f"{x}.py" for x in inside} - set(mrz.FILES), ("missing in tools/make_release_zip.py", sorted({f"{x}.py" for x in inside} - set(mrz.FILES))))
 tracked = subprocess.run(["git", "-C", ROOT, "ls-files"], capture_output=True, text=True).stdout.split()
 need = ("Start_RollsOfExile.bat", "Start-RollsOfExile.ps1", "Start_RollsOfExile.command", "data/RollsOfExile.png",
         "RollsOfExile.ico", "poe2_luck.py")

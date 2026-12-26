@@ -91,7 +91,23 @@ class Words:
         self.kinds, self.flags = first(data["kinds"]), first(data["flags"])
         self.lines = {_spaces(k).casefold(): v for k, v in data["lines"].items()}
         self.rarity = {_spaces(k).casefold(): v for k, v in data["rarity"].items()}
-        self.mods, self.types, self.names = None, {}, {}             # poe2_lang_mods.load
+        self.mods, self.types, self.names, self.called = None, {}, {}, {}             # poe2_lang_mods.load; called: see name
+
+    def add(self, items):
+        """Names of things that the lists don't have, or have wrong: {here: in English}."""
+        self.items.update({_spaces(name).casefold(): english for name, english in items.items()})
+        self.longest, self.called = sorted(self.items, key=len, reverse=True), {}
+
+    def name(self, english):
+        """What the game calls a thing here, in small letters, by its English name (any letters); "" when the lists don't have it."""
+        if not self.called:
+            for here, there in self.items.items():
+                self.called.setdefault(there.lower(), here)
+        return self.called.get(english.lower(), "")
+
+    def stat_lines(self, text, cls=""):
+        """Stat lines without an item around them (from a chat or a guide), in English. What the lists don't know stays as it is."""
+        return "\n".join(self.stat(ln, cls) or ln for ln in text.splitlines())
 
     def stat(self, line, cls=""):
         """A stat line in English with this item's numbers (and their ranges), or None when the lists don't have it. cls: the item type: a few
@@ -211,7 +227,7 @@ class Words:
     def _mod(self, out, missed, block):
         """A whole mod is through: when its name and its lines together say which one it is, its English text takes the place of what the lists made of
         each line."""
-        side, name, mine = re.search(r"(Prefix|Suffix) Modifier|Corruption Enhancement", out[block["at"]]), _NAME.search(block["head"]), block["lines"]
+        side, name, mine = re.search(r"(Prefix|Suffix|Implicit) Modifier|Corruption Enhancement", out[block["at"]]), _NAME.search(block["head"]), block["lines"]
         got = self.mods.find(name.group(1) if name else "", [body for _at, body, _tail in mine], (side.group(1) or "").lower()) if side and self.mods and mine else None
         if got:
             if got[0]:
@@ -254,6 +270,7 @@ def words(folder, language, learned=None):
         return None
     get = lambda name: json.loads(zlib.decompress(base64.b64decode(packed[name])).decode("utf-8"))
     w = _made[language] = Words(get(language), get("classes"), learned)
-    w.mods, types, w.names = LM.load(folder, language) or (None, {}, {})
+    w.mods, types, w.names, more = LM.load(folder, language) or (None, {}, {}, {})
+    w.add(more)
     w.types = {_spaces(k): v for k, v in types.items()}
     return w

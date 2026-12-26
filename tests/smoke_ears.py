@@ -270,7 +270,8 @@ put = []
 a._clip_put = lambda t: put.append(t)
 copied(white); h._light(); check(len(put) == 1 and "|" in put[0] and len(put[0]) <= 250, put)
 check("maximum Life" in h.verdict.kw["text"] and "Movement Speed" in h.verdict.kw["text"], ("says what lights it up", h.verdict.kw))
-a.vars["game_lang"].set("Deutsch"); h._light(); check(len(put) == 1 and "English" in h.verdict.kw["text"], "no text that can't work"); a.vars["game_lang"].set("English")
+a.vars["game_lang"].set("Deutsch"); h._light(); check(len(put) == 2 and put[1] != put[0] and len(put[1]) <= 250 and "maximum Life" in h.verdict.kw["text"], ("in German for a German game", put)); a.vars["game_lang"].set("English")
+h._light(); check(put[2] == put[0], "and in English again"); del put[1:]
 # F6 still works, and out of habit after the copy key it doesn't talk twice
 rare = ITEM + '{ Prefix Modifier "Hellion\'s" (Tier: 1) — Speed }\n35% increased Movement Speed\n'
 got = copied(rare)

@@ -58,7 +58,7 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
   and tells you the next orb. **Safe edition:** Ctrl+Alt+C is enough. It says the result out loud ("No.", "Got maximum
   Life, tier 1.", "Stop, that's it."), and when you copy the orb or omen you're about to use, it says whether it's the
   right one. **Copy search text** gives you a text for your stash's search box: the item then lights up in the game when
-  a stat you need lands, so you can roll without copying (game in English). When the craft is
+  a stat you need lands, so you can roll without copying. When the craft is
   done it shows a **luck card** you can copy to Discord. **Loot filter** makes your base stand out on the ground.
   With your build loaded it plans every item of every stage. An item you wore earlier can be crafted on for a later
   stage: then only the extra work counts in what to save up.
@@ -112,7 +112,7 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
 - **Report a problem** (Settings): copies a report with the version, settings and log and opens a GitHub issue.
 
 The game can be in any of its ten languages: the app reads your items with the game's own words. A run stops when an
-item has a line it doesn't know. (The stash search texts for stats need the game in English.)
+item has a line it doesn't know. Search texts for the stash come in the language of your game, too.
 
 Hotkeys: F9 start, F10 pause, F8 stop, F6 item check, F7 price check. Moving the mouse into a screen corner stops a run.
 Try **Dry run** on the Settings tab first: the mouse moves but nothing is clicked. If the game misses clicks on your PC,
