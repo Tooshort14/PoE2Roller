@@ -15741,11 +15741,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if n or mixed:
             again = self._ask_sure(spot, cfg)
         elif others or more:                              # asked once more: when two texts differ, or nothing comes now, one of them isn't from here
-            came, often = k.came, Counter(o[1] for o in empty)                   # a spot that was asked twice can bring the same text twice, too
-            for _ in range(max(often.values(), default=1)):
-                if self._copied(spot, cfg, first, max(k.late, 400)) != text:
-                    again = self._ask_sure(spot, cfg)
-                    break
+            took, came = k.took, k.came                   # Two old answers can be the same (one spot asked twice, two items alike), but in a slow game they
+            if self._copied(spot, cfg, first, max(k.late, 400)) != text or k.took > took + 75:      # come as far apart as they were asked for: 150 ms more
+                again = self._ask_sure(spot, cfg)
             else:
                 late = slow or more or came > k.came      # the right one, but the game had just come back: other answers came with it
                 k.odd += more and not others              # something else changes the clipboard, too: then the count says nothing
