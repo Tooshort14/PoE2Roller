@@ -10297,8 +10297,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return []
         out = []
         for i, (_m, lvl, _w, parts) in enumerate(f.tiers):
-            lo = parts[0][1] if parts else 0
-            roll = f"{lo:g}+" if lo else ""
+            lows = [lo for lo, _hi in parts[0][1]] if parts else []
+            roll = " to ".join(f"{lo:g}" for lo in lows) + "+" if any(lows) else ""          # "Adds 1 to 90+": the first number alone says nothing
             k = i + 1
             if k == len(f.tiers):
                 label = "Any tier" + (f"  ({roll})" if roll else "")
