@@ -1019,9 +1019,9 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   item has: no other stat, no desecrated, essence, Vaal or base line, no mod's name, no word behind it ("— Life, Attack"). If there is none, the page says what else lights up. No `$`: the game can write something
   behind a line. English has its own in poe2_tools and is what it was, letter by letter.
 - **The language is known before an item was copied** when the log's last place has Korean, Russian, Japanese or Thai letters (`LG.last_scene`).
-- **After 0.24.0:** two flask stats of two lines ("... Recovered / Removes 15% ...") found every tier, not only the wanted one, in all other languages but Spanish; 91 Vaal texts (none in Korean) also lit up for a mod's name or
+- **0.24.1:** two flask stats of two lines ("... Recovered / Removes 15% ...") found every tier, not only the wanted one, in all other languages but Spanish; 91 Vaal texts (none in Korean) also lit up for a mod's name or
   a word behind it. A roll was only ever compared with its own line before: smoke_search.py compares every tier with what the English text finds now.
-- **My regex** (after 0.24.0): his own text is in his game's language, and `poe2_regex` knows the game in English. `Native.asked(search, item)` gives a search that can be asked about English lines: each part looks at what
+- **My regex** (0.24.1): his own text is in his game's language, and `poe2_regex` knows the game in English. `Native.asked(search, item)` gives a search that can be asked about English lines: each part looks at what
   the game writes there (`Asked`; the item's own lines word for word, the rest from the lists). So stats, tiers, odds and cost are those of the English twin, and an Augmentation is only used when it can still
   help. Up to 0.24.0 a Korean text was "not recognized" (a second Start), while an English text in a Korean game looked right and would have used every orb without a hit. The bench's "never reforge" box says so, too.
   The words behind a mod's name: 15 per language from Exiled Exchange 2's files, three more in Korean from a player's items; "Damage", "Elemental", "Resistance" and four more aren't known elsewhere.
@@ -1340,12 +1340,12 @@ His own copy went from 0.23.0 to 0.24.0 with the steps of 0.23.0's own updater: 
 
 **Open after 0.24.0** (small things seen while testing, none of them decided):
 - A run stops at Alt+Tab. Pausing and going on would be nicer; going on in the middle of an orb is the hard part.
-- Done after 0.24.0 (26 Dec 2026, not released yet): "Fill all positions" knows the Orb of Alchemy, Annulment, Chance and Fracturing too, and the Perfect column is
+- In 0.24.1: "Fill all positions" knows the Orb of Alchemy, Annulment, Chance and Fracturing too, and the Perfect column is
   measured. It read the owner's whole Currency tab in the game (0.35 s a slot, no click); the names of the empty slots come from the faint picture of their orb.
   Five entries went out (Omen of the Sovereign, Verisium, Breach Splinter, Sanguar): they only lay in the free slots at the bottom on the day it was first
   measured, and it put them over a player's own pick. Not tried with a real Orb of Alchemy, he has none.
 - Two stacks side by side with exactly the same text count as one item in the Stash scanner (it takes them for one big item). Real items never have the same text.
 - Custom route starts with "Base price 0": visible, but 0 is not what a base costs. Empty would say "unknown".
 - The Stash scanner needs half a second for each cell, also for the empty ones.
-- Done after 0.24.0 (not released yet): "What's new" shows headings, bold words and dots instead of GitHub's ###, ** and - (`UP.notes_lines`). Players see it from the update after that one on: the
+- In 0.24.1: "What's new" shows headings, bold words and dots instead of GitHub's ###, ** and - (`UP.notes_lines`). Players see it from the update after that one on: the
   window belongs to the version they have.

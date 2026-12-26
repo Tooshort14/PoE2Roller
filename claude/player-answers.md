@@ -28,7 +28,7 @@ The app gets around these by itself: another program that took Ctrl+Alt+C (since
 *Lines 262, 2926, 6528, 9701; notes "Full cells that look empty". Not tried in the game.*
 
 ### 3. "NO POSITIONS, but I did set them"
-- **Waystone roller:** "Alchemy normal ones first" is on from the start and needs a position of its own. **Fill all positions** leaves that one out up to 0.24.0 (the next version fills it, too). **Pick** it (Alchemy, or Alchemy 1), or take the tick off.
+- **Waystone roller:** "Alchemy normal ones first" is on from the start and needs a position of its own. **Fill all positions** leaves that one out up to 0.24.0 (0.24.1 fills it, too). **Pick** it (Alchemy, or Alchemy 1), or take the tick off.
 - **The game is on a second screen left of the main one, or above it:** positions there are below 0, and the app takes that for "not set". In Windows: Settings > System > Display, click the
   game's screen, tick **Make this my main display**, then **Pick** again.
 
@@ -211,6 +211,8 @@ Kakao accounts: not sure, they may be on a trade site of their own.
 Items: yes, all ten languages of the game, nothing to set: the app sees it from the item you copy. The app's own texts are English. Real items were only tried in Korean.
 - Since 0.24.0 the search texts for the stash, the search boxes for stats and bases, and **Paste stats** take your game's language, too, once you copied an item. Buyers on Sales are read; deaths on the Map tracker are "?".
 - **Needs English:** Fast mode with picked stats. With **My regex** and the words of your own game it works in every language.
+- **My regex** needs the words of your own game. English ones find nothing there. Up to 0.24.0 a run then used up every orb; since 0.24.1 the app asks before the first one, and shows tiers, odds and cost for your
+  game's words, too.
 - "The app doesn't know this line": a run for picked stats stops there, so that it can't roll over your stat. **My regex** works then. Send the item's text (Ctrl+Alt+C): with it the line can be added.
 - Up to 0.23.0 search texts were English only, some mods weren't read, and Safe said "Nothing copied" after every F6: please update.
 
