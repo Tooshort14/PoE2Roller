@@ -41,6 +41,8 @@ check(opts[-1][1].startswith("Any tier") and opts[-1][0] == len(opts), opts[-1])
 bow_ = next(iter(a.pool.data["Bows"])); two_ = next(f.family for f in m.PC.families(a.pool.data["Bows"][bow_], a.extra.names) if f.temps == {"adds # to # lightning damage"})
 import re as _re
 check(_re.fullmatch(r"T2 or better  \(\d+ to \d\d+\+\)", a._g_floor_options("Bows", bow_, "Prefix", two_)[1][1]), a._g_floor_options("Bows", bow_, "Prefix", two_)[:3])
+wand_ = next(iter(a.pool.data["Wands"])); shots_ = next(f.family for f in m.PC.families(a.pool.data["Wands"][wand_], a.extra.names) if any("additional projectiles" in t for t in f.temps) and len(f.tiers[0][3][0][1]) == 2)
+check(_re.fullmatch(r"T1 only  \(\d+\+\)", a._g_floor_options("Wands", wand_, next(k for k in ("Prefix", "Suffix") if a._g_fam("Wands", wand_, k, shots_)), shots_)[0][1]), "(16-20)% chance to fire 2 additional Projectiles: the 2 never rolls (it said 16 to 2+)")
 check(not any("ceiling" in o[1].lower() or " to T" in o[1] for o in opts), "floors only: no ceiling")
 a._g_set_floor(life, 4)
 rows = json.loads(a.vars["g_targets"].get())

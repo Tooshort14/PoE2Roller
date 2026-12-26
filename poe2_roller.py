@@ -7733,7 +7733,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
         self._head(head, "Map tracker", "Times every map from the game's log: how long, how many deaths, maps per hour.")
         self.maps = LG.MapTracker(DATA_DIR)
-        self.maps.language(self.vars["game_lang"].get())
+        if self.vars["game_lang"].get() != "English":        # that one stands there before anything is known, too
+            self.maps.language(self.vars["game_lang"].get())
         c1, f1 = self._card(root, "NOW")
         c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
         self.mp_now = tk.Label(f1, text="Not in a map", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 15), anchor="w")
@@ -7811,10 +7812,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             (self.mp_log_btn.grid if choose else self.mp_log_btn.grid_remove)()
             st = m.stats()
             self.mp_tiles["maps"].config(text=str(st["maps"]))
-            self.mp_tiles["avg"].config(text=f"{int(st['avg_min'])}:{int(st['avg_min'] % 1 * 60):02d}")
-            self.mp_tiles["per_hour"].config(text=f"{st['per_hour']:.1f}")
+            avg = None if st["avg_min"] is None else round(st["avg_min"] * 60)
+            self.mp_tiles["avg"].config(text="-" if avg is None else f"{avg // 60}:{avg % 60:02d}")
+            self.mp_tiles["per_hour"].config(text="-" if st["per_hour"] is None else f"{st['per_hour']:.1f}")
             self.mp_tiles["deaths"].config(text="?" if st["deaths"] is None else str(st["deaths"]))
-            self.mp_note.config(text=f"Deaths: the app doesn't know yet how the log says it when the game is in {self._game_lang}.")
+            lang = f"is in {self._game_lang}" if self._game_lang != "English" else "isn't in English"
+            self.mp_note.config(text=f"Deaths: the app doesn't know yet how the log says it when the game {lang}.")
             (self.mp_note.grid if st["deaths"] is None else self.mp_note.grid_remove)()
         except Exception:
             pass
@@ -10459,9 +10462,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         f = self._g_fam(cls, base, affix, family)
         if f is None:
             return []
-        out = []
+        out, slots = [], [parts[0][1] for _m, _lvl, _w, parts in f.tiers if parts]
+        still = {j for j in range(min(map(len, slots), default=0)) if len({x[j] for x in slots}) == 1 and slots[0][j][0] == slots[0][j][1]}       # "fire 2 additional Projectiles": that 2 never rolls
         for i, (_m, lvl, _w, parts) in enumerate(f.tiers):
-            lows = [lo for lo, _hi in parts[0][1]] if parts else []
+            lows = [lo for j, (lo, _hi) in enumerate(parts[0][1]) if j not in still or len(still) == len(parts[0][1])] if parts else []
             roll = " to ".join(f"{lo:g}" for lo in lows) + "+" if any(lows) else ""          # "Adds 1 to 90+": the first number alone says nothing
             k = i + 1
             if k == len(f.tiers):

@@ -87,7 +87,17 @@ open(os.path.join(d4, "maps.csv"), "a").write("t,MapCrypt,79,9,1.5,,1\nt,MapCryp
 got = [(r["area"], r["minutes"], r["deaths"], r["entries"]) for r in LG.history(d4)][2:]
 check(got[0] == ("MapCrypt", "3", "", "2") and [g[1] for g in got[1:3]] == ["2", "3"] and got[3][0] == "MapSump" and len(got) == 4, ("unknown deaths stay unknown; without a seed nothing is put together; a damaged number is no crash", got))
 check(len(LG.history(d4, 2)) == 2 and LG.history(d4, 2)[-1]["area"] == "MapSump", "the last ones")
-m, now = run(); [m.feed(area(*x)) for x in (("MapEpitaph", "1"), ("MapCrypt", "2"), ("MapEpitaph", "1"))]; now[0] += 600; check(m.stats()["maps"] == 2 and m.stats()["avg_min"] == 5, ("yours, a friend's, yours again: two maps", m.stats()))
+m, now = run(); [m.feed(area(*x)) for x in (("MapEpitaph", "1"), ("MapCrypt", "2"), ("MapEpitaph", "1"))]; now[0] += 600; check(m.stats()["maps"] == 2 and m.stats()["avg_min"] == 0, ("yours, a friend's, yours again: two maps, and only the friend's is over", m.stats()))
+# the average and the maps per hour go by the maps that are over, from the first one on (until 0.23.0 the one just entered pulled the average down, 6:00 became 3:02, and five idle
+# hours before the first map made 1.6 maps per hour of 10)
+m, now = run(); st = m.stats(); check((st["maps"], st["avg_min"], st["per_hour"], st["deaths"]) == (0, None, None, 0), ("nothing yet: not 0", st))
+now[0] += 5 * 3600; m.feed(area("MapEpitaph", "1")); now[0] += 330; check((m.stats()["maps"], m.stats()["avg_min"], m.stats()["per_hour"]) == (1, None, None), ("the first one isn't over", m.stats()))
+for i in range(2, 12):
+    m.feed(area("HideoutFelled", "5")); now[0] += 30; m.feed(area("MapCrypt", str(i))); check((m.stats()["avg_min"], round(m.stats()["per_hour"], 6)) == (5.5, 10), ("one every 6 minutes", i, m.stats())); now[0] += 330
+    check((m.stats()["avg_min"], round(m.stats()["per_hour"], 6)) == (5.5, 10), ("it stays while he plays the next one", i, m.stats()))
+m.feed({"type": "gone"}); now[0] += 9 * 3600; check(round(m.stats()["per_hour"], 6) == 10, ("the game was closed for a night", m.stats()))
+m.feed(area("HideoutFelled", "5")); now[0] += 30; m.feed(area("MapCrypt", "50")); check(round(m.stats()["per_hour"], 6) == 10 and m.stats()["maps"] == 12, ("and on the next day it goes on", m.stats()))
+m.close(); check(round(m.stats()["per_hour"], 3) == round(12 * 60 / 66, 3), ("the app is closed right then: that one counts too", m.stats()))
 # the names: the game's own, not the code
 check([LG.nice_area(c) for c in ("MapWillow", "MapVaalFoundry", "MapUberBoss_JadeCitadel", "MapHideoutFelled_Claimable", "MapGhetto", "MapPrecursorTowerSwamp", "MapSpring_", "MapNewLeague_Thing")]
       == ["Willow", "Molten Vault", "The Jade Isles", "Felled Hideout", "Blooming Field", "Precursor Tower", "Spring", "New League Thing"], "names")
@@ -160,4 +170,22 @@ k.feed(area("MapCrypt", "8")); check(LG.history(d2)[0]["deaths"] == "", ("the li
 k.feed(LG.parse_line(I + ": Me님이 사망했습니다.")); check(k.deaths_known and k.stats()["deaths"] == 1, "one was read, so the app knows that line: from now on it counts")
 k.feed(area("MapEpitaph", "9")); check(LG.history(d2)[1]["deaths"] == "1", LG.history(d2))
 k = LG.MapTracker(None); k.language("Deutsch"); check(not k.deaths_known, "said by the app: from the last copied item"); k.language("English"); check(k.deaths_known, "and back")
+# a game in a language with Latin letters: the names of the places and the level-ups say it before any item is copied (a German game had "0 deaths" until 0.23.0)
+D = I.replace("INFO", "DEBUG"); gen = lambda code: D + f'Generating level 79 area "{code}" with seed 5'
+def heard(*lines):
+    k = LG.MapTracker(None)
+    for x in lines:
+        e = LG.parse_line(x); k.feed(e) if e else None
+    return k.deaths_known, k.stats()["deaths"]
+place = lambda code, name: (gen(code), I + f"[SCENE] Set Source [{name}]")
+check(heard(*place("HideoutFelled", "Gefällter Unterschlupf")) == (False, None), "a hideout with another name")
+check(heard(*place("MapWillow", "Weidenhain"), I + ": Me wurde getötet.") == (False, None) and heard(*place("MapWillow", "Saules")) == (False, None), "a map with another name")
+for name in ("Willow", "(null)"): check(heard(*place("MapWillow", name), I + ": Me has been slain.") == (True, 1) and heard(*place("MapWillow", name)) == (True, 0), ("an English one", name))
+check(heard(I + "[SCENE] Set Source [Act 1]", *place("HideoutCelestialNebula", "Celestial Nebula Hideout"), *place("MapNextLeague_Thing", "The Dreaming Isle"), *place("MapUniqueOasis_New", "Mirage")) == (False, None), "two names that nobody knows after one that is English: not sure")
+check(heard(*place("HideoutFelled", "Felled Hideout"), *place("MapNextLeague_Thing", "The Dreaming Isle")) == (True, 0), "a new map in an English game")
+check(heard(*place("HideoutFelled", "Felled Hideout"), *place("MapOasis", "Oasis"), *place("MapWillow", "Sauce"), *place("MapCrypt", "Cripta"), *place("MapMire", "Lodazal")) == (False, None), "some names are the same in Spanish")
+for lang, text in LG.LEVELS.items():
+    e = LG.parse_line(I + ": Me (Ritualist)" + text.replace("#", "94")); check((e["type"], e["level"], e["lang"]) == ("level", 94, lang), (lang, e))
+    check(heard(I + ": Me (Ritualist)" + text.replace("#", "94"))[0] == (lang == "English"), ("a level-up", lang))
+check(heard(*place("MapWillow", "Weidenhain"), I + ": Me has been slain.") == (True, 1), "a death it can read: that's the line it looks for")
 print(f"{ok} checks passed")

@@ -87,7 +87,7 @@ def parse_line(line):
         ev = {"type": "slain", "who": _SLAIN.match(rest).group(1)}
     elif _LEVEL.match(rest):
         who, cls, *level = _LEVEL.match(rest).groups()
-        ev = {"type": "level", "who": who, "cls": cls, "level": int(next(n for n in level if n))}
+        ev = {"type": "level", "who": who, "cls": cls, **next({"level": int(n), "lang": lang} for lang, n in zip(LEVELS, level) if n)}
     elif _WHISPER.match(rest):
         g = _WHISPER.match(rest)
         ev = {"type": "whisper_in" if g.group(1) in _FROM else "whisper_out", "guild": g.group(2) or "",
@@ -220,8 +220,16 @@ class MapTracker:
         self.inside = False
         self.entered = 0.0
         self.done = []
-        self.session_start = self.clock()
-        self.foreign = self.seen_death = False      # the game isn't in English; a death was read, so its line is known
+        self.first = self.gone_at = None    # when the first map was entered; when the game was closed
+        self.away = 0.0             # how long the game was closed since the first map
+        self.words = 0              # over 0: the names in the log are the English ones, under 0: they aren't
+        self.area = ""              # the area that is being loaded: the next [SCENE] line has its name
+        self.seen_death = False     # a death was read, so its line is known
+
+    @property
+    def foreign(self):
+        """The game isn't in English."""
+        return self.words < 0
 
     @property
     def deaths_known(self):
@@ -229,8 +237,23 @@ class MapTracker:
         return self.seen_death or not self.foreign
 
     def language(self, name):
-        """The game's language, when the app knows it from an item."""
-        self.foreign = name != "English"
+        """The game's language, when the app knows it: from an item or a level-up."""
+        self.words = 3 if name == "English" else -3
+
+    def _scene(self, name):
+        """The name of the place he comes to, in the game's language. Other letters say enough. Else it's compared with the English name; one alone can be a map that the
+        app doesn't know yet, or a name that is the same in both."""
+        area, self.area = self.area, ""
+        if any(c.isalpha() and ord(c) > 0x24F for c in name):       # no Latin letters
+            self.language("")
+        elif is_map(area) or area.startswith("Hideout"):
+            english = name == nice_area(area) if is_map(area) else name.endswith("Hideout")
+            self.words = max(-3, min(3, self.words + (1 if english else -1)))
+
+    def _played(self):
+        """Seconds since he entered the first map, without the time the game was closed."""
+        now = self.clock()
+        return now - self.first - self.away - (now - self.gone_at if self.gone_at is not None else 0) if self.first is not None else 0.0
 
     def _pause(self, at=None):
         """The clock of the map stops, now or at an earlier moment."""
@@ -254,11 +277,18 @@ class MapTracker:
         t = ev.get("type")
         if t == "gone":                                      # the game was closed (at: when it was last seen), or the log is switched off
             self._pause(ev.get("at"))
+            if self.gone_at is None:
+                self.gone_at = max(self.first or 0, min(self.clock(), ev.get("at", self.clock())))
             return None
-        if t == "scene" and any(c.isalpha() and ord(c) > 0x24F for c in ev["name"]):       # no Latin letters: the game isn't in English
-            self.foreign = True
+        if t == "scene":
+            self._scene(ev["name"])
+        elif t == "level" and ev.get("lang"):
+            self.language(ev["lang"])
         if t == "area":
             area, seed = ev["area"], ev["seed"]
+            self.area = area
+            if self.gone_at is not None:                     # the game is open again
+                self.away, self.gone_at = self.away + self.clock() - self.gone_at if self.first is not None else 0.0, None
             if is_map(area):
                 if self.cur and self.cur["seed"] == seed:
                     if not self.inside:
@@ -270,6 +300,8 @@ class MapTracker:
                             "name": nice_area(area), "level": ev["level"], "seed": seed, "secs": 0.0,
                             "deaths": 0, "entries": 1}
                 self.inside, self.entered = True, self.clock()
+                self.first = self.entered if self.first is None else self.first
+                self.cur["after"] = self._played()
                 return ("start", self.cur)
             if is_safe(area) or self.cur and ev["level"] < self.cur["level"]:         # an area inside a map has at least the level of the map
                 self._pause()
@@ -286,14 +318,14 @@ class MapTracker:
         return self.cur["secs"] + ((self.clock() - self.entered) if self.inside else 0.0)
 
     def stats(self):
-        """deaths: None when the app can't count them (deaths_known)."""
-        runs = self.done + ([dict(self.cur, secs=self.current_secs())] if self.cur else [])
-        if not runs:
-            return {"maps": 0, "avg_min": 0, "deaths": 0 if self.deaths_known else None, "per_hour": 0}
-        hours = max((self.clock() - self.session_start) / 3600, 1e-6)
-        maps = lambda rs: len({(r["area"], r["seed"]) for r in rs})                   # yours, a friend's and yours again are two maps
-        return {"maps": maps(runs), "avg_min": sum(r["secs"] for r in runs) / 60 / maps(runs),
-                "deaths": sum(r["deaths"] for r in runs) if self.deaths_known else None, "per_hour": maps(self.done) / hours}
+        """This session. The average time and the maps per hour go by the maps that are over: from the first one's start to the start of the one in progress. None while
+        none is over. deaths: None when the app can't count them (deaths_known)."""
+        key = lambda r: (r["area"], r["seed"])                # yours, a friend's and yours again are two maps
+        runs = self.done + ([self.cur] if self.cur else [])
+        over = [r for r in self.done if not self.cur or key(r) != key(self.cur)]
+        n, hours = len({key(r) for r in over}), (self.cur["after"] if self.cur else self._played()) / 3600
+        return {"maps": len({key(r) for r in runs}), "avg_min": sum(r["secs"] for r in over) / 60 / n if n else None, "per_hour": n / hours if n and hours > 0 else None,
+                "deaths": sum(r["deaths"] for r in runs) if self.deaths_known else None}
 
     def _save(self, run):
         if not self.folder:
