@@ -175,6 +175,9 @@ a._up_set_weight("damage"); check(done() and "Good Loop" in words(a.up_sale_box)
 keep = {k: v[k].get() for k in ("prices_when", "orb_prices")}
 v["prices_when"].set(""); v["orb_prices"].set("{}"); n = len(site.asked); check("There are no prices yet and poe.ninja doesn't answer" in find() and len(site.asked) == n, ("the rates the app came with aren't prices", a.up_sale_note.cget("text")))
 v["orb_prices"].set(keep["orb_prices"]); check("Counted with old prices" in find(), a.up_sale_note.cget("text"))
+# "up to 5 Divine": the site counts with rates of its own and in whole orbs. What costs more than that at the rates of this page isn't offered
+site.answer = [*SALE, entry(5.02, "Dear Loop", "+90 to maximum Life", *FIT, "Adds 9 to 90 Lightning damage to Spells"), entry(1003, "Dearer Loop", "+90 to maximum Life", *FIT, "Adds 9 to 90 Lightning damage to Spells", cur="exalted", who="E")]
+said = find(); check("Dear Loop" not in said and "Dearer Loop" not in said and "Good Loop" in said and ": all 4 that fit" in said, said); site.answer = None; find()
 
 # ---- nothing is cut off: with a long name and all that can stand beside it, a price in Exalted Orbs, and the smallest window
 site.answer = [entry(80, "Pandemonium Spiral", "+70 to maximum Life", *FIT, "20% increased Lightning Damage", "Nobody has seen this line before", cur="exalted", who="L"), *SALE]; site.answer[0]["item"]["corrupted"] = True; find()
@@ -230,7 +233,7 @@ for k, x in keep.items(): v[k].set(x)
 v["prices_league"].set("The old one"); check("Counted with prices from The old one: press Load prices" in find(), ("poe.ninja has none for the new league yet", a.up_sale_note.cget("text"))); v["prices_league"].set("Test")
 check("Counted" not in find(), ""); real = time.time; time.time = lambda: real() + 3 * 86400; a._up_still_true(); time.time = real; check("Counted with prices 3 days old" in a.up_sale_note.cget("text"), ("the app was open for three days", a.up_sale_note.cget("text")))
 site.answer = SALE[:2]; said = find(); check("Good Loop" in said, said); v["league"].set("Another"); a._up_still_true(); check("Good Loop" not in words(a.up_sale_box) and "Click Find it on trade" in a.up_sale_note.cget("text"), ("items of another league", a.up_sale_note.cget("text")))
-many = [entry(1 + i / 10, f"Loop {i}", "+60 to maximum Life", *FIT, "Adds 5 to 50 Lightning damage to Spells", who=f"m{i}") for i in range(50)]; site.answer = many; n = len(site.asked); said = find()
+many = [entry(round(1 + i / 13, 2), f"Loop {i}", "+60 to maximum Life", *FIT, "Adds 5 to 50 Lightning damage to Spells", who=f"m{i}") for i in range(50)]; site.answer = many; n = len(site.asked); said = find()
 check("20 of the 50 that fit, for up to 5 Divine with three or more of the stats that help you, the cheapest and some dearer ones." in said and len(site.asked) == n + 1, (said[:300], len(site.asked) - n))
 site.answer = [SALE[0]]; check(": the only one that fits, for up to 5 Divine with three or more of the stats that help you." in find() and "Also tried" not in held_(), a.up_sale_note.cget("text"))
 class One(Site):                                                    # one with everything, two more without the Intelligence
@@ -299,7 +302,7 @@ click(label(a.up_craft_box, f"all {go}")[0]); check(until(lambda: not busy()) an
 click(label(a.up_craft_box, f"any {k}")[0]); check(a.up_crafts["Ring 1"]["n"] == k and len(goals_asked) == 2, "worked out already")
 def craft(n=None): a.trade_client.brake.known.clear(); a._up_craft(n); check(until(lambda: not busy()), busy()); return words(a.up_craft_box)
 site.answer = SALE; find(); said = words(a.up_craft_box); check("As good for sale: from ≈" in said or "None of the 4 tried is as good." in said, said)
-site.answer = [entry(1 + i / 10, f"Loop {i}", "+90 to maximum Life", *FIT, "Adds 5 to 90 Lightning damage to Spells", "60% increased Lightning Damage", who=f"m{i}") for i in range(50)]; find(); said = words(a.up_craft_box)
+site.answer = [entry(round(1 + i / 13, 2), f"Loop {i}", "+90 to maximum Life", *FIT, "Adds 5 to 90 Lightning damage to Spells", "60% increased Lightning Damage", who=f"m{i}") for i in range(50)]; find(); said = words(a.up_craft_box)
 check("As good for sale: ≈ 1.0 div, 20 sellers. The cheapest of the 20 tried: there can be cheaper ones." in said and "from ≈" not in said, said)
 site.answer = [SALE[3]]; find(); check("The one tried isn't as good." in words(a.up_craft_box), words(a.up_craft_box)); site.answer = None
 class Short(Site):                                                  # as good ones, all without the Intelligence he needs: the best two are the dear ones

@@ -5222,12 +5222,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 index, client = self._market()
                 client = client.patient(lambda: seq != self.up_seq)
                 league, cpd, epc, prices, _stamp, out["other"] = self._up_prices(lambda: seq == self.up_seq)
-                out["league"], out["rates"], most = league, (cpd, epc), budget / UG.per_divine(coin, cpd, epc) * cpd * epc
+                limit = budget / UG.per_divine(coin, cpd, epc)
+                out["league"], out["rates"], most = league, (cpd, epc), limit * cpd * epc
 
                 def to_div(p):
                     c = TR.to_chaos(p, cpd, epc, prices)
                     return c / cpd if c is not None else None
-                tried = lambda got: [x for x in (UG.listing(e, to_div) for e in got) if x]
+                # the site counts with rates of its own and in whole orbs: what costs more than he said at the rates of this page isn't offered
+                tried = lambda got: [x for x in (UG.listing(e, to_div) for e in got) if x and (x["price"] or 0) <= limit * (1 + 1e-9)]
                 rate = lambda found: UG.rate(ask, slot, found, now, goals, weight, locks, speed)
                 q2, speed = None, row["needs"].get("Speed") or 0
                 if kind == "unique":
@@ -5246,6 +5248,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     if spare and len(got) < 20:                      # what he needs keeps better ones out
                         q2 = next(((q_, n) for n in (r["enough"] or 2, 1) for q_ in [make(n, self.up_lean, leave_out=set(spare))] if q_), None)
                 found = tried(got)
+                out["total"] -= sum(1 for e in got if UG.listing(e, to_div)) - len(found)
                 post(lambda: self._up_busy(key, seq, f"Trying {len(found)} of them on your build..."))
                 rows = out["rows"] = rate(found)
                 out["tried"], out["got"] = len(rows), len(found)
