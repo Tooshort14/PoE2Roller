@@ -6,6 +6,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 __file__ = os.path.join(HERE, "smoke_chaos.py")
 exec(open(__file__, encoding="utf-8").read().split("a=m.App()")[0])            # the stubs and poe2_roller as m
 import poe2_bench as BN
+m.VO.game_in_front = lambda: True                    # not another window on this PC
 count = 0
 
 

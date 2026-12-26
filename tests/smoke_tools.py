@@ -4,6 +4,7 @@ __file__ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smoke_chaos
 src = open(__file__).read()
 exec(src.split("BASE=")[0])
 import poe2_roller as m
+m.VO.game_in_front = lambda: True                    # not another window on this PC
 TL = m.TL
 
 # ---- fake game: waystones in stash cells, orbs at fixed spots ----
