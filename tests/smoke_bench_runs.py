@@ -348,8 +348,8 @@ def held(text):
 
 
 # another window is in front: Ctrl+C means something else there, so the other keys are left alone
-win_ = m.IS_WIN; m.IS_WIN = True; m.VO.game_in_front = lambda: False
-fresh(); read({}, cells=DOWN[:9]); check(GAME.looks == GAME.alts == 9, (GAME.looks, GAME.alts)); m.IS_WIN = win_; m.VO.game_in_front = lambda: True
+win_, there_ = m.IS_WIN, m.VO.game_there; m.IS_WIN = True; m.VO.game_in_front = m.VO.game_there = lambda: False      # (no window has the game's name: with one, the run would stop here)
+fresh(); read({}, cells=DOWN[:9]); check(GAME.looks == GAME.alts == 9, (GAME.looks, GAME.alts)); m.IS_WIN = win_; m.VO.game_in_front, m.VO.game_there = lambda: True, there_
 m.pyperclip.copy = held; fresh(); read(FULL, cells=DOWN[:5]); m.pyperclip.copy = pc_
 check(set(got()) >= set(DOWN[1:5]), ("the clipboard was busy for a moment", sorted(got())))
 fresh(); m.VO.game_in_front = front_
