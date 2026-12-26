@@ -38,6 +38,7 @@ import poe2_calib as CB
 import poe2_filter as FL
 import poe2_build as BD
 import poe2_lang as LN
+import poe2_search as SE
 import poe2_prices as PR
 import poe2_shop as SH
 import poe2_overlay as OV
@@ -7530,10 +7531,16 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _vaal_regex(self, got, rows):
         """Stash search text for the wanted enchantments: the shortest piece of each that no other enchantment of
         this item type has."""
-        if not got:
+        lost = self._no_words() if got else ""
+        if not got or lost:
             self.vl_rx.delete(0, "end")
-            self.vl_rx_note.config(text="Want an enchantment to get search text for it.")
+            self.vl_rx_note.config(text=lost or "Want an enchantment to get search text for it.")
             return
+        say, also = self._native(), []
+        if say:
+            rx, also = say.vaal([mid for mid, _text, _p in got], self.vars["vaal_cls"].get())
+            return self._vaal_show_rx(rx, f" {self._like_game()}" + (f" Also finds {', '.join(also[:2])}" + (
+                f" and {len(also) - 2} more" if len(also) > 2 else "") + ": the words are too alike." if also else ""))
         def norm(t):
             return re.sub(r"\s+", " ", re.sub(r"[^a-z ]+", " ", (t or "").lower())).strip()
         cls = self.vars["vaal_cls"].get()
@@ -7546,11 +7553,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             others = [o for o in others_all if o and o != mine]
             snip = self._word_snippet(mine, others) or mine
             parts.append(snip.strip())
-        rx = '"' + "|".join(parts) + '"'
+        self._vaal_show_rx('"' + "|".join(parts) + '"')
+
+    def _vaal_show_rx(self, rx, more=""):
         self.vl_rx.delete(0, "end")
         self.vl_rx.insert(0, rx)
         self.vl_rx_note.config(text=f"{len(rx)} characters. Paste it in the stash search. It also finds the same "
-                                    "stat when it isn't an enchantment, so check the red line.")
+                                    "stat when it isn't an enchantment, so check the red line." + more)
 
     @staticmethod
     def _word_snippet(text, others, minlen=5):
@@ -8797,8 +8806,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.rx_out.grid(row=1, column=0, columnspan=2, sticky="ew")
         self.rx_count = tk.Label(f3, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w")
         self.rx_count.grid(row=2, column=0, sticky="w", pady=(6, 0))
-        ttk.Button(f3, text="Copy", style="Accent.TButton", command=self._rx_copy).grid(row=2, column=1, sticky="e",
-                                                                                        pady=(6, 0))
+        b = ttk.Button(f3, text="Copy", style="Accent.TButton", command=self._rx_copy)
+        b.grid(row=2, column=1, sticky="e", pady=(6, 0))
+        Tooltip(b, lambda: f"The text is in the language of your game: {self.vars['game_lang'].get()}. Another one? Copy any item in the game "
+                           f"with {COPY_NAME} and click Read clipboard on Item check, then it's right here.")
         self.rx_note = tk.Label(f3, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w", justify="left",
                                 wraplength=grown(300))
         self.rx_note.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
@@ -8887,7 +8898,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if m:
             sel = self.rx_sel[m]
             fams = [f for f in self.mapmods[m].fams if (self.vars["rx_show_des"].get() or not f["desecrated"])
-                    and (not q or q in f["text"].lower() or q in (f["name"] or "").lower())]
+                    and (not q or q in f["text"].lower() or q in (f["name"] or "").lower() or q in self.game_words(t["id"] for t in f["tiers"]))]
             tab = self.rx_tab_var.get()
             if m == "Tablet" and tab in self.pool.variants("Tablet"):
                 pool = self.pool.data["Tablet"][tab]
@@ -8918,7 +8929,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         else:
             cls = self.vars["rx_gear_class"].get()
             sel = self.rx_gear.get(cls, {})
-            fams = [f for f in self.affixes.families(cls) if not q or q in f.label().lower()]
+            fams = [f for f in self.affixes.families(cls) if not q or q in f.label().lower() or q in self.game_words(r["Mod ID"] for r in f.rows(AX.TIERS))]
             for title, affix in (("PREFIXES", "Prefix"), ("SUFFIXES", "Suffix")):
                 part = [f for f in fams if f.affix == affix]
                 if not part:
@@ -8952,8 +8963,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if m:
             f = self.mapmods[m].by_key.get(iid)
             if f:
-                bon = ", ".join(f"{lbl} {f['bonus'][k]}%" for k, lbl in TL.BONUS_KEYS if f["bonus"].get(k))
-                self.rx_hint.config(text=f"{f['text']}   ·   {bon}   ·   searched as \"{self.mapmods[m].snippet(iid)}\"")
+                bon, say = ", ".join(f"{lbl} {f['bonus'][k]}%" for k, lbl in TL.BONUS_KEYS if f["bonus"].get(k)), self._native()
+                self.rx_hint.config(text=f"{f['text']}   ·   {bon}" + ("" if self._no_words() else
+                                         f"   ·   searched as \"{(say.maps[m] if say else self.mapmods[m]).snippet(iid)}\""))
         else:
             cls = self.vars["rx_gear_class"].get()
             f = self.affixes.family(cls, *iid.split("|", 1))
@@ -9029,16 +9041,27 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         return [c for c in self.affixes.class_names() if c not in ("Waystones", "Tablet")]
 
     def _rx_entry_text(self, e):
-        """(search text, notes) for the choices of a saved search or of the page."""
+        """(search text, notes) for the choices of a saved search or of the page, in the language of the game."""
         m, notes, sel, want_all = e.get("mode"), [], e.get("sel") or {}, e.get("any") == "All"
+        lost, say = (self._no_words(), self._native()) if sel or any((e.get("mins") or {}).values()) else ("", None)
+        if lost:
+            return "", [lost]
+        if say:
+            notes.append(self._like_game())
+        T, all_names = say or TL, say.names if say else self.extra.names
         if m in ("Waystones", "Tablet"):
             keys = self.mapmods[m].by_key
             want = [k for k, v in sel.items() if v == "want" and k in keys]
             avoid = [k for k, v in sel.items() if v == "avoid" and k in keys]
             mins = (e.get("mins") or {}) if m == "Waystones" else {}
-            text = self.mapmods[m].regex(want, avoid, want_all, mins)
+            W = say.maps[m] if say else self.mapmods[m]
+            text = W.regex(want, avoid, want_all, mins)
             if mins and any(mins.values()):
-                notes.append("Totals need Ctrl+Alt+C-style header lines like \"Item Rarity: +45%\".")
+                notes.append(f"Totals need Ctrl+Alt+C-style header lines like \"{W.labels['rarity'] if say else 'Item Rarity:'} +45%\".")
+            for mine, finds in ((want, "Also finds "), (avoid, "Also keeps out ")) if say else ():
+                twins = [keys[k]["text"] for k in W.also(mine)]
+                if twins:
+                    notes.append(finds + ", ".join(twins[:2]) + (f" and {len(twins) - 2} more" if len(twins) > 2 else "") + ": the words are too alike.")
         else:
             cls = e.get("cls", "")
             fams = self.affixes.families(cls)
@@ -9049,13 +9072,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if not f:
                     continue
                 want = ("T1",) if tier == "T1 only" else ("T1", "T2")
-                rx = TL.stat_regex(f, want, fams)
+                rx = T.stat_regex(f, want, fams)
                 if rx:
                     groups.append(rx)
                     hybrid = hybrid or " / " in f.text("T1")
-                    also.update((o.label(), 1) for o in TL.also_finds(rx, f, fams) if f"{o.affix}|{o.family}" not in sel)
+                    also.update((o.label(), 1) for o in T.also_finds(rx, f, fams) if f"{o.affix}|{o.family}" not in sel)
                     top = {r["Mod ID"] for r in f.rows(want)}
-                    low = [self.extra.names.get(i, ("", ""))[1] for i in self.pool.tiers_of(f) if i not in top]
+                    low = [all_names.get(i, ("", ""))[1] for i in self.pool.tiers_of(f) if i not in top]
                     if any(TL.finds(rx, x) for x in low):         # their best rolls are as high as a wanted tier's lowest
                         # relics come in sizes with tiers of their own, so there "T3" would mean nothing
                         close.setdefault("lower tiers" if cls == "Relics" else f"T{len(want) + 1}", []).append(f.label())
@@ -9110,7 +9133,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if e.get("mode") == "Own" or not e.get("sel") and not any((e.get("mins") or {}).values()):
             return e.get("text", "")
         try:
-            return self._rx_entry_text(e)[0] or e.get("text", "")
+            return self._rx_entry_text(e)[0] or ("" if self._no_words() else e.get("text", ""))
         except Exception:
             return e.get("text", "")
 
@@ -13289,6 +13312,35 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             raise NotRead(f"Your game is in {self._game_lang}, and the app doesn't know this line: \"{missed[0][:90]}\". It could be what you "
                           "are rolling for, so it stopped. My regex works in every language, or choose English on the game's login screen.")
 
+    # ---------- search texts in the language of the game ----------
+    def _native(self):
+        """What makes the search texts for a game that isn't in English (poe2_search.Native), or None: it is in English, or _no_words."""
+        lang, made = self.vars["game_lang"].get(), self.__dict__.setdefault("_natives", {})
+        if lang != "English" and lang not in made:
+            try:
+                made[lang] = SE.native(os.path.join(APP_DIR, "data"), lang, self.extra, self.pool, self.vaal, self._g_essences(),
+                                       self.__dict__.setdefault("_learned", {}))
+            except Exception as e:
+                log_error("search texts", type(e), e, e.__traceback__)
+                made[lang] = None
+        return made.get(lang)
+
+    def _no_words(self):
+        """Why there is no search text: an English one would find nothing in this game. "" when there is one."""
+        lang = self.vars["game_lang"].get()
+        return "" if lang == "English" or self._native() else (f"No search text: your game is in {lang}, and the app's file with its words is "
+                                                               "missing. Please download the app again.")
+
+    def _like_game(self):
+        """The note that says why a search text isn't in English."""
+        return f"In {self.vars['game_lang'].get()}, like your game."
+
+    def game_words(self, ids):
+        """What a game in another language calls these mods, for the search boxes above the app's lists, which are in English: small letters, "" in an
+        English game. ids: mod ids."""
+        say = self._native()
+        return " ".join(f"{say.names[i][0]} {say.names[i][1]}" for i in ids if i in say.names).lower() if say else ""
+
     def _pl_copy_code(self):
         if not self.pl_steps:
             self.pl_note.config(text="Add some steps first.", fg=RED)
@@ -17251,6 +17303,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     self.lang_note.config(text=msg[1])
                     self.maps.language(msg[1])
                     self._save_config(quiet=True)
+                    if not self.__dict__.get("rx_own"):              # the search texts on the pages are made again; the player's own stays
+                        self._rx_update()
+                    if self.vaal_targets:
+                        self._vaal_refresh()
                 elif kind == "copied":
                     if self.__dict__.get("sw_on"):
                         self._sw_read(msg[1])
@@ -17268,6 +17324,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     self.log_path = msg[1]
                     if not msg[1]:
                         self._log_thread = None       # it can be looked for again
+                    else:
+                        self._game_speaks(LN.by_letters(LG.last_scene(msg[1])))
                     self._log_status()
                 elif kind == "log_event":
                     self._log_event(msg[1])
@@ -18662,11 +18720,12 @@ class GuideHelper(tk.Toplevel):
 
     def _light(self):
         """Safe: a stash search text for the stats the item still needs, on the clipboard. The game itself then shows a hit."""
-        if self.app.vars["game_lang"].get() != "English":
-            self._tell("The search text only works with the game in English: it looks for the mods' English names.", ORANGE, out_loud=False)
+        lost, say = self.app._no_words(), self.app._native()
+        if lost:
+            self._tell(lost, ORANGE, out_loud=False)
             return
         wants = VO.missing_wants(self.policy.goal, self.item["mods"] if self.item else [])
-        text, left, also = VO.light_text(self.app.extra.names, self.policy.pool, wants)
+        text, left, also = say.light_text(self.policy.pool, wants) if say else VO.light_text(self.app.extra.names, self.policy.pool, wants)
         without = (f" It can't look for {' or '.join(left)}." if left else "") + (
             f" It also lights up for {' or '.join(also)}: they share a name." if also and text else "")
         if not text:
@@ -19253,7 +19312,8 @@ class StatPicker(tk.Toplevel):
             hay = " ".join([fam.affix, fam.label(), fam.text("T1"), fam.text("T2"), fam.family,
                             " ".join(fam.all_names()), " ".join(fam.essences),
                             "essence" if fam.essence else "", "well of souls desecrated" if fam.desecrated else "",
-                            "bloodmark bloodforged bloodvial" if fam.bloodforged else ""]).lower()
+                            "bloodmark bloodforged bloodvial" if fam.bloodforged else "",
+                            self.app.game_words(r["Mod ID"] for r in fam.rows(fam.tier_names())) if words else ""]).lower()
             if words and not all(w in hay for w in words):
                 continue
             groups.setdefault(fam.affix, []).append(fam)

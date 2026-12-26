@@ -615,10 +615,11 @@ def scan_row(res, min_t1=1, cls_filter=""):
 
 def keeper_searches(rows, limit=250):
     """[(stash search text, how many keepers it lights up)]: by their item names (a rare's name is its own; a magic item's name carries
-    its mods), the best keepers first (most T1, then T2), each text within the character limit. A name that is too long alone is left out."""
+    its mods), the best keepers first (most T1, then T2), each text within the character limit. A name that is too long alone is left out. A name
+    with other letters than a-z stays as the game has it: nobody has tried whether its search box takes small ones for large ones there."""
     names = {}
     for r in sorted((r for r in rows if r.get("keep") and r.get("name")), key=lambda r: (-r.get("t1", 0), -r.get("t2", 0))):
-        n = re.sub(r"([.*+?()\[\]{}|^$\\])", r"\\\1", r["name"].lower())
+        n = re.sub(r"([.*+?()\[\]{}|^$\\])", r"\\\1", r["name"].lower() if r["name"].isascii() else r["name"])
         names[n] = names.get(n, 0) + 1
     out, now = [], []
     for n in [n for n in names if len(n) + 2 <= limit] + [None]:

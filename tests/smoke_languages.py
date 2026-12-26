@@ -4,7 +4,7 @@ import os
 __file__ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smoke_chaos.py")
 exec(open(__file__, encoding="utf-8").read().split("a=m.App()")[0])
 sys.path.insert(0, os.path.dirname(__file__))
-import re, time
+import json, re, time
 import poe2_lang as LN, poe2_affixes as AX
 from other_language import other
 ROOT = os.path.dirname(os.path.dirname(__file__))
@@ -76,4 +76,103 @@ a._poll(); a.maps.seen_death = False
 a._mp_fill_history(); LG.history = lambda *x: [{"start": "x", "area": "MapWillow", "level": "79", "minutes": "2", "deaths": "", "entries": "1"}, {"start": "y", "area": "MapCrypt", "deaths": "3"}]
 a._mp_fill_history(); rows = [c.kwargs["values"][4] for c in a.mp_tree.insert.call_args_list[-2:]]; check(rows == ["3", "?"], ("HISTORY", rows))
 clip["t"] = "hello"; logs.clear(); a._clipboard_item(); check(logs and "Nothing copied" in logs[0], "no item: Safe says so")
+
+# the game's language is known as soon as the log is found: what it wrote before the app was started says it, so nothing has to be copied first
+import tempfile
+path = os.path.join(tempfile.mkdtemp(), "KakaoClient.txt")
+def log(*lines):
+    with open(path, "w", encoding="utf-8", newline="") as f: f.write("".join((I + x if not x.startswith("Gen") else I.replace("INFO", "DEBUG") + x) + "\r\n" for x in lines))
+    a._game_speaks("English"); a._poll(); a.q.put(("log_path", path)); a._poll(); a._poll(); return a.vars["game_lang"].get(), a._game_lang
+OLD = ['Generating level 79 area "MapWillow" with seed 7', "[SCENE] Set Source [버드나무]"]
+check(log(*OLD, "Connecting...", "[SCENE] Set Source [(null)]", *["Doodad hash: 5"] * 3000) == ("한국어",) * 2, ("a Korean game, seen in the log", a._game_lang))
+check(log(*OLD, "[SCENE] Set Source [Willow]") == ("English",) * 2, "Latin letters since then: nothing is known, so it stays")
+check(log("[SCENE] Set Source [Сад]") == ("Русский",) * 2 and log("Connecting...") == ("English",) * 2 and LG.last_scene("/nowhere") == "", "Russian; nothing in it; no file")
+with open(path, "wb") as f: f.write("\n".join([I + "버" * 9000] * 30 + [I + OLD[1], ""]).encode("utf-8"))
+check(LG.last_scene(path) == "버드나무", "only its end is read, from anywhere in a letter")
+
+# ---------------------------------------------------------------- search texts: in the language of the game, on every page that hands one out (is each text right? tests/smoke_search.py)
+import poe2_regex as RX, poe2_tools as TL, poe2_voice as VO, poe2_guide as GD
+KOREAN = open(os.path.join(ROOT, "tests", "real_korean.txt"), encoding="utf-8").read().strip("\n").split("\n=====\n")
+class Lbl:
+    def __init__(s, text=""): s.kw = {"text": text}
+    def config(s, **k): s.kw.update(k)
+    configure = config
+    def cget(s, k): return s.kw.get(k, "")
+class Box:
+    """A text box or an entry: only what is in it."""
+    def __init__(s): s.v = ""
+    def get(s, *x): return s.v
+    def delete(s, *x): s.v = ""
+    def insert(s, i, t, *x): s.v += t
+a = m.App(); a.clog.enabled = False; a._save_config = lambda **k: None; a.after = lambda *x, **k: None; a._log = lambda text, *x, **k: logs.append(text)
+a.rx_out, a.rx_note, a.rx_count, a.rx_hint, a.vl_rx, a.vl_rx_note, a.vl_note, a.rx_saved_note = Box(), Lbl(), Lbl(), Lbl(), Box(), Lbl(), Lbl(), Lbl()
+def game(lang):
+    a._game_speaks(lang); a._poll()
+W, T_ = a.mapmods["Waystones"], a.mapmods["Tablet"]
+key = lambda M, start: next(k for k, f in M.by_key.items() if f["text"].startswith(start))
+shock, chill, box1 = key(W, "Area has patches of Shocked"), key(W, "Area has patches of Chilled"), key(T_, "Map contains an additional Strongbox")
+fams = a.affixes.families("Jewels"); cold = next(f for f in fams if f.label() == "#% increased Cold Damage")
+way = {"mode": "Waystones", "sel": {shock: "want"}, "any": "Any", "mins": {}}
+gear = {"mode": "Gear", "cls": "Jewels", "sel": {f"{cold.affix}|{cold.family}": "T1 only"}, "any": "Any"}
+ENGLISH = [a._rx_entry_text(x) for x in (way, dict(way, mins={"rarity": 30}), gear)]
+check(ENGLISH[0] == (W.regex([shock]), []) and "Item Rarity: +45%" in ENGLISH[1][1][0] and ENGLISH[2] == (f'"{TL.stat_regex(cold, ("T1",), fams)}"', []), ("English stays as it was", ENGLISH))
+a.vars["rx_mode"].set("Waystones"); a.rx_sel["Waystones"] = {shock: "want"}; a._rx_mode_changed()
+a.vars["rx_saved"].set(json.dumps({"No shock": dict(way, sel={shock: "avoid"}, text="old"), "Cold": dict(gear, text="old"), "Mine": {"mode": "Own", "text": "생명력|저항"}}))
+a.vaal_targets, a.vars["vaal_cls"] = ["CorruptionChaosResistance1"], Var("Rings"); a._vaal_refresh(); check(a.vl_rx.get() == '"to ch"' and "check the red line." in a.vl_rx_note.cget("text"), a.vl_rx.get())
+check(a.rx_out.get() == ENGLISH[0][0], a.rx_out.get())
+pool = GD.Pool(a.pool.data["Rings"]["Topaz Ring"], 82); life = GD.make_want(pool, "prefix", "IncreasedLife", 2, "+# to maximum Life")
+class Policy: goal = GD.Goal([(1, [life])])
+Policy.pool = pool
+class Helper: _light, _tell = m.GuideHelper._light, m.GuideHelper._tell
+h = Helper(); h.app, h.policy, h.item, h.verdict = a, Policy, None, Lbl()
+put = []; a._clip_put = put.append
+for lang in [x for x in GAMES if x != "English"] + ["English"]:
+    game(lang); w = LN.words(os.path.join(ROOT, "data"), lang); note = lambda: a.rx_note.cget("text")
+    lines = {i: x[1].split(" / ") for i, x in w.names.items()} if w else {}
+    if not w:
+        check([a._rx_entry_text(x) for x in (way, dict(way, mins={"rarity": 30}), gear)] == ENGLISH and a.rx_out.get() == ENGLISH[0][0] and a.vl_rx.get() == '"to ch"', ("back in English: as before", a.rx_out.get()))
+        check(lang not in note() and a.rx_saved_text("Cold") == ENGLISH[2][0], note())
+        continue
+    text, notes = a._rx_entry_text(way)
+    mod = W.by_key[shock]["tiers"][0]["id"]
+    check(RX.Search(text).terms[0].find(lines[mod]) and text != ENGLISH[0][0] and any(lang in n for n in notes), (lang, "a waystone mod", text, notes))
+    check(a.rx_out.get() == text and lang in note(), (lang, "the page shows the new text as soon as the language is known", a.rx_out.get(), note()))
+    top = next(k for k, v in w.d["labels"].items() if v == "Item Rarity:")
+    text, notes = a._rx_entry_text(dict(way, mins={"rarity": 30})); check(any(re.search(t.rx, f"{top} +37%") for t in RX.Search(text).terms) and any(f"{top} +45%" in n for n in notes), (lang, text, notes))
+    text, _n = a._rx_entry_text(gear); mod = cold.rows(("T1",))[0]["Mod ID"]
+    check(RX.Search(text).terms[0].find([re.sub(r"\((\d+)-(\d+)\)", r"\2(\1-\2)", x) for x in lines[mod]]), (lang, "a stat", text))
+    check(a.rx_saved_text("Cold") == text and a.rx_saved_text("No shock").startswith('"!') and "old" not in a.rx_saved_text("No shock") and a.rx_saved_text("Mine") == "생명력|저항", (lang, "saved searches are made again, an own one stays"))
+    a.rxg["chaos"].pick_saved(a._rx_saved_label("Cold", {"mode": "Gear", "cls": "Jewels"})); check(a.vars["chaos_rx"].get() == text, (lang, "My regex takes it from the saved ones", a.vars["chaos_rx"].get()))
+    a.rx_tree.identify_row = lambda y: shock; a._rx_hover_iid = None; a._rx_hover(mock.MagicMock()); check(f'searched as "{a._native().maps["Waystones"].snippet(shock)}"' in a.rx_hint.cget("text"), (lang, a.rx_hint.cget("text")))
+    a.vars["rx_mode"].set("Gear"); a.vars["rx_gear_class"].set("Jewels"); a._rx_mode_changed(); a.vars["rx_mode"].set("Waystones"); a._rx_mode_changed()
+    find = re.compile(a.vl_rx.get().strip('"')).search; mod = "CorruptionChaosResistance1"
+    check(a.vl_rx.get() != '"to ch"' and any(map(find, lines[mod])) and lang in a.vl_rx_note.cget("text") and "check the red line." in a.vl_rx_note.cget("text"), (lang, "Vaal page", a.vl_rx.get(), a.vl_rx_note.cget("text")))
+    put.clear(); h._light(); check(len(put) == 1 and "Copied" in h.verdict.cget("text") and "maximum Life" in h.verdict.cget("text") and any(n in put[0] for n in w.names[sorted(life.ids)[0]][0].split("|")), (lang, "Safe's live helper", put, h.verdict.kw))
+# two mods with the same words: the page says so, for wanted and for kept out ones
+game("한국어"); twin = key(T_, "Map contains (1-2) additional Strongboxes")
+for how, said in (("want", "Also finds"), ("avoid", "Also keeps out")):
+    _t, notes = a._rx_entry_text({"mode": "Tablet", "sel": {box1: how}, "any": "Any"}); check(any(n.startswith(said) and "additional Strongboxes" in n for n in notes), (how, notes))
+check(not any("Also" in n for n in a._rx_entry_text({"mode": "Tablet", "sel": {box1: "want", twin: "want"}, "any": "Any"})[1]), "both are wanted: nothing to say")
+# a roll of the next tier that is as high as a wanted one: said in every language
+flat = next(f for f in a.affixes.families("Bows") if f.label() == "Adds # to # Physical Damage")
+check("High T2 rolls are found too: Adds # to # Physical Damage." in a._rx_entry_text({"mode": "Gear", "cls": "Bows", "sel": {f"{flat.affix}|{flat.family}": "T1 only"}, "any": "Any"})[1], "T2 up to T1")
+# the player's own text on show stays there
+a.rx_own = "생명력|저항"; a._rx_show_text(a.rx_own); game("Deutsch"); check(a.rx_out.get() == "생명력|저항", a.rx_out.get()); a.rx_own = ""
+# the search boxes take the game's words, too: the lists are in English
+game("한국어"); a.rx_q.set("감전"); a.rx_tree.insert.reset_mock(); a._rx_fill(); got = [c.kwargs.get("iid") for c in a.rx_tree.insert.call_args_list]; check(shock in got and chill not in got, got); a.rx_q.set("")
+picker = m.StatPicker(a); picker._select_class("Rings"); picker.search_var.set("생명력 최대치"); picker._fill(); got = {f.label() for f in picker.shown}; check("+# to maximum Life" in got and "+# to maximum Mana" not in got, got)
+# a real Korean waystone lights up for what the page made, and a run with the page's own text ends at it
+check(RX.Search(a._rx_entry_text(way)[0]).matches(KOREAN[1]) and not RX.Search(a._rx_entry_text(way)[0]).matches(KOREAN[0]), "감전")
+a.rxg["wr"].pick_saved("nothing"); a.vars["wr_goal"].set("regex"); a.vars["wr_rx"].set(a._rx_entry_text(way)[0]); goal = a.rxg["wr"].goal()
+check(goal.hits(KOREAN[1]) and not goal.hits(KOREAN[0]), "My regex with the page's text")
+# the scanner's and the sweep's keepers: by the names the game has there, letter by letter
+rows = [{"keep": True, "name": n, "t1": 1, "t2": 0} for n in ("찬란한 지혜", "Mächtiger Topasring", "Doom Loop")]
+check(TL.keeper_searches(rows, 250) == [('"찬란한 지혜|Mächtiger Topasring|doom loop"', 3)], TL.keeper_searches(rows, 250))
+# the file with the words is gone: no text at all, and the page says why
+real_native, a._natives = m.SE.native, {}
+m.SE.native = lambda *x, **k: None
+a._rx_update(); a._vaal_refresh(); put.clear(); h._light()
+for name, text, note in (("Search regex", a.rx_out.get(), a.rx_note.cget("text")), ("Vaal", a.vl_rx.get(), a.vl_rx_note.cget("text")), ("live helper", "".join(put), h.verdict.cget("text")), ("saved", a.rx_saved_text("Cold"), a.rx_note.cget("text"))):
+    check(text == "" and "한국어" in note and "download the app again" in note, (name, text, note))
+m.SE.native, a._natives = real_native, {}
 print(ok, "checks passed")

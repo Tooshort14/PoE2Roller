@@ -109,6 +109,17 @@ def parse_line(line):
     return ev
 
 
+def last_scene(path, most=300_000):
+    """The last area the log names, as the game writes it there, or "": it tells the game's language before a new line comes. most: bytes from the end."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(max(0, os.path.getsize(path) - most))
+            lines = f.read().decode("utf-8", errors="replace").split("\n")
+    except OSError:
+        return ""
+    return next((ev["name"] for ev in map(parse_line, reversed(lines)) if ev and ev["type"] == "scene"), "")
+
+
 def parse_buy(msg):
     """A trade-site buy message -> {item, amount, currency, league, tab, left, top, bulk} or None."""
     b = _BULK.search(msg or "")
