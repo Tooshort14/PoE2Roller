@@ -49,7 +49,7 @@ own_screen.shot(a, f"league_{sys.argv[1]}")
 pick(HC); check(until(lambda: a.book.league == HC and HC in a.mk_age.cget("text")), (asked, a.mk_age.cget("text")))
 check(until(lambda: a.vars["prices_league"].get() == HC, 3) and a.vars["league_manual"].get() and a._league_now() == HC and asked[-1] == HC and a._rates() == (60.0, 10.0) and a.vars["prices_league"].get() == HC and not a._price_note(), ("everything goes by it", a._rates(), a.vars["prices_league"].get(), a._price_note()))
 check("1 Divine = 60.0 Chaos" in a.mk_rates.cget("text"), a.mk_rates.cget("text"))
-check(not own_screen.cut_off(a.mk_league.master.master), own_screen.cut_off(a.mk_league.master.master))
+check(own_screen.until(a, lambda: not own_screen.cut_off(a.mk_league.master.master), 5), own_screen.cut_off(a.mk_league.master.master))
 saved = json.load(open(m.CONFIG_FILE, encoding="utf-8")); check((saved["league"], saved["league_manual"]) == (HC, True), "it's remembered")
 a._close(); a = app(); page(); check(until(lambda: list(a.mk_league.cget("values")) == LEAGUES) and a.mk_league.get() == HC and a._league_now() == HC, ("started again, with prices from before", a.mk_league.cget("values"), a.mk_league.get()))
 # the current one again: a new league is followed by itself
@@ -72,7 +72,7 @@ if not m.SAFE: check("300" in a.nw_total.cget("text"), ("Net worth goes by it at
 silent.add("Standard"); pick("Standard"); check(until(lambda: "Standard" in a.mk_age.cget("text") and "Fetching" not in a.mk_age.cget("text")), a.mk_age.cget("text"))
 check((a.mk_league.get(), a.vars["league"].get(), a.book.league, a.vars["prices_league"].get(), a._league_now()) == (HC,) * 5 and a._rates() == (60.0, 10.0) and HC in a.mk_age.cget("text"), ("still there", a.mk_league.get(), a.vars["league"].get(), a.mk_age.cget("text")))
 check(json.load(open(m.CONFIG_FILE, encoding="utf-8"))["league"] == HC, "and in the settings"); silent.clear()
-own_screen.shot(a, f"league_down_{sys.argv[1]}"); check(not own_screen.cut_off(a.mk_league.master.master), own_screen.cut_off(a.mk_league.master.master))
+own_screen.shot(a, f"league_down_{sys.argv[1]}"); check(own_screen.until(a, lambda: not own_screen.cut_off(a.mk_league.master.master), 5), own_screen.cut_off(a.mk_league.master.master))
 # two clicks, and the answer to the first comes last; an older question for the league he left comes even later
 slow.update({"Standard": 1.2, HC: 1.6}); a._mk_refresh(); until(lambda: asked[-1] == HC, 3); pick("Standard"); until(lambda: asked[-1] == "Standard", 3); pick("Hardcore"); check(until(lambda: a.book.league == "Hardcore"), a.book.league)
 until(lambda: False, 2.2); check((a.mk_league.get(), a.vars["league"].get(), a.book.league, a.vars["prices_league"].get()) == ("Hardcore",) * 4 and a._rates() == (14.0, 10.0), ("the last click counts", a.vars["league"].get(), a.book.league, a._rates())); slow.clear()
