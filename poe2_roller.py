@@ -15220,9 +15220,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _tab_changed(self):
         try:
             page = self.tabs.tab(self.tabs.select(), "text")
-            self._name_copy_keys()
         except Exception:
             page = ""
+        try:
+            self._name_copy_keys()
+        except tk.TclError:                              # a text that went away meanwhile
+            pass
         if page == "Prices" and not getattr(self, "_mk_fetching", False):
             self._mk_fetching = True                     # once: the prices when there are none yet, and which leagues there are
             if self.book.prices:
