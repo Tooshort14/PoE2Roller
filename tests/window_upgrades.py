@@ -155,7 +155,7 @@ box.focus_force(); a.update(); a.up_goal["Fire"].focus_force(); a.update(); chec
 goal("Fire", "95"); check(v["up_goals"].get() == "{}" and a.up_goal["Fire"].get() == "75", "95% can't be reached by anyone")
 goal("Fire", "82%"); goal("spare", "30"); check(json.loads(v["up_goals"].get()) == {"Fire": 82, "spare": 30} and done(), v["up_goals"].get())
 check(until(lambda: "A higher maximum of fire comes from: a shield" in a.up_goal_note.cget("text"), 20) and "7% maximum Fire Resistance" in a.up_goal_note.cget("text") and "(your goal)" in words(a.up_list), (a.up_goal_note.cget("text"), words(a.up_list)))
-check(a.up_auto.winfo_ismapped() and str(a.up_have["Fire"].cget("fg")) == m.ORANGE, "what is still missing"); goal("spare", ""); check(json.loads(v["up_goals"].get()) == {"Fire": 82}, "an empty box: automatic")
+check(until(a.up_auto.winfo_ismapped, 5) and str(a.up_have["Fire"].cget("fg")) == m.ORANGE, ("what is still missing", a.up_auto.winfo_ismapped(), a.up_auto.winfo_manager(), str(a.up_have["Fire"].cget("fg")))); goal("spare", ""); check(json.loads(v["up_goals"].get()) == {"Fire": 82}, "an empty box: automatic")
 goal("Chaos", "10"); a._en_compare("Item Class: Rings\nRarity: Rare\nDoom Loop\nTopaz Ring\n--------\nItem Level: 80\n--------\n+99 to maximum Life\n+10 to Intelligence\n-20% to Chaos Resistance\n", a.vs_calc)
 check(until(lambda: "Ring 1" in words(a.vs_calc)) and "under your goal" in words(a.vs_calc), ("Item check knows his goals", words(a.vs_calc)))
 a._up_auto(); check(v["up_goals"].get() == "{}" and done() and not a.up_auto.winfo_ismapped(), "all automatic again")
