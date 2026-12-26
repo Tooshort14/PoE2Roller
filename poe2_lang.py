@@ -91,12 +91,23 @@ class Words:
         self.kinds, self.flags = first(data["kinds"]), first(data["flags"])
         self.lines = {_spaces(k).casefold(): v for k, v in data["lines"].items()}
         self.rarity = {_spaces(k).casefold(): v for k, v in data["rarity"].items()}
-        self.mods, self.types, self.names = None, {}, {}             # poe2_lang_mods.load
+        self.mods, self.types, self.names, self.called = None, {}, {}, {}             # poe2_lang_mods.load; called: see name
 
     def add(self, items):
         """Names of things that the lists don't have, or have wrong: {here: in English}."""
         self.items.update({_spaces(name).casefold(): english for name, english in items.items()})
-        self.longest = sorted(self.items, key=len, reverse=True)
+        self.longest, self.called = sorted(self.items, key=len, reverse=True), {}
+
+    def name(self, english):
+        """What the game calls a thing here, in small letters, by its English name (any letters); "" when the lists don't have it."""
+        if not self.called:
+            for here, there in self.items.items():
+                self.called.setdefault(there.lower(), here)
+        return self.called.get(english.lower(), "")
+
+    def stat_lines(self, text, cls=""):
+        """Stat lines without an item around them (from a chat or a guide), in English. What the lists don't know stays as it is."""
+        return "\n".join(self.stat(ln, cls) or ln for ln in text.splitlines())
 
     def stat(self, line, cls=""):
         """A stat line in English with this item's numbers (and their ranges), or None when the lists don't have it. cls: the item type: a few

@@ -6306,7 +6306,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         tv.delete(*tv.get_children())
         find = (self.mk_find.get() or "").strip().lower()
         for name, div in sorted((self.book.prices or {}).items(), key=lambda kv: -float(kv[1] or 0)):
-            if find and find not in name:
+            if find and find not in name and find not in self.game_name(name):
                 continue
             ex = div * cpd * epc if (cpd and epc) else None
             nice = " ".join(w[:1].upper() + w[1:] if w not in ("of", "the") else w for w in name.split())
@@ -11891,7 +11891,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _g_paste_item(self):
         """An item (or stat lines) from the clipboard becomes the goal."""
-        text = self._clip_get()
+        text = self.in_english(self._clip_get(), self.vars["g_class"].get())
         if not text.strip():
             self.g_status.config(text="The clipboard is empty: copy an item or stat lines first.", fg=RED)
             return
@@ -13334,6 +13334,20 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _like_game(self):
         """The note that says why a search text isn't in English."""
         return f"In {self.vars['game_lang'].get()}, like your game."
+
+    def _words(self):
+        """The game's words (poe2_lang.Words), or None: it is in English, or the file with them is missing."""
+        return LN.words(os.path.join(APP_DIR, "data"), self.vars["game_lang"].get(), self.__dict__.setdefault("_learned", {}))
+
+    def game_name(self, name):
+        """The name a base or an orb has in a game in another language, for the search boxes: small letters, "" in an English game. name: in English."""
+        w = self._words()
+        return w.name(name) if w else ""
+
+    def in_english(self, text, cls=""):
+        """Stat lines on their own, as a player copies them from a chat or a guide, in English where they are in the game's language. cls: the item type."""
+        w = self._words() if "Rarity:" not in text else None
+        return w.stat_lines(text, cls) if w else text
 
     def game_words(self, ids):
         """What a game in another language calls these mods, for the search boxes above the app's lists, which are in English: small letters, "" in an
@@ -17115,7 +17129,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 "Weights": self.pool.weight_source or "none (equal tiers)",
                 "Game input": INPUT_ERROR or "ok"}
         cfg = {k: v.get() for k, v in self.vars.items()}
-        text = TL.problem_report(info, cfg, self.log_lines, getattr(self, "chk_text", "") or "")
+        text = TL.problem_report(info, cfg, self.log_lines, self._raw(getattr(self, "chk_text", "") or ""))      # as the game wrote it
         try:
             with open(os.path.join(DATA_DIR, "problem_report.txt"), "w", encoding="utf-8") as f:
                 f.write(text)
@@ -18289,6 +18303,7 @@ class BaseMenu(tk.Toplevel):
 
     def __init__(self, picker, anchor, pool, cls, current, on_pick):
         super().__init__(picker)
+        self.app = picker.__dict__.get("app") or picker                 # the stat window has one, the app is one
         self.pool, self.cls, self.current, self.on_pick = pool, cls, current, on_pick
         self.title(f"Base - {cls}")
         self.configure(bg=BORDER)
@@ -18327,8 +18342,8 @@ class BaseMenu(tk.Toplevel):
         out = {}
         for b in self.pool.variants(self.cls):
             g = self.pool.group(self.cls, b) or "Bases"
-            hay = f"{b} {g}".lower()
-            if words and not all(w in hay for w in words):
+            hay = f"{b} {g} {self.app.game_name(b)}".lower() if words else ""
+            if not all(w in hay for w in words):
                 continue
             out.setdefault(g, []).append(b)
         return out
@@ -19297,7 +19312,7 @@ class StatPicker(tk.Toplevel):
         # a pasted stat line ("+38% to Fire Resistance"): match by its text with the numbers left out
         line_hits = None
         if any(ch.isdigit() for ch in raw):
-            line_hits = {id(f) for f in self.data.families_from_text(self.cls, raw, essence=self.guide)}
+            line_hits = {id(f) for f in self.data.families_from_text(self.cls, self.app.in_english(raw, self.cls), essence=self.guide)}
         for fam in self.data.families(self.cls, essence=self.guide):
             if ids and not (fam.essence or fam.desecrated or fam.bloodforged) and not self._on_base(fam, ids):
                 continue
@@ -19442,7 +19457,7 @@ class StatPicker(tk.Toplevel):
 
     def _paste_stats(self):
         """Add every stat the clipboard names (stat lines, or a whole copied item of this item type)."""
-        text = self.app._clip_get()
+        text = self.app.in_english(self.app._clip_get(), self.cls)
         if not text.strip():
             self.detail.config(text="The clipboard is empty: copy stat lines or an item first.")
             return

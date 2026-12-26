@@ -161,6 +161,20 @@ a.rx_own = "생명력|저항"; a._rx_show_text(a.rx_own); game("Deutsch"); check
 # the search boxes take the game's words, too: the lists are in English
 game("한국어"); a.rx_q.set("감전"); a.rx_tree.insert.reset_mock(); a._rx_fill(); got = [c.kwargs.get("iid") for c in a.rx_tree.insert.call_args_list]; check(shock in got and chill not in got, got); a.rx_q.set("")
 picker = m.StatPicker(a); picker._select_class("Rings"); picker.search_var.set("생명력 최대치"); picker._fill(); got = {f.label() for f in picker.shown}; check("+# to maximum Life" in got and "+# to maximum Mana" not in got, got)
+picker.search_var.set("+130 zu maximalem Leben"); picker._fill(); check(picker.shown == [], "that's German: nothing in a Korean game")
+picker.search_var.set("생명력 최대치 +130"); picker._fill(); check({f.label() for f in picker.shown} == {"+# to maximum Life"}, ("a pasted line, with its number", [f.label() for f in picker.shown])); picker.search_var.set("")
+menu = m.BaseMenu(picker, mock.MagicMock(), a.pool, "Rings", "", lambda b: None); got = menu._groups(["토파즈"]); check(sum(got.values(), []) == ["Topaz Ring"] and sum(menu._groups(["topaz"]).values(), []) == ["Topaz Ring"], ("the bases", got))
+a.mk_find, a.mk_tree, a.mk_rates, a.mk_age = Var("신성한"), mock.MagicMock(), Lbl(), Lbl(); a.book.prices, a._mk_pays = {"divine orb": 1.0, "chaos orb": .1}, lambda: None; a._mk_fill()
+check([c.kwargs["values"][0] for c in a.mk_tree.insert.call_args_list] == ["Divine Orb"], ("the exchange's prices", a.mk_tree.insert.call_args_list))
+# stat lines without an item around them, from a chat or a guide: the buttons that take those know the game's words, too
+LINES = "생명력 최대치 +130(120-139)\n화염 저항 +42%\n그냥 글"
+for text in (LINES, "+130(120-139) to maximum Life\n+42% to Fire Resistance"):
+    picker.chosen, a.clipboard_get = [], lambda: text; picker._paste_stats(); check({f.label() for f, _v in picker.chosen} == {"+# to maximum Life", "+#% to Fire Resistance"}, ("Paste stats", text, [f.label() for f, _v in picker.chosen]))
+    a.vars["g_class"].set("Rings"); a.g_status, a.guide_set = Lbl(), mock.MagicMock(); a._g_paste_item(); check([r[0].label() for r in a.guide_set.call_args.args[1]] == ["+# to maximum Life", "+#% to Fire Resistance"], ("the planner's button", a.g_status.kw))
+# a report has the item as the game wrote it: only that shows what the app read wrong
+a.check_text(a._tr(KOREAN[4])); m.webbrowser = mock.MagicMock()
+with mock.patch("webbrowser.open"): a.report_problem()
+check("냉기 피해 10(8-12)% 증가" in put[-1] and "game_lang = 한국어" in put[-1], put[-1][-900:])
 # a real Korean waystone lights up for what the page made, and a run with the page's own text ends at it
 check(RX.Search(a._rx_entry_text(way)[0]).matches(KOREAN[1]) and not RX.Search(a._rx_entry_text(way)[0]).matches(KOREAN[0]), "감전")
 a.rxg["wr"].pick_saved("nothing"); a.vars["wr_goal"].set("regex"); a.vars["wr_rx"].set(a._rx_entry_text(way)[0]); goal = a.rxg["wr"].goal()
