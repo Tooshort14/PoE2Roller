@@ -30,7 +30,7 @@ check(LG.parse_line(I + "@From Pal: hey there").get("buy") is None, "chat is not
 check(LG.parse_line(I + "@To Seller: hi")["type"] == "whisper_out", "whisper to")
 check(LG.parse_line(I + ": Trade accepted.")["type"] == "trade_accepted" and LG.parse_line(I + ": AFK mode is now ON. Autoreply \"x\"")["on"], "trade/afk")
 check(LG.parse_line("random text") is None, "junk ignored")
-check(LG.nice_area("MapCrypt_NoBoss") == "Crypt No Boss" and LG.is_map("MapEpitaph") and not LG.is_map("HideoutShrine"), "names")
+check(LG.nice_area("MapCrypt_NoBoss") == "Crypt" and LG.is_map("MapEpitaph") and not LG.is_map("HideoutShrine"), "names")
 # tail
 d = tempfile.mkdtemp(); f = os.path.join(d, "Client.txt")
 open(f, "w").write("old line\n")
@@ -99,8 +99,18 @@ m.feed({"type": "gone"}); now[0] += 9 * 3600; check(round(m.stats()["per_hour"],
 m.feed(area("HideoutFelled", "5")); now[0] += 30; m.feed(area("MapCrypt", "50")); check(round(m.stats()["per_hour"], 6) == 10 and m.stats()["maps"] == 12, ("and on the next day it goes on", m.stats()))
 m.close(); check(round(m.stats()["per_hour"], 3) == round(12 * 60 / 66, 3), ("the app is closed right then: that one counts too", m.stats()))
 # the names: the game's own, not the code
-check([LG.nice_area(c) for c in ("MapWillow", "MapVaalFoundry", "MapUberBoss_JadeCitadel", "MapHideoutFelled_Claimable", "MapGhetto", "MapPrecursorTowerSwamp", "MapSpring_", "MapNewLeague_Thing")]
-      == ["Willow", "Molten Vault", "The Jade Isles", "Felled Hideout", "Blooming Field", "Precursor Tower", "Spring", "New League Thing"], "names")
+check([LG.nice_area(c) for c in ("MapWillow", "MapVaalFoundry", "MapUberBoss_JadeCitadel", "MapHideoutFelled_Claimable", "MapPrecursorTowerSwamp", "MapSpring_", "MapNewLeague_Thing")]
+      == ["Willow", "Molten Vault", "The Jade Isles", "Felled Hideout", "Precursor Tower", "Spring", "New League Thing"], "names")
+# as in the owner's log (December 2026, and April 2025 for the ones without a boss)
+for code, name in dict(MapUrbanPark="Riverhold", MapMausoleum="Mausoleum", MapSuburb="Necropolis", MapKingdomsEdge="Deserted", MapGhetto="Ghetto", MapOverlook="Vaal City", MapVaalFactory="The Assembly", MapUniqueInitialTower="Precursor Tower",
+                       MapSavanna="Savannah", MapUniqueReactor_02="Ancient Gateway", Map_HildaCampsite="Hilda's Campsite", MapCrypt_NoBoss="Crypt", MapSwampTower_NoBoss="Sinking Spire", MapSavanna_NoBoss="Savannah").items():
+    check(LG.nice_area(code) == name, (code, LG.nice_area(code)))
+# the game's own word for the place counts, in its language: in the card and in the history, also in a file from before 0.24.0, which has no title for it
+d5 = tempfile.mkdtemp(); open(os.path.join(d5, "maps.csv"), "w", encoding="utf-8").write("start,area,level,seed,minutes,deaths,entries\nt,MapCrypt,79,1,2.5,0,1\n")
+m, now = run(d5); m.feed(area("MapWillow", "7")); check(m.cur["name"] == "Willow", "until the game says it"); m.feed({"type": "scene", "name": "버드나무"}); now[0] += 60; m.feed(area("Abyss_Depths1", "5")); m.feed({"type": "scene", "name": "심연"})
+check(m.cur["name"] == "버드나무", ("the name of an area inside it isn't the map's", m.cur)); m.feed(area("HideoutFelled", "5")); m.feed({"type": "scene", "name": "은신처"}); check(m.cur["name"] == "버드나무", m.cur); m.close()
+check([(r["name"], r["area"], r["minutes"]) for r in LG.history(d5)] == [("Crypt", "MapCrypt", "2.5"), ("버드나무", "MapWillow", "1.0")], LG.history(d5))
+d6 = tempfile.mkdtemp(); m, now = run(d6); m.feed(area("MapWillow", "7")); m.feed({"type": "scene", "name": "Weidenhain"}); m.close(); check(LG.history(d6)[0]["name"] == "Weidenhain" and open(os.path.join(d6, "maps.csv"), encoding="utf-8").readline().strip().endswith(",name"), "a new file has the title")
 
 # ---------------------------------------------------------------- where the game's log is: Kakao's version (Korea) has its own folder and calls the file KakaoClient.txt
 import time

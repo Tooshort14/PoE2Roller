@@ -5,15 +5,20 @@ line goes on and off together with the item's new text, about 0.1 s after the cl
 after orb and only looks at the screen; it copies the item when the line lights up. No GUI and no clicks in here: pictures in, answers out.
 
 What a run needs, and how it is found on any screen:
-- the line: one picture with a search that the item matches, one with a search that nothing matches. What changed is the line (frame_around).
+- the line: one picture with a search that only this item matches (its name), one with a search that nothing matches. What changed is the line (frame_around).
 - the item's box: one picture with the mouse on the item, one without. It vanishes for one frame when a new roll comes, and its text is another one.
+Other things change on the screen, too: a name in Discord's overlay, the app's own window. A few points alone are no new roll (Watch.next_roll).
 Pictures are bytes, 4 a point: blue, green, red, nothing. Everything that isn't sure is "", and the run then reads the item the slow way."""
+import itertools
+import math
 import re
 
 BOX = 250                     # letters the game's search box holds
 NOTHING = "zzqzz"             # a search that no item matches
 EVERY = 25                    # after so many orbs the item is read once, to see that the light still tells the truth
 GAP = 4                       # points: something small can lie over the line
+ALT = .3                      # seconds: so long the item's box can still show what Alt shows after a copy
+DOUBT = .3                    # seconds: a small change that stays alone that long isn't on its way to a new roll
 _BRIGHT = bytes(1 if i > 110 else 0 for i in range(256))
 _HIGH, _LOW = bytes(1 if i >= 150 else 0 for i in range(256)), bytes(1 if i <= 100 else 0 for i in range(256))
 
@@ -60,6 +65,14 @@ def stat_search(names, have, need):
     return (text, "") if len(text) <= BOX else ("", "your stats don't fit in the game's search box")
 
 
+def by_name(lines):
+    """Searches that light up the item with these lines of name, the best one first: the whole first line, then its longest word. The items beside it have other names;
+    one of its mods can be on them as well."""
+    lines = [re.sub(r"<<[^<>]*>>", "", ln).strip() for ln in lines]                # some languages have marks like <<set:MS>> in a copied name
+    words = re.findall(r"[^\W\d_]{4,}", " ".join(lines))
+    return [f'"{w}"' for w in dict.fromkeys((re.sub(r"[^\w '-]", ".", lines[0])[:200] if lines else "", max(words, key=len, default=""))) if w]
+
+
 def own_search(item_text, plain=False):
     """A search that this item matches now: the name of a mod it has. plain: works in any game language."""
     m = re.search(r'^\{[^"\n]*"([^"\n]+)"', item_text or "", re.M)
@@ -75,39 +88,72 @@ def _marks(lit, grey):
     return both.to_bytes(len(lit) // 4, "little")
 
 
-def _run(line, at):
-    """(first, last) of the marked stretch of this row or column that holds `at`; gaps under GAP points don't end it."""
-    none = b"\0" * GAP
-    a, b = line.rfind(none, 0, at + 1), line.find(none, at)
-    first, last = (a + GAP if a >= 0 else 0), (b - 1 if b >= 0 else len(line) - 1)
-    while first < last and not line[first]:
-        first += 1
-    while last > first and not line[last]:
-        last -= 1
-    return first, last
-
-
 def frame_around(lit, grey, w, h, cx, cy, least=20):
-    """[left, top, right, bottom] of the smallest closed line around a spot that is there in one picture and not in the other, or None."""
+    """[left, top, right, bottom] of the smallest closed line around a spot that is there in one picture and not in the other, or None. In a full tab the lines of the
+    other items are right beside it: taken for one with them, a hit didn't show (found 25 Dec 2026). One side can be missing: PoE1 draws none on the left in a tab's first column."""
     d = _marks(lit, grey)
-    col, row = (lambda x: d[x::w]), (lambda y: d[y * w:(y + 1) * w])
-    for x1 in range(cx - 1, -1, -1):
-        c = col(x1)
-        if not any(c[max(0, cy - GAP):cy + GAP]):
+    got = _closed(d, w, h, cx, cy, least)
+    for _turn in range(4 if not got else 0):
+        got = got or _open_left(d, w, h, cx, cy, least)
+        # a quarter turn to the right: four of them, and every side was the left one once
+        d, w, h, cx, cy = b"".join(d[(h - 1) * w + x::-w] for x in range(w)), h, w, h - 1 - cy, cx
+        got = got and (w - 1 - got[3], got[0], w - 1 - got[1], got[2])
+    return got
+
+
+def _near(line, places, at, least):
+    """The rows (columns) with enough points beside the spot, the nearest first."""
+    a, b = max(0, at - 2 * least), at + 2 * least
+    return {i: line(i) for i in places if sum(line(i)[a:b]) >= least}
+
+
+def _side(c, a, b, whole=.7):
+    """Is this stretch one side of it? Something small can lie over the line, a corner too, but it goes all the way."""
+    return sum(c[a:b + 1]) >= whole * (b + 1 - a) and any(c[a + 1:a + 2 * GAP]) and any(c[max(0, b - 2 * GAP + 1):b])
+
+
+def _closed(d, w, h, cx, cy, least):
+    row, col = (lambda y: d[y * w:(y + 1) * w]), (lambda x: d[x::w])
+    up, down = _near(row, range(cy - 1, -1, -1), cx, least), _near(row, range(cy + 1, h), cx, least)
+    left, right = _near(col, range(cx - 1, -1, -1), cy, least), _near(col, range(cx + 1, w), cy, least)
+    size, best = math.inf, None
+    for x1, x2 in sorted(itertools.product(left, right), key=lambda p: p[1] - p[0]):
+        if x2 - x1 < least:
             continue
-        y1, y2 = _run(c, cy)
-        if y2 - y1 < least or not y1 <= cy <= y2:
-            continue
-        top = row(y1)
-        if not top[x1]:
-            continue
-        x2 = _run(top, x1)[1]
-        if x2 <= cx or x2 - x1 < least:
-            continue
-        all_ = top[x1:x2 + 1] + row(y2)[x1:x2 + 1] + c[y1:y2 + 1] + col(x2)[y1:y2 + 1]
-        if sum(all_) >= .85 * len(all_):
-            return x1, y1, x2, y2
+        if (x2 - x1) * least >= size:
+            break
+        tops, bottoms = ([y for y, r in rows.items() if _side(r, x1, x2)][:3] for rows in (up, down))
+        for y1, y2 in itertools.product(tops, bottoms):
+            if y2 - y1 < least or (x2 - x1) * (y2 - y1) >= size or not _side(left[x1], y1, y2) or not _side(right[x2], y1, y2):
+                continue
+            all_ = up[y1][x1:x2 + 1] + down[y2][x1:x2 + 1] + left[x1][y1:y2 + 1] + right[x2][y1:y2 + 1]
+            if sum(all_) >= .85 * len(all_):
+                size, best = (x2 - x1) * (y2 - y1), (x1, y1, x2, y2)
+    return best
+
+
+def _open_left(d, w, h, cx, cy, least):
+    """The same without a side on the left: the other three are there, and the two beside the gap end at the same place."""
+    row, col = (lambda y: d[y * w:(y + 1) * w]), (lambda x: d[x::w])
+    up, down = _near(row, range(cy - 1, -1, -1), cx, least), _near(row, range(cy + 1, h), cx, least)
+    for x2, side in _near(col, range(cx + 1, w), cy, least).items():
+        for y1, y2 in sorted(itertools.product(up, down), key=lambda p: p[1] - p[0]):
+            if y2 - y1 < least or not _side(side, y1, y2, .9):
+                continue
+            for x1 in sorted({_end(r, x2) for r in (up[y1], down[y2])}):         # letters can lie over the end of one of them
+                if x1 < cx and x2 - x1 >= least and _side(up[y1], x1, x2) and _side(down[y2], x1, x2):
+                    return x1, y1, x2, y2
     return None
+
+
+def _end(line, x2):
+    """How far a line goes to the left from x2, with something small over it here and there."""
+    end, n = x2, 0
+    for x in range(x2, -1, -1):
+        n += line[x]
+        if line[x] and n >= .7 * (x2 + 1 - x):
+            end = x
+    return end
 
 
 def edge(box, w, step=3):
@@ -147,9 +193,10 @@ def ink(raw, box, part):
 _bits = getattr(int, "bit_count", None) or (lambda n: bin(n).count("1"))
 
 
-def quiet_window(off, looks, w, h, cell, wide, high, tile=(32, 16)):
+def quiet_window(off, looks, w, h, cell, wide, high, tile=(32, 16), keep_out=()):
     """(window, mask) or None. off: a picture without the item's box; looks: some with it. The window is the part, at most wide x high, right of, over,
-    left of or under the item's cell where most of the box is; its mask leaves out what moves by itself (torches, the character)."""
+    left of or under the item's cell where most of the box is; its mask leaves out what moves by itself (torches, the character) and the parts in
+    keep_out (the app's own window, which counts the orbs)."""
     flat = lambda raw: raw[1::4].translate(_BRIGHT)
     first, base = flat(looks[0]), flat(off)
     n = len(first)
@@ -158,6 +205,10 @@ def quiet_window(off, looks, w, h, cell, wide, high, tile=(32, 16)):
     for r in looks[1:]:
         moves |= xor(first, flat(r))
     moves, tw, th = moves.to_bytes(n, "little"), *tile
+
+    def taken(x, y):
+        """Does this tile touch the item's own cell, or a part to keep out of?"""
+        return any(x < b[2] + 2 and x + tw > b[0] - 2 and y < b[3] + 2 and y + th > b[1] - 2 for b in (cell, *keep_out))
     good = []
     for ty in range(h // th):
         rows = [(ty * th + i) * w for i in range(th)]
@@ -165,15 +216,14 @@ def quiet_window(off, looks, w, h, cell, wide, high, tile=(32, 16)):
             continue
         for tx in range(w // tw):
             at = [r + tx * tw for r in rows]
-            if sum(box[a:a + tw].count(1) for a in at) >= 6 and not any(moves[a:a + tw].count(1) for a in at):
+            if sum(box[a:a + tw].count(1) for a in at) >= 6 and not any(moves[a:a + tw].count(1) for a in at) and not taken(tx * tw, ty * th):
                 good.append((tx * tw, ty * th))
     x1, y1, x2, y2 = cell
     cx = (x1 + x2) // 2
     best = None
     for l, t in ((x2 + 1, 0), (cx - wide // 2, y1 - high), (x1 - wide, 0), (cx - wide // 2, y2 + 1)):
         win = (max(0, l), max(0, t), min(w, l + wide), min(h, t + high))
-        inside = [(x, y) for x, y in good if win[0] <= x and x + tw <= win[2] and win[1] <= y and y + th <= win[3]
-                  and not (x < x2 + 2 and x + tw > x1 - 2 and y < y2 + 2 and y + th > y1 - 2)]
+        inside = [(x, y) for x, y in good if win[0] <= x and x + tw <= win[2] and win[1] <= y and y + th <= win[3]]
         if len(inside) >= 12 and (best is None or len(inside) > len(best)):
             best = inside
     if not best:
@@ -185,8 +235,7 @@ def quiet_window(off, looks, w, h, cell, wide, high, tile=(32, 16)):
     for ty in range(0, wh, th):
         for tx in range(0, ww, tw):
             X, Y = win[0] + tx, win[1] + ty
-            on_cell = X < x2 + 2 and X + tw > x1 - 2 and Y < y2 + 2 and Y + th > y1 - 2
-            if on_cell or any(moves[(Y + i) * w + X:(Y + i) * w + X + tw].count(1) for i in range(th)):
+            if taken(X, Y) or any(moves[(Y + i) * w + X:(Y + i) * w + X + tw].count(1) for i in range(th)):
                 for i in range(th):
                     mask[(ty + i) * ww + tx:(ty + i) * ww + tx + tw] = b"\0" * tw
     return win, int.from_bytes(b"".join(mask[y * ww:(y + 1) * ww] for y in range(0, wh, ROWS)), "little")
@@ -204,8 +253,9 @@ class Watch:
 
     def __init__(self, grab, search):
         self.grab, self.search = grab, search
-        self.line = self.cell = self.window = self.why = None
+        self.line = self.cell = self.window = self.why = self.known = None         # known: what the box shows with the roll that is on the item, if that was seen
         self.strikes = self.seen = 0              # times that nothing new showed after a click; good orbs since the last of them
+        self.blinks, self.took = 0, []            # rolls in a row at which the item's box was seen to vanish for a moment; how long the last ones took
 
     def picture(self, box):
         raw = self.grab(box)
@@ -238,11 +288,10 @@ class Watch:
         H = rect[3] - rect[1]
         return (max(rect[0], int(self.cell[0] - .9 * H)), rect[1], min(rect[2], int(self.cell[2] + .9 * H)), rect[3])
 
-    def learn_box(self, box, off, looks):
-        """False when the item's box can't be told from the rest."""
-        H = box[3] - box[1]
-        cell = (self.cell[0] - box[0], self.cell[1] - box[1], self.cell[2] - box[0], self.cell[3] - box[1])
-        got = quiet_window(off, looks, box[2] - box[0], H, cell, int(.76 * H), int(.76 * H))
+    def learn_box(self, box, off, looks, keep_out=()):
+        """False when the item's box can't be told from the rest. keep_out: parts of the screen that change by themselves."""
+        H, here = box[3] - box[1], lambda b: (b[0] - box[0], b[1] - box[1], b[2] - box[0], b[3] - box[1])
+        got = quiet_window(off, looks, box[2] - box[0], H, here(self.cell), int(.76 * H), int(.76 * H), keep_out=[here(b) for b in keep_out])
         if not got:
             return False
         win, self.mask = got
@@ -250,8 +299,14 @@ class Watch:
         c, v = self.cell_box, self.window
         self.both = (min(c[0], v[0]), min(c[1], v[1]), max(c[2], v[2]), max(c[3], v[3]))
         self.bare = ink(off, box, self.window) & self.mask
-        self.full = max(1, _bits(self.bare ^ (ink(looks[0], box, self.window) & self.mask)))
+        self.how_much(ink(looks[0], box, self.window) & self.mask)
         return True
+
+    def how_much(self, text):
+        """How many points of the text may differ between two looks at the same roll, and how many do at least when another mod is there. Real Chaos Orbs changed 21% of a
+        part of the box, and once only a number: 1% (tests/fast_text.z). A name that lights up in Discord's overlay is less than 1% (PoE1, 25 Dec 2026)."""
+        self.full = max(1, _bits(self.bare ^ text))
+        self.still, self.other = max(8, self.full // 400), max(16, self.full // 25)
 
     def look(self):
         """(the item's text as a picture, the light). One look takes one refresh of the screen, 16.7 ms."""
@@ -262,19 +317,43 @@ class Watch:
         """Is the item's box on the screen?"""
         return _bits(self.bare ^ text) > .3 * self.full
 
+    def is_other(self, before, text):
+        """Is this clearly the text of another roll?"""
+        return _bits(before ^ text) > self.other
+
+    def steady(self, tries=36):
+        """look(), as soon as three in a row show the same. Right after a copy the item's box can still show what Alt shows: when it is known what the box showed before that,
+        and nothing happened to the item since, it has to be back to it (or as many looks as that takes at most have passed)."""
+        known, self.known = self.known, None
+        last, same = self.look(), 0
+        for _ in range(tries):
+            now = self.look()
+            same = same + 1 if now[1] == last[1] and _bits(now[0] ^ last[0]) <= self.still else 0
+            last = now
+            if same >= 2 and (known is None or not self.is_other(known, now[0])):
+                break
+        return last
+
     def next_roll(self, before, clock, limit, alive):
-        """Waits for the roll after a click. (text, light), or None when nothing new came in `limit` seconds: the game missed the click, the server
-        is slow, or the same roll came again. A new roll counts when the box vanished for a moment or its text is another one, and then two looks in
-        a row are the same and the light is clear."""
-        end, last, gone = clock() + limit, None, False
+        """Waits for the roll after a click. (text, light), or None when none is there for sure after `limit` seconds: the game missed the click, the server is slow, or the
+        same roll came again. A new roll: the item's box vanished for a moment and its text is another one, then two looks in a row are the same and the light is clear. A screen
+        doesn't show every frame, so without that moment a text counts that is clearly another one. But a name in Discord's overlay, or a message that pops up, changes the picture,
+        too: with the real roll still on its way the next orb landed on that one, also on a hit (seen in PoE1, 25 Dec 2026). So the less it is like a roll, the longer it waits:
+        until a roll had the time to come, or for good. When a little change stays alone, None: the run asks the stack."""
+        start, last, gone, odd = clock(), None, False, None
         while True:
             alive()
             text, light = self.look()
-            here = self.there(text)
+            here, moved, now = self.there(text), _bits(before ^ text), clock()
             gone = gone or not here
-            if here and light and last is not None and _bits(last ^ text) <= 8 and (gone or _bits(before ^ text) > 16):
+            calm = here and bool(light) and last is not None and _bits(last ^ text) <= self.still
+            late, always = now - start - max(self.took, default=.2), self.blinks >= 5              # always: here the box was seen to vanish at each of the last rolls
+            if calm and (gone and moved > self.still or moved > 4 * self.other and late > (.25 if always else -9) or moved > self.other and late > .05 and not always):
+                self.blinks = self.blinks + 1 if gone else 0
+                self.took = (self.took + [now - start] * (gone or late < .05))[-8:]
                 return text, light
-            if clock() > end:
+            odd = (odd or now) if calm and (gone or moved > self.still) else None
+            if now > start + limit or odd and now - odd > DOUBT:
                 return None
             last = text if here else None
 

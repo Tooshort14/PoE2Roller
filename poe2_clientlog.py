@@ -181,17 +181,18 @@ class LogTail:
         return [l.rstrip("\r") for l in lines]     # Windows ends lines with \r\n
 
 
-# The maps whose code isn't their name, by the game's own list of areas (world_areas.json, game 1.0)
+# The maps whose code isn't their name, by the game's own list of areas (world_areas.json, game 1.0). Six were otherwise in the owner's log of December 2026: the log is right. (Of 50 maps
+# in it 44 were as in the list.) While the game runs its own words count, see MapTracker._scene
 _NAMES = dict(x.split("=") for x in """
 HideoutFarmlands_Claimable=Farmlands Hideout|HideoutPrison_Claimable=Prison Hideout|HideoutShoreline_Claimable=Shoreline Hideout|
 HideoutFelled_Claimable=Felled Hideout|HideoutLimestone_Claimable=Limestone Hideout|HideoutShrine_Claimable=Shrine Hideout|
 HideoutCanal_Claimable=Canal Hideout|HideoutEstate_Claimable=Estate Hideout|HideoutGardens_Claimable=Gardens Hideout|
 HideoutRooftop_Claimable=Rooftop Hideout|HideoutJungle_Claimable=Jungle Hideout|VoidReliquary=The Reliquary Vault|
-KingdomsEdge=Kingdom's Edge|Savanna=Savannah|VaalFoundry=Molten Vault|VaalFactory=The Assembly|PrecursorTowerDesert=Precursor Tower|
+KingdomsEdge=Deserted|Savanna=Savannah|VaalFoundry=Molten Vault|VaalFactory=The Assembly|PrecursorTowerDesert=Precursor Tower|
 PrecursorTowerForest=Precursor Tower|PrecursorTowerGrass=Precursor Tower|PrecursorTowerMountain=Precursor Tower|
-PrecursorTowerSwamp=Precursor Tower|SwampTower=Sinking Spire|Ghetto=Blooming Field|SevenWaters=Confluence|CavernCity=Sacred Reservoir|
+PrecursorTowerSwamp=Precursor Tower|SwampTower=Sinking Spire|Ghetto=Ghetto|SevenWaters=Confluence|CavernCity=Sacred Reservoir|
 OrbalasCrossing=Orbala's Crossing|Monument=The Monument|Mezzanine=Decay|VaalVault=Sealed Vault|Septic=Epitaph|Excavation=Digsite|
-BirdColony=Colony|Cabaret=Seepage|Cloister=Hidden Grotto|Domicile=Bastille|Mausoleum=Steaming Springs|Wharf=Port|Plaza=Decay|
+BirdColony=Colony|Cabaret=Seepage|Cloister=Hidden Grotto|Domicile=Bastille|UrbanPark=Riverhold|Suburb=Necropolis|Overlook=Vaal City|Wharf=Port|Plaza=Decay|
 UniqueUntaintedParadise=Untainted Paradise|UniqueVault=Vaults of Kamasa|UniqueCastaway=Castaway|UniqueMegalith=The Ezomyte Megaliths|
 UniqueLake=The Fractured Lake|UniqueSelenite=The Silent Cave|UniqueMerchant01_Chimeral=Merchant's Campsite|
 UniqueMerchant01_Oasis=Jado's Campsite|UniqueMerchant01_Sandswept=Merchant's Campsite|UniqueMerchant02_Crimson=Merchant's Campsite|
@@ -209,15 +210,15 @@ UniqueInitialTower=Precursor Tower""".replace("\n", "").split("|"))
 
 
 def nice_area(code):
-    """The map's name: 'MapEpitaph' -> 'Epitaph', 'MapGhetto' -> 'Blooming Field'. One that isn't in the list by its code: 'MapCrypt_NoBoss' -> 'Crypt No Boss'."""
-    s = re.sub(r"^Map", "", code or "")
+    """The map's name: 'MapEpitaph' -> 'Epitaph', 'MapGhetto' -> 'Blooming Field'. One that isn't in the list by its code: 'MapSpiderWoods' -> 'Spider Woods'."""
+    s = re.sub(r"^Map|_NoBoss$", "", code or "")          # (a map without a boss has the same name: 33 of them in a real log)
     if s.strip("_") in _NAMES:
         return _NAMES[s.strip("_")]
     s = s.replace("_", " ")
     return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", s).strip() or code
 
 
-MAP_FIELDS = ("start", "area", "level", "seed", "minutes", "deaths", "entries")
+MAP_FIELDS = ("start", "area", "level", "seed", "minutes", "deaths", "entries", "name")          # name: as the game wrote it (from 0.24.0 on; older files have no title for it)
 
 
 class MapTracker:
@@ -255,6 +256,8 @@ class MapTracker:
         """The name of the place he comes to, in the game's language. Other letters say enough. Else it's compared with the English name; one alone can be a map that the
         app doesn't know yet, or a name that is the same in both."""
         area, self.area = self.area, ""
+        if self.cur and self.inside and area == self.cur["area"]:
+            self.cur["name"] = name
         if any(c.isalpha() and ord(c) > 0x24F for c in name):       # no Latin letters
             self.language("")
         elif is_map(area) or area.startswith("Hideout"):
@@ -363,6 +366,7 @@ def history(folder, limit=500):
         rows = list(csv.DictReader(f))
     out, by = [], {}
     for r in rows:
+        r["name"] = r.get("name") or next(iter(r.pop(None, ())), "") or nice_area(r.get("area"))
         first = by.setdefault((r.get("area"), r.get("seed")), r) if r.get("seed") else r
         if first is r:
             out.append(r)
