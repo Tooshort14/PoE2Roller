@@ -200,6 +200,8 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   can't take every path. Up to 0.23.0 the app closed after an update and never came back from a folder with ( ) & in its path, the exe also not with
   umlauts, Korean letters or % (found by the PoE1 scout, repaired 25 Dec 2026). The updater of the OLD version does the update: such a player has to
   download the first repaired version by hand. `tests/window_update.py` tries it with Windows' real cmd and PowerShell.
+  Any restart of a packed copy needs `UP.fresh_env()`: with the closing copy's own surroundings the new one uses the folder that the old one deletes, and
+  crashes ("Load" of a profile did that in the Windows exe up to 0.23.0).
   Release steps: bump APP_VERSION, commit, push: the workflow builds and publishes v<ver> by itself (see
   Standing rules). The repo must be public.
 

@@ -13996,10 +13996,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._no_save = True
         try:
             if getattr(sys, "frozen", False):
-                if IS_WIN:
-                    subprocess.Popen([sys.executable], close_fds=True, creationflags=0x00000008)
-                else:
-                    subprocess.Popen(["open", "-n", DK.own_file()] if IS_MAC else [DK.own_file()], env=UP.fresh_env(), close_fds=True, start_new_session=True)
+                how = {"creationflags": 0x00000008} if IS_WIN else {"start_new_session": True}
+                subprocess.Popen(["open", "-n", DK.own_file()] if IS_MAC else [DK.own_file()], env=UP.fresh_env(), close_fds=True, **how)
             else:
                 UP.restart_script(os.path.join(APP_DIR, "poe2_roller.py"))
         except Exception as e:

@@ -122,5 +122,16 @@ with mock.patch.object(UP, "restart_script", start_again), mock.patch.object(UP,
     with mock.patch.object(m.sys, "frozen", True, create=True):
         a._restart_after_update()
     check(not gone and said[-1].startswith("Update failed") and btn.get("text") == "Try again" and btn["command"] == a.do_update, ("the single file", said[-1], btn))
+# loading a profile starts the app again, too: a packed copy must not get the folder that the closing one deletes (tried with a packed program: it crashed at the start)
+a.PROFILE_DIR, a.destroy = os.path.join(work, "profiles"), lambda: gone.append("window")
+os.makedirs(a.PROFILE_DIR); open(os.path.join(a.PROFILE_DIR, "Mine.json"), "w").write("{}")
+a._prof_name = lambda: "Mine"
+for windows in (True, False):
+    begun = []; gone.clear()
+    with mock.patch.object(m.subprocess, "Popen", lambda what, **k: begun.append((what, k))), mock.patch.object(m, "IS_WIN", windows), \
+            mock.patch.object(m.sys, "frozen", True, create=True), mock.patch.dict(os.environ, {"_PYI_ARCHIVE_FILE": "this copy", "_MEIPASS2": "its folder"}):
+        a._prof_load()
+    (what, how), = begun
+    check(gone == ["window"] and what == [m.DK.own_file()] and "PATH" in how["env"] and not [n for n in how["env"] if n.startswith(("_PYI", "_MEI"))], ("the new copy unpacks itself again", windows, what, how))
 shutil.rmtree(work)
 print(ok, "checks passed")
