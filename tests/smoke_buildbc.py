@@ -37,6 +37,10 @@ opts = a._g_floor_options("Helmets", "Gladiatorial Helm", "prefix", "IncreasedLi
 check(opts[0][0] == 1 and opts[0][1].startswith("T1 only") and "160" in opts[0][1], opts[:2])
 check(opts[3][1].startswith("T4 or better") and "100" in opts[3][1], opts[3])
 check(opts[-1][1].startswith("Any tier") and opts[-1][0] == len(opts), opts[-1])
+# a line with two numbers says both: "1+" told nothing
+bow_ = next(iter(a.pool.data["Bows"])); two_ = next(f.family for f in m.PC.families(a.pool.data["Bows"][bow_], a.extra.names) if f.temps == {"adds # to # lightning damage"})
+import re as _re
+check(_re.fullmatch(r"T2 or better  \(\d+ to \d\d+\+\)", a._g_floor_options("Bows", bow_, "Prefix", two_)[1][1]), a._g_floor_options("Bows", bow_, "Prefix", two_)[:3])
 check(not any("ceiling" in o[1].lower() or " to T" in o[1] for o in opts), "floors only: no ceiling")
 a._g_set_floor(life, 4)
 rows = json.loads(a.vars["g_targets"].get())

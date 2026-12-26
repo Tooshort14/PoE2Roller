@@ -30,11 +30,18 @@ import poe2_roller as m
 
 SCALE = [1.0]
 made = tk.Tk.__init__
+# Windows draws some widgets with a wider edge than other systems: a label is 2 pixels higher and wider there (Tk 8.6, listed on both on 25 Dec 2026). Without this
+# the menu fitted a low window here and not on Windows: the last four pages were out of sight on a laptop with 1366 x 768 and larger text.
+AS_ON_WINDOWS = {"Label.borderWidth": 2, "Button.borderWidth": 2, "Button.padX": 1, "Button.padY": 1, "Checkbutton.borderWidth": 2, "Radiobutton.borderWidth": 2,
+                 "Entry.highlightThickness": 0, "Text.highlightThickness": 0, "Spinbox.highlightThickness": 0, "Canvas.highlightThickness": 2}
 
 
 def scaled(self, *a, **k):
     made(self, *a, **k)
     self.tk.call("tk", "scaling", 96 / 72 * SCALE[0])          # what Windows' display setting does
+    if sys.platform != "win32":
+        for name, edge in AS_ON_WINDOWS.items():
+            self.option_add("*" + name, edge, "widgetDefault")
 
 
 tk.Tk.__init__ = scaled
@@ -108,14 +115,20 @@ for SCALE[0] in SCALES:
         if w.winfo_class() in ("TSpinbox", "TEntry", "TButton", "TCombobox", "TCheckbutton") and w.winfo_ismapped():
             ck(w.winfo_rootx() + w.winfo_width() <= right, ("pushed out of sight on Settings", SCALE[0], w.winfo_class(), w))
     # every page's name in the menu, whole, also in a low window: none under the line above the last ones
-    app.geometry(f"{app.winfo_width()}x{round(620 * SCALE[0])}")
-    wait(app)
-    line = app.tabs.groups["bottom"]["frame"].winfo_rooty()
-    for page in app.tabs._pages:
-        lbl = page["label"]
-        ck(page["hidden"] or on_it(app, lbl), ("in the menu", SCALE[0], page["text"]))
-        ck(page["hidden"] or m.NAV_PAGES.get(page["text"]) == "bottom" or lbl.winfo_rooty() + lbl.winfo_height() <= line,
-           ("cut off at the bottom of the menu", SCALE[0], page["text"]))
+    low, heads = {1.0: (620, 940), 1.25: (668, 775, 940), 1.5: (760, 930, 1080)}[SCALE[0]], lambda: [g["head"].winfo_ismapped() for g in app.tabs.groups.values() if "head" in g]
+    for high in low:                                      # 668: a laptop with 1366 x 768
+        app.geometry(f"{app.winfo_width()}x{high}")
+        wait(app)
+        line, end = app.tabs.groups["bottom"]["frame"].winfo_rooty(), app.winfo_rooty() + app.winfo_height()
+        for page in app.tabs._pages:
+            lbl = page["label"]
+            ck(page["hidden"] or on_it(app, lbl) and lbl.winfo_height() >= lbl.winfo_reqheight() - 1, ("in the menu", SCALE[0], high, page["text"]))
+            ck(page["hidden"] or lbl.winfo_rooty() + lbl.winfo_height() <= (end if m.NAV_PAGES.get(page["text"]) == "bottom" else line),
+               ("cut off at the bottom of the menu", SCALE[0], high, page["text"]))
+        groups = [k for k, _t, _c in m.NAV_SECTIONS]
+        tops = [p["row"].winfo_rooty() for k in groups for p in app.tabs._pages if not p["hidden"] and m.NAV_PAGES.get(p["text"]) == k]
+        ck(tops == sorted(tops) and len(set(tops)) == len(tops), ("the pages in their order", SCALE[0], high, tops))
+        ck(high != low[-1] or all(heads()), ("the names of the sections", SCALE[0], high, heads()))
     for bar in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):       # a list that fits had a white one
         for state in ((), ("disabled",), ("active",)):
             ck(m.ttk.Style(app).lookup(bar, "background", state) in (m.FIELD, m.CARD, m.BORDER), (bar, state))
@@ -186,6 +199,13 @@ for SCALE[0] in SCALES:
             ck(w.tree.column("stat", "width") >= 150, ("room for the stat's name", at, w.tree.column("stat", "width")))
             for name in ("ok_btn", "search_box", "paste_btn", "add_all_btn"):
                 ck(on_it(w, getattr(w, name)), (name, at))
+            if mode == "chaos" and wide:                # the longest type of item leaves the least room for the search box under it
+                font, sel = w.cls_lbl.cget("font"), w.cls
+                w._select_class(max(w.data.class_names(), key=lambda c: int(w.tk.call("font", "measure", font, c))))
+                w.search_var.set("damage")
+                settle(app, w)
+                ck(all(on_it(w, getattr(w, name)) for name in ("search_box", "paste_btn", "add_all_btn", "rune_box")), ("the longest item type", at, w.cls))
+                w._select_class(sel)
         w.destroy()
     # Home: the lines of the banner don't lie over each other, and its price fits its box (they did at 150% and more)
     app.vars["chaos_per_div"].set("25"); app.vars["ex_per_chaos"].set("10")

@@ -14,6 +14,7 @@ least one agent that answers players at once.)
 | **language-expert** | a game that isn't in English, translations, Korean |
 | **release-engineer** | GitHub, tests on Windows, the exe, the updater, download counts |
 | **scout** | what other tools do, what players complain about, ideas |
+| **poe1-scout** | what the owner's PoE1 app added or repaired that this one could use, or has broken, too (looks only) |
 | **numbers-checker** | checks a changed cost, chance, price or profit (looks only) |
 | **screen-checker** | uses a changed page like a player and looks at it (looks only) |
 | **bug-hunter** | tries to break a feature with thousands of cases (looks only) |

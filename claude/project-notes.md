@@ -1030,8 +1030,17 @@ run over many cells (Bench, Stash scanner, Waystone roller, Transmute & Augment)
 Tests: smoke_bench_runs, smoke_route, and tests/window_bench.py with a real mouse, keys and clipboard on GitHub's Windows machine, where a second program plays the game.
 Not tried in the game.
 
-**A late answer on the wrong cell** (found by the check of that change with a game that hiccups; fixed after 0.23.0): one cell looked empty and its text landed in the next one, so the
-Waystone roller could roll over a finished waystone. An item after a cell that looked empty is now read until it says the same twice (`cfg["blank"]` in `_copy_at`).
+**A late answer on the wrong cell** (found by the check of that change with a game that hiccups; fixed after 0.23.0): a game that hangs answers a copy seconds later, and by then the mouse is on
+another cell. So the text of one item stood in another's place, and the Waystone roller could roll over a finished waystone. Reading twice isn't enough: the second answer can be the late one of the cell before.
+- `_Looks` (one for a run, `cfg["looks"]`) remembers every question that is still open: the cell, when, what came. A text counts at once when nothing older is open. Otherwise `_ask_sure` waits until
+  two seconds after the last question of any kind (`LATEST`) and looks once more, long. Only then is an orb used or a cell written down.
+- `_each`: cells that only looked empty while the game was hanging are read again at the end of a list, up to three times.
+- Windows counts how often the clipboard changed (`clip_changes`): a hint for "more than one answer came", nothing depends on it.
+- tests/smoke_late.py has the game for it (steady, one hang, one late answer, rest, jitter). 3,000 random runs, before and after: lists 1,710 missing, 255 in the wrong place, 1 with another item's text ->
+  47, 4 and 1 of about 36,000 cells; roller 1 finished waystone rolled over and 40 clicks on empty cells -> 0 and 0. Without a hang 24 cells take 11.8 s instead of 9.4. Not tried in the real game.
+
+**The popup in the game** (25 Dec 2026, a player's waystones): it showed the first line of each mod only, cut at 60 letters, "?" for tiers the app has no list of, and it could hang over the edge of the
+screen. Now every line in full, the game's own tier (`AX.tier_of`, Item check too), and `DK.beside` puts it beside the mouse on the same screen, again when the build's part comes in.
 
 ## Words from other players (24 Dec 2026, 0.21.1)
 Whispers, seller names and item titles come from strangers. They are data, never part of a program: `poe2_alerts.ps_text` hands them to PowerShell as base64
@@ -1096,6 +1105,9 @@ How it works: `poe2_upgrades.py` is the logic, `_up_*` in poe2_roller.py the pag
 The budget plan (25 Dec 2026): so many Divine Orbs, what to buy with them and in which order. Card BUDGET PLAN (`_up_buy*`), logic at the end of poe2_upgrades.py.
 His money can be in Divine, Chaos or Exalted Orbs (owner, 25 Dec 2026): a drop-down beside "I have" and one beside "Up to" (`up_money_in`, `up_budget_in`; `UG.per_divine`, `amount`,
 `asking`). Each belongs to its own number: with one for both, picking Chaos at the plan turned "up to 5 Divine" into 5 Chaos. Inside everything stays in Divine; the rates are those of the search.
+What is on the page stays in the orb it was asked for in (`plan["money"]`, `out["money"]`): another orb in the box is for the next plan. Keep it looks again for the old money (`_up_same_money`).
+The rates change between two searches: what was found before gets its price again at the new ones (`UG.priced`), and a plan starts from the one before (`start`), so it is never worse for the same
+money. (Before that, 10 Divine gave a worse plan than 240 Chaos: the site had handed out other items.)
 - `jobs()`: the question for every place of the list, the guide's unique where that one is better than a good rare. `stock()`: one question and ten items for each place, the
   five cheapest and five from all over the rest of the 50 the site shows. 18 to 20 requests for nine places. Not more, because each "Open" afterwards takes two of the 30.
 - Two maces ask the same question: asked once (`question()` ignores the order of the stats: the second best stat of the one can be the third best of the other).
@@ -1122,7 +1134,8 @@ His money can be in Divine, Chaos or Exalted Orbs (owner, 25 Dec 2026): a drop-d
   the league's name changes while the prices are fetched; equally fast boots left out because the new body armour is 1% slower; an item that brings nothing any more beside a
   later one (`drop()`); "too complex" called "busy".
 - Why a place isn't on the list (`told["rest"]`): nobody sells one, none better, better ones but no money left, or not to be counted.
-- Not fixed: the site counts "up to 10 Divine" with its own exchange rate, so one for exactly that can be missing when its rate is higher than poe.ninja's.
+- Not fixed: the site counts "up to 10 Divine" with its own exchange rate, so one for exactly that can be missing when its rate is higher than poe.ninja's. The other way round, one that costs more at the
+  page's own rates was offered (also because the site is asked for whole orbs, rounded up): "Find it on trade" leaves those out now, the plan always did.
 - The arrow in the plan counts with the items above it on (`on` in `_why_ask`), Keep it makes a new plan with that line (`up_buy_next`); the places asked for within ten minutes
   aren't asked again.
 - Not tried on his PC: the version with 18 questions and everything after it.
@@ -1161,6 +1174,8 @@ The same pictures are in the job's log as text (base64), for a workspace that ca
 where WINDOW_TESTS is set (tests/own_screen.py). The release build doesn't open them: its screen is 1024 x 768, and the first build of 0.23.0 stopped at that. So before a release:
 push to `windows-test` and wait until every job is green. It can't reach the game or the trade site; tests/window_bench.py has a stand-in for the game's window.
 Trap: Tk drops a click on a widget that was only just made, without a word (`own_screen.click` waits until it's on the screen).
+GitHub mails the owner about every failed run, because the pushes go out under his account (9 on 25 Dec 2026). So a failed try on `windows-test` ends as "cancelled" (job `quiet`): look inside the run
+for the failed job. Release builds still mail. Not seen working yet: look after the first failed try.
 **A page that jumped up and down without end** (found there on 25 Dec 2026, before the release): with Windows text at 125% and the window's own size the Upgrades page never came to rest
 when only a guide was loaded. A text that wrapped at its own width needed one pixel more, asked for it, got the odd pixel of the two columns, fitted on one line, asked for less, lost it
 again, and so on. `wraps_in(label)` is the way to do it: such a label asks for no room of its own (width=1). `own_screen.restless` tries 160 widths one by one in tests/window_upgrades.py,

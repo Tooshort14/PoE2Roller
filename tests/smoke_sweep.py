@@ -33,6 +33,16 @@ check(TL.craft_picks([r("a", "look", [1, 1]), r("b", "maybe", [1])], 5)[1]["name
 a = m.App()
 a.clog.enabled = False
 a._save_config = lambda *x, **k: None
+# a mod that only has one tier is no "T1": the game writes "Tier: 1" on all of a jewel, a tablet and a waystone, and until 0.23.0 every rare one was a keeper
+REAL = [x.strip("\n") for x in open(os.path.join(os.path.dirname(__file__), "real_items.txt"), encoding="utf-8").read().replace("\r", "").split("\n=====\n")]
+kinds = {}
+for text_ in REAL:
+    res_ = AX.analyze_item(text_, a.affixes, a.pool, a.extra); row_ = TL.scan_row(res_); better = [x for x in res_["mods"] if x["tier"] == 1 and x["tiers"] != 1]
+    check(row_["t1"] == len(better) and row_["keep"] == bool(better and res_["rarity"] in ("Rare", "Magic")), (text_[:90], row_["t1"], row_["keep"], [(x["tier"], x["tiers"]) for x in res_["mods"]]))
+    if res_["mods"] and res_["rarity"] in ("Rare", "Magic"): kinds.setdefault(res_["item_class"], []).append((row_["keep"], row_["top"]))
+check(not any(k for c_ in ("Waystones", "Tablet") for k, _t in kinds[c_]) and all(t_ and "T1" not in t_ for _k, t_ in kinds["Waystones"]) and any(k for c_, v_ in kinds.items() if c_ not in ("Waystones", "Tablet", "Jewels") for k, _t in v_), kinds)
+jewel_ = "Item Class: Jewels\nRarity: Rare\nDoom Eye\nSapphire\n--------\nItem Level: 80\n--------\n{ Prefix Modifier \"Chilling\" (Tier: 1) }\n10(8-12)% increased Cold Damage\n"
+check(not TL.scan_row(AX.analyze_item(jewel_, a.affixes, a.pool, a.extra))["keep"] and TL.scan_row(AX.analyze_item(jewel_, a.affixes, a.pool, a.extra), 0)["keep"], "a jewel only when no T1 is asked for")
 pages = {p["text"]: p for p in a.tabs._pages}
 check("Stash sweep" in pages and not pages["Stash sweep"]["hidden"] and "Stash scanner" not in pages, "Safe: the sweep, not the scanner that moves the mouse")
 class Lbl:

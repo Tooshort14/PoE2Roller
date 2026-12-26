@@ -151,6 +151,38 @@ mc, lc = PC.match_item(crafted, pool.data["Helmets"]["Kamasan Tiara"], extra.nam
 check({(m.family, m.tier) for m in mc} == {("LocalEnergyShield", 1), ("LocalEnergyShieldPercent", 2),
                                          ("ColdResistance", 2)} and not lc, [(m.family, m.tier) for m in mc])
 
+# ---- a line with two numbers: "Adds 1 to 94" has the 1 of the best tier, but it's the 94 that counts (every line went by its first number until 0.23.0)
+from types import SimpleNamespace as Thing
+import random as _random, re
+alone = lambda cls, base, *lines: PC.match_item(Thing(mods=[(x, set()) for x in lines], mod_ids=[]), pool.data[cls][base], extra.names, slots=pool.slots(cls, base))
+bow = next(iter(pool.data["Bows"])); got, _l = alone("Bows", bow, "Adds 1 to 94 Lightning Damage")
+check(len(got) == 1 and got[0].fam.ranges("adds # to # lightning damage", got[0].tier)[1][0] <= 94 <= got[0].fam.ranges("adds # to # lightning damage", got[0].tier)[1][1] and got[0].tier > 1, (got[0].tier, got[0].fam.tiers))
+RANGE_ = re.compile(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)"); dice = _random.Random(5)
+def rolled(text): return RANGE_.sub(lambda k: f"{round(dice.uniform(float(k[1]), float(k[2])), 2):g}" if "." in k[0] else str(dice.randint(*sorted((int(k[1]), int(k[2]))))), text)
+fits = lambda m_, line: all(lo - 1e-6 <= float(x) <= hi + 1e-6 for x, (lo, hi) in zip(re.findall(r"\d+(?:\.\d+)?", line), m_.fam.ranges(PC.template(line), m_.tier)))
+tried_, right = 0, 0
+for cls, bases in pool.data.items():
+    if cls in ("Waystones", "Tablet"): continue
+    base = next(iter(bases))
+    for f in PC.families(bases[base], extra.names):
+        for i in range(len(f.tiers)):
+            lines = rolled(extra.names[f.tiers[i][0]][1]).split(" / "); got, _l = alone(cls, base, *lines); mine = [x for x in got if (x.side, x.family) == (f.side, f.family)]
+            check(not mine or len(got) > 1 or all(fits(mine[0], x) for x in lines), ("a tier that can roll these numbers", cls, lines, mine and mine[0].tier, i + 1))
+            tried_ += 1; right += bool(mine) and mine[0].tier == i + 1
+check(tried_ > 3000 and right >= .985 * tried_, ("the tier it was made from; the ranges of two tiers can overlap", right, tried_))
+# two stats that add up in one line are worked out together: the tiers shown can roll the sum
+helm_ = next(b_ for b_ in pool.data["Body Armours"] if {("prefix", "IncreasedLife"), ("prefix", "LocalIncreasedArmourAndLife"), ("prefix", "LocalPhysicalDamageReductionRatingPercent")} <= {(f.side, f.family) for f in PC.families(pool.data["Body Armours"][b_], extra.names)})
+fam_ = {f.family: f for f in PC.families(pool.data["Body Armours"][helm_], extra.names)}; n_ok = 0
+for _ in range(60):
+    pick = {k: dice.randrange(len(fam_[k].tiers)) for k in ("IncreasedLife", "LocalIncreasedArmourAndLife", "LocalPhysicalDamageReductionRatingPercent")}
+    a_, (b_, l_), p_ = (rolled(extra.names[fam_["IncreasedLife"].tiers[pick["IncreasedLife"]][0]][1]), rolled(extra.names[fam_["LocalIncreasedArmourAndLife"].tiers[pick["LocalIncreasedArmourAndLife"]][0]][1]).split(" / "),
+                        rolled(extra.names[fam_["LocalPhysicalDamageReductionRatingPercent"].tiers[pick["LocalPhysicalDamageReductionRatingPercent"]][0]][1]))
+    num_ = lambda x: int(re.search(r"\d+", x)[0]); got, left_ = alone("Body Armours", helm_, f"+{num_(a_) + num_(l_)} to maximum Life", f"{num_(p_) + num_(b_)}% increased Armour")
+    for t_, x in (("+# to maximum life", num_(a_) + num_(l_)), ("#% increased armour", num_(p_) + num_(b_))):
+        on_ = [g.fam.ranges(t_, g.tier)[0] for g in got if t_ in g.fam.temps]; n_ok += sum(r_[0] for r_ in on_) - 1e-6 <= x <= sum(r_[1] for r_ in on_) + 1e-6
+    check(not left_, (left_, a_, b_, l_, p_))
+check(n_ok >= 114, ("the sums fit the tiers that are shown", n_ok, 120))
+
 # ---- item level: the lowest that can roll every floor tier; the planner's depth at that level
 lvl, why = PC.auto_ilvl(ms, {})
 check(lvl == 82 and why.family == "FireResistance", (lvl, why and why.family))

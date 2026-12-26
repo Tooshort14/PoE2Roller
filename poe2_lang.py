@@ -3,7 +3,8 @@ The game in another language: what it writes on a copied item, in English, befor
 
 The words of all nine other languages are in data/PoE2_game_words.json (tools/build_lang.py; from Exiled Exchange 2, MIT): every stat line,
 the item names, the labels ("Gegenstandsstufe:") and the line above each mod ("{ Präfix-Modifikator "..." (Level: 1) }"). A rare's own name
-stays as it is: the stash search in the game needs it that way.
+stays as it is: the stash search in the game needs it that way. The mods that can roll are in a table of their own, with their names (poe2_lang_mods):
+the lists are for all the rest, and for a mod the table doesn't have.
 
 A line the lists don't know stays in the game's language, and Words.read says which: a run has to stop there. It could be the stat it is
 rolling for.
@@ -15,6 +16,8 @@ import os
 import re
 import zlib
 
+import poe2_lang_mods as LM
+
 FILE = "PoE2_game_words.json"
 SEP = "--------"
 # how the second line of a copied item starts in each language of the game
@@ -24,6 +27,7 @@ WEAPONS = ("Bows", "Claws", "Crossbows", "Daggers", "Flails", "One Hand Axes", "
            "Talismans", "Two Hand Axes", "Two Hand Maces", "Two Hand Swords")
 _VALUE = r"[+-]?\d+(?:[.,]\d+)?"
 _NUM = re.compile(rf"{_VALUE}(?:\(\s*{_VALUE}\s*(?:[-–]\s*{_VALUE}\s*)?\))?|\({_VALUE}\s*[-–]\s*{_VALUE}\)")     # 130, 130(120-139), (120-139)
+_NAME = re.compile(r'["«“]\s*([^"»”]*?)\s*["»”]')
 _TAIL = re.compile(r"\s*\((?:implicit|enchant|rune|added rune|crafted|fractured|desecrated|augmented|scourge|unmet)\)$")
 
 
@@ -33,6 +37,19 @@ def item_language(text):
         return ""
     top = [_spaces(ln) for ln in text.splitlines() if ln.strip()][:5]
     return next((lang for lang, word in RARITY.items() if any(ln.startswith(word) for ln in top)), "")
+
+
+def is_item(text):
+    """Is this the text of a copied item, in any of the languages?"""
+    return "Rarity:" in (text or "") or bool(item_language(text))
+
+
+_LETTERS = (("한국어", "가", "힣"), ("Русский", "Ѐ", "ӿ"), ("ไทย", "\u0e01", "\u0e7f"), ("日本語", "\u3041", "\u30fa"))
+
+
+def by_letters(text):
+    """The game's language, told by the letters of a name it wrote, or "": Latin letters and Chinese characters belong to several."""
+    return next((lang for lang, first, last in _LETTERS if any(first <= c <= last for c in text or "")), "")
 
 
 def _spaces(s):
@@ -47,6 +64,16 @@ def key(line):
 
 def _tidy(s):
     return _spaces(s).replace("+#", "#").casefold()
+
+
+def _in_order(numbers, here, there):
+    """The numbers of a line in the order the other language has them ("#초 동안 #%": Korean says the seconds first). here, there: both lines, with a # for
+    each number. Percentages stay percentages."""
+    a, b = ([bool(re.match(r"\s?%", s[m.end():])) for m in re.finditer("#", s)] for s in (here, there))
+    if a == b or sorted(a) != sorted(b):
+        return numbers
+    left = {kind: iter([n for n, k in zip(numbers, a) if k == kind]) for kind in (True, False)}
+    return [next(left[kind]) for kind in b]
 
 
 class Words:
@@ -64,15 +91,12 @@ class Words:
         self.kinds, self.flags = first(data["kinds"]), first(data["flags"])
         self.lines = {_spaces(k).casefold(): v for k, v in data["lines"].items()}
         self.rarity = {_spaces(k).casefold(): v for k, v in data["rarity"].items()}
+        self.mods, self.types, self.names = None, {}, {}             # poe2_lang_mods.load
 
     def stat(self, line, cls=""):
         """A stat line in English with this item's numbers (and their ranges), or None when the lists don't have it. cls: the item type: a few
         stats of weapons have the same words as another one elsewhere."""
-        s = _spaces(line)
-        tail = _TAIL.search(s)
-        s, tail = (s[:tail.start()], tail.group(0)) if tail else (s, "")
-        if self.d.get("fixed") and s.endswith(_spaces(self.d["fixed"])):
-            s, tail = s[:-len(_spaces(self.d["fixed"]))].strip(), " — Unscalable Value" + tail
+        s, tail = self._tail(line)
         nums, exact = list(_NUM.finditer(s)), (self.weapon.get(_tidy(s)) if cls in WEAPONS else None) or self.stats.get(_tidy(s))
         if nums and exact and "#" not in exact:
             return exact + tail                              # "1 more essence" has words of its own
@@ -91,7 +115,7 @@ class Words:
                     eng = (self.weapon.get(k) if cls in WEAPONS else None) or self.stats.get(k)
                     if eng is None or eng.count("#") != len(pick):
                         continue
-                    parts = eng.split("#")
+                    pick, parts = _in_order(pick, k, eng), eng.split("#")
                     got = parts[0]
                     for i, rest in zip(pick, parts[1:]):
                         num = re.sub(r"(?<=\d),(?=\d)", ".", nums[i].group(0))[i in minus:]
@@ -100,6 +124,15 @@ class Words:
             if len(nums) > 6:
                 break
         return None
+
+    def _tail(self, line):
+        """(a stat line without what the game writes behind it, that part in English: " — Unscalable Value (fractured)")."""
+        s = _spaces(line)
+        tail = _TAIL.search(s)
+        s, tail = (s[:tail.start()], tail.group(0)) if tail else (s, "")
+        if self.d.get("fixed") and s.endswith(_spaces(self.d["fixed"])):
+            s, tail = s[:-len(_spaces(self.d["fixed"]))].strip(), " — Unscalable Value" + tail
+        return s, tail
 
     def base(self, name, whole=False):
         """The English name of an item, or of the base inside a longer name ("Viriler Topasring des Eises"), or "". whole: only the whole name: a
@@ -115,7 +148,7 @@ class Words:
     def header(self, line):
         """The line above a mod: '{ Fractured Prefix Modifier "..." (Tier: 1) }'."""
         head = _spaces(line.strip("{} ").split("—")[0])
-        name = re.search(r'["«“]\s*([^"»”]*?)\s*["»”]', head)
+        name = _NAME.search(head)
         words = (head[:name.start()] + " " + head[name.end():] if name else head).casefold()
         kind = next((v for k, v in self.kinds if k.casefold() in words), "")
         if not kind:
@@ -126,11 +159,14 @@ class Words:
 
     def read(self, text):
         """(the copied item's text in English, [prefix and suffix lines the lists don't know])."""
-        lines = [ln.rstrip() for ln in (text or "").replace("\r\n", "\n").split("\n")]
+        text = re.sub(r"(?m)^(\{[^{}\n]*)\n([^{}\n]*\})", r"\1\2", (text or "").replace("\r\n", "\n"))         # two names in Japanese end with a new line
+        lines = [ln.rstrip() for ln in text.split("\n")]
         out, missed, section, kind, names, cls, plain, mods = [], [], 0, "", [], 0, SEP not in text, SEP not in text
-        described = any(ln.startswith("{") for ln in lines)
+        described, block = any(ln.startswith("{") for ln in lines), None                # block: the mod whose lines are being read
         for ln in lines:
             s = _spaces(ln)
+            if block and (s == SEP or s.startswith("{")):
+                block = self._mod(out, missed, block)
             if s == SEP:
                 if not section:
                     self._top(out, names, cls)
@@ -138,6 +174,7 @@ class Words:
                 out.append(SEP)
             elif s.startswith("{"):
                 kind = self.header(s)
+                block = {"at": len(out), "head": s, "lines": [], "missed": len(missed)}
                 out.append(kind)
             elif not s:
                 out.append(ln)
@@ -164,8 +201,25 @@ class Words:
                     if got is None and mods and (("Prefix" in kind or "Suffix" in kind) if described else re.search(r"\d", s)) and not (
                             s.startswith("(") and s.endswith(")")):
                         missed.append(s)
+                    if block and not (s.startswith("(") and s.endswith(")")):
+                        block["lines"].append((len(out),) + self._tail(s))
                     out.append(got or s)
+        if block:
+            self._mod(out, missed, block)
         return "\n".join(out), missed
+
+    def _mod(self, out, missed, block):
+        """A whole mod is through: when its name and its lines together say which one it is, its English text takes the place of what the lists made of
+        each line."""
+        side, name, mine = re.search(r"(Prefix|Suffix) Modifier|Corruption Enhancement", out[block["at"]]), _NAME.search(block["head"]), block["lines"]
+        got = self.mods.find(name.group(1) if name else "", [body for _at, body, _tail in mine], (side.group(1) or "").lower()) if side and self.mods and mine else None
+        if got:
+            if got[0]:
+                out[block["at"]] = _NAME.sub(lambda m: f'"{got[0]}"', out[block["at"]], count=1)
+            first, places = mine[0][0], {at for at, _body, _tail in mine}
+            rest = [x for at, x in enumerate(out[first:], first) if at not in places]               # "(Leeched Life is recovered over time)"
+            out[first:] = [text + mine[i][2] for text, i in got[1]] + rest
+            del missed[block["missed"]:]
 
     def _top(self, out, names, cls):
         """The lines above the first ----: the item's base, a unique's name and the item type. A rare keeps its own name."""
@@ -179,7 +233,7 @@ class Words:
         if out and out[cls].startswith("Item Class:"):
             word = out[cls].split(":", 1)[1].strip()
             twin = self.d["twins"].get(out[names[-1]], "") if names else ""        # one name for two bases: the item type is sure
-            out[cls] = "Item Class: " + (self.learned.get(word) or self.classes.get(base) or twin or word)
+            out[cls] = "Item Class: " + (self.learned.get(word) or self.types.get(word) or self.classes.get(base) or twin or word)
 
 
 _file, _made = {}, {}
@@ -199,5 +253,7 @@ def words(folder, language, learned=None):
     if language not in RARITY or language not in packed:
         return None
     get = lambda name: json.loads(zlib.decompress(base64.b64decode(packed[name])).decode("utf-8"))
-    _made[language] = Words(get(language), get("classes"), learned)
-    return _made[language]
+    w = _made[language] = Words(get(language), get("classes"), learned)
+    w.mods, types, w.names = LM.load(folder, language) or (None, {}, {})
+    w.types = {_spaces(k): v for k, v in types.items()}
+    return w
