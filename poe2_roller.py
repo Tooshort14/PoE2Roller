@@ -1024,8 +1024,8 @@ class SideNav(tk.Frame):
         self.groups["top"] = {"frame": top, "color": ACCENT, "n": 0}
         for key, title, color in sections:
             g = tk.Frame(self.side, bg=NAV_BG)
-            head = tk.Label(g, text=title, bg=NAV_BG, fg=color, font=("Segoe UI Semibold", 8))
-            head.pack(anchor="w", padx=20, pady=(10, 2))
+            head = tk.Label(g, text=title, bg=NAV_BG, fg=color, font=("Segoe UI Semibold", 8), bd=0, padx=3, pady=0)
+            head.pack(anchor="w", padx=20, pady=self.AIR[0][1])
             self.groups[key] = {"frame": g, "color": color, "n": 0, "head": head}
         bottom = tk.Frame(self.side, bg=NAV_BG)
         bottom.pack(side="bottom", fill="x", pady=(0, 14))
@@ -1044,8 +1044,9 @@ class SideNav(tk.Frame):
             self.note.config(text=text)
             self.note.pack(side="bottom", fill="x", padx=20, pady=(0, 8)) if text else self.note.pack_forget()
 
-    # how much air there is above and under a page's name, a section's title and a row: from a tall window to a low one
-    AIR = ((4, (10, 2), 1), (2, (6, 1), 1), (0, (2, 0), 1), (0, (0, 0), 0))
+    # how much air there is above and under a page's name, a section's title and a row: from a tall window to a low one. In the lowest the sections have no
+    # title, only a gap. The labels themselves have no edge (bd=0): by itself Windows puts 2 points around each, and with 22 rows that hid the last pages.
+    AIR = ((6, (13, 5), 1), (4, (9, 4), 1), (2, (5, 3), 1), (1, (3, 1), 0), (0, (1, 0), 0), (0, None, 0))
 
     def _fit_height(self, e=None):
         """As much air between the rows as the window has room for, so every page stays in view, and the line that say() shows now and then."""
@@ -1072,8 +1073,13 @@ class SideNav(tk.Frame):
             if not p["hidden"]:
                 p["row"].pack_configure(pady=row)
         for g in self.groups.values():
-            if "head" in g:
-                g["head"].pack_configure(pady=head)
+            rows = [w for w in g["frame"].pack_slaves() if w is not g.get("head")]
+            if "head" not in g or not rows or not g["frame"].winfo_manager():
+                continue
+            g["head"].pack_forget()
+            if head:
+                g["head"].pack(anchor="w", padx=20, pady=head, before=rows[0])
+            g["frame"].pack_configure(pady=(0 if head else 4, 0))
 
     def finish(self):
         """Show the sections that have pages, in their order (call once all pages are added)."""
@@ -1092,11 +1098,11 @@ class SideNav(tk.Frame):
         bar = tk.Frame(row, bg=NAV_BG, width=3)
         bar.pack(side="left", fill="y")
         icon = tk.Label(row, text=NAV_ICONS.get(text, "•"), bg=NAV_BG, fg=g["color"], font=("Segoe UI Symbol", 10),
-                        width=2, padx=6, pady=0)
+                        width=2, bd=0, padx=8, pady=0)
         icon.pack(side="left")
-        lbl = tk.Label(row, text=text, bg=NAV_BG, fg=MUTED, font=("Segoe UI", 10), anchor="w", padx=2, pady=4)
+        lbl = tk.Label(row, text=text, bg=NAV_BG, fg=MUTED, font=("Segoe UI", 10), anchor="w", bd=0, padx=4, pady=self.AIR[0][0])
         lbl.pack(side="left", fill="x", expand=True)
-        badge = tk.Label(row, text="", bg=NAV_BG, fg=g["color"], font=("Segoe UI", 9), padx=8)
+        badge = tk.Label(row, text="", bg=NAV_BG, fg=g["color"], font=("Segoe UI", 9), bd=0, padx=10, pady=0)
         badge.pack(side="right")
         page = {"widget": child, "text": text, "row": row, "bar": bar, "label": lbl, "badge": badge,
                 "color": g["color"], "icon": icon, "hidden": SAFE and text in SAFE_HIDDEN}
@@ -15226,8 +15232,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     cur = 0
                 hist = getattr(lbl, "_fw_hist", [])
                 # never chase tiny changes, and stop if the size flips back and forth (a resize loop would freeze
-                # the window: the label rewraps, its box resizes, the label rewraps again...)
-                if abs(wl - cur) < 4 or (len(hist) >= 2 and wl == hist[-2] and cur == hist[-1]):
+                # the window: the label rewraps, its box resizes, the label rewraps again...), at the narrower one: the wider would be cut off
+                if abs(wl - cur) < 4 or (len(hist) >= 2 and wl == hist[-2] and cur == hist[-1] and wl > cur):
                     return
                 hist = (hist + [wl])[-4:]
                 lbl._fw_hist = hist
@@ -19030,8 +19036,10 @@ class StatPicker(tk.Toplevel):
         if low == self._search_low:
             return
         self._search_low = low
+        if self.rune_row.winfo_manager():                      # both from the left edge when it's narrow: a long item type leaves no room beside it
+            self.rune_row.grid(row=1, column=0 if low else 1, columnspan=6 if low else 5, sticky="w", pady=(8, 0))
         if low:
-            self.search_row.grid(row=2, column=1, columnspan=5, sticky="w", pady=(8, 0))
+            self.search_row.grid(row=2, column=0, columnspan=6, sticky="w", pady=(8, 0))
         else:
             self.search_row.grid(row=0, column=3, columnspan=2, sticky="w", pady=0)
 
