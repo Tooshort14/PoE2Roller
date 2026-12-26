@@ -35,6 +35,10 @@ function Find-Python {
 
     $py = Get-Command "py" -ErrorAction SilentlyContinue
     if ($py) {
+        # Python's new install manager is called "py", too. With no Python on the computer it would ask here whether to get one, where nobody
+        # sees the question, and wait for ever. (docs.python.org/3/using/windows.html, "Configuration")
+        $env:PYTHON_MANAGER_AUTOMATIC_INSTALL = "false"
+        $env:PYTHON_MANAGER_CONFIRM = "false"
         try {
             $exe = (& py -3 -c "import sys; print(sys.executable)" 2>$null | Select-Object -First 1)
             if ($exe -and (Test-Path $exe) -and (Test-Python $exe)) { return $exe }

@@ -87,6 +87,7 @@ for name in ("$Script", "$wheels"):
     check([u for u in uses if name in u] and all(u.strip() == "-LiteralPath " + name for u in uses if name in u), ("[ and ] in the folder's name", name, uses))
 check("if ($startIn -match '[\\[\\]]') { $startIn = $Root }" in ps1 and ps1.count("Start-Process -FilePath $pythonw") == 1 and "-WorkingDirectory $startIn" in ps1 and "$startIn = $AppDir\n" in ps1, "the folder it starts in")
 check("::Start(" not in ps1 and "ProcessStartInfo" not in ps1, "the program is started by PowerShell's own command")
+check(0 < ps1.index('$env:PYTHON_MANAGER_AUTOMATIC_INSTALL = "false"') < ps1.index("& py -3"), "Python's install manager (\"py\") doesn't ask where nobody sees it: on a PC with it and without a Python the launcher hung (seen 25 Dec 2026)")
 # app side
 a = m.App()
 a.clog.enabled = False   # tests never write a craft log

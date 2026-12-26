@@ -140,11 +140,26 @@ def folder_version(top, user):
         result(top, folder, good, f"came back: {got or 'NOTHING'}")
 
 
+def end_what_hangs(name):
+    """Nothing of this test may stay open on somebody's screen: ends the programs that have its folder in their command line, and what they started."""
+    look = ("$all = Get-CimInstance Win32_Process; $mine = @($all | Where-Object { $_.CommandLine -like '*" + name + "*' -and $_.ProcessId -ne $PID -and $_.ProcessId -ne " + str(os.getpid()) + " }); "
+            "for ($i = 0; $i -lt $mine.Count; $i++) { $mine += @($all | Where-Object { $_.ParentProcessId -eq $mine[$i].ProcessId }) }; "
+            "$mine | ForEach-Object { $_.Name; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
+    try:
+        ended = subprocess.run(["powershell", "-NoProfile", "-Command", look], capture_output=True, text=True, errors="replace", timeout=90).stdout.split()
+        if ended:
+            print(f"  still open at the end, now ended: {', '.join(ended[:8])}{' ...' if len(ended) > 8 else ''}")
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 base = tempfile.mkdtemp(prefix="rolls_update_")
 try:
-    single_file(os.path.join(base, "exe"))
+    if "folder" not in sys.argv[1:]:                             # window_update.py folder: only the launcher's part
+        single_file(os.path.join(base, "exe"))
     folder_version(os.path.join(base, "zip"), os.path.join(base, "J\u00fcrgen & Co 50% (2)"))
 finally:
+    end_what_hangs(os.path.basename(base))
     time.sleep(1)
     shutil.rmtree(base, ignore_errors=True)
 print(f"{len(failed)} FAILED: {failed}" if failed else "All of them came back.")
