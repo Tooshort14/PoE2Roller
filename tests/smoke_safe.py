@@ -14,7 +14,12 @@ def check(c, msg):
 
 check(m.SAFE and m.EDITION == "safe" and m.pyautogui is None and m.INPUT_ERROR is None, "Safe start without pyautogui")
 check(m.APP_NAME == "Rolls of Exile Safe", m.APP_NAME)
+buttons, real_tipped, card = {}, m.tipped, []                        # {a button's text: what its info icon says}
+m.tipped = lambda parent, cls, tip, **k: buttons.update({k.get("text"): tip}) or real_tipped(parent, cls, tip, **k)
+real_label = m.ttk.Label
+m.ttk.Label = lambda *x, **k: card.append(str(k.get("text", ""))) or real_label(*x, **k)
 a = m.App()
+m.tipped, m.ttk.Label = real_tipped, real_label
 a.clog.enabled = False
 
 # every press, click and move lands here
@@ -126,6 +131,50 @@ a.sh_note = mock.MagicMock()
 a._shop_copy_price()
 check(clip["t"] == "7" and "x1" in a._shop_done, clip["t"])
 check(actions == [], "copy buttons press nothing")
+
+# the loot filter: Full puts the copy into the game's folder. Safe asks where to save it and puts nothing there by itself: Grinding Gear Games is against programs that
+# touch the game's files, and it isn't clear whether a loot filter counts (the owner, 25 Dec 2026; the PoE1 Safe version does the same)
+import types
+game, other, said, asked, to = tempfile.mkdtemp(), tempfile.mkdtemp(), {}, [], [""]
+fd = types.ModuleType("tkinter.filedialog"); fd.asksaveasfilename = lambda **k: asked.append(k) or to[0]
+m.tk.filedialog = sys.modules["tkinter.filedialog"] = fd
+m.FL.filter_folder = lambda: game
+open(os.path.join(game, "Mine.filter"), "w", newline="").write("Hide\n")
+real_write, m.FL.write = m.FL.write, lambda *x, **k: check(False, "Safe never writes into the game's folder by itself")
+a.fl_note.config = lambda **k: said.update(k)
+check("Save filter..." in buttons and "Write filter" not in buttons and "where to save" in buttons["Save filter..."] and "again" in buttons["Save filter..."], ("its button says that it saves a file", sorted(map(str, buttons))))
+check(any("You choose where to save it" in t for t in card), "and so does the text above it")
+check(a._fl_list() == ["Mine", a.FL_NONE], ("the player's filters, and none", a._fl_list()))
+a.vars["g_base"].set("Sapphire Ring"); a.vars["g_ilvl"].set(81)
+a.fl_var.set(""); a._fl_write()
+check(not asked and said["foreground"] == m.RED and "Pick your filter first" in said["text"], ("none picked yet: it says so, and asks nothing", asked, said))
+said.clear(); a.fl_var.set("Mine"); a._fl_write()
+check(len(asked) == 1 and asked[0]["initialfile"] == "Mine + RollsOfExile.filter" and asked[0]["defaultextension"] == ".filter" and "initialdir" not in asked[0] and os.listdir(game) == ["Mine.filter"] and not said,
+      ("it asks where, and saves nothing when the player cancels", asked, os.listdir(game), said))
+to[0] = os.path.join(other, "Mine + RollsOfExile.filter"); a._fl_write()
+made = open(to[0], encoding="utf-8").read()
+check('"Sapphire Ring"' in made and "ItemLevel >= 81" in made and made.endswith("\nHide\n") and os.listdir(game) == ["Mine.filter"], ("saved where the player says, and nothing in the game's folder", os.listdir(game)))
+check(said["foreground"] == m.GREEN and "Sapphire Ring, item level 81 or more" in said["text"] and "put the file there" in said["text"] and "Item Filter" in said["text"] and (game if not m.IS_WIN else "My Games") in said["text"],
+      ("... and it says where the game looks for it", said))
+a.vars["g_base"].set("Ruby Ring"); a._fl_write()
+again = open(to[0], encoding="utf-8").read()
+check(len(asked) == 3 and "Ruby Ring" in again and "Sapphire Ring" not in again and again.count(m.FL.MARK_START) == 1, "pressed again: it asks again, and the same file gets the new base")
+to[0] = os.path.join(game, "Craft.filter"); a._fl_write()
+check(sorted(os.listdir(game)) == ["Craft.filter", "Mine.filter"] and "put the file there" not in said["text"] and '"Craft"' in said["text"] and "reload" in said["text"], ("the game's folder, when the player picks it", said))
+to[0] = os.path.join(game, "Mine.filter"); a._fl_write()
+check(said["foreground"] == m.RED and "didn't make" in said["text"] and open(to[0]).read() == "Hide\n", ("the player's own filter is never written over, not even when it's picked", said))
+open(os.path.join(game, "Mine + PoE2Roller.filter"), "w").write("x"); to[0] = os.path.join(other, "b.filter"); a._fl_write()
+check("Mine + PoE2Roller.filter" in said["text"] and "delete it" in said["text"], ("the copy from before the rename", said))
+m.FL.filter_folder, to[0] = lambda: None, os.path.join(other, "alone.filter")
+a.fl_var.set(a.FL_NONE); a._fl_write()
+check(open(to[0], encoding="utf-8").read().startswith(m.FL.MARK_START) and said["foreground"] == m.GREEN and "Documents, My Games, Path of Exile 2" in said["text"], ("a PC without the game's folder: only the base", said))
+m.FL.write = real_write
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+for f in ("README.md", "README_FIRST.txt"):
+    text = " ".join(open(os.path.join(root, f), encoding="utf-8").read().split())
+    check(re.search(r"Safe[^.]*asks (you )?where to save", text), f"{f} says so, too")
+check("loot filter" in m.SAFE_NOTE and "build file" in m.SAFE_NOTE, ("the note in Settings names everything it reads", m.SAFE_NOTE))
+check(actions == [], "and nothing is pressed for it")
 
 # updater: the Safe edition only takes the Safe files
 import poe2_update as UP

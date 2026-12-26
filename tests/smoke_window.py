@@ -276,6 +276,15 @@ for SCALE[0] in SCALES:
         lbl, card = v["detail_lbl"], v["detail_lbl"].master
         ck(lbl.winfo_width() >= lbl.winfo_reqwidth() - 2 and lbl.winfo_x() + lbl.winfo_width() <= card.winfo_width(),
            ("the status text", SCALE[0], kind, lbl.winfo_width(), lbl.winfo_reqwidth(), card.winfo_width()))
+    # the loot filter's card: what it says after "Save filter..." is long, and has to be whole (25 Dec 2026: cut off at 150%)
+    app.tabs.select(next(i for i, p in enumerate(app.tabs._pages) if p["text"] == "Craft planner"))
+    app.fl_note.config(text="Wrote \"NeverSink + RollsOfExile\": Sapphire Ring, item level 81 or more. The game looks for filters in Documents, My Games, Path of Exile 2: "
+                            "put the file there, then pick it in the game's options under Item Filter.")
+    settle(app, app)
+    card = app.fl_note.master
+    for lbl in [w for w in card.winfo_children() if w.winfo_class() == "TLabel"]:
+        ck(lbl.winfo_width() >= lbl.winfo_reqwidth() - 2 and lbl.winfo_x() + lbl.winfo_width() <= card.winfo_width(),
+           ("cut off on the loot filter's card", SCALE[0], str(lbl.cget("text"))[:40], lbl.winfo_width(), lbl.winfo_reqwidth(), card.winfo_width()))
     app.destroy()
 assert not bad, "\n".join(str(x) for x in bad)
 print("stats window ok:", n, "checks at", ", ".join(f"{x:.0%}" for x in SCALES))

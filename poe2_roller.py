@@ -675,7 +675,7 @@ def affix_tag(parent, affix, bg=CARD):
 RISK_NOTE = ("Automating the game goes against Grinding Gear Games' rules and can get an account banned. "
              "Use this at your own risk.")
 SAFE_NOTE = ("Safe edition: this program never clicks, presses keys or moves your mouse in the game. It only reads "
-             "what you copy, the game's log file and the public trade and price sites. That makes it the lowest-risk "
+             "what you copy, the game's log file, the loot filter and the build file you pick yourself, and the public trade and price sites. That makes it the lowest-risk "
              "way to use it, not a promise: it reads the trade site like every price checker does, and Grinding Gear "
              "Games never confirms that any tool is allowed.")
 # Grinding Gear Games asks every public tool to show this, word for word (pathofexile.com/developer/docs).
@@ -6703,8 +6703,15 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         return ((f"Filters in {home}." if home else "The game's folder wasn't found: Documents, My Games, Path of Exile 2. The game makes it when you start it.")
                 + " Yours is never changed: the copy is '<name> + RollsOfExile'. Pick it in the game: Options > Game > Item Filter.")
 
+    FL_NONE = "None (only this base)"
+
+    def _fl_list(self):
+        return FL.list_filters() + ([self.FL_NONE] if SAFE else [])
+
     def _fl_write(self):
-        """The Craft planner's base and the Custom route's base, at the lower of their item levels."""
+        """The Craft planner's base and the Custom route's base, at the lower of their item levels. Full writes the copy into the game's folder. Safe asks where to
+        save it and puts nothing there by itself: GGG is against programs that touch the game's files, and it isn't clear whether a loot filter
+        counts (owner, 25 Dec 2026)."""
         bases, levels = set(), []
         g_base = (self.vars["g_base"].get() or "").strip()
         if g_base:
@@ -6717,16 +6724,39 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if not bases:
             self.fl_note.config(text="No base yet: choose one in the Craft planner.", foreground=RED)
             return
-        ilvl = min(levels)
+        ilvl, mine = min(levels), self.fl_var.get()
+        if SAFE and not mine:
+            self.fl_note.config(text="Pick your filter first.", foreground=RED)
+            return
+        mine = "" if mine == self.FL_NONE else mine
         try:
-            path = FL.write(self.fl_var.get(), bases, ilvl)
+            if SAFE:
+                name, data = FL.make(mine, bases, ilvl)
+                from tkinter import filedialog
+                path = filedialog.asksaveasfilename(parent=self, title="Where to save the filter", initialfile=name, defaultextension=".filter",
+                                                    filetypes=[("Item filter", "*.filter")])
+                if not path:
+                    return
+                FL.save(path, data)
+            else:
+                path = FL.write(mine, bases, ilvl)
         except Exception as e:
             self.fl_note.config(text=f"Couldn't write the filter: {e}", foreground=RED)
             return
-        msg = (f"Wrote {os.path.basename(path)} ({len(bases)} base(s), item level {ilvl}+). In the "
-               "game: Options > Game > Item Filter, pick it (or reload it).")
-        old = os.path.join(os.path.dirname(path), self.fl_var.get() + FL.OLD_SUFFIX + ".filter")
-        if self.fl_var.get() and os.path.exists(old):      # made before the rename; left alone, it no longer changes
+        home = FL.filter_folder()
+        if SAFE:
+            real = lambda folder: os.path.normcase(os.path.realpath(folder))
+            there = home and real(os.path.dirname(path)) == real(home)
+            place = "Documents, My Games, Path of Exile 2" if IS_WIN or not home else home
+            msg = (f"Wrote \"{os.path.splitext(os.path.basename(path))[0]}\": {', '.join(sorted(bases))}, item level {ilvl} or more. "
+                   + ("Pick it in the game's options under Item Filter." if there else
+                      f"The game looks for filters in {place}: put the file there, then pick it in the game's options under Item Filter.")
+                   + " If it's picked already, press the reload button there.")
+        else:
+            msg = (f"Wrote {os.path.basename(path)} ({len(bases)} base(s), item level {ilvl}+). In the "
+                   "game: Options > Game > Item Filter, pick it (or reload it).")
+        old = os.path.join(home or os.path.dirname(path), mine + FL.OLD_SUFFIX + ".filter")
+        if mine and os.path.exists(old):       # made before the rename; left alone, it no longer changes
             msg += f" The old '{os.path.basename(old)}' copy isn't updated any more: you can delete it."
         self.fl_note.config(text=msg, foreground=GREEN)
 
@@ -11054,21 +11084,25 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         c3, f3 = self._card(root, "LOOT FILTER")
         c3.grid(row=6, column=0, sticky="ew", pady=(14, 0))
         f3.columnconfigure(0, weight=1)
-        ttk.Label(f3, text="Makes a copy of your loot filter that shows the base you're crafting on in big text with a "
-                           "gold border, a sound and a minimap star.",
-                  style="Muted.TLabel", wraplength=grown(720), justify="left").grid(row=1, column=0, columnspan=2, sticky="w")
+        lb = ttk.Label(f3, text="Makes a copy of your loot filter that shows the base you're crafting on in big text with a "
+                                "gold border, a sound and a minimap star." + (" You choose where to save it." if SAFE else ""),
+                       style="Muted.TLabel", wraplength=grown(720), justify="left")
+        lb.grid(row=1, column=0, columnspan=2, sticky="w")
+        self._fit_wrap(lb)
         fr = ttk.Frame(f3, style="Card.TFrame")
         fr.grid(row=2, column=0, sticky="w", pady=(10, 0))
         ttk.Label(fr, text="Your filter", style="Muted.TLabel").pack(side="left", padx=(0, 8))
         self.fl_var = tk.StringVar(value="")
-        self.fl_box = ttk.Combobox(fr, textvariable=self.fl_var, values=FL.list_filters(), state="readonly", width=30)
+        self.fl_box = ttk.Combobox(fr, textvariable=self.fl_var, values=self._fl_list(), state="readonly", width=30)
         self.fl_box.pack(side="left")
-        self.fl_box.bind("<Button-1>", lambda e: self.fl_box.config(values=FL.list_filters()))
+        self.fl_box.bind("<Button-1>", lambda e: self.fl_box.config(values=self._fl_list()))
         Tooltip(self.fl_box, self._fl_tip)
-        tipped(fr, ttk.Button, "Writes the copy now (again after you change the base).", text="Write filter",
+        tipped(fr, ttk.Button, "Asks where to save the copy, made with the base and item level above. Press it again after you picked another base." if SAFE else
+               "Writes the copy now (again after you change the base).", text="Save filter..." if SAFE else "Write filter",
                style="Accent.TButton", command=self._fl_write).pack(side="left", padx=(10, 0))
         self.fl_note = ttk.Label(f3, text="", style="Muted.TLabel", wraplength=grown(720), justify="left")
         self.fl_note.grid(row=3, column=0, sticky="w", pady=(8, 0))
+        self._fit_wrap(self.fl_note)
         self._g_show_goal()
         self._g_show_routes()
         self.after(350, self._pb_restore)

@@ -187,7 +187,9 @@ facts = TU.facts(SAFE_RUN)
 text = " ".join(t for _good, t in facts)
 if SAFE_RUN:
     check("0 clicks" in text and "0 keys" in text and all(g for g, _t in facts), facts)
+    check('"Save filter..."' in text and "asks you where to save" in text and "nothing into the game's folder" in text and "Write filter" not in text, ("the loot filter: only where the player says", text))
 else:
+    check('"Write filter"' in text and "into the game's filter folder" in text and "Save filter" not in text, ("the loot filter goes into the game's folder", text))
     check("clicks" in facts[0][1] and facts[0][0] is False and "own risk" in facts[0][1], ("Full says it first", facts[0]))
     check(not re.search(r"\b\d[\d,]* (clicks|keys)", text), ("Full shows no count", text))
 check("memory" in text and "password" in text, text)

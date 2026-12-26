@@ -114,8 +114,12 @@ def facts(safe):
         (True, "It never reads the game's memory and never changes the game's files."),
         (True, "It has no login. It never asks for a password, a login cookie or your email."),
         (True, "It sends nobody your settings, logs or files. They stay on this PC, unless you post a problem report yourself."),
-        (True, "It reads the game's log file, for Sales and the Map tracker. Your loot filter is only read, and a new one written next to "
-               "it, when you press that button in the Craft planner. On the Upgrades page it reads the Path of Building file you open there, again when you save it."
+        (True, "It reads the game's log file, for Sales and the Map tracker"
+               + (", and your loot filter when you press \"Save filter...\" in the Craft planner. It asks you where to save the copy, and puts nothing into the "
+                  "game's folder by itself. Yours isn't changed." if safe else
+                  ". When you press \"Write filter\" in the Craft planner, it reads your loot filter and writes a new one into the game's filter folder. "
+                  "Yours isn't changed.")
+               + " On the Upgrades page it reads the Path of Building file you open there, again when you save it."
                + ("" if safe else " It also looks up your keys in the game's settings, to tell you when one gets in the way of a run.")),
         (True, "The whole code is public, so anyone can check this.")]
 

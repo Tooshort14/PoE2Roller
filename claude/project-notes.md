@@ -288,6 +288,9 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   (`_clipboard_item`: the player copies with Ctrl+Alt+C; owner chose "the app never presses a key at all"),
   Sales replies and My shop prices go on the clipboard (`_chat_copy`, `_shop_copy_price`), the planner hides
   its RUN IN GAME card, Settings hides clicking, calibration, craft log and run alerts.
+- The loot filter in Safe (owner, 25 Dec 2026, as in PoE1 cebcd70): "Save filter..." asks where to save the copy and never suggests the game's folder;
+  nothing goes there unless the player picks it. Full writes it there itself, as always. Why: GGG is against programs that touch the game's files, and it
+  isn't clear whether a loot filter counts. "Is it safe?", the readmes and the note in Settings say so.
 - Any NEW feature that clicks, types or moves the mouse must be guarded the same way and added to
   tests/smoke_safe.py (it plants a recording pyautogui and fails on any input in Safe).
 - Releases: PoE2Roller.exe + PoE2Roller-<v>.zip (full), PoE2Roller-Safe.exe (built with --exclude-module

@@ -19,6 +19,7 @@ There are two editions. Pick one:
 - **RollsOfExile-Safe** has no automation at all. It never clicks, presses a key or moves your mouse: you copy
   an item with Ctrl+Alt+C and it reads that. Planner, odds, Vaal, Item and Price check, regex, prices, shop
   watch and map tracker all work the same. Replies and prices go on your clipboard to paste yourself.
+  The Safe edition asks where to save the copy of your loot filter, and puts nothing into the game's folder by itself.
   Only in Safe: the live helper needs no second key, says the result out loud and checks your next orb (see below).
 
 **Is it safe?** Both editions have a page that says what the app does, which websites it contacts and what it tells them, and
