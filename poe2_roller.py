@@ -7508,13 +7508,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _vaal_from_clipboard(self):
         try:
-            text = pyperclip.paste() or ""
+            text = self._tr(pyperclip.paste() or "")
         except Exception:
             text = ""
         if "Rarity:" not in text:
             self.vl_note.config(text="No item in the clipboard. Copy one in game with Ctrl+Alt+C first.")
             return
-        res = AX.analyze_item(self._tr(text), self.affixes, self.pool, self.extra)
+        res = AX.analyze_item(text, self.affixes, self.pool, self.extra)
         cls, base = res.get("item_class"), res.get("base")
         if cls not in self.vaal.classes:
             self.vl_note.config(text=f"{cls or 'This item'} has no Vaal enchantments in the game data.")
@@ -7873,12 +7873,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         return "#24272e", MUTED
 
     def check_clipboard(self):
-        try:
-            text = self.clipboard_get()
-        except Exception:
-            text = ""
         self.tabs.select(self.check_tab_index)
-        self.check_text(text)
+        self.check_text(self._clip_get())
 
     def copy_check(self):
         if self.chk_lines:
@@ -7906,7 +7902,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 for _ in range(30):
                     time.sleep(0.03)
                     text = pyperclip.paste() or ""
-                    if "Rarity:" in text:
+                    if LN.is_item(text):
                         break
                 self.q.put(("check_price" if price else "check", self._tr(text)))
             except Exception as e:
@@ -7919,7 +7915,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             text = pyperclip.paste() or ""
         except Exception:
             text = ""
-        if "Rarity:" not in text:
+        if not LN.is_item(text):
             self._log(f"Nothing copied: hover the item in the game and press {COPY_NAME} first, then this key.",
                       "#e0a050")
         return text
@@ -8037,7 +8033,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 for _ in range(30):
                     time.sleep(0.03)
                     text = pyperclip.paste() or ""
-                    if "Rarity:" in text:
+                    if LN.is_item(text):
                         break
                 self.q.put(("odds", self._tr(text)))
             except Exception as e:
@@ -13186,6 +13182,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         """Copied item text as the app reads it: in English (whatever the game's language is, see poe2_lang), and without the
         sentence above the name of an item your character can't use. Any thread."""
         text = AX.plain_copy(text)
+        if text in self.__dict__.get("_raws", {}):         # translated already: that's no item from an English game
+            return text
         lang = LN.item_language(text)
         if lang and lang != self.__dict__.get("_game_lang"):
             self._game_lang = lang
@@ -17487,7 +17485,7 @@ class SearchBox:
             text = ""
         if not (text or "").strip():
             self._say("Nothing to paste: copy your regex first.", RED)
-        elif "Rarity:" in text and "--------" in text:
+        elif LN.item_language(text):
             self._say("That's an item, not a regex." + self.TEST_HINT, RED)
         else:
             self.saved_var.set("")
@@ -19116,11 +19114,7 @@ class StatPicker(tk.Toplevel):
         self._recalc()
 
     def _class_from_clipboard(self):
-        try:
-            text = self.clipboard_get()
-        except Exception:
-            text = ""
-        cls = AX.parse_item(text)["item_class"]
+        cls = AX.parse_item(self.app._clip_get())["item_class"]
         if cls in self.data.classes:
             self._select_class(cls)
         else:

@@ -35,6 +35,11 @@ def item_language(text):
     return next((lang for lang, word in RARITY.items() if any(ln.startswith(word) for ln in top)), "")
 
 
+def is_item(text):
+    """Is this the text of a copied item, in any of the languages?"""
+    return "Rarity:" in (text or "") or bool(item_language(text))
+
+
 def _spaces(s):
     """One kind of space (French has narrow ones before its colons), and none around the text."""
     return re.sub(r"[\s\u00a0\u202f\u2009]+", " ", s).replace(" :", ":").strip()
