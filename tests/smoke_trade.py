@@ -78,6 +78,30 @@ CRY = TR.StatIndex({"entries": [{"id": "explicit.cry", "text": "Warcries Empower
 for mark_, sid in (("", "explicit.cry"), (" (fractured)", "fractured.cry")):
     q, used, skipped = TR.build_query(PLAIN.replace("+80 to maximum Life (fractured)", f"Warcries Empower an additional Attack{mark_}").replace("+30 to maximum Mana", "+30 to maximum Life") + "--------\nThe loop hums at night\n--------\nCorrupted\n", CRY, 90)
     check([f["id"] for f in q["query"]["stats"][0]["filters"]] == [sid, "explicit.life"] and "value" not in q["query"]["stats"][0]["filters"][0] and used == ["Warcries Empower an additional Attack", "+30 to maximum Life"] and not skipped, (mark_, used, skipped))
+# one stat on two mods of an item: the site has one line for it, with the sum, and compares that (771 real listings, 25 Dec 2026). Asked for one by one, at least 28 and at least 68, anything
+# with 68 was "as good", and the price came out too low. A fractured one is a line of its own there. So copied with or without details it's the same question
+shown = lambda q: [(f["id"], (f.get("value") or {}).get("min")) for f in q["query"]["stats"][0]["filters"]]
+ROBE = ("Item Class: Body Armours\nRarity: Rare\nDoom Shell\nVile Robe\n--------\nItem Level: 82\n--------\n"
+        '{ Prefix Modifier "Monk\'s" (Tier: 2) — Life, Energy Shield }\n33(33-38)% increased Energy Shield\n+40(33-41) to maximum Life\n{ Prefix Modifier "Unassailable" (Tier: 3) — Energy Shield }\n81(80-91)% increased Energy Shield\n'
+        '{ Fractured Prefix Modifier "Virile" (Tier: 3) — Life }\n+120(120-134) to maximum Life\n')
+q, used, skipped = TR.build_query(ROBE, idx, 85)
+check(shown(q) == [("explicit.stat_4015621042", 96), ("explicit.stat_3299347043", 34), ("fractured.stat_3299347043", 102)] and len(used) == 3 and not skipped, ("33% and 81% are 114%", shown(q), used))
+plain_ = TR.build_query("Item Class: Body Armours\nRarity: Rare\nDoom Shell\nVile Robe\n--------\nItem Level: 82\n--------\n114% increased Energy Shield\n+40 to maximum Life\n+120 to maximum Life (fractured)\n", idx, 85)[0]
+check(shown(plain_) == shown(q), ("copied without details", shown(plain_)))
+two_mods = lambda *lines: TR.build_query("Item Class: Two Hand Maces\nRarity: Rare\nDoom Song\nSome Base\n--------\nItem Level: 82\n--------\n" + "".join('{ Prefix Modifier "X" (Tier: 1) — Y }\n%s\n' % l for l in lines), idx, 90)[0]["query"]["stats"]
+check(two_mods("Adds 10(8-12) to 20(18-22) Physical Damage", "Adds 3 to 7 Physical Damage")[0]["filters"] == [{"id": "explicit.stat_1940865751", "disabled": False, "value": {"min": 18}}], "two numbers: the site adds up both")
+check(two_mods("+40% to Fire Resistance", "-10% to Fire Resistance")[0]["filters"] == [{"id": "explicit.stat_3372524247", "disabled": False, "value": {"min": 27}}], "one of them takes some away")
+check(two_mods("-10% to Fire Resistance")[0]["filters"] == [{"id": "explicit.stat_3372524247", "disabled": False}], "less than nothing: no minimum, as before")
+twin_ = two_mods("+100 to Accuracy Rating", "20% increased Critical Hit Chance", "30% increased Critical Hit Chance")
+check([[(f["id"][-4:], f["value"]["min"]) for f in g["filters"]] for g in twin_] == [[("2474", 90)], [("1675", 45), ("6951", 45)]] and twin_[1]["value"] == {"min": 1}, ("a stat the site has twice with the same words", twin_))
+q, used, skipped = TR.finished_query("Bows", "Some Base", 82, [["170% increased Physical Damage"], ["65% increased Physical Damage", "+150 to Accuracy Rating"]], 2, idx, True)
+check(shown(q) == [("explicit.stat_1509134228", 235), ("explicit.stat_691932474", 150)] and len(used) == 2 and not skipped, ("a finished item with both", shown(q), used))
+import poe2_market as MK
+class Market:                                                         # nobody sells one as good: then one stat may be missing, then two
+    def __init__(self): self.asked = []
+    def prices(self, q, league, n=10): self.asked.append(q["query"]["stats"]); return 0, []
+site_ = Market(); est = MK.estimate_rare(ROBE, idx, site_, "x", None)
+check(est["of"] == 3 and [g[0].get("value") for g in site_.asked] == [None, {"min": 2}, {"min": 1}] and all(len({f["id"] for f in g[0]["filters"]}) == len(g[0]["filters"]) == 3 for g in site_.asked), ("its three stats, each asked for once", est["of"], site_.asked))
 # any two of three, one of them a stat the site has twice with the same words: either of the two will do. A mace's own crit is the second one (every recorded mace has it)
 made = TR.finished_query("One Hand Maces", "Some Base", 82, [["30% increased Critical Hit Chance"], ["+100 to Accuracy Rating"], ["+80 to maximum Life"]], 2, idx, True)[0]["query"]["stats"]
 check(len(made) == 1 and made[0]["type"] == "count" and made[0]["value"] == {"min": 2} and sorted(f["id"] for f in made[0]["filters"]) == sorted(["explicit.stat_587431675", "explicit.stat_2375316951", "explicit.stat_691932474", "explicit.stat_3299347043"]), made)

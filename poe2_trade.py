@@ -123,9 +123,9 @@ def line_value(line):
 
 
 def build_query(text, index, pct=90, category_weapon=False):
-    """(query dict, used lines, skipped lines) for the copied item text. Each explicit mod becomes an "and"
-    filter with min = pct% of the rolled value (rounded down; for negative values no minimum). category_weapon:
-    it's a weapon, also when its kind isn't in WEAPON_CLASSES yet."""
+    """(query dict, used lines, skipped lines) for the copied item text. Each stat becomes an "and" filter with
+    min = pct% of what the item's mods give of it together (rounded down; nothing or less: no minimum). used: one line
+    for each stat. category_weapon: it's a weapon, also when its kind isn't in WEAPON_CLASSES yet."""
     info = AX.parse_item(text)
     local = own_lines(info.get("item_class")) or ("weapon" if category_weapon else "")
     filters, either, used, skipped = [], [], [], []
@@ -153,28 +153,22 @@ def build_query(text, index, pct=90, category_weapon=False):
             s = re.sub(r"\s*\(enchant\)\s*$", "", s, flags=re.I)
             if s not in have:
                 lines.append((s, "enchant"))
+    asked = {}                                    # a stat on two mods is one line there, with the sum; a fractured or desecrated one has its own (771 real listings, 25 Dec 2026)
     for line, kind in lines:
-        if "(fractured)" in line.lower():
-            kind = "fractured"
-        ids = index.find_all(line, kind, local)
-        if not ids:
+        ids = tuple(index.find_all(line, "fractured" if "(fractured)" in line.lower() else kind, local))
+        if ids:
+            asked.setdefault(ids, []).append(line)
+        else:
             skipped.append(line)
-            continue
-        v = line_value(line)
-        value = None
-        if v is not None and v > 0:
-            value = {"min": int(v * pct / 100) if v >= 1 else round(v * pct / 100, 2)}
-        group = []
-        for sid in ids:
-            f = {"id": sid, "disabled": False}
-            if value:
-                f["value"] = dict(value)
-            group.append(f)
+    for ids, same in asked.items():
+        v = sum(line_value(l) or 0 for l in same)
+        least = int(v * pct / 100) if v >= 1 else round(v * pct / 100, 2)
+        group = [{"id": sid, "disabled": False, **({"value": {"min": least}} if v > 0 else {})} for sid in ids]
         if len(group) == 1:
-            filters.append(group[0])
+            filters += group
         else:                                     # same text, several ids: any one of them (trade "count" group)
             either.append({"type": "count", "value": {"min": 1}, "filters": group})
-        used.append(line)
+        used.append(same[0])
     q = {"query": {"status": {"option": "online"}, "stats": [{"type": "and", "filters": filters}] + either},
          "sort": {"price": "asc"}}
     base = _base_type(info, text)
