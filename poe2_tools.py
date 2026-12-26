@@ -186,8 +186,13 @@ class MapMods:
                 groups.append("|".join(self.snippet(k) for k in want))
         for k, v in (minimums or {}).items():
             if v and v > 0:
-                groups.append(HEADER_SNIPPET[k] + r": \+" + num_ge(v) + "%")
+                groups.append(self.total(k, v))
         return join_groups(groups)
+
+    @staticmethod
+    def total(key, least):
+        """The text for a total at the top of a waystone: "item rarity: \\+(45|...)%"."""
+        return HEADER_SNIPPET[key] + r": \+" + num_ge(least) + "%"
 
     def read(self, text):
         """Which mod types a copied waystone has, its header totals and whether it is corrupted."""

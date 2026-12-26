@@ -145,26 +145,32 @@ def missing_wants(goal, mods):
     return [w for (have, need), (_n, ws) in zip(goal.progress(mods), goal.groups) if have < need for w in ws if w not in got]
 
 
-def light_text(names, pool, wants):
+def light_text(names, pool, wants, around=None):
     """(stash search text, [stats it can't look for], [other stats that light it up, too]): an item in the stash lights up as soon as
     it has one of the wanted stats. It looks for the mods' own names in the { Prefix Modifier "Virile" (Tier: 1) } lines, which the
     game searches, too: so the base's own stats, lower tiers and mixed mods don't count. A name can belong to two stats ("Fecund" on
     belts: life and flask charges). One that many share (Ulaman's) says nothing. names: {mod id: (name, text, ...)}. Tried in the
-    game, 23 Dec 2026: the light goes on and off with each roll, also in the crafting slot of the Currency tab."""
-    low = lambda i: ((names.get(i) or ("",))[0] or "").lower()
+    game, 23 Dec 2026: the light goes on and off with each roll, also in the crafting slot of the Currency tab. around: in another language what
+    stands before and behind the name in that line, and names has them as the game writes them there, "Gesunder|Gesunde" where the item's gender
+    decides (poe2_search.Native.light_text)."""
+    before, after = around or ("r .", r". \(")
+    said = lambda i: [n if around else n.lower() for n in ((names.get(i) or ("",))[0] or "").split("|")]
+    word = lambda n: re.escape(n).replace("\\ ", " ").replace("\\-", "-" if around else "\\-")
+    text = lambda words: f'"{before}({"|".join(words)}){after}"'
     all_mods = [m for side in ("prefix", "suffix") for m in list(pool.base.get(side, [])) + list(pool.des.get(side, []))]
     wanted = {i for w in wants for i in w.ids}
     found, left, also = [], [], []
     for w in wants:
-        mine = list(dict.fromkeys(low(i) for i in sorted(w.ids)))
-        others = {m[0]: m[1] for m in all_mods if m[1] not in wanted and low(m[1]) in mine}
-        words = [n for n in (re.escape(n).replace("\\ ", " ") for n in mine) if n not in found]
-        if not all(mine) or len(others) > 2 or len('"r .(' + "|".join(found + words) + r'). \("') > BOX:
+        mine = list(dict.fromkeys(n for i in sorted(w.ids) for n in said(i)))
+        small = {n.lower() for n in mine}
+        others = {m[0]: m[1] for m in all_mods if m[1] not in wanted and any(n.lower() in small for n in said(m[1]))}
+        words = [n for n in map(word, mine) if n not in found]
+        if not all(mine) or len(others) > 2 or len(text(found + words)) > BOX:
             left.append(plain_stat(w.label))
             continue
         found += words
         also += [plain_stat(re.sub(r"\(?\d[\d.]*(?:-\d[\d.]*)?\)?", "#", names[i][1])) for i in others.values()]
-    return ('"r .(' + "|".join(found) + r'). \("' if found else ""), left, list(dict.fromkeys(also))
+    return text(found) if found else "", left, list(dict.fromkeys(also))
 
 
 # ---------------------------------------------------------------------------------------------------------------

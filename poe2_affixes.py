@@ -798,6 +798,12 @@ class ModPool:
         return [([re.sub(r"\[(?:[^\]|]*\|)?([^\]]*)\]", r"\1", l) for l in text.split("\n")], tags)
                 for text, tags in zip(texts, stats.get("imt") or [""] * len(texts))]
 
+    def own_mods(self, cls):
+        """The implicit mods that the bases of an item type have: {"+(20-30)% to Cold Resistance"}, one of two lines with " / " between them. Of several
+        bases with one name only one's."""
+        return {" / ".join(re.sub(r"\[(?:[^\]|]*\|)?([^\]]*)\]", r"\1", l).strip() for l in text.split("\n"))
+                for base in self.data.get(cls, {}) for text in (self._stats().get(base) or {}).get("imp") or []}
+
     def variants(self, cls):
         """Base names of an item type, grouped (armour type etc.), best bases first in each group."""
         return list(self.data.get(cls, {}))
