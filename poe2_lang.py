@@ -54,6 +54,16 @@ def _tidy(s):
     return _spaces(s).replace("+#", "#").casefold()
 
 
+def _in_order(numbers, here, there):
+    """The numbers of a line in the order the other language has them ("#초 동안 #%": Korean says the seconds first). here, there: both lines, with a # for
+    each number. Percentages stay percentages."""
+    a, b = ([bool(re.match(r"\s?%", s[m.end():])) for m in re.finditer("#", s)] for s in (here, there))
+    if a == b or sorted(a) != sorted(b):
+        return numbers
+    left = {kind: iter([n for n, k in zip(numbers, a) if k == kind]) for kind in (True, False)}
+    return [next(left[kind]) for kind in b]
+
+
 class Words:
     """One language. learned: item types and bases the player named himself, for those that aren't in the lists."""
 
@@ -96,7 +106,7 @@ class Words:
                     eng = (self.weapon.get(k) if cls in WEAPONS else None) or self.stats.get(k)
                     if eng is None or eng.count("#") != len(pick):
                         continue
-                    parts = eng.split("#")
+                    pick, parts = _in_order(pick, k, eng), eng.split("#")
                     got = parts[0]
                     for i, rest in zip(pick, parts[1:]):
                         num = re.sub(r"(?<=\d),(?=\d)", ".", nums[i].group(0))[i in minus:]
