@@ -102,7 +102,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
     (late copies, identical roll, hit on the last orb, stuck clipboard; fails on the 0.8.1 code).
   - Price check (Item check tab): `poe2_trade.py` downloads the trade site's stat list (api/trade2/data/stats,
     cached a week as `trade_stats.json` in the data folder), matches each mod line (local stats for weapons/
-    armour), and opens trade2/search/poe2/<league>?q=<query> (base type for rares, each stat >= `trade_pct`%).
+    armour), and opens trade2/search/poe2/<league>?q=<query> (with the item's base, `_base_type`; each stat >= `trade_pct`%).
     Checked live 2026-12-14 against the real list (api/trade2/data/stats, leagues "Conquerors of Wraeclast",
     "HC ...", Standard, Hardcore): texts have no "+" sign (matching ignores a leading sign); only some local stats
     say "(Local)"; some texts appear twice with no mark (local/global "#% increased Critical Hit Chance" =
@@ -177,7 +177,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   - Check market (Craft planner): `TR.TradeClient` (api/trade2 search + fetch, User-Agent
     "PoE2Roller/<ver> (+github)", min gap 1.5 s, follows X-Rate-Limit-Ip/-State, 429 -> `RateLimited`),
     `TR.base_query` (normal base, ilvl min), `TR.finished_query` (made-up rare with each target at its lowest
-    accepted tier's lowest roll via `tier_line`; need < stats -> one count group), `TR.to_chaos` (chaos /
+    accepted tier's lowest roll via `tier_line`; need < stats -> `any_of`, see "What the trade site compares"), `TR.to_chaos` (chaos /
     divine via chaos_per_div / exalted via ex_per_chaos / other orbs via orb_prices), `price_summary` (average of
     the 5 cheapest). Fills Base price and Sells for and simulates again. Request formats checked live in the
     browser pane 2026-12-16 (search 5/10 s, fetch 12/4 s limits); whether Python's own requests pass the
@@ -380,6 +380,26 @@ More than 30 requests in 10 minutes, searches and fetches together, counted per 
   shopping card and the live helper's luck card take it from there, never from the box: the box could still show the last base's price. A step with something unpriced: "at least".
 - Net worth: nothing priced is "unknown" and isn't saved as a snapshot; uniques from one or two sellers are "rough"; another league: the uniques' prices are forgotten.
 - The scanner's "best three" need up to 27 questions: the last one waits (`patient()`), it isn't refused.
+
+### What the trade site compares, and how the app asks (25 Dec 2026)
+- One number for each stat of an item: the sum of its mods. 33% and 81% increased Energy Shield are one line there with 114%. A fractured, desecrated or crafted mod is a line of its own, with an id of its own
+  kind (771 saved real listings). Written as the game copies them, 752 of those find themselves with the app's search at 100, 90, 85 and 50%, by the number that is shown.
+- The game rounds what it counts per minute: flask charges of 0.37 are 22 a minute, 0.3667 (their tiers are exactly 18-21, 22-25, 26-29 and 30-33 a minute). `_total` counts half of the last digit less, so no
+  search asks for more than the item has. For whole numbers "90%" rounds down, so +3 to Level of all Melee Skills asks for +2 (84 of the 771 have such a line): an open question for the owner.
+- "Any 2 of these 3 stats" (Check market, `any_of`): as good is an item whose numbers reach what some two of them give together. One count group can't say it when stats share a line or have two: 155% increased
+  Physical Damage counted for itself and for the mod with 65% and accuracy, and the finished item looked cheaper than it is. Now several groups that all have to hold: each lets every way to have enough through,
+  and together they stop every item that just misses them all. Of the one-line stats a group has all, or all but k (then once for each choice); with all or none, two kinds of one stat together couldn't be
+  asked for in 1 of 60 random choices.
+- That gets large when many stats share lines. From `MOST` (20 groups and filters) on it gives up ways, and the page says how many: a good item can be missed, a worse one is never found. It has all ways in about
+  95% of random choices of 3 or 4 stats that like to share lines, 62% with 5 or 6, 40% with more; for 3 to 6 stats what it keeps is within 1% of the best possible (compared with an exact solver). Knowing
+  which stats fit on one item together would bring 1 to 2% more: left out. The whole call takes 0.09 s at worst (65,000 random choices; it was 2.6 s in a first version).
+- The first refusal ("too complex") sets the limit to `SMALLER` until the app is closed, and the next click asks the simpler question. No question is asked by itself.
+- A stat the site doesn't have never makes the question easier: `finished_query` gives no query then, and the price is unknown. 89 of the 1,344 stats a player can choose have no line in the site's list; 47 of them
+  are there in other words (`StatIndex.other_words`: "35% reduced Attribute Requirements" in 27 item types, "Loads 2 additional bolts"). Keep it on the Upgrades page uses those, Check market and the price check don't.
+- A magic item's base (`_base_type`): copied with details it's what is left of the name without its mods' names, else the longest known base in it. The sentence above the name of an item his character can't use
+  took the base away from rares, too.
+- Not known, a few searches on the owner's PC would tell: where the limit without a login lies (9 filters in two groups beside 8 of its other ones is the largest with an answer), whether one group may have the same
+  stat twice (Exiled Exchange 2 does that for Mageblood, with 1, 2 and 3 as minimum; these searches would be a quarter smaller), and whether the site compares the shown number or the exact one.
 
 ### Roll weight calibration, second pass (2026-12-20)
 12 more stats measured (4 paced rounds, 52 searches, no limit hit). Method changed: compare each top tier with the next
