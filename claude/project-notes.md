@@ -409,6 +409,9 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   player copied); "Read my item" button = one read per click.
 - Removed: Profit finder, Craft queue, Stash tools (+ poe2_automation.py), Quick sell, the two-command Thanks & kick (Thanks
   is one whisper). Their DEFAULTS keys stay so saved settings are untouched. Loot filter card moved to the Craft planner.
+- Loot filter (`poe2_filter`, 25 Dec 2026, from PoE1 e52c404 and 1090acf): Windows is asked where Documents is (`DK.documents`: another drive, OneDrive, a
+  name in another language), like the key check and the Upgrades page do. The player's filter goes into the copy byte for byte; only UTF-16 becomes UTF-8. A
+  file of the copy's name that the app didn't make is never written over (both editions). Tests: tests/smoke_filter.py.
 - Safe hides Net worth (needs the Stash scanner) and Custom route (SAFE_HIDDEN). Craft odds window aims at the Craft
   planner's stats (App.odds_targets) when Chaos spam stats are for another item type.
 - What can still roll (Item check, OV.still_roll): open slots, each add-currency with hit chance toward the planner's stats

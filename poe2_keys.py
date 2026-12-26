@@ -41,15 +41,8 @@ def copy_taken():
 
 
 def folders():
-    """Where the game keeps its settings: "Documents" can be on another drive or in OneDrive."""
-    found = []
-    try:
-        buf = ctypes.create_unicode_buffer(260)
-        if not ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) and buf.value:
-            found.append(os.path.join(buf.value, "My Games", "Path of Exile 2"))
-    except Exception:                                 # not on Windows
-        pass
-    return found + [f for f in FL.FOLDERS if f not in found]
+    """Where the game keeps its settings: next to its filters."""
+    return FL.folders()
 
 
 def settings_file():

@@ -6698,6 +6698,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if (r, c) in pick]
 
     # ---------- Loot filter: highlight the bases you craft on ----------
+    def _fl_tip(self):
+        home = FL.filter_folder()
+        return ((f"Filters in {home}." if home else "The game's folder wasn't found: Documents, My Games, Path of Exile 2. The game makes it when you start it.")
+                + " Yours is never changed: the copy is '<name> + RollsOfExile'. Pick it in the game: Options > Game > Item Filter.")
+
     def _fl_write(self):
         """The Craft planner's base and the Custom route's base, at the lower of their item levels."""
         bases, levels = set(), []
@@ -11059,8 +11064,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.fl_box = ttk.Combobox(fr, textvariable=self.fl_var, values=FL.list_filters(), state="readonly", width=30)
         self.fl_box.pack(side="left")
         self.fl_box.bind("<Button-1>", lambda e: self.fl_box.config(values=FL.list_filters()))
-        Tooltip(self.fl_box, f"Filters in {FL.filter_folder()}. Yours is never changed: the copy is "
-                             "'<name> + RollsOfExile'. Pick it in the game: Options > Game > Item Filter.")
+        Tooltip(self.fl_box, self._fl_tip)
         tipped(fr, ttk.Button, "Writes the copy now (again after you change the base).", text="Write filter",
                style="Accent.TButton", command=self._fl_write).pack(side="left", padx=(10, 0))
         self.fl_note = ttk.Label(f3, text="", style="Muted.TLabel", wraplength=grown(720), justify="left")

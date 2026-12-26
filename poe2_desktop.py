@@ -123,6 +123,21 @@ def game_settings(platform=sys.platform, home=None):
     return []
 
 
+def documents():
+    """The player's Documents folder: where Windows says it is (it can be on another drive, in OneDrive, or have a name in another language), then the
+    usual places."""
+    found = []
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(260)
+        if not ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) and buf.value:
+            found.append(buf.value)
+    except Exception:                                 # not on Windows
+        pass
+    home = os.path.expanduser("~")
+    return found + [d for d in (os.path.join(home, "Documents"), os.path.join(home, "OneDrive", "Documents")) if d not in found]
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # the packed app
 # ---------------------------------------------------------------------------------------------------------------
