@@ -288,6 +288,10 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   (`_clipboard_item`: the player copies with Ctrl+Alt+C; owner chose "the app never presses a key at all"),
   Sales replies and My shop prices go on the clipboard (`_chat_copy`, `_shop_copy_price`), the planner hides
   its RUN IN GAME card, Settings hides clicking, calibration, craft log and run alerts.
+- `tools/check_build.py` stops a build when a part is missing in one of the four downloads (25 Dec 2026; the idea is PoE1's 52eb1f7): it follows the imports from
+  poe2_roller.py and the data files the code names, so nothing has to be listed any more, also in `make_release_zip.py`. It also refuses a file that the
+  updaters out there (0.21.0 to 0.23.0) wouldn't take, and the other edition's parts; `--start` starts the app from a zip. Why: the zip after 0.23.0 lacked
+  poe2_lang_mods.py, which only poe2_lang imports, and wouldn't have started; the old test only looked at what poe2_roller.py itself imports.
 - The loot filter in Safe (owner, 25 Dec 2026, as in PoE1 cebcd70): "Save filter..." asks where to save the copy and never suggests the game's folder;
   nothing goes there unless the player picks it. Full writes it there itself, as always. Why: GGG is against programs that touch the game's files, and it
   isn't clear whether a loot filter counts. "Is it safe?", the readmes and the note in Settings say so.

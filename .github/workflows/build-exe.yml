@@ -90,14 +90,16 @@ jobs:
             --exclude-module pyscreeze --exclude-module mouseinfo --exclude-module pygetwindow \
             --add-data "data;data" \
             poe2_roller.py
-          pyi-archive_viewer --list --recursive dist/RollsOfExile-Safe.exe > safe_contents.txt 2>&1 || true
-          if grep -q poe2_tools safe_contents.txt; then
-            if grep -qi pyautogui safe_contents.txt; then echo "pyautogui got into the Safe exe"; exit 1; fi
-            echo "Checked: no pyautogui in the Safe exe."
-          else
-            echo "::warning::Couldn't list the Safe exe's contents to check for pyautogui."
-          fi
           git checkout -- poe2_edition.py
+      - name: Every part is in all four downloads, nothing that clicks is in the Safe ones, and the app starts from both zips
+        if: steps.ver.outputs.new == 'true'
+        shell: bash
+        run: >
+          python tools/check_build.py --start
+          dist/RollsOfExile.exe
+          dist/RollsOfExile-Safe.exe
+          dist/RollsOfExile-${{ steps.ver.outputs.v }}.zip
+          dist/RollsOfExile-Safe-${{ steps.ver.outputs.v }}.zip
       - name: Try both exes (they start and stay up, and the damage check gives Path of Building's numbers)
         if: steps.ver.outputs.new == 'true'
         shell: pwsh

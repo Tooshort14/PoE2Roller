@@ -46,6 +46,9 @@ set SAFE_ERR=%errorlevel%
 move /y poe2_edition.full poe2_edition.py >nul
 if not "%SAFE_ERR%"=="0" goto :fail
 
+rem PyInstaller only warns when it leaves a part out: this looks into both files.
+python tools\check_build.py dist\RollsOfExile.exe dist\RollsOfExile-Safe.exe || goto :fail
+
 echo.
 echo ============================================================
 echo  Finished. Two files, send either one:

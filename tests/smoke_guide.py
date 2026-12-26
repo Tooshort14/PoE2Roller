@@ -779,12 +779,6 @@ check(a.vars["g_base_price"].get() == "2", ("white base price filled in", a.vars
 check(a.vars["g_base_auto"].get() == "2", "remembered as looked up (refreshed next time, kept after a restart)")
 check(a.g_routes and a.g_routes.get("part") and "Buying a magic base" in a.g_status.kw.get("text", ""),
       a.g_status.kw.get("text"))
-# the release zip carries every module the app imports (a missing one breaks the script edition)
-import re as _re
-_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "poe2_roller.py"), encoding="utf-8").read()
-_mods = set(_re.findall(r"^\s*import (poe2_\w+)", _src, _re.M))
-_zip = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "make_release_zip.py"), encoding="utf-8").read()
-check(all(f'"{m}.py"' in _zip for m in _mods), sorted(m for m in _mods if f'"{m}.py"' not in _zip))
 # the work cap holds even before 30 runs (a 6-stat goal used to hang "Trying essence plans" for many minutes)
 import time as _time
 _ap = AX.ModPool(); _vb = next(b_ for b_ in _ap.data["Body Armours"] if "Vile Robe" in b_)
