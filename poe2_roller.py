@@ -8418,10 +8418,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 "all_omens": bool(self.vars["g_all_omens"].get())}
 
     def _ap_query(self, job, lines, rarity=None, sort="asc"):
-        """A trade query for the job's base with these stat lines (each its lowest accepted roll)."""
+        """(trade query, []) for the job's base with these stat lines (each its lowest accepted roll), or (None, the lines the site can't search for): what one without them costs says nothing."""
         index = job["index"]
         q, _used, skipped = TR.finished_query(job["cls"], job["base"], job["ilvl"], [[l] for l in lines], len(lines),
                                               index, job["local"])
+        if skipped:
+            return None, skipped
         if rarity:
             q["query"]["filters"]["type_filters"]["filters"]["rarity"] = {"option": rarity}
         q["sort"] = {"price": sort}
@@ -8462,8 +8464,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             keep_lines = [PC.tier_lines(f, t, job["ilvl"], names, "low")[0] for f, t in job["keep"]]
             client.book(9 if sum(job["room"].values()) > 0 else 2)       # room for all of it: half an appraisal can say the opposite of a whole one
             if sum(job["room"].values()) <= 0:   # no open slot: nothing to add, only a price as it is
-                q2, _sk = self._ap_query(job, keep_lines, rarity=job["rarity"] if job["rarity"] in ("magic", "rare")
-                                         else None)
+                q2, skipped = self._ap_query(job, keep_lines, rarity=job["rarity"] if job["rarity"] in ("magic", "rare")
+                                             else None)
+                if skipped:
+                    raise ValueError("the trade site can't search for " + skipped[0])
                 _t2, rows2 = client.listings(q2, lg)
                 out["as_is"], out["as_is_why"] = TR.seller_summary([(to_div(p), who) for p, who in rows2]), "no price that can be read" if rows2 else "nobody sells one like it"
                 out["as_is_url"] = TR.search_url(q2, lg)
@@ -12203,8 +12207,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         r["Category"] == "Weapons" for f in self.affixes.classes.get(cls, {}).values()
                         for r in f.tiers.get("T1", [])[:1])
                     index = TR.StatIndex(TR.load_stats(os.path.join(DATA_DIR, "trade_stats.json")))
-                    q, used, _sk = TR.finished_query(cls, base, ilvl, [TR.tier_line(text)], 1, index, local)
-                    if used:
+                    q, _used, skipped = TR.finished_query(cls, base, ilvl, [TR.tier_line(text)], 1, index, local)
+                    if skipped:                      # one without that line is another one, and cheaper
+                        note = (note + " " if note else "") + f"The trade site can't search for {skipped[0]}, so magic bases that have it weren't priced."
+                    else:
                         q["query"]["filters"]["type_filters"]["filters"]["rarity"] = {"option": "magic"}
                         # the rest of the stats still need the item level for their tiers
                         q["query"]["filters"]["misc_filters"] = {"filters": {"ilvl": {"min": low or ilvl}}}
@@ -13668,7 +13674,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 fq, used, skipped = TR.finished_query(cls, base, ilvl, groups, need, index, local)
                 client = TR.TradeClient(APP_VERSION)
                 base_total, base_p = client.prices(TR.base_query(base, ilvl), lg)
-                fin_total, fin_p = client.prices(fq, lg)
+                fin_total, fin_p = client.prices(fq, lg) if fq else (None, [])           # None: the site can't search for it, so its price is unknown
                 conv = lambda ps: [TR.to_chaos(p, cpd, epc, orb_prices) for p in ps]
                 fixed = TR.looks_price_fixed(fin_p)
                 self.after(0, lambda: self._pl_market_show(lg, base, base_total, TR.price_summary(conv(base_p)),
@@ -13676,6 +13682,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                                            fixed=fixed))
             except TR.RateLimited as e:
                 self.after(0, lambda e=e: self.pl_market_lbl.config(text=f"Trade site busy: {e}.", fg="#e0a050"))
+            except TR.TooComplex:                    # nobody knows how much it takes from somebody who isn't logged in
+                again, TR.MOST = TR.MOST > TR.SMALLER, min(TR.MOST, TR.SMALLER)
+                self.after(0, lambda: self.pl_market_lbl.config(text="The trade site finds this search too complex. " + (
+                    "Click Check market again: the next one is simpler and says what it leaves out." if again else "Choose fewer stats."), fg="#e0a050"))
             except Exception as e:
                 msg = f"{type(e).__name__}: {e}"
                 self.after(0, lambda: self.pl_market_lbl.config(
@@ -13693,7 +13703,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 return f"no price that can be read, {total} listed" if total else "nobody sells it"
             return (f"{num(s['low'])} Chaos (cheapest {num(s['min'])}; only {self._sellers(s['n'])}: rough, not a market price yet)" if few(s) else
                     f"{num(s['low'])} Chaos (cheapest {num(s['min'])}, {self._sellers(s['n'])})") + f", {total} listed"
-        parts = [f"Market ({league}): plain {base}: {fmt(base_s, base_total)}.", f"Finished item: {fmt(fin_s, fin_total)}."]
+        parts = [f"Market ({league}): plain {base}: {fmt(base_s, base_total)}.", "Finished item: "
+                 + (f"{fmt(fin_s, fin_total)}." if fin_total is not None else "unknown, the trade site can't search for enough of your stats.")]
         if fixed:
             parts.append("⚠ The cheapest finished items look price-fixed (odd currencies): check the trade site.")
         if skipped:
@@ -13711,6 +13722,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             else:
                 self.vars["pl_sell_price"].set(f"{fin_s['low']:g}")
                 filled.append("Sells for")
+        elif fin_total is None:
+            self.vars["pl_sell_price"].set("")
+            parts.append("Sells for is cleared: type a price if you know one.")
         elif not fin_total:
             parts.append("You'd set the price.")
         if filled:
@@ -13725,7 +13739,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             parts.append("Base price is not filled in: too few sellers."
                          + (f" It still says {old_b} from before: change it if that's not right." if old_b else
                             " Type a price if you trust it."))
-        self.pl_market_lbl.config(text="  ".join(parts), fg=ORANGE if (held or fixed) else TEXT)
+        self.pl_market_lbl.config(text="  ".join(parts), fg=ORANGE if held or fixed or fin_total is None else TEXT)
         self._save_config(quiet=True)
         self.pl_simulate()
 

@@ -77,6 +77,43 @@ a.vars["pl_base_price"].set("7"); a.vars["pl_sell_price"].set("500")
 a._pl_market_show("L", "Vile Robe", 30, {"low": 5.0, "min": 4.0, "n": 1}, 12, {"low": 80.0, "min": 80.0, "n": 1}, [])
 txt = a.pl_market_lbl.config.call_args_list[-1][1]["text"]
 check(a.vars["pl_sell_price"].get() == "" and a.vars["pl_base_price"].get() == "7" and "7 from before" in txt, txt)
+# Check market from the click to the text, with the trade site replaced: any 2 of 3 stats that share a line, all of them, and a stat the site can't search for. Then nobody can say what the finished
+# item costs: it used to look for one without that stat, and filled in its price ("Sells for")
+import poe2_trade as TR
+class Now:                                                             # a thread that runs at once
+    def __init__(self, target, daemon=None): self.start = target
+class Shop:
+    asked, answers = [], {}
+    def __init__(self, *x, **k): pass
+    def prices(self, q, league, n=10):
+        plain = q["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"] == "normal"; self.asked.append("base" if plain else q)
+        if not plain and self.answers.get("no"): raise self.answers["no"]
+        return 40, [{"amount": 5 if plain else 50, "currency": "chaos"}] * 9
+before = m.threading.Thread, m.TR.TradeClient, m.TR.load_stats, a.after, a.pl_simulate, a.targets, TR.MOST
+known = ["#% increased Energy Shield", "# to maximum Energy Shield (Local)", "# to maximum Life", "# to Spirit"]
+m.threading.Thread, m.TR.TradeClient, a.after, a.pl_simulate = Now, Shop, lambda ms, f=None, *x: f(*x) if f else None, lambda: None
+m.TR.load_stats = lambda path, fetch=True: {"entries": [{"id": f"explicit.{i}", "text": t, "type": "explicit"} for i, t in enumerate(known)]}
+a.vars["league_manual"].set(True); a.vars["item_class"].set("Body Armours"); a.vars["est_variant"].set("Vile Robe"); a.vars["chaos_per_div"].set("25"); a.vars["ex_per_chaos"].set("6")
+def market(need, *families, sell="500"):
+    a.targets = [AX.Target(next(f for (_side, name), f in a.affixes.classes["Body Armours"].items() if name == w), ("T1", "T2")) for w in families]
+    Shop.asked.clear(); a.vars["need"].set(need); a.vars["pl_sell_price"].set(sell); a._pl_market(); return list(Shop.asked), a.pl_market_lbl.config.call_args_list[-1][1]["text"], a.vars["pl_sell_price"].get()
+PURE, HYBRID, FLAT_ = "LocalEnergyShieldPercent", "LocalIncreasedEnergyShieldAndLife", "LocalEnergyShield"
+asked, txt, sell = market(2, PURE, HYBRID, FLAT_)
+check(len(asked) == 2 and asked[0] == "base" and len(asked[1]["query"]["stats"]) > 1 and all(g["type"] == "count" for g in asked[1]["query"]["stats"]) and sell == "50" and "Not searchable" not in txt, (asked, txt, sell))
+asked, txt, sell = market(3, PURE, HYBRID, FLAT_)
+check(len(asked) == 2 and [g["type"] for g in asked[1]["query"]["stats"]] == ["and"] and len(asked[1]["query"]["stats"][0]["filters"]) == 3 and sell == "50", (asked, txt, sell))
+known[1] = "# to something else"                                      # the site has no flat energy shield now
+asked, txt, sell = market(3, PURE, HYBRID, FLAT_)
+check(asked == ["base"] and sell == "" and "Finished item: unknown" in txt and "maximum Energy Shield" in txt and "nobody sells" not in txt and "set the price" not in txt and "Base price" in txt, ("one of three isn't known there", asked, txt, sell))
+check(a.pl_market_lbl.config.call_args_list[-1][1]["fg"] == m.ORANGE, "and it doesn't look like a good answer")
+asked, txt, sell = market(2, PURE, HYBRID, FLAT_)
+check(len(asked) == 2 and sell == "50" and "Not searchable: +" in txt and "Finished item: 50" in txt, ("two of them are: those two, and what it left out", asked, txt, sell))
+known[1] = "# to maximum Energy Shield (Local)"
+# too large for somebody without a login: said, and the next click asks a smaller question
+Shop.answers["no"] = TR.TooComplex("Query is too complex."); most = TR.MOST
+asked, txt, sell = market(2, PURE, HYBRID, FLAT_); check("too complex" in txt and "again" in txt and TR.MOST == TR.SMALLER < most, (txt, TR.MOST))
+asked, txt, sell = market(2, PURE, HYBRID, FLAT_); check("too complex" in txt and "fewer stats" in txt and "again" not in txt and TR.MOST == TR.SMALLER, (txt, TR.MOST))
+Shop.answers.clear(); m.threading.Thread, m.TR.TradeClient, m.TR.load_stats, a.after, a.pl_simulate, a.targets, TR.MOST = before
 # 3 sellers, every stat matching: rough because of few sellers, not "several stats differ"
 t, h, c, l = a._mk_lines({"kind": "rare", "need": 3, "of": 3, "total": 3, "confidence": "rough",
                            "summary": {"min": 25, "low": 30, "median": 30, "n": 3}})

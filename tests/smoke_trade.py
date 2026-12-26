@@ -1,6 +1,6 @@
 # Price check: trade stat matching and the search link (offline: a sample of the trade site's stat list).
 # Run: python tests/smoke_trade.py
-import json, os, sys, tempfile, urllib.parse
+import itertools, json, os, random, re, sys, tempfile, time, urllib.parse
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import poe2_trade as TR
 
@@ -105,12 +105,59 @@ check(est["of"] == 3 and [g[0].get("value") for g in site_.asked] == [None, {"mi
 # any two of three, one of them a stat the site has twice with the same words: either of the two will do. A mace's own crit is the second one (every recorded mace has it)
 made = TR.finished_query("One Hand Maces", "Some Base", 82, [["30% increased Critical Hit Chance"], ["+100 to Accuracy Rating"], ["+80 to maximum Life"]], 2, idx, True)[0]["query"]["stats"]
 check(len(made) == 1 and made[0]["type"] == "count" and made[0]["value"] == {"min": 2} and sorted(f["id"] for f in made[0]["filters"]) == sorted(["explicit.stat_587431675", "explicit.stat_2375316951", "explicit.stat_691932474", "explicit.stat_3299347043"]), made)
-# a mod with two lines is one of the three, not two: that mod alone met "any 2 of 3", and the finished item looked cheaper than it is (found 25 Dec 2026)
+# any two of three when two of them share a line, or one has two lines: what the site has is one number for a line, the sum of all mods. An item is as good when its numbers reach what some two
+# of the three give together. Until 25 Dec 2026 only the first line of a two-line stat was asked for: one mod counted as two of three, and the finished item looked cheaper than it is
+def found(q, item):                                                    # what the site says about an item ({id: number}): every group and every filter by itself, no stat twice in a group
+    for g in q["query"]["stats"]: assert len({f["id"] for f in g["filters"]}) == len(g["filters"]), ("twice in one group", g)
+    hits = lambda g: sum(f["id"] in item and item[f["id"]] >= f.get("value", {}).get("min", item[f["id"]]) for f in g["filters"])
+    return all(hits(g) >= (g["value"]["min"] if g["type"] == "count" else len(g["filters"])) for g in q["query"]["stats"])
+PHYS, LIFE, ES_, FIRE = (f"explicit.stat_{n}" for n in (1509134228, 3299347043, 4015621042, 3372524247))
+three = [["155% increased Physical Damage"], ["65% increased Physical Damage", "+150 to Accuracy Rating"], ["+451 to Accuracy Rating"]]
+q, used, skip = TR.finished_query("Bows", "Some Base", 82, three, 2, idx, True)
+for item, good, what in (({PHYS: 179}, 0, "the first mod alone, however well it rolled"), ({PHYS: 74, ACC[1]: 174}, 0, "the two-line mod alone"), ({PHYS: 179, ACC[1]: 450}, 0, "the first and some accuracy"), ({PHYS: 900}, 0, "a lot of one line"),
+                         ({PHYS: 220, ACC[1]: 150}, 1, "the first and the second"), ({PHYS: 219, ACC[1]: 450}, 0, "one short"), ({PHYS: 155, ACC[1]: 451}, 1, "the first and the third"), ({PHYS: 154, ACC[1]: 600}, 0, "one short on both ways"), ({PHYS: 65, ACC[1]: 601}, 1, "the second and the third"), ({}, 0, "nothing")):
+    check(found(q, item) == bool(good), (what, item, q["query"]["stats"]))
+check(not skip and used == ["155% increased Physical Damage", "+150 to Accuracy Rating"], ("each line the site has, once", used, skip))
 two_ = [["33% increased Energy Shield", "+33 to maximum Life"], ["+40% to Fire Resistance"], ["+100 to Accuracy Rating"]]
-made, used, skip = TR.finished_query("Gloves", "Some Base", 82, two_, 2, idx, False); made = made["query"]["stats"]
-check(len(made) == 1 and made[0]["value"] == {"min": 2} and used == [g[0] for g in two_] and not skip and len(made[0]["filters"]) == len(idx.find_all(two_[0][0], "explicit", "armour")) + 2, (made, used, skip))
-made, used, skip = TR.finished_query("Gloves", "Some Base", 82, [["Nobody knows 5 of this", "+33 to maximum Life"]] + two_[1:], 2, idx, False); check(used[0] == "+33 to maximum Life" and not skip and len(made["query"]["stats"][0]["filters"]) == 3, ("the line the site knows", used, skip))
+q, used, skip = TR.finished_query("Gloves", "Some Base", 82, two_, 2, idx, False)
+for item, good, what in (({ES_: 90, FIRE: 45}, 0, "energy shield is on most of them without the two-line mod"), ({LIFE: 120, FIRE: 45}, 0, "and life"), ({ES_: 33, LIFE: 33, FIRE: 40}, 1, "both lines and one more"), ({FIRE: 40, ACC[0]: 100}, 1, "the other two"), ({ES_: 50, LIFE: 50}, 0, "one of three")):
+    check(found(q, item) == bool(good), (what, item, q["query"]["stats"]))
+check(len(used) == 4 and not skip, (used, skip))
+# a line the site doesn't have is said. A stat it doesn't have at all never makes the question easier: with fewer than needed there is none, and the price stays unknown. (Asked for all three, it left
+# the third one out: "Finished item: 5 Chaos" was the price of one with two of them)
+unknown = "Nobody knows 5 of this"
+q, used, skip = TR.finished_query("Gloves", "Some Base", 82, [[unknown, "+33 to maximum Life"]] + two_[1:], 2, idx, False); made = q["query"]["stats"]
+check("+33 to maximum Life" in used and skip == [unknown] and len(made) == 1 and made[0]["value"] == {"min": 2} and len(made[0]["filters"]) == 3, ("the line the site knows: one plain group", used, skip, made))
+for need in (1, 2):
+    q, used, skip = TR.finished_query("Gloves", "Some Base", 82, [[unknown]] + two_[1:], need, idx, False)
+    check(skip == [unknown] and found(q, {FIRE: 40, ACC[0]: 100}) and found(q, {FIRE: 400}) == (need == 1), ("the ones it knows, never fewer than needed", need, skip, q["query"]["stats"]))
+for need, picked in ((3, [[unknown]] + two_[1:]), (2, [[unknown], ["Nor 6 of that"], two_[1]]), (1, [[unknown]])):
+    q, used, skip = TR.finished_query("Gloves", "Some Base", 82, picked, need, idx, False); check(q is None and unknown in skip, ("too few that it knows: no question", need, q, skip))
 check(len(TR.finished_query("Gloves", "Some Base", 82, two_, 3, idx, False)[1]) == 4, "all of them: both lines, as before")
+# two kinds of increased energy shield and two more: any two of them. Those two together were the one way it couldn't ask for, however large the search: every group had all of the other stats or none
+pair = [["92% increased Energy Shield"], ["33% increased Energy Shield", "+33 to maximum Life"], ["+40% to Fire Resistance"], ["+100 to Accuracy Rating"]]
+q, used, skip = TR.finished_query("Gloves", "Some Base", 82, pair, 2, idx, False)
+for item, good, what in (({ES_: 125, LIFE: 33}, 1, "both kinds"), ({ES_: 124, LIFE: 120}, 0, "one short"), ({ES_: 125, LIFE: 32}, 0, "one short on the other line"), ({ES_: 124, FIRE: 40}, 1, "the first and one more"), ({ES_: 91, LIFE: 32, FIRE: 40}, 0, "one of them"),
+                         ({ES_: 33, LIFE: 33, ACC[0]: 100}, 1, "the second and one more"), ({FIRE: 45, ACC[0]: 100}, 1, "the other two"), ({FIRE: 45, ES_: 32, LIFE: 200}, 0, "one of the other two")):
+    check(found(q, item) == bool(good), (what, item, q["query"]["stats"]))
+check(not skip, skip)
+# how large it gets. Stats with a line of their own: the one group it always was. Too large for one search: it gives up a way and says so, and still finds nothing that isn't as good
+check(TR.any_of([{("a",): 5}, {("b",): 7}, {("c1", "c2"): 9}], 2) == [(2, [(("a",), 5), (("b",), 7), (("c1", "c2"), 9)])] and [(n, len(f)) for n, f in TR.any_of([{(str(i),): i} for i in range(10)], 4)] == [(4, 10)], "plain stats")
+check(len(TR.finished_query("Bows", "Some Base", 82, three, 2, idx, True)[0]["query"]["stats"]) == 3, "three stats that share two lines: three groups")
+five = three[:2] + [["Adds 21 to 36 Physical Damage"], ["47% increased Critical Hit Chance"], ["14% increased Attack Speed"]]
+q, used, skip = TR.finished_query("Bows", "Some Base", 82, five, 2, idx, True); size = lambda q: len(q["query"]["stats"]) + sum(len(g["filters"]) for g in q["query"]["stats"])
+check(skip == ["1 of the 10 ways to have 2 of these stats (too much for one search), so there may be a cheaper one"] and size(q) <= TR.MOST, (skip, size(q)))
+SPEED_, FLAT = "explicit.stat_210067635", "explicit.stat_1940865751"
+check([found(q, x) for x in ({PHYS: 155, FLAT: 28.5}, {PHYS: 65, ACC[1]: 150, SPEED_: 14}, {FLAT: 28.5, "explicit.stat_2375316951": 47}, {PHYS: 179, ACC[1]: 100}, {PHYS: 65, SPEED_: 14})] == [True, True, True, False, False], q["query"]["stats"])
+q, used, skip = TR.finished_query("Bows", "Some Base", 82, five, 2, idx, True, 10 ** 6); check(TR.MOST < size(q) < 30 and not skip and found(q, {PHYS: 220, ACC[1]: 150}) and not found(q, {PHYS: 179, ACC[1]: 100}), ("with room for it, all ten ways", size(q), skip))
+robe = [["92% increased Energy Shield"], ["33% increased Energy Shield", "+33 to maximum Life"], ["33% increased Energy Shield", "+21 to maximum Energy Shield"], ["+81 to maximum Energy Shield"], ["+200 to maximum Life"]]
+q, used, skip = TR.finished_query("Body Armours", "Some Base", 82, robe, 2, idx, True, 40); check(not skip and TR.MOST < size(q) <= 40, ("with more room it needn't give up any", size(q), skip))
+many = [{(x,): 10 + i} for i, x in enumerate("abcd")] + [{(x,): 3 + i, (y,): 4 + i} for i, (x, y) in enumerate(("ab", "bc", "cd", "ad", "ac", "bd"))]
+g = TR.any_of(many, 5); check(len(g) + sum(len(f) for _n, f in g) <= TR.MOST and any(TR.holds(g, TR._sums(some)) for some in itertools.combinations(many, 5)), ("ten stats that all share lines", g))
+half = [["Adds 21 to 36 Physical Damage"], ["+80 to maximum Life"], ["+40% to Fire Resistance"]]             # 28.5 on average, as the site compares it. Asked for as 28, the best roll of the tier below got in
+for need in (2, 3):
+    q = TR.finished_query("Bows", "Some Base", 82, half, need, idx, True)[0]; check([found(q, {"explicit.stat_1940865751": v, LIFE: 80, FIRE: 30 + 10 * (need == 3)}) for v in (28, 28.5)] == [False, True], (need, q["query"]["stats"]))
+check('"min": 80}' in json.dumps(q) and "80.0" not in json.dumps(q), "whole numbers stay whole")
 import poe2_affixes as AX
 KIND = {cls: next(r["Category"] for f in fams.values() for r in f.tiers.get("T1", [])[:1]) for cls, fams in AX.AffixData().classes.items()}
 import poe2_build as BD
@@ -271,4 +318,63 @@ def hours(phase, seed):
     return len(locked), len(sent)
 got = [hours(phase, seed) for seed, phase in enumerate(range(0, 600, 50))]; check(all(x[0] == 0 for x in got) and min(x[1] for x in got) > 200, ("never locked out", got))
 TR.WINDOW = 300; bad = [hours(phase, seed)[0] for seed, phase in enumerate(range(0, 600, 50))]; TR.WINDOW = 600; check(sum(x > 0 for x in bad) >= 10, ("with the numbers of the first version he would have been", bad))
+# "any N of M" by force. The truth comes from trying every way to have N of the stats: an item is as good when its numbers reach what they give together. First made-up stats with small numbers and
+# every item there can be: with room for it, it is found if and only if it is as good. In a search of the usual size or a smaller one it can be missed, but only when a way was given up
+def together(some): return {l: sum(x.get(l, 0) for x in some) for y in some for l in y}
+def as_good(ways, item): return any(all(l in item and (v <= 0 or item[l] >= v - 1e-9) for l, v in way.items()) for way in ways)
+rnd, seen = random.Random(4), dict.fromkeys(("sets", "gave up", "items", "good", "missed"), 0)
+for _i in range(300):
+    stats = [{l: rnd.randint(1, 2) for l in rnd.sample("abc", rnd.choice((1, 1, 2, 2, 3)))} for _s in range(rnd.randint(1, 4))] + [{x: rnd.randint(1, 3)} for x in "wxyz"[:rnd.choice((0, 1, 2, 3, 4))]]
+    if len(stats) < 2: continue
+    rnd.shuffle(stats); need = rnd.randint(1, len(stats) - 1); ways = [together(x) for x in itertools.combinations(stats, need)]; most = rnd.choice((TR.MOST, TR.MOST, 14, 6, 1))
+    any_size, usual = TR.any_of(stats, need, 10 ** 6), TR.any_of(stats, need, most); kept = sum(TR.holds(usual, way) for way in ways); whole = kept == len(ways); seen["sets"] += 1; seen["gave up"] += not whole
+    assert kept and (most < 14 or len(usual) + sum(len(filters) for _least, filters in usual) <= most), ("never no question at all, and never a larger one", stats, need, most, usual)
+    assert all(len({l for l, _v in filters}) == len(filters) for g in (any_size, usual) for _least, filters in g), ("a stat twice in one group", stats, need)
+    level = {l: [None] + sorted({way[l] - less for way in ways if l in way for less in (0, 1)}) for l in together(stats)}
+    all_ = [dict(zip(level, x)) for x in itertools.islice(itertools.product(*level.values()), 40000)]
+    for item in rnd.sample(all_, min(len(all_), 250)):
+        item = {l: v for l, v in item.items() if v is not None}; good, hit = as_good(ways, item), TR.holds(usual, item); seen["items"] += 1; seen["good"] += good; seen["missed"] += good and not hit
+        assert TR.holds(any_size, item) == good, (stats, need, item, "as good, but not found" if good else "found, but not as good", any_size)
+        assert good if hit else not (good and whole), (stats, need, most, item, "found, but not as good" if hit else "as good, but not found", usual)
+check(seen["sets"] > 250 and seen["items"] > 30000 and seen["good"] > 5000 and 0 < seen["gave up"] < seen["sets"] * .7 and seen["missed"] < seen["good"] / 2, seen)
+# then stats that can be picked together, from the game's own mod pool and for every kind of item; items as the game makes them (so many prefixes and suffixes, one mod of a group, any tier and roll)
+# and some on the edge
+import poe2_affixes as AX
+POOL, DATA, rnd, seen = AX.ModPool(), AX.AffixData(), random.Random(12), dict.fromkeys(("searches", "gave up", "items", "good", "found"), 0)
+TEXT = {i: n[1] for src in (POOL.rune_names, AX.ModExtra().names) for i, n in src.items()}
+ALL = TR.StatIndex({"entries": [{"id": f"explicit.{i}{twin}", "text": t, "type": "explicit"} for i, t in enumerate(sorted({TR._norm(l) for x in TEXT.values() for l in x.split(" / ")})) for twin in ("", "b")[:1 + ("critical hit chance" in t)]]})
+def gives(lines, kind): return {ids: sum(TR.line_value(l) or 0 for l in same) for ids, same in TR._asked([(l, "explicit") for l in lines], ALL, kind)[0].items()}
+def any_roll(line): return re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", lambda m: f"{rnd.uniform(*map(float, m.groups())):.2f}" if "." in m.group(0) else str(rnd.randint(*sorted(map(int, m.groups())))), line)
+def made_item(rows, families, room):
+    room, groups, lines = dict(zip(("prefix", "suffix"), room)), set(), []
+    for side, m in [rnd.choice([r for r in rows if r[1][0] == name] or rows) for name in families] + rnd.choices(rows, k=rnd.randint(0, 6)):
+        if room[side] and not groups & set(m[4]) and TEXT.get(m[1]):
+            room[side] -= 1; groups |= set(m[4]); lines += TEXT[m[1]].split(" / ")
+    return [any_roll(l) for l in lines]
+for cls in [c for c in KIND if c in POOL.data]:
+    kind = TR.own_lines(cls)
+    for _i in range(6):
+        base = rnd.choice(list(POOL.data[cls])); pool = POOL.with_rune(cls, base, rnd.choice([""] + POOL.runes_for(cls))); rows = [(side, m) for side in ("prefix", "suffix") for m in pool.get(side, [])]
+        ids = {m[1] for _side, m in rows}; can = [(f, TR.tier_line((f.tiers.get(rnd.choice(AX.TIERS)) or f.tiers["T1"])[0]["Mod"])) for f in DATA.classes[cls].values() if ids & {r["Mod ID"] for r in f.rows(AX.TIERS)}]
+        every = [l for _f, lines in can for l in gives(lines, kind)]; hot = [x for x in can if len(x[1]) > 1 or any(every.count(l) > 1 for l in gives(x[1], kind))]
+        picked = rnd.sample(hot, min(len(hot), rnd.choice((1, 2, 3)))); picked += rnd.sample([x for x in can if x not in picked], rnd.choice((1, 2, 2, 3, 5)))
+        need = rnd.randint(1, min(len(picked), 5)); q, used, skip = TR.finished_query(cls, base, 82, [lines for _f, lines in picked], need, ALL, kind == "weapon")
+        ways = [together(some) for some in itertools.combinations([gives(lines, kind) for _f, lines in picked], need)]; size = len(q["query"]["stats"]) + sum(len(g["filters"]) for g in q["query"]["stats"])
+        items = [gives(made_item(rows, [f.family for f, _l in rnd.sample(picked, min(len(picked), need + rnd.randint(-1, 1)))], POOL.slots(cls, base)), kind) for _j in range(25)]
+        items += [{l: v + rnd.choice((0, 0, 0, -1, -.01, 40)) for l, v in rnd.choice(ways).items() if rnd.random() < .93} for _j in range(20)]
+        seen["searches"] += 1; seen["gave up"] += bool(skip); check(need == len(picked) or size <= TR.MOST, (cls, need, len(picked), size))
+        for item in items:
+            good, hit = as_good(ways, item), found(q, {rnd.choice(l): v for l, v in item.items()}); seen["items"] += 1; seen["good"] += good; seen["found"] += hit
+            assert good if hit else skip or not good, (cls, base, need, [lines for _f, lines in picked], item, "found, but not as good" if hit else "as good, but not found", q["query"]["stats"])
+check(seen["items"] > 9000 and .9 * seen["good"] < seen["found"] and seen["good"] > 2000 and seen["gave up"] < .25 * seen["searches"], seen)
+# and quickly: these took the longest of 13,000 such choices, up to 2 seconds each (now 0.1 where that was measured; a test computer can be a few times slower)
+for cls, need, picked in (("Body Armours", 4, "6% increased Evasion Rating / +1 to Spirit; +54 to Spirit; +19 to maximum Life / +19 to maximum Mana; 92% increased Evasion Rating; 39% increased Evasion Rating / +71 to Evasion Rating; 6% increased Evasion Rating / +7 to maximum Mana; "
+                           "39% increased Evasion Rating / +42 to maximum Life; +200 to maximum Life; +262 to Evasion Rating; Hits against you have 10% reduced Critical Damage Bonus"),
+                          ("Gloves", 6, "Leech 8% of Physical Attack Damage as Life; 92% increased Evasion and Energy Shield; +140 to maximum Life; 39% increased Evasion and Energy Shield / +42 to maximum Life; Leech 8% of Physical Attack Damage as Life / Leech Life 15% faster; "
+                           "15% increased Rarity of Items found; 30% reduced Attribute Requirements; Gain 54 Life per enemy killed; +65 to Evasion Rating / +22 to maximum Energy Shield; Leech 8% of Physical Attack Damage as Life / Leech Life 15% slower"),
+                          ("Body Armours", 5, "+128 to Armour / +120 to Evasion Rating; 29.1 Life Regeneration per second; +278 to Armour; 20% increased Energy Shield Recharge Rate; 101 to 152 Physical Thorns damage; +142 to Evasion Rating / +43 to maximum Energy Shield; +57 to Spirit; "
+                           "+91 to maximum Energy Shield; +128 to Armour / +37 to maximum Energy Shield; +262 to Evasion Rating")):
+    picked = [x.split(" / ") for x in picked.split("; ")]; t0 = time.process_time(); q, used, skip = TR.finished_query(cls, "Some Base", 82, picked, need, ALL, False); t0 = time.process_time() - t0
+    ways = [together(some) for some in itertools.combinations([gives(lines, "armour") for lines in picked], need)]; kept = sum(found(q, {l[0]: v for l, v in way.items()}) for way in ways)
+    check(t0 < .9 and kept > 0 and len(skip) == 1 and skip[0].startswith(f"{len(ways) - kept} of the {len(ways)} ways"), (cls, f"{t0:.2f} s", kept, skip))
 print(f"{len(ok)} checks passed")

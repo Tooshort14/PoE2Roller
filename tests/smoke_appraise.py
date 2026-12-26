@@ -250,6 +250,10 @@ a._ap_start(full_txt)
 m.App._ap_job = orig_job
 check(not calls and [k for k, q in queries] == ["listings"] and a.ap_last["as_is"] and
       "no open slot" in a.ap_last["error"], (calls, [k for k, q in queries], a.ap_last["error"]))
+# ...but not when the site can't search for one of its stats: what one without it costs isn't its price
+fire_, TEXTS[1] = TEXTS[1], "# to something else"; queries.clear(); m.App._ap_job = lambda self, info, text: dict(orig_job(self, info, text), room={"prefix": 0, "suffix": 0})
+a._ap_start(full_txt); m.App._ap_job = orig_job; TEXTS[1] = fire_
+check(not queries and not a.ap_last["as_is"] and "can't search for" in a.ap_last["error"] and "Fire Resistance" in a.ap_last["error"], (len(queries), a.ap_last["as_is"], a.ap_last["error"]))
 # the trade site allows 30 questions in ten minutes: without room for all of an appraisal nothing is asked, and what wasn't asked is never "nobody sells it" or "not worth it"
 texts, plain = [], m.tk.Label
 m.tk.Label = lambda *x, **k: (texts.append(str(k.get("text"))), plain(*x, **k))[1]
