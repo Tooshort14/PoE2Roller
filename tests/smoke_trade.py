@@ -117,6 +117,35 @@ twin_ = two_mods("+100 to Accuracy Rating", "20% increased Critical Hit Chance",
 check([[(f["id"][-4:], f["value"]["min"]) for f in g["filters"]] for g in twin_] == [[("2474", 90)], [("1675", 45), ("6951", 45)]] and twin_[1]["value"] == {"min": 1}, ("a stat the site has twice with the same words", twin_))
 q, used, skipped = TR.finished_query("Bows", "Some Base", 82, [["170% increased Physical Damage"], ["65% increased Physical Damage", "+150 to Accuracy Rating"]], 2, idx, True)
 check(shown(q) == [("explicit.stat_1509134228", 235), ("explicit.stat_691932474", 150)] and len(used) == 2 and not skipped, ("a finished item with both", shown(q), used))
+# never more than the item has. The game counts some stats per minute and shows them per second, rounded: "0.52" charges are 31 a minute, 0.5167 (its tiers of 0.3-0.35, 0.37-0.42, 0.43-0.48 and 0.5-0.55
+# are 18-21, 22-25, 26-29 and 30-33). So a number with decimals can be half of its last digit less than it says, and for whole numbers of such a stat it's the same: "9" can be 8.97. Asked for as shown,
+# every other roll of Life Regeneration is a little more than the item has (whether the site compares the shown number or the exact one, nobody knows). And no less than needed: 90% of 1.9 is 1.6, not 1
+PER_S = {"explicit.regen": ("%s Life Regeneration per second", 1, range(60, 2100)), "explicit.flask": ("Flasks gain %s charges per Second", 2, range(6, 60))}
+RATES = TR.StatIndex({"entries": [{"id": i, "text": t % "#", "type": "explicit"} for i, (t, _d, _r) in PER_S.items()] + [{"id": "explicit.leech", "text": "Leeches #% of Physical Damage as Life", "type": "explicit"}, {"id": "explicit.life", "text": "# to maximum Life", "type": "explicit"}]})
+least = lambda line, pct: TR.build_query(f"Item Class: Rings\nRarity: Rare\nDoom Loop\nRuby Ring\n--------\nItem Level: 82\n--------\n{line}\n", RATES, pct)[0]["query"]["stats"][0]["filters"][0]["value"]["min"]
+for sid, (text, digits, rolls) in PER_S.items():
+    for pct in (100, 95, 90, 50):
+        for roll in rolls:
+            has, shown = roll / 60, f"{round(roll / 60 + 1e-9, digits):g}"; asks = least(text % shown, pct)
+            assert has * pct / 100 - 2 / 10 ** digits < asks <= has, (text % shown, "is", has, "asked for", asks, "at", pct)
+check([least("Leeches 8.06% of Physical Damage as Life", x) for x in (100, 90)] == [8.05, 7.24] and [least("+57 to maximum Life", x) for x in (100, 90, 85)] == [57, 51, 48] and least("1.9 Life Regeneration per second", 90) == 1.6, "two decimals, whole numbers as they are, and one")
+two_ = lambda *lines: TR.build_query("Item Class: Rings\nRarity: Rare\nDoom Loop\nRuby Ring\n--------\nItem Level: 82\n--------\n" + "".join('{ %s Modifier "X" (Tier: 1) — Y }\n%s\n' % x for x in lines), RATES, 100)[0]["query"]["stats"][0]["filters"]
+check(two_(("Prefix", "12.3 Life Regeneration per second"), ("Suffix", "5.3 Life Regeneration per second"))[0]["value"]["min"] == 17.5, "two mods of 12.25 and 5.25 are 17.5 there, not 17.6")
+# a crafted mod is a line of its own there, also when the site's list has no crafted version of the stat: never added to the item's other one
+check([f["value"]["min"] for f in two_(("Prefix", "+40 to maximum Life"), ("Crafted Suffix", "+30 to maximum Life"))] == [40, 30], two_(("Prefix", "+40 to maximum Life"), ("Crafted Suffix", "+30 to maximum Life")))
+# and what a finished item needs: every roll of the wanted tier, the lowest as the item has it, and still none of the tier below (unless its best is the same number: 0.4 metres is in both)
+import math
+seen_ = set()
+for cls, fams in AX.AffixData().classes.items():
+    for fam in fams.values():
+        for low, below in zip(*[((fam.tiers.get(t) or [{}])[0].get("Mod") or "").split(" / ") for t in ("T1", "T2")]):
+            up, down = (re.findall(r"\d+(?:\.\d+)?", x) for x in (low, below))
+            if "." not in low + below or not down or (low, below) in seen_: continue
+            seen_.add((low, below)); half = .005 if float(up[0]) < 1 else .05; lowest, best = float(up[0]), float(down[-1])
+            if "per second" in low.lower(): lowest, best = math.ceil((lowest - half) * 60 - 1e-6) / 60, math.floor((best + half) * 60 - 1e-6) / 60          # what it is in the game
+            one = TR.StatIndex({"entries": [{"id": "x", "text": TR._norm(low), "type": "explicit"}]}); asks = TR.finished_query(cls, "Some Base", 82, [TR.tier_line(low)], 1, one, False)[0]["query"]["stats"][0]["filters"][0]["value"]["min"]
+            check(asks <= lowest and (best < asks or best == lowest), (cls, low, "above", below, "asks for", asks, "the lowest is", lowest, "the best below", best))
+check(len(seen_) > 8, seen_)
 import poe2_market as MK
 class Market:                                                         # nobody sells one as good: then one stat may be missing, then two
     def __init__(self): self.asked = []
@@ -364,7 +393,7 @@ import poe2_affixes as AX
 POOL, DATA, rnd, seen = AX.ModPool(), AX.AffixData(), random.Random(12), dict.fromkeys(("searches", "gave up", "items", "good", "found"), 0)
 TEXT = {i: n[1] for src in (POOL.rune_names, AX.ModExtra().names) for i, n in src.items()}
 ALL = TR.StatIndex({"entries": [{"id": f"explicit.{i}{twin}", "text": t, "type": "explicit"} for i, t in enumerate(sorted({TR._norm(l) for x in TEXT.values() for l in x.split(" / ")})) for twin in ("", "b")[:1 + ("critical hit chance" in t)]]})
-def gives(lines, kind): return {ids: sum(TR.line_value(l) or 0 for l in same) for ids, same in TR._asked([(l, "explicit") for l in lines], ALL, kind)[0].items()}
+def gives(lines, kind, wanted=False): return {ids: TR._total(same)[0] if wanted else sum(TR.line_value(l) or 0 for l in same) for (ids, _k), same in TR._asked([(l, "explicit") for l in lines], ALL, kind)[0].items()}
 def any_roll(line): return re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", lambda m: f"{rnd.uniform(*map(float, m.groups())):.2f}" if "." in m.group(0) else str(rnd.randint(*sorted(map(int, m.groups())))), line)
 def made_item(rows, families, room):
     room, groups, lines = dict(zip(("prefix", "suffix"), room)), set(), []
@@ -380,7 +409,7 @@ for cls in [c for c in KIND if c in POOL.data]:
         every = [l for _f, lines in can for l in gives(lines, kind)]; hot = [x for x in can if len(x[1]) > 1 or any(every.count(l) > 1 for l in gives(x[1], kind))]
         picked = rnd.sample(hot, min(len(hot), rnd.choice((1, 2, 3)))); picked += rnd.sample([x for x in can if x not in picked], rnd.choice((1, 2, 2, 3, 5)))
         need = rnd.randint(1, min(len(picked), 5)); q, used, skip = TR.finished_query(cls, base, 82, [lines for _f, lines in picked], need, ALL, kind == "weapon")
-        ways = [together(some) for some in itertools.combinations([gives(lines, kind) for _f, lines in picked], need)]; size = len(q["query"]["stats"]) + sum(len(g["filters"]) for g in q["query"]["stats"])
+        ways = [together(some) for some in itertools.combinations([gives(lines, kind, True) for _f, lines in picked], need)]; size = len(q["query"]["stats"]) + sum(len(g["filters"]) for g in q["query"]["stats"])
         items = [gives(made_item(rows, [f.family for f, _l in rnd.sample(picked, min(len(picked), need + rnd.randint(-1, 1)))], POOL.slots(cls, base)), kind) for _j in range(25)]
         items += [{l: v + rnd.choice((0, 0, 0, -1, -.01, 40)) for l, v in rnd.choice(ways).items() if rnd.random() < .93} for _j in range(20)]
         seen["searches"] += 1; seen["gave up"] += bool(skip); check(need == len(picked) or size <= TR.MOST, (cls, need, len(picked), size))
@@ -396,6 +425,6 @@ for cls, need, picked in (("Body Armours", 4, "6% increased Evasion Rating / +1 
                           ("Body Armours", 5, "+128 to Armour / +120 to Evasion Rating; 29.1 Life Regeneration per second; +278 to Armour; 20% increased Energy Shield Recharge Rate; 101 to 152 Physical Thorns damage; +142 to Evasion Rating / +43 to maximum Energy Shield; +57 to Spirit; "
                            "+91 to maximum Energy Shield; +128 to Armour / +37 to maximum Energy Shield; +262 to Evasion Rating")):
     picked = [x.split(" / ") for x in picked.split("; ")]; t0 = time.process_time(); q, used, skip = TR.finished_query(cls, "Some Base", 82, picked, need, ALL, False); t0 = time.process_time() - t0
-    ways = [together(some) for some in itertools.combinations([gives(lines, "armour") for lines in picked], need)]; kept = sum(found(q, {l[0]: v for l, v in way.items()}) for way in ways)
+    ways = [together(some) for some in itertools.combinations([gives(lines, "armour", True) for lines in picked], need)]; kept = sum(found(q, {l[0]: v for l, v in way.items()}) for way in ways)
     check(t0 < .9 and kept > 0 and len(skip) == 1 and skip[0].startswith(f"{len(ways) - kept} of the {len(ways)} ways"), (cls, f"{t0:.2f} s", kept, skip))
 print(f"{len(ok)} checks passed")

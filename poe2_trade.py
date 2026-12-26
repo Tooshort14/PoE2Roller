@@ -115,10 +115,13 @@ class StatIndex:
         return ids[0] if ids else None
 
 
+_ROLLS = re.compile(r"\(-?[\d.]+-[\d.]+\)")       # what it could have rolled: 175(170-179)%
+
+
 def line_value(line):
     """The rolled number of a line: '175(170-179)% ...' -> 175; 'Adds 10(8-12) to 20(18-22) ...' -> 15 (the trade
     site compares the average for two-number lines). None if the line has no number."""
-    t = re.sub(r"\(-?[\d.]+-[\d.]+\)", "", line)
+    t = _ROLLS.sub("", line)
     nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", t)]
     if not nums:
         return None
@@ -126,28 +129,40 @@ def line_value(line):
 
 
 def _asked(lines, index, local):
-    """({ids: the lines that are this stat there}, the ones the site doesn't know) for [(line, kind)]. A stat on two mods is one line there, with the sum, and that is what it compares;
+    """({(ids, kind): the lines that are this stat there}, the ones the site doesn't know) for [(line, kind)]. A stat on two mods is one line there, with the sum, and that is what it compares;
     a fractured, desecrated or crafted one is a line of its own (771 real listings, 25 Dec 2026)."""
     asked, unknown = {}, []
     for line, kind in lines:
-        ids = tuple(index.find_all(line, "fractured" if "(fractured)" in line.lower() else kind, local))
+        kind = "fractured" if "(fractured)" in line.lower() else kind
+        ids = tuple(index.find_all(line, kind, local))
         if ids:
-            asked.setdefault(ids, []).append(line)
+            asked.setdefault((ids, kind), []).append(line)
         else:
             unknown.append(line)
     return asked, unknown
 
 
-def _filters(ids, v, pct=100):
-    """One stat as filters, one for each of its ids: at least v, or pct% of it, rounded down. Nothing or less: it only has to be there."""
-    least = int(v * pct / 100) if v >= 1 and (pct < 100 or v == int(v)) else round(v * pct / 100, 2)
-    return [{"id": sid, "disabled": False, **({"value": {"min": least}} if v > 0 else {})} for sid in ids]
+def _total(lines):
+    """(what these lines of one stat give together, the decimals they show), never more than the item has. The game counts some stats per minute and shows them per second, rounded: "0.52" is 31
+    a minute, 0.5167 (its tiers of 0.3-0.35, 0.37-0.42, 0.43-0.48 and 0.5-0.55 are 18-21, 22-25, 26-29 and 30-33). So a number with decimals counts as half of its last digit less."""
+    total, most = 0, 0
+    for line in lines:
+        shown = _ROLLS.sub("", line)
+        digits = 2 if re.search(r"\d\.\d\d|\b0\.\d", shown) else 1 if re.search(r"\d\.\d|per second", shown, re.I) else 0
+        total, most = total + (line_value(line) or 0) - (0.5 / 10 ** digits if digits else 0), max(most, digits)
+    return total, most
+
+
+def _filters(ids, v, digits=2):
+    """One stat as filters, one for each of its ids: at least v, rounded down to so many decimals. Nothing or less: it only has to be there."""
+    least = math.floor(v * 10 ** digits + 1e-6) / 10 ** digits
+    return [{"id": sid, "disabled": False, **({"value": {"min": int(least) if least == int(least) else least}} if v > 0 else {})} for sid in ids]
 
 
 def build_query(text, index, pct=90, category_weapon=False):
     """(query dict, used lines, skipped lines) for the copied item text. Each stat becomes an "and" filter with
-    min = pct% of what the item's mods give of it together (rounded down; nothing or less: no minimum). used: one line
-    for each stat. category_weapon: it's a weapon, also when its kind isn't in WEAPON_CLASSES yet."""
+    min = pct% of what the item's mods give of it together (rounded down, a stat with decimals to its decimals; nothing
+    or less: no minimum). used: one line for each stat. category_weapon: it's a weapon, also when its kind isn't in WEAPON_CLASSES yet."""
     info = AX.parse_item(text)
     local = own_lines(info.get("item_class")) or ("weapon" if category_weapon else "")
     filters, either, used, lines = [], [], [], []
@@ -175,8 +190,9 @@ def build_query(text, index, pct=90, category_weapon=False):
             if s not in have:
                 lines.append((s, "enchant"))
     asked, skipped = _asked(lines, index, local)
-    for ids, same in asked.items():
-        group = _filters(ids, sum(line_value(l) or 0 for l in same), pct)
+    for (ids, _kind), same in asked.items():
+        v, digits = _total(same)
+        group = _filters(ids, v * pct / 100, digits if pct < 100 else 2)
         if len(group) == 1:
             filters += group
         else:                                     # same text, several ids: any one of them (trade "count" group)
@@ -374,7 +390,7 @@ def finished_query(cls, base, ilvl, target_lines, need, index, local, most=None)
     kind = own_lines(cls) or ("weapon" if local else "")
     q, used, skipped = build_query(finished_item_text(cls, base, ilvl, [l for g in target_lines for l in g]), index, 100, local)
     stats = [_asked([(l, "explicit") for l in g], index, kind)[0] for g in target_lines]
-    stats = [{ids: sum(line_value(l) or 0 for l in same) for ids, same in s.items()} for s in stats if s]
+    stats = [{ids: _total(same)[0] for (ids, _kind), same in s.items()} for s in stats if s]
     if len(stats) < need:
         return None, used, skipped
     if need < len(target_lines):
