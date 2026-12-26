@@ -267,6 +267,16 @@ for SCALE[0] in SCALES:
         cut = any(font.measure(text) + 8 > tree.column(c, "width") for c, text in zip(tree["columns"], row))
         ck(app.bn_tip.text() == ("  →  ".join(row[1:]) if cut else ""), ("the whole row", SCALE[0], row, app.bn_tip.text()))
         ck(SCALE[0] > 1 or not cut or "Enhancement" in row[1], ("cut off in the bench's list at 1240", row))
+    # the luck card stands over the app's own window, one at a time: where Windows put it, it could lie over the stash and its orbs (the PoE1 app, 25 Dec 2026)
+    app.geometry("+300+60"); settle(app, app); share = (0.8, 0.1)
+    for k in range(2):
+        m.LuckCard(app, m.LK.card("Fanatic Bow  ·  Bows", "Hit in 14 Chaos Orbs", "Average: 27 Chaos Orbs (estimate)", share)); wait(app, 300)
+        cards = [w for w in app.winfo_children() if isinstance(w, m.LuckCard)]
+        ck(len(cards) == 1, ("one card", SCALE[0], len(cards)))
+        middle = cards[-1].winfo_rootx() + cards[-1].winfo_width() / 2 - app.winfo_rootx() - app.winfo_width() / 2
+        ck(abs(middle) < 12 and app.winfo_rooty() < cards[-1].winfo_rooty() < app.winfo_rooty() + 200 * SCALE[0], ("over the app's window", SCALE[0], middle, cards[-1].winfo_rooty(), app.winfo_rooty()))
+        share = (0.1, 0.8)
+    cards[-1].destroy()
     # why a run stopped, on every page that runs something: the whole text is on its card (23 Dec 2026: cut off on a 1366 screen at 125%)
     why = "Your item can't be read any more since the app pressed Shift. Most likely you have a skill on Shift: using it closes your stash. "
     for kind, v in app.views.items():
@@ -276,6 +286,15 @@ for SCALE[0] in SCALES:
         lbl, card = v["detail_lbl"], v["detail_lbl"].master
         ck(lbl.winfo_width() >= lbl.winfo_reqwidth() - 2 and lbl.winfo_x() + lbl.winfo_width() <= card.winfo_width(),
            ("the status text", SCALE[0], kind, lbl.winfo_width(), lbl.winfo_reqwidth(), card.winfo_width()))
+    # the loot filter's card: what it says after "Save filter..." is long, and has to be whole (25 Dec 2026: cut off at 150%)
+    app.tabs.select(next(i for i, p in enumerate(app.tabs._pages) if p["text"] == "Craft planner"))
+    app.fl_note.config(text="Wrote \"NeverSink + RollsOfExile\": Sapphire Ring, item level 81 or more. The game looks for filters in Documents, My Games, Path of Exile 2: "
+                            "put the file there, then pick it in the game's options under Item Filter.")
+    settle(app, app)
+    card = app.fl_note.master
+    for lbl in [w for w in card.winfo_children() if w.winfo_class() == "TLabel"]:
+        ck(lbl.winfo_width() >= lbl.winfo_reqwidth() - 2 and lbl.winfo_x() + lbl.winfo_width() <= card.winfo_width(),
+           ("cut off on the loot filter's card", SCALE[0], str(lbl.cget("text"))[:40], lbl.winfo_width(), lbl.winfo_reqwidth(), card.winfo_width()))
     app.destroy()
 assert not bad, "\n".join(str(x) for x in bad)
 print("stats window ok:", n, "checks at", ", ".join(f"{x:.0%}" for x in SCALES))

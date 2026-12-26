@@ -190,7 +190,7 @@ check(sum(SENTENCE in t for t in ITEMS) == 1, "one of the real ones has it")
 
 def read(text):
     """What the app makes of a copy in an English game."""
-    return m.App._tr(types.SimpleNamespace(_game_lang="English"), text)
+    return m.App._tr(types.SimpleNamespace(_game_lang="English", _game_speaks=lambda lang: None), text)
 
 
 def locked(text, sentence=SENTENCE, end="\n"):

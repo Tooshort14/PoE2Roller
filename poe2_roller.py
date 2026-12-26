@@ -98,12 +98,13 @@ except Exception as _e:          # pragma: no cover - depends on the PC
 APP_NAME = "Rolls of Exile Safe" if SAFE else "Rolls of Exile"
 TAGLINE = "Your crafting buddy for PoE2."
 FORMERLY = "Formerly PoE2 Roller"           # shown for a few releases after the rename (2026-12-20)
-APP_VERSION = "0.23.0"
+APP_VERSION = "0.24.0"
 IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform.startswith("win")
 COPY_KEYS = ("command", "alt", "c") if IS_MAC else ("ctrl", "alt", "c")   # PoE2's advanced item copy
 PLAIN_KEYS = ("command", "c") if IS_MAC else ("ctrl", "c")                # gives the same text (1.0.1): for when another program has the other one
 COPY_NAME = "Cmd+Option+C" if IS_MAC else "Ctrl+Alt+C"
+PLAIN_NAME = "Cmd+C" if IS_MAC else "Ctrl+C"
 # How long the copy keys stay down. Pressed and let go with no gap, PoE2 misses the Alt going up and keeps the
 # hovered item's box pinned on screen until Alt is pressed again (seen in the game 2026-12-21; Exiled Exchange 2
 # issue #124 found the same and fixed it with a short hold).
@@ -138,6 +139,19 @@ def shift_down(corner=False):
         pyautogui.keyDown("shift")
     finally:
         pyautogui.FAILSAFE = old
+
+
+def copy_name():
+    """The keys that copy an item in the game on this PC now: Ctrl+C when another program has taken Ctrl+Alt+C, because the game never gets that one then."""
+    return PLAIN_NAME if KY.copy_taken() else COPY_NAME
+
+
+def with_copy_keys(text):
+    """A text that tells the player to copy an item, with the keys that work on this PC now."""
+    if "Ctrl+Alt+C" not in text and COPY_NAME not in text:
+        return text
+    name = copy_name()
+    return text.replace("Ctrl+Alt+C", name).replace(COPY_NAME, name)
 
 
 def let_go(key):
@@ -190,15 +204,56 @@ def game_rect():
         return None
 
 
-def game_open():
-    """Is the game's window there, in front or not? True when that can't be told (only Windows says it)."""
+def own_windows():
+    """[(left, top, right, bottom)] of this app's windows that lie over the one in front, or [] where that can't be told. From a run's thread, so not through tkinter."""
+    out = []
     if not IS_WIN:
-        return True
+        return out
     try:
         import ctypes
-        u = ctypes.WinDLL("user32")
-        u.FindWindowW.argtypes, u.FindWindowW.restype = [ctypes.c_wchar_p, ctypes.c_wchar_p], ctypes.c_void_p
-        return bool(u.FindWindowW(None, "Path of Exile 2"))
+        from ctypes import wintypes as T
+        u, pid = ctypes.WinDLL("user32"), T.DWORD()
+        u.GetForegroundWindow.restype, u.GetWindowThreadProcessId.argtypes = T.HWND, [T.HWND, ctypes.POINTER(T.DWORD)]
+        u.IsWindowVisible.argtypes, u.IsIconic.argtypes, u.GetWindowRect.argtypes = [T.HWND], [T.HWND], [T.HWND, ctypes.POINTER(T.RECT)]
+        kind = ctypes.WINFUNCTYPE(T.BOOL, T.HWND, T.LPARAM)
+        u.EnumWindows.argtypes, front = [kind, T.LPARAM], u.GetForegroundWindow()
+
+        def each(h, _x):                              # from the top down
+            u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            if pid.value == os.getpid() and u.IsWindowVisible(h) and not u.IsIconic(h):
+                r = T.RECT()
+                u.GetWindowRect(h, ctypes.byref(r))
+                if r.right - r.left > 4 and r.bottom - r.top > 4:
+                    out.append((r.left, r.top, r.right, r.bottom))
+            return h != front                         # what comes after the game is behind it
+        u.EnumWindows(kind(each), 0)
+    except Exception:
+        pass
+    return out
+
+
+def game_windows():
+    """The game's windows, in front or not. Windows only."""
+    import ctypes
+    user32, found = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def cb(hwnd, _):
+        n = user32.GetWindowTextLengthW(hwnd)
+        if n and user32.IsWindowVisible(hwnd):
+            buf = ctypes.create_unicode_buffer(n + 1)
+            user32.GetWindowTextW(hwnd, buf, n + 1)
+            if buf.value.strip() == "Path of Exile 2" and not VO.is_folder(user32, hwnd):
+                found.append(hwnd)
+        return True
+    user32.EnumWindows(cb, 0)
+    return found
+
+
+def game_open():
+    """Is the game running? True when that can't be told (only Windows says it)."""
+    try:
+        return not IS_WIN or bool(game_windows())
     except Exception:
         return True
 
@@ -275,6 +330,15 @@ class _Looks:
         self.mixed = self.told = False                    # two different answers to one question; the player knows that the game is slow
         self.odd = self.prompt = 0                        # odd changes of the clipboard; quick answers in a row
         self.again = set()                                # spots that may only have looked empty
+
+
+class _Elsewhere(Exception):
+    """Another program came to the front in the middle of a run (App._in_game)."""
+    TEXT = ("Another window came to the front, so the run stopped before the next click or key: that window would have got it. Click into the game (an empty inventory cell is safe) "
+            "and start again: the app reads the item first.")
+
+    def __str__(self):
+        return self.TEXT
 
 
 class NotRead(Exception):
@@ -676,7 +740,7 @@ def affix_tag(parent, affix, bg=CARD):
 RISK_NOTE = ("Automating the game goes against Grinding Gear Games' rules and can get an account banned. "
              "Use this at your own risk.")
 SAFE_NOTE = ("Safe edition: this program never clicks, presses keys or moves your mouse in the game. It only reads "
-             "what you copy, the game's log file and the public trade and price sites. That makes it the lowest-risk "
+             "what you copy, the game's log file, the loot filter and the build file you pick yourself, and the public trade and price sites. That makes it the lowest-risk "
              "way to use it, not a promise: it reads the trade site like every price checker does, and Grinding Gear "
              "Games never confirms that any tool is allowed.")
 # Grinding Gear Games asks every public tool to show this, word for word (pathofexile.com/developer/docs).
@@ -795,7 +859,7 @@ class Tooltip:
 
     def show(self, event=None):
         self._cancel()
-        text = self.text() if callable(self.text) else self.text
+        text = with_copy_keys((self.text() if callable(self.text) else self.text) or "")
         if self.tip is not None or not text:
             return
         try:
@@ -1045,9 +1109,9 @@ class SideNav(tk.Frame):
             self.note.config(text=text)
             self.note.pack(side="bottom", fill="x", padx=20, pady=(0, 8)) if text else self.note.pack_forget()
 
-    # how much air there is above and under a page's name, a section's title and a row: from a tall window to a low one. In the lowest the sections have no
-    # title, only a gap. The labels themselves have no edge (bd=0): by itself Windows puts 2 points around each, and with 22 rows that hid the last pages.
-    AIR = ((6, (13, 5), 1), (4, (9, 4), 1), (2, (5, 3), 1), (1, (3, 1), 0), (0, (1, 0), 0), (0, None, 0))
+    # how much air there is above and under a page's name, a section's title and a row: from a tall window to a low one. In the lowest two the sections have
+    # no title, only a gap. The labels themselves have no edge (bd=0): by itself Windows puts 2 points around each, and with 22 rows that hid the last pages.
+    AIR = ((6, (13, 5), 1), (4, (9, 4), 1), (2, (5, 3), 1), (1, (3, 1), 0), (0, (1, 0), 0), (1, None, 0), (0, None, 0))
 
     def _fit_height(self, e=None):
         """As much air between the rows as the window has room for, so every page stays in view, and the line that say() shows now and then."""
@@ -1334,7 +1398,7 @@ class CraftOverlay:
     def __init__(self, app, text, res, pool_one, pos=None):
         self.app, self.text, self.res, self.pool_one = app, text, res, pool_one
         self.item = OV.item_from(res, pool_one)
-        self.item["corrupted"] = any(l.strip() == "Corrupted" for l in text.splitlines())
+        self.item["corrupted"] = AX.is_corrupted(text)
         self.ilvl = res.get("ilvl") or 82
         self.photos = {}
         tg, self.need = app.odds_targets(res.get("item_class"))
@@ -2721,9 +2785,13 @@ class App(tk.Tk):
             row["market"] = {"error": why, "finishes": []}
             return self._sc_ask_next()
 
+        same = self._same_league()
+
         def show(out):
             self.ap_busy = False
             self.ap_btn.state(["!disabled"])
+            if not same():                                  # he went to another league meanwhile (_other_league)
+                return self._sc_best_fill("Prices from another league: ask again.")
             row["market"] = out
             self._sc_ask_next(out["error"] if "busy" in (out.get("error") or "") else "")
 
@@ -2781,8 +2849,8 @@ class App(tk.Tk):
         self._helper_look()
         self.sw_btn.config(text="■ Done" if self.sw_on else "▶ Start", style="Stop.TButton" if self.sw_on else "Start.TButton")
         if self.sw_on:
-            self.sw_note.config(text=f"Listening. Copy the items with {COPY_NAME}.", fg=GREEN)
-            self._set_status("LISTENING", GREEN, f"Point at an item in the game and press {COPY_NAME}.", kind="sc")
+            self.sw_note.config(text=f"Listening. Copy the items with {copy_name()}.", fg=GREEN)
+            self._set_status("LISTENING", GREEN, f"Point at an item in the game and press {copy_name()}.", kind="sc")
             return
         if not self.sc_rows:
             self.sw_note.config(text="No items were read.", fg=MUTED)
@@ -2984,7 +3052,7 @@ class App(tk.Tk):
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: scan aborted.")
             else:
-                result = ("ERROR", RED, went_wrong(e))
+                result = self._run_error(e)
         finally:
             q.put(("sc_done",) + result)
 
@@ -3123,7 +3191,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         pb = ttk.Button(bar, text="Price check", command=self.price_check)
         pb.pack(side="right", padx=(0, 8))
         Tooltip(pb, "Opens a search for items like this one on the official trade site in your browser: same base, "
-                    "each stat at least the % below of this item's roll, cheapest first. Nothing is bought or "
+                    "each stat at least the % below of this item's roll (whole numbers under 10, like +3 to skill levels, as they are), cheapest first. Nothing is bought or "
                     "listed. Uses the league from the Craft planner prices (poe.ninja's current league).")
         sp = ttk.Spinbox(bar, textvariable=self.vars["trade_pct"], from_=50, to=100, increment=5, width=4)
         sp.pack(side="right", padx=(0, 4))
@@ -3246,12 +3314,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if not res.get("advanced", True) and rarity != "normal":    # plain Ctrl+C: prefix or suffix is unknown
             self.cr_last = None
             card.grid()
-            tk.Label(box, text=f"Copy the item with {COPY_NAME} (the advanced copy) to see what can still roll: "
+            tk.Label(box, text=f"Copy the item with {copy_name()} (the advanced copy) to see what can still roll: "
                                "a plain copy doesn't say which mods are prefixes.", bg=CARD, fg=MUTED,
                      font=("Segoe UI", 9), anchor="w").pack(anchor="w")
             return
         item = OV.item_from(res, pool_one)
-        item["corrupted"] = any(l.strip() == "Corrupted" for l in (text or "").splitlines())
+        item["corrupted"] = AX.is_corrupted(text)
         tg, need = self.odds_targets(cls)
         ids = [AX.target_ids(t) for t in tg]
 
@@ -3929,7 +3997,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if "Rarity:" not in text:
             for w in self.en_box.winfo_children():
                 w.destroy()
-            self._en_line(self.en_box, f"That isn't an item. Copy one in the game first ({COPY_NAME}).", ORANGE)
+            self._en_line(self.en_box, f"That isn't an item. Copy one in the game first ({copy_name()}).", ORANGE)
             return
         self._en_compare(text, self.en_box)
 
@@ -5246,7 +5314,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             try:
                 index, client = self._market()
                 client = client.patient(lambda: seq != self.up_seq)
-                league, cpd, epc, prices, _stamp, out["other"] = self._up_prices(lambda: seq == self.up_seq)
+                league, cpd, epc, prices, stamp, out["other"] = self._up_prices(lambda: seq == self.up_seq)
+                out["at"] = stamp[0]                                  # he can go to another league while this runs: then it doesn't count (_up_still_true)
                 limit = budget / UG.per_divine(coin, cpd, epc)
                 out["league"], out["rates"], most = league, (cpd, epc), limit * cpd * epc
 
@@ -5347,7 +5416,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if out is None:
                 self.up_found.pop(key, None)
             else:
-                out.update(at=self.vars["league"].get(), when=time.strftime("%H:%M"), clock=time.time(), priced=self._price_age())
+                out.update(when=time.strftime("%H:%M"), clock=time.time(), priced=self._price_age())
                 self.up_found[key] = out
                 self.up_found[key[0]] = key[1]                       # which of the two searches is shown
         elif (self.up_found.get(key) or {}).get("busy") and (*key, self.up_seq) not in self.up_line:      # he changed something meanwhile, and doesn't look for it again
@@ -5539,8 +5608,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             try:
                 index, client = self._market()
                 client = client.patient(lambda: not wanted())
-                league, cpd, epc, prices, _stamp, plan["other"] = self._up_prices(wanted)
-                plan["league"], plan["rates"] = league, (cpd, epc)
+                league, cpd, epc, prices, stamp, plan["other"] = self._up_prices(wanted)
+                plan["league"], plan["rates"], plan["at"] = league, (cpd, epc), stamp[0]
                 divine = money / UG.per_divine(coin, cpd, epc)
 
                 def to_div(p):
@@ -5602,7 +5671,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             def done():
                 self.up_buy_busy, self.up_buy_said = "", (error, RED)
                 if not error:
-                    plan.update(priced=self._price_age(), at=self.vars["league"].get())
+                    plan["priced"] = self._price_age()
                     self.up_buy_plan = plan
                 self._up_buy_show()
             post(done)
@@ -5613,14 +5682,30 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._up_buy_show()
 
     def _up_buy_got(self, x):
-        """He bought this one of the plan. The page is worked out again and comes back to the plan: the next one is waiting."""
-        self.up_buy_back = True
+        """He bought this one of the plan. The page is worked out again and comes back to the plan: the next one is waiting. What he has left stands in the box."""
+        self.up_buy_back, same = True, (self.vars["up_money"].get(), self.vars["up_money_in"].get()) == self.up_buy_plan["money"]
         self._up_got(x["at"], x["item"]["raw"])
+        if same:
+            self.vars["up_money"].set(self._up_left())
+
+    def _up_left(self):
+        """What is left of the plan's money after what he bought from it, rounded down, in the orb of the plan. Less than that in the box: that is what he has."""
+        p, got, box = self.up_buy_plan, [list(x) for x in self._own_got()], None
+        money, coin = p["money"]
+        left = AX.number(money) - sum(x["item"]["price"] for x in p["rows"] if [x["at"], x["item"]["raw"]] in got) * UG.per_divine(coin, *p["rates"])
+        if self.vars["up_money_in"].get() == coin:
+            try:
+                box = AX.number(self.vars["up_money"].get())
+            except ValueError:
+                pass
+        return UG.plain(min(math.floor(max(0, left) * 100 + 1e-6) / 100, box if box and box > 0 else math.inf))
 
     def _up_buy_keep(self, slot, line):
         """From an open arrow in the plan: this stat has to stay. The page is worked out again, then a new plan is made with it."""
         if line not in self._up_json("up_keep", {}).get(slot, []):
-            self._up_same_money(self.up_buy_plan, "up_money")
+            left = self._up_left()
+            self.vars["up_money_in"].set(self.up_buy_plan["money"][1])
+            self.vars["up_money"].set(left)
             self.up_buy_next = True
             self._up_toggle_line(slot, line)
             self._up_buy_show()
@@ -5796,7 +5881,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
                 def store():
                     res.update(priced=self._price_age(*(x for x in res["uses"] if not x.endswith(" (white)"))), other=other, lack=lack)
-                    one.update(busy="", white=white, at=self.vars["league"].get(), res={**(one["res"] if same else {}), k: res}, **{"for": (stamp, all_omens)})
+                    one.update(busy="", white=white, at=stamp[0], res={**(one["res"] if same else {}), k: res}, **{"for": (stamp, all_omens)})
                     self._up_show_craft()
                 self.q.put(("engine", lambda: store() if wanted() else None))
             except UG.Stopped:
@@ -5962,12 +6047,15 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         a rate he typed. cpd, epc: Chaos per Divine and Exalted per Chaos, when they are worked out already."""
         cpd = cpd or prices["divine orb"] / prices["chaos orb"]
         epc = epc or prices["chaos orb"] / prices["exalted orb"]
+        other = self.vars["prices_league"].get() not in ("", league)
         for k, v in (("league", league), ("prices_league", league), ("chaos_per_div", f"{cpd:.2f}"), ("ex_per_chaos", f"{epc:.2f}"),
                      ("orb_prices", json.dumps(prices)), ("prices_when", str(time.time())), ("price_times", "{}")):
             self.vars[k].set(v)
         self._rates_seen = {k: str(self.vars[k].get()) for k in RATES}
         self._save_config(quiet=True)
         self.refresh_cost()
+        if other:
+            self._other_league()
 
     def _sync_prices(self):
         """The Prices page and price checks fetch into the price book. When that is newer than the prices the costs use,
@@ -5985,6 +6073,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         league = (self.vars["league"].get() or "").strip()
         if self.vars["league_manual"].get() and book.league != league:
             return
+        other = (self.vars["prices_league"].get() or league or book.league) != book.league
+        if other:                                        # what isn't traded in this league is unknown, and a rate he typed was for the other one
+            orbs = {}
+            self.vars["price_times"].set("{}")
         own = self._price_times()
         own.update({k: own.get(k, when) for k in orbs if k not in book.prices})
         own = {k: t for k, t in own.items() if k not in book.prices}
@@ -5996,6 +6088,98 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 self.vars[k].set(v)
         self._rates_seen = {k: str(self.vars[k].get()) for k in RATES}
         self.refresh_cost()
+        if other:
+            self._other_league()
+
+    def _same_league(self):
+        """For a question to a website, asked now: a function that says whether he is still in this league when the answer comes. If not, the answer is dropped."""
+        turn = self.__dict__.get("_league_turn", 0)
+        return lambda: turn == self.__dict__.get("_league_turn", 0)
+
+    AGAIN = "You went to another league meanwhile: "
+
+    def _other_league(self):
+        """The prices are from another league now: what the pages worked out with those of the one before goes, and what is still on its way (_same_league)."""
+        self._league_turn = self.__dict__.get("_league_turn", 0) + 1
+        for k in ("pl_base_price", "pl_sell_price", "g_base_price", "g_base_auto"):          # typed or looked up: they were for the league before. Empty is unknown, not 0
+            if str(self.vars[k].get()).strip() not in ("", "0"):
+                self.vars[k].set("")
+
+        def planner():
+            if self.g_find_btn.instate(["disabled"]):       # still working out routes with the prices of the one before
+                self._g_seq += 1
+                self.g_find_btn.state(["!disabled"])
+                self.g_status.config(text=self.AGAIN + "press Find routes again.", fg=MUTED)
+            self._g_changed()
+
+        def shop():
+            self.shop_raw, self.shop_rows, self._shop_next_ts = [], [], 0.0
+            self._shop_fill()
+            self.sh_note.config(text="Another league: press Check now.", foreground=MUTED)
+            self.tabs.badge("My shop", "")
+
+        def route():
+            self.pl_sum.config(text="Prices from another league: press Simulate.", fg=MUTED)
+            self.pl_market_lbl.config(text="")
+            for w in self.pl_res.winfo_children():
+                w.destroy()
+
+        def appraised():
+            self.ap_last = None
+            for w in [*self.ap_extras.winfo_children(), *self.ap_verdict.winfo_children()]:
+                w.destroy()
+            self.ap_status.config(text="Prices from another league: appraise it again.", fg=MUTED)
+
+        def scanned():                                      # what the market said about the scanner's best items
+            self.sc_queue = []
+            for row in self.sc_rows:
+                row.pop("market", None)
+            self._sc_best_fill("Prices from another league: ask again.")
+
+        def last_check():
+            self.mk_last = None
+            self.mk_name.config(text="Nothing priced yet")
+            self.mk_price.config(text="—", fg=MUTED)
+            self.mk_detail.config(text="")
+            self._mk_bars([])
+        for has, draw in (("g_goal_box", planner), ("vl_tree", self._vaal_refresh), ("nw_tree", self._nw_refresh), ("pb_box", self._pb_show), ("mk_name", last_check),
+                          ("sh_tree", shop if self.__dict__.get("shop_rows") else None), ("pl_res", route if self.__dict__.get("pl_res") is not None and self.pl_res.winfo_children() else None),
+                          ("ap_verdict", appraised if self.__dict__.get("ap_last") else None),
+                          ("sc_ask_btn", scanned if any(r.get("market") for r in self.__dict__.get("sc_rows") or ()) or self.__dict__.get("sc_queue") else None)):
+            if self.__dict__.get(has) is not None and draw:                  # a page can still be missing while the app starts
+                try:
+                    draw()
+                except Exception as e:
+                    log_error("another league", type(e), e, e.__traceback__)
+
+    def _league_to(self, name, tell):
+        """He plays in another league. Its prices are fetched first, then everything goes by it at once: the prices of one league never stand beside the name of
+        another. No answer: he stays where he was. tell(True or False, words): what to say when it's over."""
+        want, was = object(), self.vars["league"].get()
+        self._league_want = want
+        manual = name != (self.__dict__.get("_leagues") or [""])[0]            # the first one is the current league: new ones are followed by themselves then
+
+        def over(got, why):
+            if self._league_want is not want:                                  # he clicked on yet another one
+                return
+            if got is None:
+                return tell(False, f"Couldn't get the prices of {name} from poe.ninja ({why}). You're still on {was or 'the one before'}.")
+            self.book.turn += 1
+            self._league_turn = self.__dict__.get("_league_turn", 0) + 1
+            self.vars["league"].set(name)
+            self.vars["league_manual"].set(manual)
+            self.book.put(name, *got)
+            self._sync_prices()
+            self._save_config(quiet=True)
+            tell(True, f"poe.ninja, {name}")
+
+        def work():
+            try:
+                got, why = self.book.fetch(name), ""
+            except Exception as e:
+                got, why = None, str(e)[:120] or type(e).__name__
+            self.after(0, lambda: over(got, why))
+        threading.Thread(target=work, daemon=True).start()
 
     def _rate_typed(self, key):
         """The player typed in a rate: it is as new as that, and no price check changes it until he asks for live prices.
@@ -6038,6 +6222,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.mk_text = text
         info = AX.parse_item(text)
         self._mk_show({"kind": "busy", "name": info.get("name") or "", "base": PR._base_line(text)}, popup)
+        same = self._same_league()
 
         def work():
             try:
@@ -6055,7 +6240,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 res = {"kind": "error", "error": f"{type(e).__name__}: {e}"}
             res.setdefault("name", info.get("name") or "")
             res["base"] = PR._base_line(text)
-            self.q.put(("price_result", res, popup))
+            self.q.put(("price_result", res, popup, same))
         threading.Thread(target=work, daemon=True).start()
 
     @staticmethod
@@ -6233,15 +6418,16 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         lg = ttk.Frame(f2, style="Card.TFrame")
         lg.grid(row=1, column=0, sticky="w", pady=(0, 10))
         ttk.Label(lg, text="League").pack(side="left", padx=(0, 8))
-        self.mk_league = ttk.Combobox(lg, textvariable=self.vars["league"], width=28, state="readonly",
-                                      values=[self.vars["league"].get()] if self.vars["league"].get() else [])
+        shown = tk.StringVar(value=self.vars["league"].get())             # what he clicked stands here while its prices are fetched
+        self.vars["league"].trace_add("write", lambda *a: shown.set(self.vars["league"].get()))
+        self.mk_league = ttk.Combobox(lg, textvariable=shown, width=28, state="readonly", values=[shown.get()] if shown.get() else [])
         self.mk_league.pack(side="left")
         self.mk_league.bind("<<ComboboxSelected>>", self._league_picked)
         InfoIcon(lg, "Every price and every trade search in the app goes by this league. New leagues are followed by themselves: "
                      "only pick another one if you play there, Hardcore or Standard for example.").pack(side="left", padx=(8, 0))
         self.mk_rates = ttk.Label(f2, text="", style="TLabel")
         self.mk_rates.grid(row=2, column=0, sticky="w")
-        self.mk_age = ttk.Label(f2, text="", style="Muted.TLabel")
+        self.mk_age = ttk.Label(f2, text="", style="Muted.TLabel", wraplength=grown(380), justify="left")
         self.mk_age.grid(row=3, column=0, sticky="w", pady=(2, 0))
         tipped(f2, ttk.Button, "Fetches fresh prices from poe.ninja (they also refresh by themselves every "
                                "30 minutes when you price something).", text="Refresh prices",
@@ -6299,7 +6485,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         cpd, epc = self._rates()
         self.mk_rates.config(text=(f"1 Divine = {cpd:,.1f} Chaos  ·  1 Chaos = {epc:,.1f} Exalted"
                                    if cpd and epc else "No rates yet"))
-        self.mk_age.config(text=f"poe.ninja, {self.book.league or 'no league'}, updated {self.book.age_text()}")
+        self.mk_age.config(text=f"poe.ninja, {self.book.league or 'no league'}, updated {self.book.age_text()}", foreground=MUTED)
         if not self.__dict__.get("mk_pay_when") == (self.book.when, len(self.book.prices or {})):
             self.mk_pay_when = (self.book.when, len(self.book.prices or {}))
             self._mk_pays()
@@ -6344,9 +6530,18 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _league_picked(self, _event=None):
         """He plays in another league: from now on every price and search goes by it. The current one again: then new ones are followed by themselves."""
         self.mk_league.selection_clear()
-        self.vars["league_manual"].set(self.vars["league"].get() != self.mk_league.cget("values")[0])
-        self._save_config(quiet=True)
-        self._mk_refresh()
+        name = self.mk_league.get()
+        if name == self.vars["league"].get() and not (self.__dict__.get("_leagues") and self.vars["league_manual"].get() and name == self._leagues[0]):
+            self._league_want = None                     # back to where he is, or the only one that is in the list
+            return self._mk_fill()
+        self.mk_age.config(text=f"Fetching the prices of {name} from poe.ninja...")
+
+        def tell(ok, words):
+            self._mk_fill()
+            if not ok:
+                self.mk_league.set(self.vars["league"].get())
+                self.mk_age.config(text=words, foreground=ORANGE)
+        self._league_to(name, tell)
 
     def _league_list(self):
         """In the background: the leagues poe.ninja has prices for, for the drop-down."""
@@ -6355,6 +6550,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             leagues = []                                 # what he has stays
         if leagues:
+            self._leagues = leagues
             self.after(0, lambda: self.mk_league.config(values=leagues))
 
     def _mk_refresh(self):
@@ -6699,8 +6895,20 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if (r, c) in pick]
 
     # ---------- Loot filter: highlight the bases you craft on ----------
+    def _fl_tip(self):
+        home = FL.filter_folder()
+        return ((f"Filters in {home}." if home else "The game's folder wasn't found: Documents, My Games, Path of Exile 2. The game makes it when you start it.")
+                + " Yours is never changed: the copy is '<name> + RollsOfExile'. Pick it in the game: Options > Game > Item Filter.")
+
+    FL_NONE = "None (only this base)"
+
+    def _fl_list(self):
+        return FL.list_filters() + [self.FL_NONE]
+
     def _fl_write(self):
-        """The Craft planner's base and the Custom route's base, at the lower of their item levels."""
+        """The Craft planner's base and the Custom route's base, at the lower of their item levels. Full writes the copy into the game's folder. Safe asks where to
+        save it and puts nothing there by itself: GGG is against programs that touch the game's files, and it isn't clear whether a loot filter
+        counts (owner, 25 Dec 2026)."""
         bases, levels = set(), []
         g_base = (self.vars["g_base"].get() or "").strip()
         if g_base:
@@ -6713,16 +6921,39 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if not bases:
             self.fl_note.config(text="No base yet: choose one in the Craft planner.", foreground=RED)
             return
-        ilvl = min(levels)
+        ilvl, mine = min(levels), self.fl_var.get()
+        if not mine:                             # (until 0.23.0 Full then made one that shows only the base and hides nothing)
+            self.fl_note.config(text="Pick your filter first.", foreground=RED)
+            return
+        mine = "" if mine == self.FL_NONE else mine
         try:
-            path = FL.write(self.fl_var.get(), bases, ilvl)
+            if SAFE:
+                name, data = FL.make(mine, bases, ilvl)
+                from tkinter import filedialog
+                path = filedialog.asksaveasfilename(parent=self, title="Where to save the filter", initialfile=name, defaultextension=".filter",
+                                                    filetypes=[("Item filter", "*.filter")])
+                if not path:
+                    return
+                FL.save(path, data)
+            else:
+                path = FL.write(mine, bases, ilvl)
         except Exception as e:
             self.fl_note.config(text=f"Couldn't write the filter: {e}", foreground=RED)
             return
-        msg = (f"Wrote {os.path.basename(path)} ({len(bases)} base(s), item level {ilvl}+). In the "
-               "game: Options > Game > Item Filter, pick it (or reload it).")
-        old = os.path.join(os.path.dirname(path), self.fl_var.get() + FL.OLD_SUFFIX + ".filter")
-        if self.fl_var.get() and os.path.exists(old):      # made before the rename; left alone, it no longer changes
+        home = FL.filter_folder()
+        if SAFE:
+            real = lambda folder: os.path.normcase(os.path.realpath(folder))
+            there = home and real(os.path.dirname(path)) == real(home)
+            place = "Documents, My Games, Path of Exile 2" if IS_WIN or not home else home
+            msg = (f"Wrote \"{os.path.splitext(os.path.basename(path))[0]}\": {', '.join(sorted(bases))}, item level {ilvl} or more. "
+                   + ("Pick it in the game's options under Item Filter." if there else
+                      f"The game looks for filters in {place}: put the file there, then pick it in the game's options under Item Filter.")
+                   + " If it's picked already, press the reload button there.")
+        else:
+            msg = (f"Wrote {os.path.basename(path)} ({len(bases)} base(s), item level {ilvl}+). In the "
+                   "game: Options > Game > Item Filter, pick it (or reload it).")
+        old = os.path.join(home or os.path.dirname(path), mine + FL.OLD_SUFFIX + ".filter")
+        if mine and os.path.exists(old):       # made before the rename; left alone, it no longer changes
             msg += f" The old '{os.path.basename(old)}' copy isn't updated any more: you can delete it."
         self.fl_note.config(text=msg, foreground=GREEN)
 
@@ -6741,9 +6972,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         def work():
             me = threading.current_thread()
             path = LG.find_log(own)                   # not in the window's thread: the game can be on a disk that has to wake up first
+            tail, was, seen = LG.LogTail(path) if path else None, False, time.time()             # it's read from here on, then the page says so
             if self._log_thread is me:
                 self.q.put(("log_path", path))
-            tail, was, seen = LG.LogTail(path) if path else None, False, time.time()
             while tail and self._log_thread is me:
                 now = game_open()
                 if was and not now or time.time() - seen > 300:       # the log doesn't say that the game was closed, or that the PC slept
@@ -6911,19 +7142,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return True
         try:
             import ctypes
-            user32 = ctypes.windll.user32
-            found = []
-
-            @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
-            def cb(hwnd, _):
-                n = user32.GetWindowTextLengthW(hwnd)
-                if n and user32.IsWindowVisible(hwnd):
-                    buf = ctypes.create_unicode_buffer(n + 1)
-                    user32.GetWindowTextW(hwnd, buf, n + 1)
-                    if buf.value.strip() == "Path of Exile 2" and not VO.is_folder(user32, hwnd):
-                        found.append(hwnd)
-                return True
-            user32.EnumWindows(cb, 0)
+            user32, found = ctypes.windll.user32, game_windows()
             if not found:
                 return False
             small = user32.IsIconic(found[0])
@@ -6935,28 +7154,57 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             return False
 
-    def _send_chat(self, lines):
-        """Type chat lines into the game (worker thread; the game must be in front)."""
-        if SAFE:
-            raise RuntimeError("The Safe edition never clicks or presses keys.")
+    def _other_window(self, own=False):
+        """Is another program in front, not the game? False also when that can't be told: not on Windows, or no window has the game's name. own: this app's window counts, too. Not in a
+        run: the player presses Pause or Stop there."""
+        return IS_WIN and not VO.game_in_front() and (own or not VO.own_in_front()) and VO.game_there()
+
+    def _in_game(self, cfg=None):
+        """Right before every click, key and copy of a run. With another program in front (Alt+Tab, a window that pops up) it would get them: the run ends here and says why. Before the first
+        item was read it waits a moment: the game may still be on its way to the front."""
+        looks, n = (cfg or {}).get("looks"), 0
+        while self._other_window():
+            if n >= 40 or not looks or looks.read:
+                raise _Elsewhere()
+            n += 1
+            self._sleep(50)
+
+    GIVE_BACK = 5                                         # seconds
+
+    def _lend(self, text):
+        """A line for the game on the clipboard. Returns what _give_back needs. What the player had there is kept: with two keys in a row that isn't the line of the first one."""
+        lent = self.__dict__.get("_lent")
         try:
             old = pyperclip.paste()
         except Exception:
             old = None
+        self._lent = {"text": text, "old": lent["old"] if lent and old == lent["text"] else old}
+        pyperclip.copy(text)
+        return self._lent
+
+    def _give_back(self, lent):
+        """The player's own text goes back on the clipboard. Not at once: a game that hangs for a moment pastes only afterwards, and then it sent his text, a password perhaps, as a chat message.
+        Not when he copied something else meanwhile, and not when another key is on its way: that one gives it back."""
+        time.sleep(self.GIVE_BACK)
+        try:
+            if self.__dict__.get("_lent") is lent and lent["old"] is not None and pyperclip.paste() == lent["text"]:
+                pyperclip.copy(lent["old"])
+        except Exception:
+            pass
+
+    def _send_chat(self, lines):
+        """Type chat lines into the game (worker thread; the game must be in front)."""
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
         for line in lines:
-            pyperclip.copy(line)
+            lent = self._lend(line)
             pyautogui.press("enter")
             time.sleep(0.06)
             pyautogui.hotkey("ctrl", "a")
             pyautogui.hotkey("ctrl", "v")
             pyautogui.press("enter")
-            time.sleep(0.12)
-        time.sleep(0.15)
-        if old is not None:
-            try:
-                pyperclip.copy(old)
-            except Exception:
-                pass
+        if lines:
+            self._give_back(lent)
 
     def _chat_copy(self, action):
         """Safe edition: put the chat command on the clipboard for the player to paste. Nothing is typed."""
@@ -7004,32 +7252,18 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if not from_game and not self._game_focus():
                     self.q.put(("log", "Couldn't find the game window to send the chat command.", RED))
                     return
-                try:
-                    old = pyperclip.paste()
-                except Exception:
-                    old = None
-                if lines is None:                      # stash search: Ctrl+F, replace, paste
-                    pyperclip.copy(text)
+                if from_game and self._other_window(own=True):     # the key works everywhere, but this is for the game: another program would get it all
+                    self.q.put(("log", "Your key types in the game, and another window is in front: nothing was typed.", MUTED))
+                elif lines is None:                    # stash search: Ctrl+F, replace, paste
+                    lent = self._lend(text)
                     pyautogui.hotkey("ctrl", "f")
                     time.sleep(0.08)
                     pyautogui.hotkey("ctrl", "a")
                     pyautogui.hotkey("ctrl", "v")
                     pyautogui.press("enter")
+                    self._give_back(lent)
                 else:
-                    for line in lines:
-                        pyperclip.copy(line)
-                        pyautogui.press("enter")
-                        time.sleep(0.06)
-                        pyautogui.hotkey("ctrl", "a")
-                        pyautogui.hotkey("ctrl", "v")
-                        pyautogui.press("enter")
-                        time.sleep(0.12)
-                time.sleep(0.2)
-                if old is not None:
-                    try:
-                        pyperclip.copy(old)
-                    except Exception:
-                        pass
+                    self._send_chat(lines)
             except Exception as e:
                 self.q.put(("log", f"Chat command failed: {e}", RED))
         threading.Thread(target=work, daemon=True).start()
@@ -7188,7 +7422,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 league = league0 or self._league_now()
                 total, raw = SH.listings(client, SH.my_query(acct), league, n=100)
                 rows = [SH.row_of(r) for r in raw]
-                gone = state.update(rows, acct)
+                gone = state.update(rows, acct, league)
                 limited = False
                 for r in state.due(rows, 8 if manual else 5, time.time(), every * 0.9):
                     try:
@@ -7587,7 +7821,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             text = ""
         if "Rarity:" not in text:
-            self.vl_note.config(text="No item in the clipboard. Copy one in game with Ctrl+Alt+C first.")
+            self.vl_note.config(text=f"No item in the clipboard. Copy one in game with {copy_name()} first.")
             return
         res = AX.analyze_item(text, self.affixes, self.pool, self.extra)
         cls, base = res.get("item_class"), res.get("base")
@@ -7627,7 +7861,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
         self._head(head, "Map tracker", "Times every map from the game's log: how long, how many deaths, maps per hour.")
         self.maps = LG.MapTracker(DATA_DIR)
-        self.maps.language(self.vars["game_lang"].get())
+        if self.vars["game_lang"].get() != "English":        # that one stands there before anything is known, too
+            self.maps.language(self.vars["game_lang"].get())
         c1, f1 = self._card(root, "NOW")
         c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
         self.mp_now = tk.Label(f1, text="Not in a map", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 15), anchor="w")
@@ -7670,8 +7905,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 mins = float(r.get("minutes") or 0)
             except ValueError:
                 mins = 0
-            self.mp_tree.insert("", "end", values=(r.get("start", ""), LG.nice_area(r.get("area", "")),
-                                                   r.get("level", ""), f"{int(mins)}:{int(mins % 1 * 60):02d}",
+            secs = round(mins * 60)
+            self.mp_tree.insert("", "end", values=(r.get("start", ""), r.get("name") or LG.nice_area(r.get("area", "")),
+                                                   r.get("level", ""), f"{secs // 60}:{secs % 60:02d}",
                                                    r.get("deaths") or "?", r.get("entries", "")))
 
     def _mp_idle(self):
@@ -7704,10 +7940,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             (self.mp_log_btn.grid if choose else self.mp_log_btn.grid_remove)()
             st = m.stats()
             self.mp_tiles["maps"].config(text=str(st["maps"]))
-            self.mp_tiles["avg"].config(text=f"{int(st['avg_min'])}:{int(st['avg_min'] % 1 * 60):02d}")
-            self.mp_tiles["per_hour"].config(text=f"{st['per_hour']:.1f}")
+            avg = None if st["avg_min"] is None else round(st["avg_min"] * 60)
+            self.mp_tiles["avg"].config(text="-" if avg is None else f"{avg // 60}:{avg % 60:02d}")
+            self.mp_tiles["per_hour"].config(text="-" if st["per_hour"] is None else f"{st['per_hour']:.1f}")
             self.mp_tiles["deaths"].config(text="?" if st["deaths"] is None else str(st["deaths"]))
-            self.mp_note.config(text=f"Deaths: the app doesn't know yet how the log says it when the game is in {self._game_lang}.")
+            lang = f"is in {self._game_lang}" if self._game_lang != "English" else "isn't in English"
+            self.mp_note.config(text=f"Deaths: the app doesn't know yet how the log says it when the game {lang}.")
             (self.mp_note.grid if st["deaths"] is None else self.mp_note.grid_remove)()
         except Exception:
             pass
@@ -7811,7 +8049,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._lang_ask(text, res)
         if not res["item_class"]:
             self.chk_title.config(text="That isn't item text")
-            self.chk_sub.config(text=f"Hover an item in the game and press {COPY_NAME} first.")
+            self.chk_sub.config(text=f"Hover an item in the game and press {copy_name()} first.")
             self.chk_sum.config(text="")
             return res
         title = res["base"] or res["item_class"]
@@ -7846,7 +8084,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                          + (f", {top} of {len(rolls)} at the top." if top else "."))
         waystone = res["item_class"] in ("Waystones", "Tablet", "Tablets")   # checked below, no tiers needed
         if not res.get("described", res["advanced"]) and not waystone:
-            lines.append(f"No tier names in the text: copy the item with {COPY_NAME} for tiers.")
+            lines.append(f"No tier names in the text: copy the item with {copy_name()} for tiers.")
         if not res["known_class"] and not other and not waystone:
             lines.append(f"No tier data for {res['item_class']}.")
         self.chk_sum.config(text="   ".join(lines))
@@ -7998,7 +8236,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             text = ""
         if not LN.is_item(text):
-            self._log(f"Nothing copied: hover the item in the game and press {COPY_NAME} first, then this key.",
+            self._log(f"Nothing copied: hover the item in the game and press {copy_name()} first, then this key.",
                       "#e0a050")
         return text
 
@@ -8124,7 +8362,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def open_odds(self, text):
         if "Rarity:" not in (text or ""):
-            self._log((f"Craft odds: no item. Copy an item in game with {COPY_NAME}, then press the Craft odds key."
+            self._log((f"Craft odds: no item. Copy an item in game with {copy_name()}, then press the Craft odds key."
                        if SAFE else "Craft odds: no item. Hover an item in game and press the Craft odds key, or use "
                        "Item check first."), "#e0a050")
             return
@@ -8344,7 +8582,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return
         info = AX.analyze_item(text, self.affixes, self.pool, self.extra) if (text or "").strip() else None
         if not info or not info.get("item_class"):
-            self.ap_status.config(text=f"No item on the clipboard: copy one in the game ({COPY_NAME}), then click "
+            self.ap_status.config(text=f"No item on the clipboard: copy one in the game ({copy_name()}), then click "
                                        "again.", fg=RED)
             return
         self._ap_draw_item(info, text)
@@ -8366,7 +8604,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.ap_busy = True
         self.ap_btn.state(["disabled"])
         self.ap_status.config(text="Asking the trade site what sells...", fg=MUTED)
-        threading.Thread(target=self._ap_work, args=(job, prices), daemon=True).start()
+        threading.Thread(target=self._ap_work, args=(job, prices, None, None, self._same_league()), daemon=True).start()
 
     def _ap_plan(self, info, text):
         """(the instant hint or None, what the background work needs or None, why there is nothing to ask the market)."""
@@ -8427,17 +8665,19 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 "all_omens": bool(self.vars["g_all_omens"].get())}
 
     def _ap_query(self, job, lines, rarity=None, sort="asc"):
-        """A trade query for the job's base with these stat lines (each its lowest accepted roll)."""
+        """(trade query, []) for the job's base with these stat lines (each its lowest accepted roll), or (None, the lines the site can't search for): what one without them costs says nothing."""
         index = job["index"]
         q, _used, skipped = TR.finished_query(job["cls"], job["base"], job["ilvl"], [[l] for l in lines], len(lines),
                                               index, job["local"])
+        if skipped:
+            return None, skipped
         if rarity:
             q["query"]["filters"]["type_filters"]["filters"]["rarity"] = {"option": rarity}
         q["sort"] = {"price": sort}
         return q, skipped
 
-    def _ap_work(self, job, prices, show=None, tell=None):
-        """show(out), tell(text): where the result and the progress go (the Appraise page)."""
+    def _ap_work(self, job, prices, show=None, tell=None, same=lambda: True):
+        """show(out), tell(text): where the result and the progress go (the Appraise page). same: see _same_league."""
         post = lambda fn: self.after(0, fn)
         tell = tell or (lambda t: self.ap_status.config(text=t, fg=MUTED))
         say = lambda t: post(lambda: tell(t))
@@ -8471,8 +8711,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             keep_lines = [PC.tier_lines(f, t, job["ilvl"], names, "low")[0] for f, t in job["keep"]]
             client.book(9 if sum(job["room"].values()) > 0 else 2)       # room for all of it: half an appraisal can say the opposite of a whole one
             if sum(job["room"].values()) <= 0:   # no open slot: nothing to add, only a price as it is
-                q2, _sk = self._ap_query(job, keep_lines, rarity=job["rarity"] if job["rarity"] in ("magic", "rare")
-                                         else None)
+                q2, skipped = self._ap_query(job, keep_lines, rarity=job["rarity"] if job["rarity"] in ("magic", "rare")
+                                             else None)
+                if skipped:
+                    raise ValueError("the trade site can't search for " + skipped[0])
                 _t2, rows2 = client.listings(q2, lg)
                 out["as_is"], out["as_is_why"] = TR.seller_summary([(to_div(p), who) for p, who in rows2]), "no price that can be read" if rows2 else "nobody sells one like it"
                 out["as_is_url"] = TR.search_url(q2, lg)
@@ -8553,7 +8795,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if fin["verdict"][0] == "no":
                 fin["verdict"] = "unknown", f"{fin['verdict'][1]}, but the other one wasn't checked"
         out["finishes"].sort(key=AP.finish_order)
-        post(lambda: (show or self._ap_show)(out))
+
+        def done():
+            if same():
+                return (show or self._ap_show)(out)
+            self.ap_busy = False
+            self.ap_btn.state(["!disabled"])
+            tell(self.AGAIN + "appraise it again.")
+        post(done)
 
     def _ap_show(self, out):
         self.ap_busy = False
@@ -9528,7 +9777,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _wr_run(self, cfg):
         q = self.q
-        self._orb_left = {}
+        self._orb_left, self._told_out = {}, set()
         st = {"items": 0, "good": 0, "had": 0, "chaos": 0, "alch": 0, "exalt": 0}      # had: good before the first orb
         result = ("IDLE", MUTED, "Stopped.")
         W = self.mapmods[cfg["table"]]
@@ -9605,6 +9854,17 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 return "normal (turn on \"Alchemy normal ones first\")"
             return None
 
+        def out_of_reach(text, rd):
+            """Why no orb can bring this item to the goal, or "": the wanted mods don't roll on it. One that is on it counts as long as it's there."""
+            if rx:
+                return self._rx_skips(rx, text)
+            out = self._map_cant_come(cfg["table"], want, text)
+            can = [k for k in want if k not in out or k in rd["have"]]
+            if out and (len(can) < len(want) if want_all else not can):
+                return "Can't come on this item: " + "; ".join(x.words for x in out.values()) + "."
+            self._say_out(out)
+            return ""
+
         try:
             for r, c, x, y in self._each(cfg, cfg["cells"]):
                 if st["items"] >= limit_items or st["chaos"] >= cfg["wr_max_total"]:
@@ -9639,6 +9899,16 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         q.put(("wcell", r, c, "skip"))
                         result = refused
                         return
+                why = "" if good(text, rd) else out_of_reach(text, rd)
+                if why:
+                    q.put(("wcell", r, c, "skip"))
+                    if why not in warned:
+                        warned.add(why)
+                        q.put(("log", f"Skipping: {why}", MUTED))
+                    if single:
+                        result = ("SKIPPED", RED, why + " Nothing was used.")
+                        return
+                    continue
                 st["items"] += 1
                 spent = st["chaos"] + st["alch"] + st["exalt"]
                 where = "the item" if single else f"row {r + 1}, column {c + 1}"
@@ -9649,7 +9919,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         return
                     st["alch"] += not cfg["dry_run"]
                     text, info, rd = got
-                ok = False
+                ok, gone = False, ""
                 here = 0
                 exalts = 0
                 while True:
@@ -9676,6 +9946,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         continue
                     if here >= cfg["wr_max_chaos"] or st["chaos"] >= cfg["wr_max_total"]:
                         break
+                    gone = "" if rx else out_of_reach(text, rd)
+                    if gone:                          # the mod you wanted was on it, and an orb took it off
+                        break
                     got = use("chaos", x, y, text)
                     if got is None:
                         result = ("STOPPED", ACCENT, "Out of Chaos Orbs. Check the Chaos position(s).")
@@ -9692,7 +9965,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     st["had"] += st["chaos"] + st["alch"] + st["exalt"] == spent
                     q.put(("log", f"DONE at {where} after {here} Chaos.", GREEN))
                 elif not cfg["dry_run"]:
-                    q.put(("log", f"Gave up on {where} after {here} Chaos.", MUTED))
+                    q.put(("log", f"Gave up on {where} after {here} Chaos." + (" " + gone) * bool(gone), MUTED))
                 if not single:
                     q.put(("wcell", r, c, "hit" if ok else "miss"))
                 push()
@@ -9700,7 +9973,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     result = ("DONE", ACCENT, f"{where.capitalize()} has your mods after {here} Chaos.")
                     return
                 if single and not cfg["dry_run"]:
-                    result = ("GAVE UP", ACCENT, f"No match after {here} Chaos Orbs.")
+                    result = ("GAVE UP", ACCENT, f"No match after {here} Chaos Orbs." + (" " + gone) * bool(gone))
                     return
             if cfg["dry_run"]:
                 result = ("DRY RUN DONE", ACCENT, "Positions and reading work. Nothing was clicked.")
@@ -9718,7 +9991,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
-                result = ("ERROR", RED, went_wrong(e))
+                result = self._run_error(e)
         finally:
             result = self._hand_free(result)
             self._waits_note(cfg)
@@ -10168,6 +10441,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         pyautogui.moveTo(x, y)
         self._sleep(max(40, cfg.get("aim_ms", 30)))
         if not cfg["dry_run"]:
+            self._in_game()
             release_modifiers()
             ctrl_click(cfg.get("hold_ms", 50) / 1000)
 
@@ -10175,6 +10449,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         """(label, color, detail) for an exception that ended a run."""
         if pyautogui and isinstance(e, pyautogui.FailSafeException):
             return "ABORTED", RED, "Mouse moved into a screen corner: run aborted."
+        if isinstance(e, _Elsewhere):
+            return "STOPPED", ACCENT, str(e)
         return "ERROR", RED, went_wrong(e)
 
     def _bn_run(self, cfg, swaps):
@@ -10366,9 +10642,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         f = self._g_fam(cls, base, affix, family)
         if f is None:
             return []
-        out = []
+        out, slots = [], [parts[0][1] for _m, _lvl, _w, parts in f.tiers if parts]
+        still = {j for j in range(min(map(len, slots), default=0)) if len({x[j] for x in slots}) == 1 and slots[0][j][0] == slots[0][j][1]}       # "fire 2 additional Projectiles": that 2 never rolls
         for i, (_m, lvl, _w, parts) in enumerate(f.tiers):
-            lows = [lo for lo, _hi in parts[0][1]] if parts else []
+            lows = [lo for j, (lo, _hi) in enumerate(parts[0][1]) if j not in still or len(still) == len(parts[0][1])] if parts else []
             roll = " to ".join(f"{lo:g}" for lo in lows) + "+" if any(lows) else ""          # "Adds 1 to 90+": the first number alone says nothing
             k = i + 1
             if k == len(f.tiers):
@@ -10652,10 +10929,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                                                t.get("depth") or 0) for t in plan["targets"])])
 
     def _pb_price_of(self, item):
-        """The saved craft and buy estimates for a build item, or None (never priced, or priced for other floors)."""
+        """The saved craft and buy estimates for a build item, or None (never priced, or priced for other floors or in another league)."""
         p = self._pb_json("pb_prices", {}).get(self._pb_key(item))
         plan = self._pb_targets(item)
-        if not p or plan is None or p.get("sig") != self._pb_sig(plan):
+        if not p or plan is None or p.get("sig") != self._pb_sig(plan) or len({p.get("league", ""), self.vars["league"].get()} - {""}) > 1:
             return None
         if p.get("up"):                                  # worked out for that earlier item, at its floors
             early = self._pb_upgrades().get(id(item), ("", None))[1]
@@ -10859,7 +11136,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         unknown = sorted(x for x in r.cost_unknown if x != GD.BASE)
         if R.get("base_unknown"):
             unknown.append(f"white {plan['base']}")
-        res.update({"t": int(time.time()), "sig": self._pb_sig(plan), "craft": r.mean_cost(),
+        res.update({"t": int(time.time()), "sig": self._pb_sig(plan), "craft": r.mean_cost(), "league": self.vars["league"].get(),
                     "bad": bad if bad != float("inf") else None, "unknown": unknown, "why_craft": "", "base_few": R.get("base_few", 0),
                     "uses": {(f"{plan['base']} (white)" if nm == GD.BASE else nm): r.per_item(nm)
                              for nm in r.uses if r.uses[nm]}})
@@ -11072,22 +11349,25 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         c3, f3 = self._card(root, "LOOT FILTER")
         c3.grid(row=6, column=0, sticky="ew", pady=(14, 0))
         f3.columnconfigure(0, weight=1)
-        ttk.Label(f3, text="Makes a copy of your loot filter that shows the base you're crafting on in big text with a "
-                           "gold border, a sound and a minimap star.",
-                  style="Muted.TLabel", wraplength=grown(720), justify="left").grid(row=1, column=0, columnspan=2, sticky="w")
+        lb = ttk.Label(f3, text="Makes a copy of your loot filter that shows the base you're crafting on in big text with a "
+                                "gold border, a sound and a minimap star." + (" You choose where to save it." if SAFE else ""),
+                       style="Muted.TLabel", wraplength=grown(720), justify="left")
+        lb.grid(row=1, column=0, columnspan=2, sticky="w")
+        self._fit_wrap(lb)
         fr = ttk.Frame(f3, style="Card.TFrame")
         fr.grid(row=2, column=0, sticky="w", pady=(10, 0))
         ttk.Label(fr, text="Your filter", style="Muted.TLabel").pack(side="left", padx=(0, 8))
         self.fl_var = tk.StringVar(value="")
-        self.fl_box = ttk.Combobox(fr, textvariable=self.fl_var, values=FL.list_filters(), state="readonly", width=30)
+        self.fl_box = ttk.Combobox(fr, textvariable=self.fl_var, values=self._fl_list(), state="readonly", width=30)
         self.fl_box.pack(side="left")
-        self.fl_box.bind("<Button-1>", lambda e: self.fl_box.config(values=FL.list_filters()))
-        Tooltip(self.fl_box, f"Filters in {FL.filter_folder()}. Yours is never changed: the copy is "
-                             "'<name> + RollsOfExile'. Pick it in the game: Options > Game > Item Filter.")
-        tipped(fr, ttk.Button, "Writes the copy now (again after you change the base).", text="Write filter",
+        self.fl_box.bind("<Button-1>", lambda e: self.fl_box.config(values=self._fl_list()))
+        Tooltip(self.fl_box, self._fl_tip)
+        tipped(fr, ttk.Button, "Asks where to save the copy, made with the base and item level above. Press it again after you picked another base." if SAFE else
+               "Writes the copy now (again after you change the base).", text="Save filter..." if SAFE else "Write filter",
                style="Accent.TButton", command=self._fl_write).pack(side="left", padx=(10, 0))
         self.fl_note = ttk.Label(f3, text="", style="Muted.TLabel", wraplength=grown(720), justify="left")
         self.fl_note.grid(row=3, column=0, sticky="w", pady=(8, 0))
+        self._fit_wrap(self.fl_note)
         self._g_show_goal()
         self._g_show_routes()
         self.after(350, self._pb_restore)
@@ -11898,7 +12178,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         info = AX.analyze_item(text, self.affixes, self.pool, self.extra) if "Item Class:" in text else None
         cls = (info or {}).get("item_class") or self.vars["g_class"].get()
         if cls not in self.pool.data or cls not in self.affixes.classes:
-            self.g_status.config(text="Copy a whole item (Ctrl+Alt+C), or choose an item type first and then paste "
+            self.g_status.config(text=f"Copy a whole item ({copy_name()}), or choose an item type first and then paste "
                                       "its stat lines.", fg=RED)
             return
         rows, skipped, seen = [], 0, set()
@@ -11959,7 +12239,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         text = self._clip_get()
         info = AX.analyze_item(text, self.affixes, self.pool, self.extra) if text else None
         if not info or not info.get("item_class"):
-            self.g_start_lbl.config(text="No item on the clipboard. Copy it in the game (Ctrl+Alt+C), then "
+            self.g_start_lbl.config(text=f"No item on the clipboard. Copy it in the game ({copy_name()}), then "
                                          "click again.", fg=RED)
             return
         self.vars["g_item_text"].set(text)
@@ -11982,7 +12262,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _g_load_prices(self):
         self.g_status.config(text="Fetching prices from poe.ninja...", fg=MUTED)
-        league = (self.vars["league"].get() or "").strip()
+        league, same = (self.vars["league"].get() or "").strip(), self._same_league()
 
         def work():
             try:
@@ -11994,6 +12274,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     raise ValueError("Chaos, Divine or Exalted price missing.")
 
                 def done():
+                    if not same():                           # he went to another league meanwhile: its prices are there already
+                        return self.g_status.config(text=f"Prices from poe.ninja ({self.vars['league'].get()}).", fg=GREEN)
                     self._prices_in(lg, prices)
                     self.g_status.config(text=f"Prices from poe.ninja ({lg}), {time.strftime('%H:%M')}.", fg=GREEN)
                 self.after(0, done)
@@ -12117,11 +12399,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     notes.append(note)
                 base_unknown = look_base and bx is None
                 if base_unknown:                                 # not what the last base cost (never a price he typed: that one isn't looked up)
-                    self.after(0, lambda: (self.vars["g_base_price"].set(""), self.vars["g_base_auto"].set("")))
+                    self.after(0, lambda: seq == self._g_seq and (self.vars["g_base_price"].set(""), self.vars["g_base_auto"].set("")))
                 if look_base and bx is not None:
                     base_div = self._g_ex_to_div(bx)
-                    self.after(0, lambda: (self.vars["g_base_price"].set(f"{round(bx, 1):g}"),
-                                           self.vars["g_base_auto"].set(f"{round(bx, 1):g}")))
+                    self.after(0, lambda: seq == self._g_seq and (self.vars["g_base_price"].set(f"{round(bx, 1):g}"),
+                                                                  self.vars["g_base_auto"].set(f"{round(bx, 1):g}")))
                 if px is not None and hard0 is not None:
                     ids = [i for i in hard0.ids if i in pool.by_id]
                     m = pool.by_id.get(sorted(ids, key=lambda i: -pool.by_id[i][1][2])[0]) if ids else None
@@ -12226,11 +12508,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         r["Category"] == "Weapons" for f in self.affixes.classes.get(cls, {}).values()
                         for r in f.tiers.get("T1", [])[:1])
                     index = TR.StatIndex(TR.load_stats(os.path.join(DATA_DIR, "trade_stats.json")))
-                    q, used, _sk = TR.finished_query(cls, base, ilvl, [TR.tier_line(text)], 1, index, local)
-                    if used:
+                    q, _used, skipped = TR.finished_query(cls, base, ilvl, [TR.tier_line(text)], 1, index, local)
+                    if skipped:                      # one without that line is another one, and cheaper
+                        note = (note + " " if note else "") + f"The trade site can't search for {skipped[0]}, so magic bases that have it weren't priced."
+                    else:
                         q["query"]["filters"]["type_filters"]["filters"]["rarity"] = {"option": "magic"}
                         # the rest of the stats still need the item level for their tiers
-                        q["query"]["filters"]["misc_filters"] = {"filters": {"ilvl": {"min": low or ilvl}}}
+                        q["query"]["filters"]["misc_filters"] = {"filters": {"ilvl": {"min": low or ilvl}, **TR.CLEAN}}
                         _n, ps = client.prices(q, league)
                         s_ = TR.price_summary(to_ex(ps))
                         if s_:
@@ -13528,9 +13812,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                          font=("Segoe UI", 10), anchor="w").grid(row=i + 1, column=c, sticky="w", padx=(0, 18))
         base_c = str(self.vars["pl_base_price"].get() or "").strip()
         try:
-            per_try += AX.number(base_c or 0) / cpd
-        except Exception:                                            # not a number, or no rate to go by
-            if base_c not in ("", "0"):
+            per_try += AX.number(base_c) / cpd                       # (0: he has it already)
+        except Exception:                                            # empty, not a number, or no rate to go by
+            if base_c != "0":
                 missing.add("the base")
         p = res["p"]
         if p <= 0:
@@ -13620,9 +13904,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         else:
             try:
                 cpd = AX.number(self.vars["chaos_per_div"].get())
-                per_try += AX.number(self.vars["pl_base_price"].get() or 0) / cpd if cpd else 0.0
-            except Exception:
-                pass
+                per_try += AX.number(self.vars["pl_base_price"].get()) / cpd if cpd else 0.0
+            except Exception:                                # empty: unknown, not free
+                missing.add("the base")
         p = res["p"]
         return {"p": p, "try_div": per_try, "finished_div": per_try / p if p else None, "missing": missing}
 
@@ -13701,7 +13985,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         groups = []
         for t in self.targets:
             rows = t.family.tiers.get(t.tiers[-1]) or t.family.tiers.get("T1") or []
-            if rows:
+            own = self._g_fam(cls, base, t.family.affix, t.family.family) if base.startswith("Time-Lost") else None       # the same stats, with other numbers
+            if own is not None:
+                groups.append(PC.tier_lines(own, min(len(t.tiers), len(own.tiers)), 100, self.extra.names, "low"))
+            elif rows:
                 groups.append(TR.tier_line(rows[0]["Mod"]))
         league = (self.vars["league"].get() or "").strip()
         manual = bool(self.vars["league_manual"].get())
@@ -13720,6 +14007,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                                .values() for r in f.tiers.get("T1", [])[:1])
         cache = os.path.join(DATA_DIR, "trade_stats.json")
         self.pl_market_lbl.config(text=f"Asking the trade site about {base}...", fg=MUTED)
+        same = self._same_league()
 
         def work():
             try:
@@ -13734,14 +14022,19 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 fq, used, skipped = TR.finished_query(cls, base, ilvl, groups, need, index, local)
                 client = TR.TradeClient(APP_VERSION)
                 base_total, base_p = client.prices(TR.base_query(base, ilvl), lg)
-                fin_total, fin_p = client.prices(fq, lg)
+                fin_total, fin_p = client.prices(fq, lg) if fq else (None, [])           # None: the site can't search for it, so its price is unknown
                 conv = lambda ps: [TR.to_chaos(p, cpd, epc, orb_prices) for p in ps]
                 fixed = TR.looks_price_fixed(fin_p)
                 self.after(0, lambda: self._pl_market_show(lg, base, base_total, TR.price_summary(conv(base_p)),
                                                            fin_total, TR.price_summary(conv(fin_p)), skipped,
-                                                           fixed=fixed))
+                                                           fixed=fixed) if same() else
+                           self.pl_market_lbl.config(text=self.AGAIN + "press Check market again.", fg=MUTED))
             except TR.RateLimited as e:
                 self.after(0, lambda e=e: self.pl_market_lbl.config(text=f"Trade site busy: {e}.", fg="#e0a050"))
+            except TR.TooComplex:                    # nobody knows how much it takes from somebody who isn't logged in
+                again, TR.MOST = TR.MOST > TR.SMALLER, min(TR.MOST, TR.SMALLER)
+                self.after(0, lambda: self.pl_market_lbl.config(text="The trade site finds this search too complex. " + (
+                    "Click Check market again: the next one is simpler and says what it leaves out." if again else "Choose fewer stats."), fg="#e0a050"))
             except Exception as e:
                 msg = f"{type(e).__name__}: {e}"
                 self.after(0, lambda: self.pl_market_lbl.config(
@@ -13759,11 +14052,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 return f"no price that can be read, {total} listed" if total else "nobody sells it"
             return (f"{num(s['low'])} Chaos (cheapest {num(s['min'])}; only {self._sellers(s['n'])}: rough, not a market price yet)" if few(s) else
                     f"{num(s['low'])} Chaos (cheapest {num(s['min'])}, {self._sellers(s['n'])})") + f", {total} listed"
-        parts = [f"Market ({league}): plain {base}: {fmt(base_s, base_total)}.", f"Finished item: {fmt(fin_s, fin_total)}."]
+        parts = [f"Market ({league}): plain {base}: {fmt(base_s, base_total)}.", "Finished item: "
+                 + (f"{fmt(fin_s, fin_total)}." if fin_total is not None else "unknown, the trade site can't search for enough of your stats.")]
         if fixed:
             parts.append("⚠ The cheapest finished items look price-fixed (odd currencies): check the trade site.")
         if skipped:
-            parts.append("Not searchable: " + "; ".join(skipped[:3]))
+            parts.append("Not searchable: " + "; ".join(skipped[:3]) + ".")
         filled, held = [], []                      # a price from 1-2 sellers or a price-fixed page never sets the profit
         if base_s:
             if few(base_s):
@@ -13777,6 +14071,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             else:
                 self.vars["pl_sell_price"].set(f"{fin_s['low']:g}")
                 filled.append("Sells for")
+        elif fin_total is None:
+            self.vars["pl_sell_price"].set("")
+            parts.append("Sells for is cleared: type a price if you know one.")
         elif not fin_total:
             parts.append("You'd set the price.")
         if filled:
@@ -13791,12 +14088,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             parts.append("Base price is not filled in: too few sellers."
                          + (f" It still says {old_b} from before: change it if that's not right." if old_b else
                             " Type a price if you trust it."))
-        self.pl_market_lbl.config(text="  ".join(parts), fg=ORANGE if (held or fixed) else TEXT)
+        self.pl_market_lbl.config(text="  ".join(parts), fg=ORANGE if held or fixed or fin_total is None else TEXT)
         self._save_config(quiet=True)
         self.pl_simulate()
 
     def _pl_fetch_prices(self):
-        league = (self.vars["league"].get() or "").strip()
+        league, same = (self.vars["league"].get() or "").strip(), self._same_league()
         self.pl_note.config(text="Fetching prices from poe.ninja...")
 
         def work():
@@ -13809,6 +14106,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     raise ValueError("Chaos, Divine or Exalted price missing.")
 
                 def done():
+                    if not same():
+                        return self.pl_note.config(text=f"Prices from poe.ninja ({self.vars['league'].get()}).")
                     self._prices_in(lg, prices)
                     self.pl_note.config(text=f"Prices from poe.ninja ({lg}), {time.strftime('%H:%M')}.")
                 self.after(0, done)
@@ -13863,7 +14162,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     lbl.config(text=f"Version {info['version']} is out. Its file for {DK.words()['os']} isn't there yet.")
                 return
             self.upd_bar_lbl.config(text=f"Update available: version {info['version']}  (you have {APP_VERSION})")
-            self.upd_btn.config(state="normal", text="Update" if can else "Open download page")
+            self.upd_btn.config(state="normal", text="Update" if can else "Open download page", command=self.do_update)
             self.update_bar.pack(fill="x", padx=12, pady=(8, 0), before=self.tabs)
             if lbl:
                 lbl.config(text=f"Version {info['version']} is out (you have {APP_VERSION}).")
@@ -13881,7 +14180,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self.upd_bar_lbl.config(text=f"Downloading the update... {args[0]}%")
         elif kind == "upd_failed":
             self.upd_bar_lbl.config(text=f"Update failed: {args[0]}")
-            self.upd_btn.config(state="normal", text="Try again")
+            self.upd_btn.config(state="normal", text="Try again", command=self.do_update)
             self.upd_later.config(state="normal")
         elif kind == "upd_ready":
             n, backup = args
@@ -13956,13 +14255,21 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         threading.Thread(target=work, daemon=True).start()
 
     def _restart_after_update(self):
+        if self._running() or self._countdown_job:          # started while the update came in: a run isn't ended for it
+            self.upd_bar_lbl.config(text="The update is ready. When your run is over, press Restart now.")
+            self.upd_btn.config(state="normal", text="Restart now", command=self._restart_after_update)
+            return
+        frozen = getattr(sys, "frozen", False)
         try:
-            if getattr(sys, "frozen", False):
+            if frozen:
                 (UP.swap_exe if IS_WIN else UP.swap_app if IS_MAC else UP.swap_file)(*self._upd_exe)
             else:
                 UP.restart_script(os.path.join(APP_DIR, "poe2_roller.py"))
         except Exception as e:
-            self.upd_bar_lbl.config(text=f"Updated, but couldn't restart: {e}. Please start it again.")
+            if frozen and IS_WIN:                           # the helper that didn't start puts the new file in place: this is still the old version
+                self._update_msg("upd_failed", (str(e)[:140],))
+            else:
+                self.upd_bar_lbl.config(text=f"Updated, but couldn't restart: {e}. Please start it again.")
             return
         self._close()
 
@@ -14054,10 +14361,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._no_save = True
         try:
             if getattr(sys, "frozen", False):
-                if IS_WIN:
-                    subprocess.Popen([sys.executable], close_fds=True, creationflags=0x00000008)
-                else:
-                    subprocess.Popen(["open", "-n", DK.own_file()] if IS_MAC else [DK.own_file()], env=UP.fresh_env(), close_fds=True, start_new_session=True)
+                how = {"creationflags": 0x00000008} if IS_WIN else {"start_new_session": True}
+                subprocess.Popen(["open", "-n", DK.own_file()] if IS_MAC else [DK.own_file()], env=UP.fresh_env(), close_fds=True, **how)
             else:
                 UP.restart_script(os.path.join(APP_DIR, "poe2_roller.py"))
         except Exception as e:
@@ -14941,6 +15246,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         elif not self.ta_targets:
             self._set_status("NO STATS", RED, "Choose 1 to 10 stats first: \"Choose stats...\".", kind="ta")
             return False
+        elif self._num("ta_need", 1, self.need_max("ta")) > 1 and not self.vars["ta_use_aug"].get():
+            self._set_status("NO AUGMENTATION", RED, "You want 2 stats on one base, and a Transmutation brings one. Tick \"Use Augmentation when it can "
+                                                     "help\", or set Stop at to 1.", kind="ta")
+            return False
         mode = self.vars["ta_mode"].get()
         orbs = [(name, 0, 0) for k, name in (("trans", "Transmutation"), ("aug", "Augmentation")) if not self._ta_stacks(k) and (k == "trans" or self.vars["ta_use_aug"].get())]
         if self._not_picked(orbs + self._item_spots("ta"), "ta"):
@@ -14997,7 +15306,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _ta_run(self, cfg, targets):
         q = self.q
-        self._orb_left = {}
+        self._orb_left, self._told_out = {}, set()
         st = {"bases": 0, "hits": 0, "trans": 0, "augs": 0}
         result = ("IDLE", MUTED, "Stopped.")
         goal = targets[0] if isinstance(targets[0], RX.Goal) else None
@@ -15009,6 +15318,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         stacks = {"trans": list(cfg["trans_stacks"]), "aug": list(cfg["aug_stacks"])}
         idx = {"trans": 0, "aug": 0}
         names = {"trans": "Transmutation", "aug": "Augmentation"}
+        cant, low, why_low = {}, 0, None              # picked stats that can't come on this base; the bases left out for that, and the first one's reason
 
         def use(kind, x, y, before, check):
             """Apply an orb from the current stack, or the next one that isn't empty. A missed click is tried again, _Stuck after 3.
@@ -15041,6 +15351,22 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         def push():
             q.put(("ta_stats", dict(st)))
 
+        def refused_for(text, info, hits):
+            """The result when no orb can bring this base to the goal (its item level is too low, for example), or None. Every base is looked at by itself."""
+            nonlocal cant
+            if goal:
+                why = self._rx_skips(goal, text)
+                return ("LEVEL TOO LOW" if goal.on(text).too_low() else "CAN'T MATCH", RED, why + " Nothing was used.") if why else None
+            cant = self._cant_come(targets, text)
+            sides = [b["affix"].lower() for b in info["blocks"]]                  # a magic base: one more mod, on the open side
+            can = lambda also=(): most_at_once(
+                [t for t in targets if (t not in cant or t in also) and t not in hits and t.family.affix.lower() not in sides], 1, self.pool)
+            most = lambda also=(): len(hits) + min(can(also), 1 if sides or not cfg["use_aug"] else 2)
+            if cant and most() < need:
+                return self._out_of_reach(need, cant, most(), lambda also: most(also) >= need)
+            self._say_out(cant)
+            return None
+
         def read(x, y, quick=False, before=None, sure=False):
             text = (self._read_result(x, y, before, cfg)[0] if before is not None
                     else self._copy_at(x, y, cfg, quick, sure))
@@ -15067,7 +15393,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         return
                     continue
                 rarity = (info["rarity"] or "").lower()
-                if goal and not want_cls and rarity in ("normal", "magic"):
+                if goal and not want_cls and rarity in ("normal", "magic") and (single or not goal.on(text).too_low()):
                     want_cls = info["item_class"]
                     q.put(("rx_item", "ta", text))
                     refused = self._rx_refused(goal, text)
@@ -15087,6 +15413,18 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     if single:
                         result = ("WRONG ITEM", RED, f"The base is {info['item_class']}, your stats are for {want_cls}.")
                         return
+                    continue
+                refused = refused_for(text, info, hits) if len(hits) < need and not (goal and single) and (
+                    rarity == "normal" or rarity == "magic" and single and len(info["blocks"]) <= 1) else None
+                if refused:
+                    q.put(("cell", r, c, "skip"))
+                    if single:
+                        result = refused
+                        return
+                    low, why_low = low + 1, why_low or refused
+                    if refused[2] not in self._told_out:
+                        self._told_out.add(refused[2])
+                        q.put(("log", "Skipping: " + refused[2].split(" Nothing was used.")[0], MUTED))
                     continue
                 augment_only = False
                 if rarity == "normal":
@@ -15118,7 +15456,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         helps = goal.can_finish(self._raw(text), open_kind) if open_kind else True
                     else:
                         helps = len(hits) + 1 >= need and any(
-                            id(t) not in hit_set and (open_kind is None or t.family.affix.lower() == open_kind)
+                            id(t) not in hit_set and t not in cant and (open_kind is None or t.family.affix.lower() == open_kind)
                             for t in targets)
                     if helps or augment_only:
                         before = text
@@ -15144,12 +15482,16 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if single and not cfg["dry_run"]:
                     result = ("MISS", ACCENT, "No hit on this base. PoE2 can't reroll a magic item: try the next base.")
                     return
-            if cfg["dry_run"]:
-                result = ("DRY RUN DONE", ACCENT, "Positions and reading work. Nothing was clicked.")
+            too = "their item level is too low for" if why_low and why_low[0] == "LEVEL TOO LOW" else "they can't have"
+            left_out = f" {low} more {'was' if low == 1 else 'were'} skipped: {too} {'your regex' if goal else 'your stats'} (the log says why)." if low else ""
+            if low and not st["bases"]:
+                result = why_low[:2] + (f"None of your {low} base{'s' if low != 1 else ''} can have {'your regex' if goal else 'your stats'}. " + why_low[2],)
+            elif cfg["dry_run"]:
+                result = ("DRY RUN DONE", ACCENT, "Positions and reading work. Nothing was clicked." + left_out)
             elif st["hits"]:
-                result = ("DONE", ACCENT, f"{st['hits']} hit(s) in {st['bases']} base(s): see the green cells.")
+                result = ("DONE", ACCENT, f"{st['hits']} hit(s) in {st['bases']} base(s): see the green cells." + left_out)
             else:
-                result = ("DONE", ACCENT, f"No hit in {st['bases']} base(s).")
+                result = ("DONE", ACCENT, f"No hit in {st['bases']} base(s)." + left_out)
         except _Stopped:
             result = ("STOPPED", ACCENT, f"Stopped by you after {st['bases']} base(s).")
         except _Stuck as e:
@@ -15161,7 +15503,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
-                result = ("ERROR", RED, went_wrong(e))
+                result = self._run_error(e)
         finally:
             result = self._hand_free(result)
             self._waits_note(cfg)
@@ -15246,11 +15588,36 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return False
         return not self._not_picked((("Chaos Orb", self._num("orb_x"), self._num("orb_y")), ("Item", self._num("item_x"), self._num("item_y"))), "chaos")
 
+    def _name_copy_keys(self):
+        """The page on the screen names the keys that copy an item on this PC: Ctrl+C while another program has Ctrl+Alt+C, which can change at any time."""
+        name, was = copy_name(), self.__dict__.setdefault("_other_keys", {})          # {label: (its own text, what it says instead)}
+        if name == COPY_NAME and not was:
+            return
+        todo = [self.tabs._cur["widget"]]
+        while todo:
+            w = todo.pop()
+            todo += w.winfo_children()
+            if w.winfo_class() not in ("Label", "TLabel"):
+                continue
+            text = str(w.cget("text"))
+            own = was[w][0] if w in was and was[w][1] == text else text
+            new = own if name == COPY_NAME else with_copy_keys(own)
+            if new != text:
+                w.config(text=new)
+            if new != own:
+                was[w] = own, new
+            else:
+                was.pop(w, None)
+
     def _tab_changed(self):
         try:
             page = self.tabs.tab(self.tabs.select(), "text")
         except Exception:
             page = ""
+        try:
+            self._name_copy_keys()
+        except tk.TclError:                              # a text that went away meanwhile
+            pass
         if page == "Prices" and not getattr(self, "_mk_fetching", False):
             self._mk_fetching = True                     # once: the prices when there are none yet, and which leagues there are
             if self.book.prices:
@@ -15569,6 +15936,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         while time.time() < end:
             if self.stop_event.is_set():
                 raise _Stopped()
+            if self.__dict__.get("_orb_held"):
+                self._in_game()                       # Shift is down: another program must not get that either
             time.sleep(0.01)
 
     def _pace(self, cfg, early=0):
@@ -15607,6 +15976,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             for _ in range(2):                        # the game can miss one of these, too
                 pyautogui.moveTo(x, y)
                 nap(aim)
+                if self._other_window():
+                    return                            # the orb may still be there: _hand_free says so
                 release_modifiers()
                 pyautogui.click(button="right")
                 nap(max(wait, most) if missed else wait)
@@ -15615,10 +15986,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _hand_free(self, result):
         """At the end of every run: nothing stays on the mouse, where the player's next click would use it. result: (label, color,
         detail). When the run ended between the two clicks, or no click is possible any more, the detail says what to do."""
-        hand = self.__dict__.get("_in_hand", False)
-        tell = hand is True
+        hand, away = self.__dict__.get("_in_hand", False), self._other_window()
+        if away and self.__dict__.get("_orb_held"):
+            hand = True                               # the game may not see Shift go up
+        tell = hand is True or away and bool(hand)
         try:
-            if hand and not self.__dict__.get("_orb_held") and not game_at(*self._item_at[:2]):
+            if away:
+                self._in_hand = False                 # no click while another program is in front
+            elif hand and not self.__dict__.get("_orb_held") and not game_at(*self._item_at[:2]):
                 self._in_hand, tell = False, True     # another window lies over the item
             self._drop_orb()
         except Exception:                             # the mouse is in a screen corner (the emergency stop): it stays there
@@ -15682,13 +16057,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self._orb_left = {}               # orbs may have been used or moved by hand: read the stacks again
         return paused
 
-    def _read_result(self, x, y, before, cfg):
+    def _read_result(self, x, y, before, cfg, limit=None):
         """_read_result_raw, then the craft log gets the roll (what self._use_ctx says was just used). Returns (text, whether the orb
         was used): False means that the game missed a click."""
-        text, changed = self._read_result_raw(x, y, before, cfg)
+        text, changed = self._read_result_raw(x, y, before, cfg, limit)
         if text and not changed and not cfg.get("dry_run"):
             changed = self._same_roll(cfg)
-            text, late = self._read_result_raw(x, y, before, cfg, 200)        # once more, right before the next orb: the server can be slow
+            text, late = self._still_coming(x, y, before, cfg)
             if text and late:
                 changed, self._orb_left = True, {}
                 cfg["verify_ms"] = min(WAITS["verify_ms"][1], 2 * cfg.get("verify_ms", 1500))      # the next answer may be later still
@@ -15703,6 +16078,20 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if ctx and text and not cfg.get("dry_run"):
             self.clog.roll(ctx[0], ctx[1], before or "", text, changed)
         return text, changed
+
+    LATE = 6000                                           # ms after a click: until then a new roll can still come
+
+    def _still_coming(self, x, y, before, cfg):
+        """Nothing new on the item after an orb: a missed click, the same roll again, or a server that is slow. Then the next orb would land on the new roll, even on a hit. So the
+        item is looked at until LATE after the click, by the clock: a look takes as long as the player's waits and the copy keys do. Also when the stack has one orb less: nobody has
+        seen yet whether its number changes together with the item in PoE2 (in PoE1 it does)."""
+        for _ in range(60):
+            began = self._clock()
+            text, late = self._read_result_raw(x, y, before, cfg, 0)
+            if not text or late or began - self.__dict__.get("_clicked", 0) > self.LATE:
+                break
+            self._sleep(60)
+        return text, late
 
     def _read_result_raw(self, x, y, before, cfg, limit=None):
         """Read the item after an orb. Waits until the copied text differs from `before` and two copies in a row
@@ -15770,6 +16159,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         pyautogui.moveTo(ox, oy)
         self._sleep(cfg.get("aim_ms", 30))
         if not cfg["dry_run"]:
+            self._in_game()
             release_modifiers()
             self._item_at = ix, iy, cfg.get("aim_ms", 30), cfg["action_ms"], cfg.get("action_max", 0)
             self._in_hand = True
@@ -15778,7 +16168,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         pyautogui.moveTo(ix, iy)
         self._sleep(cfg.get("aim_ms", 30))
         if not cfg["dry_run"]:
+            self._in_game()
             pyautogui.click(button="left")
+            self._clicked = self._clock()
             self._in_hand = "maybe"                   # until the item shows a new roll: the game can miss the click
         self._sleep(cfg["action_ms"])
 
@@ -15847,6 +16239,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             return ""                                     # can't clear the clipboard: never risk reading an old item
         changes = clip_changes()
+        self._in_game(cfg)
         send_copy(cfg.get("hold_ms", 50) / 1000, plain)
         k.asked = self._clock()
         while waited < cfg["copy_ms"] + more:
@@ -16037,30 +16430,121 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _cant_reach(self, goal, targets, need, text):
         """The result that ends a Chaos spam run before its first orb because no Chaos Orb can bring this item to the goal,
-        or None. goal: the run's poe2_regex.Goal, or None for picked stats."""
-        if re.search(r"^\s*(?:Twice )?Corrupted\s*$", text, re.M | re.I):
+        or None. goal: the run's poe2_regex.Goal, or None for picked stats. When only some of them can't come, the log says so."""
+        self._fleeting = False
+        if AX.is_corrupted(text):
             return "CORRUPTED", RED, "The item is corrupted: Chaos Orbs can't change it. Nothing was used."
         if goal:
             return self._rx_refused(goal, text)
+        refused, out, still = self._picks_refused(targets, need, text)
+        if refused:
+            return refused
         mods = RX.item_mods(text)
-        cls = targets[0].family.cls
-        stays = "\n".join([f"Item Class: {cls}"] + [l for m in mods if m[2] for l in m[3]])
-        there = [t.describe() for t in self._check(targets, stays)[1]]
-        swaps, still = sum(1 for m in mods if not m[2]), need - len(there)
-        left = [t for t in targets if t.describe() not in there]
-        shut = self._shut_out(cls, left, text) if still > 0 else {}
-        if shut:
-            free = tuple(n - sum(1 for m in mods if m[2] and m[0] == side)
-                         for n, side in zip(AX.mod_slots(cls, text), ("prefix", "suffix")))
-            if most_at_once([t for t in left if t.describe() not in shut], free, self.pool) < still:
-                t, line = next((t, shut[t.describe()]) for t in left if t.describe() in shut)
-                return "BLOCKED", RED, (f"\"{line}\" is fractured on this item, so it stays, and {' or '.join(t.tiers)} "
-                                        f"{t.family.label()} can't roll beside it. This item can't reach your goal. Nothing was used.")
+        swaps = sum(1 for m in mods if not m[2])
         if mods and still > swaps:
             return "TOO FEW MODS", RED, (
                 f"This item has {swaps} mod{'s' if swaps != 1 else ''} a Chaos Orb can change, and you want {still} more of your "
                 "stats on it. An orb swaps one mod for another, so add mods first (Exalted Orb). Nothing was used.")
+        self._say_out(out)
         return None
+
+    def _picks_refused(self, targets, need, text, sure=()):
+        """(result, out, still): the result that ends a run because no orb can bring `need` of the picked stats to this item, or None; the ones that
+        can't come (_cant_come); how many more it takes than its fractured mods give. sure: stats that something else than an orb brings."""
+        mods, cls = RX.item_mods(text), targets[0].family.cls
+        stays = "\n".join([f"Item Class: {cls}"] + [l for m in mods if m[2] for l in m[3]])
+        there, now = self._check(targets, stays)[1], self._check(targets, text)[1]
+        still, left = need - len(there), [t for t in targets if t not in there]
+        out = {t: x for t, x in self._cant_come(left, text).items() if t not in sure} if still > 0 else {}
+        if not out:
+            return None, out, still
+        free = tuple(n - sum(1 for m in mods if m[2] and m[0] == side)
+                     for n, side in zip(AX.mod_slots(cls, text), ("prefix", "suffix")))
+        shut = [t for t in out if out[t].line]
+        if shut and most_at_once([t for t in left if t not in shut], free, self.pool) < still:
+            t = shut[0]
+            return ("BLOCKED", RED, f"\"{out[t].line}\" is fractured on this item, so it stays, and {' or '.join(t.tiers)} {t.family.label()} can't roll "
+                                    "beside it. This item can't reach your goal. Nothing was used."), out, still
+        can = lambda also=(): most_at_once([t for t in left if t not in out or t in now or t in also], free, self.pool)
+        if can() < still:
+            return self._out_of_reach(need, out, len(there) + can(), lambda also: can(also) >= still), out, still
+        self._fleeting = any(t in out for t in now)              # one of them is on the item: once an orb takes it off, it can't come back
+        return None, out, still
+
+    def _cant_come(self, targets, text):
+        """{picked stat: a _CantCome} for those that no orb can bring to this item: its item level is too low, its base can't have the stat, or a
+        fractured mod keeps it out. Nothing about a base or a level the app can't read: then a run goes on as if they all could come."""
+        cls, out = targets[0].family.cls, {}
+        base, rune = AX.find_base(text, AX.parse_item(text), self.pool) if cls in self.pool.data else "", AX.rune_kind_of(text)
+        pool = self.pool.with_rune(cls, base, self.pool.rune_named(rune)) if base else None
+        if not pool:
+            return out
+        needs = {m[1]: m[2] for side in ("prefix", "suffix") for m in pool.get(side, []) if m[3] > 0}
+        level = re.search(r"^Item Level: (\d+)", text, re.M)
+        level = int(level.group(1)) if level else 100
+        shut = self._shut_out(cls, targets, text) if "fractured" in text.lower() else {}
+        lowest = lambda t: min((needs[i] for i in AX.target_ids(t) if i in needs), default=None)
+        for t in targets:
+            low, name = lowest(t), f"{' or '.join(t.tiers)} {t.family.label()}"
+            if t.describe() in shut:
+                out[t] = _CantCome(f"{name} (the fractured \"{shut[t.describe()]}\" keeps it out)", line=shut[t.describe()])
+            elif low is not None and low > level:
+                t2 = lowest(AX.Target(t.family, AX.TIERS))
+                out[t] = _CantCome(f"{name} (needs item level {low}, this one is level {level})", low, t2 <= level)
+            elif low is None and not t.family.rune:
+                out[t] = _CantCome(f"{name} (can't roll on {base})")
+            elif low is None and (rune or self._raw(text) == text):          # in another language the rune's line may not have been read
+                out[t] = _CantCome(f"{name} (only with {t.family.rune} in the item)")
+        return out
+
+    def _out_of_reach(self, need, out, most, enough):
+        """The result for an item that can't get enough of the picked stats. out: see _cant_come. most: how many of them it can have. enough(stats):
+        would it do if these could come, too?"""
+        low, what = {t: x for t, x in out.items() if x.level}, "; ".join(x.words for x in out.values())
+        level = next((n for n in sorted({x.level for x in low.values()}) if enough([t for t, x in low.items() if x.level <= n])), 0)
+        ways = [f"use an item of level {level} or higher"] * bool(level) + ["allow T2 as well"] * (any(x.t2 for x in low.values()) and enough([t for t, x in low.items() if x.t2]))
+        return ("LEVEL TOO LOW" if low else "CAN'T ROLL"), RED, (
+            (f"You want {need} of your stats, and only {most} can be on this item. Can't come: {what}." if most else f"Can't come on this item: {what}.")
+            + " Nothing was used." + (" To go on, " + " or ".join(ways) + "." if ways else ""))
+
+    def _say_out(self, out):
+        """The run goes on, but these picked stats can't come. Said once in a run for each kind of item."""
+        words, told = "; ".join(x.words for x in out.values()), self.__dict__.setdefault("_told_out", set())
+        if words and words not in told:
+            told.add(words)
+            self.q.put(("log", f"Can't come on this item: {words}. The run goes on for the rest of your stats.", ACCENT))
+
+    def _route_refused(self, steps, targets, need, text):
+        """The result for an item that no step of a route can bring to the goal, or None. An essence brings its own stat, whatever the item's level is;
+        what is done by hand, and a Vaal Orb, can bring anything."""
+        if any(st.get("kind") in TL.RUN_BY_HAND + ("Vaal",) for st in steps):
+            return None
+        sure = [targets[i] for i in (st.get("essence", 0) or 0 for st in steps if st.get("kind") == "Essence") if i < len(targets)]
+        refused, out, _still = self._picks_refused(targets, need, text, sure)
+        if not refused:
+            self._say_out(out)
+        return refused
+
+    def _map_cant_come(self, table, want, text):
+        """{wanted mod: a _CantCome} for a waystone or tablet: most mods of a tablet roll on one kind of tablet only, and Abyssal ones come from the Well
+        of Souls. By the words of a mod, as an item is read (MapMods.read). Nothing when the app doesn't know the item."""
+        base, W = AX.find_base(text, AX.parse_item(text), self.pool), self.mapmods[table]
+        pool, level = self.pool.data.get(table, {}).get(base), re.search(r"^Item Level: (\d+)", text, re.M)
+        if not pool:
+            return {}
+        level = int(level.group(1)) if level else 100
+        ids = {x[1] for side in ("prefix", "suffix") for x in pool.get(side, []) if x[3] > 0 and x[2] <= level}
+        rolls = set().union(*(f["templates"] for f in W.fams if any(t["id"] in ids for t in f["tiers"])))
+        return {k: _CantCome(f"{W.by_key[k]['text']} (" + ("only the Well of Souls brings it" if W.by_key[k]["desecrated"] else f"can't roll on {base}") + ")")
+                for k in want if not W.by_key[k]["templates"] & rolls}
+
+    def _rx_skips(self, goal, text):
+        """My regex on one of a run's many items: why no orb can bring this one to a match, or "". What the player was asked about and started again for
+        (_rx_refused) doesn't count."""
+        found = goal.blocked(text)
+        if not found or found[0] != "never" and not goal.on(text).too_low() and (goal.search.text, goal.on(text).cls) in self.__dict__.get("_rx_ok", ()):
+            return ""
+        return found[1]
 
     def _shut_out(self, cls, targets, text):
         """{picked stat: the fractured line of this item that keeps it out}: the same stat in a tier that isn't wanted, or
@@ -16113,12 +16597,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             pyautogui.moveTo(cfg["orb_x"], cfg["orb_y"])
             self._sleep(cfg.get("aim_ms", 30))
             if not cfg["dry_run"]:
+                self._in_game()
                 release_modifiers()
                 self._item_at = cfg["item_x"], cfg["item_y"], cfg.get("aim_ms", 30), cfg["action_ms"], cfg.get("action_max", 0)
                 self._in_hand = True
                 pyautogui.click(button="right")
             self._sleep(cfg["action_ms"])
             if cfg.get("keep_orb") and not cfg["dry_run"]:
+                self._in_game()
                 self._hold_orb()
                 if not cfg.get("shift_works"):        # once in a run: can the item still be read?
                     if not self._copy_item(cfg):
@@ -16128,10 +16614,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._sleep(cfg.get("aim_ms", 30))
         self._pace(cfg)
         if not cfg["dry_run"]:
+            self._in_game()
             if self.__dict__.get("_orb_held"):
                 self._hold_orb()                      # again: had the player tapped Shift, this click would pick the item up
             pyautogui.click(button="left")
-            self._orb_time = time.perf_counter()
+            self._orb_time, self._clicked = time.perf_counter(), self._clock()
             self._in_hand = "maybe"                   # until the item shows a new roll: the game can miss the click
 
     def _without_shift(self, cfg):
@@ -16152,7 +16639,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         q = self.q
         used = 0
         result = ("IDLE", MUTED, "Stopped.")
-        self._orb_left = {}
+        self._orb_left, self._told_out, self._fleeting = {}, set(), False
         try:
             text = self._copy_item(cfg)
             if not text:
@@ -16186,7 +16673,17 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             prev = text
             stalls = 0
             limit = 5 if cfg["dry_run"] else cfg["max_chaos"]
-            fast = self._fast_ready(cfg, targets, goal, text, hits) if cfg.get("fast") and cfg.get("keep_orb") else None
+            fast = None
+            if cfg.get("fast") and cfg.get("keep_orb"):
+                if self._fleeting:
+                    q.put(("log", "Fast mode is off for this run: one of your stats is on the item, and no orb can bring it back once it's gone. So the app "
+                                  "reads the item after every orb.", ACCENT))
+                else:
+                    fast = self._fast_ready(cfg, targets, goal, text, hits)
+            def over():
+                """The item isn't the one from the start any more: can it still get there? The run's result when not."""
+                now = self._cant_reach(goal, targets, cfg["need"], text)
+                return now and now[:2] + (re.sub("Nothing was used( yet)?", "Nothing more was used", now[2]),)
             while used < limit:
                 if self._wait_if_paused():
                     text = self._copy_item(cfg)           # paused: look again before clicking
@@ -16201,26 +16698,42 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                             result = ("MATCH FOUND", ACCENT, f"Hit after {used} Chaos Orb(s): "
                                       + "; ".join(h.describe() for h in hits))
                             return
+                        refused = over()                  # another item can lie there now
+                        if refused:
+                            result = refused
+                            return
                         prev = text
+                    if fast and text:                     # the search box may hold the player's own words now, and then a hit wouldn't light up
+                        fast = self._fast_ready(cfg, targets, goal, text, hits, fast)
                 n, why = self._fast_orbs(cfg, fast, limit - used, used) if fast else (0, "")
                 used += n
                 self.clog.unread(n)
-                if why == "late":                     # nothing new came after the last click: from here on as without Fast mode
-                    prev = self._copy_item(cfg)
-                elif not n:
-                    self._use_ctx = ("Chaos spam", cfg.get("orb_name", "Chaos Orb"))
-                    self._use_chaos(cfg)
                 if why == "late" or not n:
+                    if fast:
+                        fast.known = None                 # another roll
+                    if why != "late":
+                        self._use_ctx = ("Chaos spam", cfg.get("orb_name", "Chaos Orb"))
+                        self._use_chaos(cfg)
                     used += 1
                     if not cfg["dry_run"]:
                         q.put(("used", used))
                     self._sleep(cfg["action_ms"])
-                    text, changed = self._read_result(cfg["item_x"], cfg["item_y"], prev, cfg)
+                    if why == "late":
+                        text, changed, why = self._fast_late(cfg)
+                    else:
+                        text, changed = self._read_result(cfg["item_x"], cfg["item_y"], prev, cfg)
                 else:                                 # n orbs, each with a new roll on the screen: read what is on the item now
                     text, changed = self._read_result_raw(cfg["item_x"], cfg["item_y"], prev, cfg)[0], True
                     self._in_hand = bool(self.__dict__.get("_orb_held")) and self._in_hand
                 if fast and text:
-                    fast = self._fast_true(fast, text, why)
+                    fast, late = self._fast_true(fast, text, why, n)
+                    if late:                          # the light belongs to another roll than the text: did the server answer right after the item was read?
+                        again = self._copy_item(cfg)
+                        if again != text:
+                            self.clog.unread(not changed)
+                            text, changed, self._orb_left = again, True, {}
+                        else:
+                            fast = self._fast_off("the light and the item's text don't agree (was the search changed?)", clear=False)
                 if not text:
                     used -= 1                         # most likely the game missed the right-click on the stack: it still has it
                     if not cfg["dry_run"]:
@@ -16236,6 +16749,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if len(hits) >= cfg["need"]:
                     result = ("MATCH FOUND", ACCENT, f"Hit after {used} Chaos Orb(s): "
                               + "; ".join(h.describe() for h in hits))
+                    return
+                refused = over() if self._fleeting and changed else None
+                if refused:
+                    result = refused
                     return
                 if not changed and not cfg["dry_run"]:
                     used -= 1                         # the stack still has it
@@ -16271,9 +16788,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
-                result = ("ERROR", RED, went_wrong(e))
+                result = self._run_error(e)
         finally:
-            result = self._hand_free(result)
+            result = self._search_back(cfg, self._hand_free(result))
             self._waits_note(cfg)
             q.put(("done", 0 if cfg.get("dry_run") else used) + result)
 
@@ -16282,29 +16799,44 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         """Put a text into the search box of the open stash: Ctrl+F, all, paste, Enter. "" empties it."""
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
+        self._searched = text or self.__dict__.get("_searched", "")          # the run's own words in the box: they go again, see _search_back
         pyperclip.copy(text)
+        self._in_game()
         release_modifiers()
         pyautogui.hotkey("ctrl", "f")
         self._sleep(80)
+        self._in_game()
         pyautogui.hotkey("ctrl", "a")
         if text:
             pyautogui.hotkey("ctrl", "v")
         else:
             pyautogui.press("delete")
         self._sleep(40)
+        self._in_game()
         pyautogui.press("enter")
+        self._searched = text
         self._sleep(350)                              # the light follows in a frame or two; the paste can take a moment
 
-    def _fast_ready(self, cfg, targets, goal, text, hits):
+    def _search_back(self, cfg, result):
+        """The end of a run: Fast mode's words go out of the stash's search box, or everything in the stash would stay grey. After Stop or the corner no key is pressed any more, and
+        without an open stash those keys would do something else in the game. Then the result (label, color, detail) says what to do."""
+        if not self.__dict__.get("_searched"):
+            return result
+        try:
+            if not self.stop_event.is_set() and result[0] != "ABORTED" and self._copy_item(cfg):
+                self._type_search("")
+        except Exception:                             # Stop, or the mouse is in a corner now
+            pass
+        left, self._searched = self._searched, ""
+        return result[:2] + (result[2] + " Fast mode's search is still in your stash's search box, so nearly everything looks grey: press Ctrl+F and empty it.",) if left else result
+
+    def _fast_ready(self, cfg, targets, goal, text, hits, before=None):
         """Types the search for the wanted stats and finds the line around the item that lights up. A poe2_fast.Watch, or None: then the log says why,
-        and the run goes on as always."""
+        and the run goes on as always. before: the Watch of the same run before a pause."""
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
-        typed = False
         def off(why):
-            if typed:
-                self._type_search("")                 # or his whole stash stays grey
-            self.q.put(("log", f"Fast mode is off for this run: {why}. It goes on the normal way.", ACCENT))
+            return self._fast_off(why, "this run", " It goes on the normal way.")
         raw = self._raw(text)
         if goal:
             want, why = goal.search.text, ""
@@ -16313,7 +16845,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         else:
             have = {i for i, t in enumerate(targets) if any(h is t for h in hits)}
             want, why = FM.stat_search([t.family.names(t.tiers) for t in targets], have, cfg["need"])
-        own = FM.own_search(raw, plain=bool(goal))
+        # what only this item has: its name. If the game doesn't find it by that, the name of one of its mods, which can be on the item beside it, too
+        own = FM.by_name([ln for ln in AX.plain_copy(raw).replace("\r", "").split("\n")[2:4] if not ln.startswith("--")])
+        own += [words for words in (FM.own_search(raw, plain=bool(goal)),) if words]
         if not want or not own:
             return off(why or "the copied item shows no mod names")
         grab, rect = FM.screen(), game_rect()
@@ -16321,12 +16855,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return off("the app can't see the game's window")
         fast, x, y = FM.Watch(grab, RX.Search(want)), cfg["item_x"], cfg["item_y"]
         try:
-            box, shots = fast.around(x, y, rect), []
-            for words in (own, FM.NOTHING):
-                typed = True
+            box = fast.around(x, y, rect)
+            self._type_search(FM.NOTHING)
+            grey = fast.picture(box)
+            for words in own:
                 self._type_search(words)
-                shots.append(fast.picture(box))
-            if not fast.learn_line(box, *shots, x, y):
+                if fast.learn_line(box, fast.picture(box), grey, x, y):
+                    break
+            else:
                 return off("the item didn't light up in the stash search. It has to be in your stash (a normal tab, or the big slot in the Currency "
                            "tab), not in your inventory")
             self._type_search(want)
@@ -16335,6 +16871,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except LookupError as e:
             return off(str(e))
         fast.rect = rect
+        if before:
+            fast.strikes, fast.seen = before.strikes, before.seen
+            return fast
         most = f", at most {round(1 / cfg['gap'])} orb{'' if cfg['gap'] == 1 else 's'} a second" if cfg.get("gap") else ", with no speed limit"
         self.q.put(("log", f"Fast mode is on{most}: the app reads the item when the stash search lights it up, and once every "
                            f"{FM.EVERY} orbs. Leave the search box alone until the run is over.", GREEN))
@@ -16353,8 +16892,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         looks = []
         for _ in range(8):
             looks.append(fast.picture(box))
-            self._sleep(20)
-        return fast.learn_box(box, off, looks)
+            self._sleep(40)
+        return fast.learn_box(box, off, looks, own_windows())
 
     def _fast_orbs(self, cfg, fast, most, used):
         """Orb after orb while the item stays grey. (orbs that brought a new roll, why it stopped): "lit", "look" (time to read the item once), "stack" (it
@@ -16365,31 +16904,39 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         def alive():
             if self.stop_event.is_set():
                 raise _Stopped()
+            self._in_game()
         if not self.__dict__.get("_orb_held") or self._orb_left.get(at, 0) <= 0:
             return 0, ""                              # the first orb of a stack goes the normal way: it is picked up and held then
         try:
             if fast.window is None and not self._fast_box(cfg, fast):
                 fast.why = "the item's box can't be seen clearly"
                 return 0, ""
-            text, light = fast.look()
+            if fast.known is None:                    # the item was copied after an orb that went the normal way: what Alt shows has to be gone from its box
+                self._sleep(max(0, cfg["looks"].asked + 1000 * FM.ALT - self._clock()))
+            text, light = fast.steady()
             while n < most:
                 alive()
                 if light == "grey" and n < FM.EVERY and not self.pause_event.is_set() and self._pace(cfg, .05):
-                    light = fast.look()[1]            # it waited: is everything still as it was? (two pictures: .035 s)
+                    last, (text, light) = text, fast.look()             # it waited: is everything still as it was? (two pictures: .035 s)
+                    if fast.is_other(last, text):
+                        return n, "look"              # it isn't: the item has another roll than the one that came after the last click
                 if self.pause_event.is_set():
                     return n, "pause"
                 if light != "grey" or not fast.there(text) or tuple(pyautogui.position()) != (x, y):
+                    fast.known = text if light == "lit" else None
                     return n, "lit" if light == "lit" else ""
                 if n >= FM.EVERY:
+                    fast.known = text
                     return n, "look"
                 if self._orb_left.get(at, 0) <= 0:
                     return n, "stack"
                 self._pace(cfg)                       # the last few milliseconds
+                self._in_game()
                 self._orb_left[at] -= 1
                 self._orb_at, self._item_at = at, (x, y, cfg.get("aim_ms", 30), cfg["action_ms"], cfg.get("action_max", 0))
                 self._hold_orb()                      # again: had the player tapped Shift, this click would pick the item up
                 pyautogui.click(button="left")
-                self._orb_time = time.perf_counter()
+                self._orb_time, self._clicked = time.perf_counter(), self._clock()
                 self._in_hand = "maybe"
                 got = fast.next_roll(text, time.perf_counter, cfg.get("verify_ms", 1500) / 1000, alive)
                 if not got:
@@ -16402,21 +16949,40 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             fast.why = str(e)
             return n, "late" if self._in_hand == "maybe" else ""
 
-    def _fast_true(self, fast, text, why):
-        """After the item was read: does the light tell the truth? The Watch, or None to go on without it."""
+    def _fast_late(self, cfg):
+        """Fast mode clicked, and no new roll showed on the screen for sure. From here on as without Fast mode: (the item's text, was the orb used?, "same" when the stack says so and the
+        item is as it was, else "late")."""
+        prev = self._copy_item(cfg)
+        text, changed = self._read_result(cfg["item_x"], cfg["item_y"], prev, cfg, 200)
+        self.clog.unread(bool(text) and changed)
+        return text, changed, "same" if changed and text == prev else "late"
+
+    def _fast_off(self, why, how_long="the rest of this run", then="", clear=True):
+        """No Fast mode from here on. clear: its search goes out of the box at once, not only at the end of the run: his whole stash is grey meanwhile."""
+        if not clear:
+            self._searched = ""                       # these are the player's own words
+        elif self.__dict__.get("_searched"):
+            self._drop_orb()
+            self._type_search("")
+        self.q.put(("log", f"Fast mode is off for {how_long}: {why}.{then}", ACCENT))
+
+    def _fast_true(self, fast, text, why, n):
+        """After the item was read: does the light tell the truth? (the Watch, or None to go on without it; does the item have to be read once more?) n: orbs whose new roll was seen
+        since the last time. A server that is slow for a moment is no reason to stop, only when that happens four times with hardly a good orb in between. A roll that had to be asked for
+        ("same") counts half."""
         try:
             light = fast.light()
         except LookupError:
             light = ""
-        says = "lit" if fast.search.matches(self._raw(text)) else "grey"
-        if light != says or why == "late":
-            fast.strikes += 1
-        if fast.why or light and light != says or fast.strikes >= 4:
-            why = fast.why or ("the light and the item's text don't agree (was the search changed?)" if light and light != says else
-                               "the screen or the server isn't steady enough")
-            self.q.put(("log", f"Fast mode is off for the rest of this run: {why}.", ACCENT))
-            return None
-        return fast
+        if light and light != ("lit" if fast.search.matches(self._raw(text)) else "grey"):
+            return fast, True
+        fast.seen += n
+        bad = 1 if not light or why == "late" else .5 if why == "same" else 0
+        if bad:
+            fast.strikes, fast.seen = bad + (0 if fast.seen >= 5 else fast.strikes), 0
+        if fast.why or fast.strikes >= 4:
+            return self._fast_off(fast.why or "the screen or the server isn't steady enough"), False
+        return fast, False
 
     # ---------- Craft planner: run the route in the game ----------
     def _pl_ready_check(self):
@@ -16495,6 +17061,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         pyautogui.moveTo(x, y)
         self._sleep(cfg.get("aim_ms", 30))
         if not cfg["dry_run"]:
+            self._in_game()
             release_modifiers()
             pyautogui.click(button=button)
         self._sleep(cfg["action_ms"])
@@ -16530,6 +17097,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if n == 3:
                 self._omens[name] = not on
                 return False
+            self._in_game()
             release_modifiers()
             self._omens[name] = not (self._omens.get(name, False) if now is None else now)        # known also when Stop comes right now
             self._omen_pic = name, before
@@ -16601,7 +17169,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             try:
                 x, y = cfg["pos"][name]
                 now = believed
-                if game_at(x, y):
+                if game_at(x, y) and not self._other_window():
                     pyautogui.moveTo(x, y)
                     time.sleep(0.15)                  # the border of a click just before takes 0.1 s
                     seen, part = self._omen_look(x, y)
@@ -16667,6 +17235,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if len(hits) >= need:
             cnt["had"] = cnt.get("had", 0) + 1
             return ("hit", "MATCH FOUND", ACCENT, "The item already has your stats. Nothing was used.")
+        refused = self._route_refused(steps, targets, need, text)
+        if refused:
+            return ("wrong",) + refused
         for i, st in enumerate(steps):
             k = st.get("kind")
             label = f"Step {i + 1} ({k})"
@@ -16788,6 +17359,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         stash tab: each base gets the whole route; empty cells and other item types are skipped."""
         q = self.q
         self._orb_left, self._omens, self._omen_left, self._omen_blind, self._omen_red, self._omen_pic = {}, {}, {}, False, False, (None, None)
+        self._told_out = set()
         used = {}
         cnt = {"total": 0, "item": 0, "items": len(cells or []), "hits": 0, "had": 0}      # had: finished before the first orb
         result = ("STOPPED", ACCENT, "Stopped.")
@@ -16805,7 +17377,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
-                result = ("ERROR", RED, went_wrong(e))
+                result = self._run_error(e)
         finally:
             result = self._omens_off(self._hand_free(result), cfg)
             q.put(("pl_stats", {"total": cnt["total"], "used": dict(used), "hits": cnt["hits"], "had": cnt["had"],
@@ -17333,7 +17905,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         if self.vars["price_open_trade"].get():
                             self.price_check(ask=False)
                 elif kind == "price_result":
-                    self._mk_show(msg[1], msg[2])
+                    self._mk_show(msg[1] if msg[3]() else {"kind": "error", "name": msg[1]["name"], "base": msg[1]["base"], "error": self.AGAIN + "price it again."}, msg[2])
                 elif kind == "log_path":
                     self.log_path = msg[1]
                     if not msg[1]:
@@ -17921,8 +18493,8 @@ class RegexGoal(SearchBox):
     def known_for(self, cls, base, item=None):
         """poe2_regex.Known for a base (base "": every base of the type), with the mods a rune in the item adds."""
         table = {"Waystones": "Waystones", "Tablet": "Tablet"}.get(cls)
-        if self.kind == "wr" or table == "Waystones":
-            key = ("maps", table or "Waystones", "")
+        if self.kind == "wr" or table == "Waystones":                # most mods of a tablet roll on one kind of tablet only
+            key = ("maps", table or "Waystones", base if table == "Tablet" and base in self.app.pool.data.get(cls, {}) else "")
         else:
             rune = self.app.pool.rune_named(AX.rune_kind_of(item)) if item else ""
             key = (cls, base, rune if rune in self.app.pool.runes_for(cls) else "")
@@ -17930,7 +18502,9 @@ class RegexGoal(SearchBox):
             if len(self._known) > 80:
                 self._known.clear()
             if key[0] == "maps":
-                self._known[key] = RX.known_maps(self.app.extra.maps.get(key[1], []), key[1] == "Waystones")
+                can = self.app.pool.data[cls][key[2]] if key[2] else None
+                self._known[key] = RX.known_maps(self.app.extra.maps.get(key[1], []), key[1] == "Waystones",
+                                                 can and {x[1] for side in ("prefix", "suffix") for x in can.get(side, []) if x[3] > 0})
             else:
                 A, pools = self.app, self.app.pool.data.get(cls, {})
                 pools = [A.pool.with_rune(cls, base, key[2])] if base in pools else \
@@ -18283,6 +18857,14 @@ class _ShiftSkill(Exception):
     Only when the game's settings file didn't tell (KY.in_the_way): else the run doesn't press Shift."""
 
 
+class _CantCome:
+    """Why no orb can bring a picked stat to an item (App._cant_come). words: the stat and the reason. level: the item level it needs, when that is the
+    reason. t2: T2 of it could come. line: the fractured mod that keeps it out."""
+
+    def __init__(self, words, level=0, t2=False, line=""):
+        self.words, self.level, self.t2, self.line = words, level, t2, line
+
+
 class _NoOrb(Exception):
     """No orb (or the wrong one) under an orb position, found before any click. A right-click on an empty cell does
     nothing and the left-click after it picks the item up, so the run must stop here (seen in the game 2026-12-21)."""
@@ -18625,9 +19207,8 @@ class LuckCard(tk.Toplevel):
         tk.Label(inner, text=c.get("title") or "", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
         tk.Label(inner, text=c["headline"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 20)).pack(anchor="w")
         if c.get("luck"):
-            good = (c.get("share") or 0) >= 0.5
             tk.Label(inner, text=c["luck"][0].upper() + c["luck"][1:] + " (estimate)", bg=CARD,
-                     fg=GREEN if good else ORANGE, font=("Segoe UI Semibold", 12)).pack(anchor="w", pady=(4, 0))
+                     fg=GREEN if c.get("good") else ORANGE, font=("Segoe UI Semibold", 12)).pack(anchor="w", pady=(4, 0))
         if c.get("sub"):
             tk.Label(inner, text=c["sub"], bg=CARD, fg=MUTED, font=("Segoe UI", 9), wraplength=grown(420),
                      justify="left").pack(anchor="w", pady=(4, 0))
@@ -18638,6 +19219,14 @@ class LuckCard(tk.Toplevel):
         ttk.Button(bar, text="Copy for Discord", style="Accent.TButton", command=self.copy).pack(side="left")
         ttk.Button(bar, text="Close", command=self.destroy).pack(side="right")
         self.note.pack(side="left", padx=(10, 0))
+        for old in [w for w in app.winfo_children() if isinstance(w, LuckCard) and w is not self]:       # one at a time
+            old.destroy()
+        # over the app's own window: where Windows puts it by itself, it could lie over the stash and its orbs
+        self.update_idletasks()
+        wide = self.winfo_reqwidth()
+        x, y = ((app.winfo_rootx() + (app.winfo_width() - wide) // 2, app.winfo_rooty() + grown(70)) if app.winfo_viewable() else
+                ((self.winfo_screenwidth() - wide) // 2, self.winfo_screenheight() // 4))
+        self.geometry(f"+{x}+{y}")
 
     def copy(self):
         try:
@@ -18708,7 +19297,7 @@ class GuideHelper(tk.Toplevel):
     def how_to():
         key = HOTKEYS["check"].upper()
         if SAFE:
-            return (f"Press {COPY_NAME} on your item in the game. On an orb or omen, it tells you if that's the right one."
+            return (f"Press {copy_name()} on your item in the game. On an orb or omen, it tells you if that's the right one."
                     + (f" Nothing happens? Copy your item, then press {key} or click Read my item." if IS_MAC else ""))
         return f"Hover your item in the game and press {key} (or copy it and click Read my item)."
 
@@ -18889,7 +19478,7 @@ class GuideHelper(tk.Toplevel):
                 tk.Label(self.next_box, text=f"Chance it {what}: {GD.one_in(adv['chance'])}", bg=CARD, fg=GREEN,
                          font=("Segoe UI", 10)).pack(anchor="w")
             if cur not in ("done",):
-                tk.Label(self.next_box, text=f"Then press {COPY_NAME if SAFE else HOTKEYS['check'].upper()} on the item again.", bg=CARD, fg=MUTED,
+                tk.Label(self.next_box, text=f"Then press {copy_name() if SAFE else HOTKEYS['check'].upper()} on the item again.", bg=CARD, fg=MUTED,
                          font=("Segoe UI", 9)).pack(anchor="w", pady=(6, 0))
         if SAFE and cur != "done":
             tipped(self.next_box, ttk.Button, "Copies a search text for the stats your item still needs. Paste it in your stash's search box "
@@ -19686,10 +20275,11 @@ class StatPicker(tk.Toplevel):
             e.bind("<KeyRelease>", lambda ev, k=key: self._price_typed(k))
             r += 1
         ttk.Label(f, text="League", style="Muted.TLabel").grid(row=r, column=0, sticky="w", pady=3, padx=(0, 10))
-        self.league_box = ttk.Combobox(f, textvariable=self.app.vars["league"], width=16,
-                                       values=[self.app.vars["league"].get()] if self.app.vars["league"].get() else [])
+        now = self.app.vars["league"].get()
+        self.league_box = ttk.Combobox(f, width=16, state="readonly", values=self.app.__dict__.get("_leagues") or ([now] if now else []))
+        self.league_box.set(now)
         self.league_box.grid(row=r, column=1, sticky="w")
-        self.league_box.bind("<<ComboboxSelected>>", lambda ev: self.app.vars["league_manual"].set(True))
+        self.league_box.bind("<<ComboboxSelected>>", self._league_picked)
         r += 1
         ttk.Button(f, text="Get live prices", command=self._fetch_prices).grid(row=r, column=0, columnspan=2,
                                                                                 sticky="ew", pady=(8, 0))
@@ -19856,8 +20446,22 @@ class StatPicker(tk.Toplevel):
         self.app._rate_typed(key)
         self._show_money()
 
+    def _league_picked(self, _event=None):
+        name = self.league_box.get()
+        if name == self.app.vars["league"].get():
+            return
+        self.price_note.config(text=f"Fetching the prices of {name}...")
+
+        def tell(ok, words):
+            if self.winfo_exists():
+                self.league_box.set(self.app.vars["league"].get())
+                self._before = self._shared()
+                self.price_note.config(text=words, wraplength=grown(240), justify="left")
+                self._show_money()
+        self.app._league_to(name, tell)
+
     def _fetch_prices(self):
-        league = (self.app.vars["league"].get() or "").strip()
+        league, same = (self.app.vars["league"].get() or "").strip(), self.app._same_league()
         self.price_note.config(text="Fetching...")
 
         def work():
@@ -19868,7 +20472,7 @@ class StatPicker(tk.Toplevel):
                 c, d, e = prices.get("chaos orb"), prices.get("divine orb"), prices.get("exalted orb")
                 if not (c and d and e):
                     raise ValueError("Chaos, Divine or Exalted price missing from poe.ninja's answer.")
-                self.after(0, lambda: self._got_prices(lg, leagues, d / c, c / e, None, prices))
+                self.after(0, lambda: self._got_prices(lg, leagues, d / c, c / e, None, prices) if same() else self.price_note.config(text="") if self.winfo_exists() else None)
             except Exception as err:
                 self.after(0, lambda err=err: self._got_prices(league, [], 0, 0, err))
         threading.Thread(target=work, daemon=True).start()
@@ -19881,8 +20485,10 @@ class StatPicker(tk.Toplevel):
             self.app._log(f"Price fetch failed: {err}", RED)
             return
         if leagues:
+            self.app._leagues = leagues
             self.league_box.config(values=leagues)
         self.app._prices_in(league, prices or {}, cpd, epc)
+        self.league_box.set(league)
         self._before = self._shared()                 # the pages have these prices now
         self.price_note.config(text=f"poe.ninja, {time.strftime('%H:%M')}")
         self.app._log(f"Prices ({league}): 1 Divine = {cpd:.1f} Chaos, 1 Chaos = {epc:.1f} Exalted.", MUTED)

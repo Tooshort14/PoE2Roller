@@ -119,6 +119,10 @@ check(s.update(rows[:1], "Me#1234")[0]["id"] == "m2", "gone")
 check(s.update([], "Me#1234") == [] and s.seen, "one empty answer ignored")
 check(s.update([], "Me#1234")[0]["id"] == "m1", "second empty answer counts")
 s.update(rows, "Me#1234"); check(s.update(rows, "Other#9") == [], "new account: nothing gone")
+# another league: what is listed in the one before isn't sold (until 0.23.0 every item there was "Sold (or taken down)"). A file from before doesn't know the league
+d9 = tempfile.mkdtemp(); s9 = SH.ShopState(d9); s9.update(rows, "Me#1234"); check([g["id"] for g in s9.update(rows[:1], "Me#1234", "Standard")] == ["m2"], "from a file without a league: as before")
+check(s9.update([dict(rows[0], id="x1")], "Me#1234", "Hardcore") == [] and list(s9.seen) == ["x1"], ("another league", s9.seen)); s9.save(); s9 = SH.ShopState(d9)
+check(s9.league == "Hardcore" and s9.update(rows, "Me#1234", "Standard") == [] and [g["id"] for g in s9.update(rows[:1], "Me#1234", "Standard")] == ["m2"], "after a restart, too")
 check(s.ping_once("m1", "undercut") and not s.ping_once("m1", "undercut") and s.ping_once("m1", "slow"), "ping once")
 s.markets["m1"] = {"ts": 1000}
 due = s.due(rows, 5, 2000, 600)

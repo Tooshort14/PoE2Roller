@@ -5,6 +5,7 @@ an item like it. A pobb.in link is read on the player's click only (one request)
 
 Tiers count from the best: T1 is the best tier of a stat on that base, as Item check shows them.
 """
+import collections
 import itertools
 import json
 import math
@@ -388,8 +389,10 @@ class Fam:
 
 
 class Match:
-    def __init__(self, fam, tier, lines, above=False, flags=()):
-        self.fam, self.tier, self.lines, self.above = fam, tier, lines, above
+    """other: the same numbers can come from something else, too: other tiers of this stat that fit, 0 = it isn't there at all."""
+
+    def __init__(self, fam, tier, lines, above=False, flags=(), other=()):
+        self.fam, self.tier, self.lines, self.above, self.other = fam, tier, lines, above, list(other)
         self.flags = set(flags)
 
     @property
@@ -414,10 +417,10 @@ def families(pool_one, names, des_one=None):
 
 
 def match_item(item, pool_one, names, des_one=None, slots=(3, 3)):
-    """(matches, leftover lines) for one item's explicit mods. slots: (prefixes, suffixes) it can hold. Mod ids PoB
-    saved for a crafted item win; else the smallest set of stat families that explains every line with values they can
-    roll (so '85% increased Armour and Evasion' + '+152 to maximum Life' is two stats, not the hybrid one that can't
-    reach 85%)."""
+    """(matches, leftover lines) for one item's explicit mods. slots: (prefixes, suffixes) it can hold. Mod ids PoB saved for a crafted item win. Else the likeliest
+    set of mods and tiers that gives exactly these numbers (_likeliest: '+46 to maximum Life' beside '25% increased Evasion and Energy Shield' is a life mod on top of
+    the hybrid one, which has less life at that tier). Lines that no set gives, as on a guide's item from an older patch, go to the smallest set of stats that can
+    come near them (_nearest)."""
     fams = families(pool_one, names, des_one)
     lines = []
     for text, flags in item.mods:
@@ -442,6 +445,121 @@ def match_item(item, pool_one, names, des_one=None, slots=(3, 3)):
         temps.setdefault(t, []).append((v, text, flags))
     want_des = any("desecrated" in fl for _t, _v, _x, fl in lines)
     cands = [f for f in fams if f.temps <= set(temps) and (not f.desecrated or want_des)]
+    parts, exact, rest = _apart(cands, temps), [], []
+    for part in parts:
+        sets = _sets([f for f in cands if f.temps <= part], {t: temps[t] for t in part}, slots, fams)
+        (exact if sets else rest).append(sets or part)
+    near = [f for f in cands if any(f.temps <= part for part in rest)]
+    out = _nearest(near, {t: temps[t] for part in rest for t in part}, slots) if near else []
+    left = tuple(n - sum(1 for m in out if m.side == side) for side, n in zip(("prefix", "suffix"), slots))
+    got = _likeliest(exact, left)
+    if got is None:                                       # more mods than it can hold: all lines at once, as few as it takes
+        out, got = _nearest(cands, temps, slots), []
+    for f, tier, other in got:
+        mine = [temps[t][0] for t in f.temps]
+        out.append(Match(f, tier, [text for _v, text, _fl in mine], False, set().union(*[fl for _v, _x, fl in mine]), other))
+    out.sort(key=lambda m: (m.side != "prefix", min(item_index(item, l) for l in m.lines) if m.lines else 99))
+    used = {l for m in out for l in m.lines}
+    return out, [l[2] for l in lines if l[2] not in used]
+
+
+def _apart(cands, temps):
+    """The lines in groups that have no mod in common: each can be worked out for itself."""
+    group = {t: {t} for t in temps}
+    for f in cands:
+        both = set().union(*[group[t] for t in f.temps])
+        for t in both:
+            group[t] = both
+    return [set(g) for g in {frozenset(g) for g in group.values()}]
+
+
+def _sets(cands, temps, slots, fams):
+    """[(chance, {stat: tier})]: every set of mods that gives exactly these lines, at most `slots` prefixes and suffixes and one of each mod group. How likely one is:
+    how often each of its mods is rolled, and in how many ways its rolls can add up to these numbers. [] when nothing fits, or a pattern is there twice."""
+    if any(len(x) > 1 for x in temps.values()):
+        return []
+    want = {t: x[0][0] for t, x in temps.items()}
+    total = {(side, des): sum(t[2] for f in fams if (f.side, f.desecrated) == (side, des) for t in f.tiers) or 1 for side in ("prefix", "suffix") for des in (False, True)}
+    rows = []
+    for f in cands:
+        for i, (_mid, _lvl, w, _parts) in enumerate(f.tiers, 1):
+            r = {t: f.ranges(t, i) for t in f.temps}
+            if all(len(r[t]) == len(want[t]) and all(lo <= x + 1e-6 for (lo, _hi), x in zip(r[t], want[t])) for t in r):
+                rows.append((f, i, r, (w or 1) / total[f.side, f.desecrated]))
+    cap, order, out, seen = dict(zip(("prefix", "suffix"), slots)), sorted(want), [], set()
+
+    def fits(got):
+        return all(sum(g[2][t][j][0] for g in got if t in g[2]) - 1e-6 <= x <= sum(g[2][t][j][1] for g in got if t in g[2]) + 1e-6
+                   for t in order for j, x in enumerate(want[t]))
+
+    def add(got):
+        me = frozenset((id(g[0]), g[1]) for g in got)
+        if me in seen:
+            return
+        seen.add(me)
+        first = next((t for t in order if not any(t in g[2] for g in got)), None)
+        if first is None and fits(got):
+            chance = math.prod(g[3] for g in got) * math.factorial(len(got))
+            for t in order:
+                for j, x in enumerate(want[t]):
+                    chance *= _odds([g[2][t][j] for g in got if t in g[2]], x)
+            out.append((chance, {g[0]: g[1] for g in got}))
+        for r in rows:
+            f = r[0]
+            if first is not None and first not in r[2] or sum(g[0].side == f.side for g in got) >= cap[f.side]:
+                continue
+            if any(g[0] is f or g[0].family == f.family and g[0].side == f.side or g[0].groups & f.groups for g in got):
+                continue
+            if any(sum(g[2][t][j][0] for g in got if t in g[2]) + lo > want[t][j] + 1e-6 for t, v in r[2].items() for j, (lo, _hi) in enumerate(v)):
+                continue
+            add(got + [r])
+    add([])
+    return out
+
+
+def _likeliest(parts, slots, sure=0.9):
+    """[(stat, tier, what else it can be)] of the likeliest set for all the groups of lines together (_sets), None when they can't be on one item. A tier that is right in
+    less than `sure` of the cases says what else fits (Match.other)."""
+    side_of = lambda pick: (sum(f.side == "prefix" for f in pick), sum(f.side == "suffix" for f in pick))
+    fit = lambda a, b: a[0] + b[0] <= slots[0] and a[1] + b[1] <= slots[1]
+    best = {(0, 0): (1.0, [])}
+    for part in parts:
+        now = {}
+        for at, (p, picks) in best.items():
+            for chance, pick in part:
+                n = side_of(pick)
+                if fit(at, n):
+                    k = at[0] + n[0], at[1] + n[1]
+                    if k not in now or p * chance > now[k][0]:
+                        now[k] = p * chance, picks + [pick]
+        best = now
+    if not best:
+        return None
+    picks, out = max(best.values(), key=lambda x: x[0])[1], []
+    for i, (part, pick) in enumerate(zip(parts, picks)):
+        others = {(0, 0): 1.0}                            # how likely each number of prefixes and suffixes is on the other lines
+        for j, p in enumerate(parts):
+            if j != i:
+                now = {}
+                for at, x in others.items():
+                    for chance, q in p:
+                        n = side_of(q)
+                        if fit(at, n):
+                            k = at[0] + n[0], at[1] + n[1]
+                            now[k] = now.get(k, 0) + x * chance
+                others = now
+        odds = [(chance * sum(x for at, x in others.items() if fit(at, side_of(q))), q) for chance, q in part]
+        whole = sum(x for x, _q in odds) or 1
+        for f, tier in pick.items():
+            tiers = {}
+            for x, q in odds:
+                tiers[q.get(f, 0)] = tiers.get(q.get(f, 0), 0) + x / whole
+            out.append((f, tier, sorted(t for t, x in tiers.items() if t != tier and x >= 0.03) if tiers[tier] < sure else []))
+    return out
+
+
+def _nearest(cands, temps, slots):
+    """[Match]: the smallest set of stats that explains most of these lines with values they can roll, or nearly."""
     best = None
     for n in range(1, min(len(cands), sum(slots)) + 1):
         for combo in itertools.combinations(cands, n):
@@ -453,17 +571,11 @@ def match_item(item, pool_one, names, des_one=None, slots=(3, 3)):
                 best = (score, combo, got[1])
         if best and best[0][:2] == (0, 0) or best and best[0][0] == 0 and n >= best[0][2] + best[0][1]:          # one more mod for each line that's over may explain it
             break
-    out, used = [], set()
-    if best:
-        combo, assign = best[1], best[2]
-        tiers = _tiers(combo, assign)
-        for f in combo:
-            mine = assign[f]                       # template -> (numbers, text, flags, shared with)
-            ls = [mine[t][1] for t in f.temps]
-            used |= set(ls)
-            out.append(Match(f, tiers[f][0], ls, tiers[f][1], set().union(*[mine[t][2] for t in f.temps])))
-    out.sort(key=lambda m: (m.side != "prefix", min(item_index(item, l) for l in m.lines) if m.lines else 99))
-    return out, [l[2] for l in lines if l[2] not in used]
+    if not best:
+        return []
+    combo, assign = best[1], best[2]
+    tiers = _tiers(combo, assign)
+    return [Match(f, tiers[f][0], [assign[f][t][1] for t in f.temps], tiers[f][1], set().union(*[assign[f][t][2] for t in f.temps])) for f in combo]
 
 
 def _ways(ranges, x):
@@ -704,7 +816,7 @@ def buy_known(p):
     return bool(p) and p.get("buy") is not None and p.get("sellers", 0) >= MIN_SELLERS
 
 
-COUNTING = "24 Dec 2026"          # part of every saved price: a new date when prices are worked out another way, and the old ones are asked for again
+COUNTING = "25 Dec 2026"          # part of every saved price: a new date when prices are worked out another way, and the old ones are asked for again
 
 
 def upgrade_known(p):
@@ -799,7 +911,20 @@ def warnings(item, matches, leftovers, implicit_corrupted=False, slots=(3, 3)):
             groups.setdefault(g, []).append(m)
     if any(len({id(x.fam) for x in ms}) > 1 for ms in groups.values()):
         out.append("Two of these stats share a mod group, so only one can roll: untick one.")
-    return out
+    return out + ([open_tiers(matches)] if open_tiers(matches) else [])
+
+
+def open_tiers(matches):
+    """What the numbers on the item leave open, in words: "" when every tier is clear. Two mods can add up to one line, and the game shows only the sum."""
+    out, on = [], collections.Counter(l for m in matches for l in m.lines)
+    for m in matches:
+        if m.other:
+            own, shared = [l for l in m.lines if on[l] == 1], [l for l in m.lines if on[l] > 1]
+            name = " and ".join([f'"{l}"' for l in own] + [f'a part of "{l}"' for l in shared])
+            tiers = [f"T{t}" for t in m.other if t]
+            fit = " or ".join(filter(None, [", ".join(tiers[:-1]), "".join(tiers[-1:])])) + (" fits too" if len(tiers) == 1 else " fit too") if tiers else ""
+            out.append(f"{name}: T{m.tier} ({', '.join(filter(None, [fit, 'it can also come from other stats' if 0 in m.other else '']))})")
+    return "The numbers don't say for sure which tiers these are, so the likeliest are taken: " + "; ".join(out) + "." if out else ""
 
 
 def upgrade_map(stages, wants):

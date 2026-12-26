@@ -1,6 +1,6 @@
 # Rolls of Exile in pictures
 
-Your crafting buddy for Path of Exile 2, version 0.23. The items and prices in the pictures are examples. All odds and costs are estimates.
+Your crafting buddy for Path of Exile 2, version 0.24. The items and prices in the pictures are examples. All odds and costs are estimates.
 
 [Download the newest version](https://github.com/Tooshort14/RollsOfExile/releases/latest) · Free to download and free to use
 
@@ -29,6 +29,10 @@ Your crafting buddy for Path of Exile 2, version 0.23. The items and prices in t
 One click tries what's for sale on your build. The arrow beside an item shows which stats bring the plus or the minus.
 
 ![Items for sale with the damage and survivability each would bring, one of them opened up stat by stat](docs/screenshots/safe_upgrades_sale.png)
+
+**Budget plan.** Type what you have to spend, in Divine, Chaos or Exalted Orbs. It tries what's for sale on your build, all places together, and tells you what to buy first.
+
+![Budget plan for 10 Divine: nine items in the order to buy them, with what each brings and what you would lose](docs/screenshots/safe_upgrades_plan.png)
 
 **Stash sweep.** Copy the items of a tab one by one. One search then lights up the ones worth keeping, and the best ones to craft on are listed.
 

@@ -35,6 +35,7 @@ import poe2_engine as EN
 import poe2_pobcraft as PC
 import poe2_trade as TR
 from poe2_affixes import template
+from poe2_desktop import documents
 
 ATTRIBUTES = (("Str", "Strength"), ("Dex", "Dexterity"), ("Int", "Intelligence"))
 ELEMENTS = ("Fire", "Cold", "Lightning")
@@ -66,20 +67,6 @@ PLAIN = {"Rings": ("Iron", "Lazuli", "Ruby", "Sapphire", "Topaz", "Amethyst", "E
 # ---------------------------------------------------------------------------------------------------------------
 # two builds
 # ---------------------------------------------------------------------------------------------------------------
-def documents():
-    """The player's Documents folder: it can be on another drive or in OneDrive."""
-    found = []
-    try:
-        import ctypes
-        buf = ctypes.create_unicode_buffer(260)
-        if not ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) and buf.value:
-            found.append(buf.value)
-    except Exception:                                            # not on Windows
-        pass
-    home = os.path.expanduser("~")
-    return found + [d for d in (os.path.join(home, "Documents"), os.path.join(home, "OneDrive", "Documents")) if d not in found]
-
-
 def build_folders(docs=None):
     """Where Path of Building 2 keeps its builds: the folder from its settings first, then the usual one. Only folders that are there."""
     out = []

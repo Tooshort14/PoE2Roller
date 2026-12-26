@@ -277,18 +277,25 @@ print(f"ok part 3 ({ok} checks)")
 
 # ---- 10. Craft luck card: how lucky a finished craft was against the estimate, and a Discord-ready text
 import poe2_luck as LK
-check(abs(LK.geometric_share(0.1, 5) - 0.9 ** 5) < 1e-12, "share of crafters needing more than 5 uses")
+check(LK.geometric_share(0.1, 5) == (0.9 ** 5, 1 - 0.9 ** 4), "share of crafters needing more than 5 uses, and fewer")
 check(LK.geometric_share(0, 5) is None and LK.geometric_share(0.1, 0) is None, "no estimate: no share")
-check(LK.sample_share([1, 2, 3, 4], 2, 3.5) == 3 / 6, "simulated crafts costing more (2 failed runs count as more)")
+check(LK.sample_share([1, 2, 3, 4], 2, 3.5) == (3 / 6, 3 / 6) and LK.sample_share([1, 2, 3, 4], 2, 3) == (3 / 6, 2 / 6), "simulated crafts costing more (2 failed runs count as more), and less")
 check(LK.sample_share([], 0, 1.0) is None, "no simulation: no share")
-check(LK.share_text(0.823) == "luckier than 82% of crafts like it" and
-      LK.share_text(0.05) == "unluckier than 95% of crafts like it", (LK.share_text(0.823), LK.share_text(0.05)))
-card = LK.card("Doom Tread  ·  Tasalian Greaves", "Hit in 14 Chaos Orbs", "Average: 27 (estimate)", 0.823)
+check(LK.share_text((0.823, 0.1)) == "luckier than 82% of crafts like it" and
+      LK.share_text((0.05, 0.949)) == "unluckier than 95% of crafts like it", (LK.share_text((0.823, 0.1)), LK.share_text((0.05, 0.949))))
+# those who needed exactly as many are no luckier ones: a hit with the first orb read "unluckier than 90%" (until 0.23.0), and nobody can be luckier than that
+for p in (.9, .67, .5, .3, .01):
+    n = 40000; many = [k for k in range(1, 2000) for _ in range(round(n * p * (1 - p) ** (k - 1)))]; res = {"mean": sum(many) / len(many), "runs": many, "cut": []}
+    for share in (LK.run_share(res, 1), LK.geometric_share(p, 1)):
+        check(share[1] == 0 and LK.share_text(share) == f"luckier than {min(99, round((1 - p) * 100))}% of crafts like it", (p, share, LK.share_text(share)))
+    used = max(1, round(1 / p)); more, fewer = LK.run_share(res, used); check(abs(more - (1 - p) ** used) < 0.01 and abs(fewer - 1 + (1 - p) ** (used - 1)) < 0.01, (p, used, more, fewer))
+check(LK.share_text((0.45, 0.4)).startswith("luckier than 45%") and LK.share_text((0.4, 0.45)).startswith("unluckier than 45%") and LK.share_text((0.001, 0.0)) == "" and LK.share_text(None) == "", "it nearly always works at once: no luck in that")
+card = LK.card("Doom Tread  ·  Tasalian Greaves", "Hit in 14 Chaos Orbs", "Average: 27 (estimate)", (0.823, 0.16))
 txt = LK.discord_text(card)
 check("Hit in 14 Chaos Orbs" in txt and "82%" in txt and "(estimate)" in txt and "Rolls of Exile" in txt
       and "github.com/Tooshort14/RollsOfExile" in txt, txt)
 check(LK.discord_text(LK.card("X", "Done", "", None)).count("luck") == 0, "no share: no luck line")
-check([LK.share_text(x).split()[2] for x in (0.998, 0.002, 1.0)] == ["99%"] * 3, "nobody is luckier than 100%")
+check([LK.share_text(x).split()[2] for x in ((0.998, 0), (0.002, 0.998), (1.0, 0))] == ["99%"] * 3, "nobody is luckier than 100%")
 # Full edition: a Chaos spam hit opens the card with the run's orbs and the estimate
 shown = []
 a._luck_show = lambda c: shown.append(c)
@@ -296,7 +303,7 @@ a._est_res = {"mean": 27.0, "hits": 40, "capped": 1, "cut": [9], "runs": [27] * 
 a.vars["dry_run"].set(False)
 a.run_started = None
 a._luck_after_chaos(14, "MATCH FOUND")
-check(shown and shown[-1]["headline"] == "Hit in 14 Chaos Orbs" and abs(shown[-1]["share"] - (1 - 1 / 27) ** 14) < 1e-9,
+check(shown and shown[-1]["headline"] == "Hit in 14 Chaos Orbs" and abs(shown[-1]["share"][0] - (1 - 1 / 27) ** 14) < 1e-9,
       shown[-1] if shown else None)
 n0 = len(shown)
 a._luck_after_chaos(30, "STOPPED")

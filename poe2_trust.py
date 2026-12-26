@@ -52,9 +52,45 @@ class _Note(urllib.request.BaseHandler):
     http_request = https_request = _note
 
 
+def _skip_damaged():
+    """Windows has a list of who may vouch for a website. Python (up to 3.12 at least) takes the whole list at once, and one damaged certificate in it makes
+    it refuse every secure connection. Then they are taken one by one, and only the damaged ones are left out, as newer Pythons do. Nothing else changes:
+    a website that nobody on the list vouches for is refused, as always."""
+    import ssl
+    usual = getattr(ssl.SSLContext, "_load_windows_store_certs", None)
+    if usual is None or hasattr(usual, "skips_damaged"):
+        return
+
+    def load(self, store, purpose):
+        try:
+            return usual(self, store, purpose)
+        except (ssl.SSLError, ValueError):                         # (ValueError: Python 3.14 and an empty one)
+            pass
+        for certificate, kind, trust in ssl.enum_certificates(store):
+            if kind == "x509_asn" and (trust is True or purpose.oid in trust):
+                try:
+                    self.load_verify_locations(cadata=certificate)
+                except (ssl.SSLError, ValueError):             # damaged, or empty
+                    pass
+    load.skips_damaged = True
+    ssl.SSLContext._load_windows_store_certs = load
+
+
 def watch():
-    """From now on every request of the program is noted. Nothing about the requests changes."""
-    urllib.request.install_opener(urllib.request.build_opener(_Note()))
+    """From now on every request of the program is noted. Nothing about the requests changes. The window opens after this, so it never raises: False when Python
+    refuses every secure connection on this PC. Then each request says why."""
+    for _again in range(2):
+        try:
+            import ssl
+            _skip_damaged()
+            ssl.create_default_context()                       # Pythons before 3.12 would only find out at the first request
+            urllib.request.install_opener(urllib.request.build_opener(_Note()))
+            return True
+        except Exception:
+            # some programs (a virus scanner, a network tool) ask for the keys of secure connections in a file, and Python may not be allowed to write it
+            if not os.environ.pop("SSLKEYLOGFILE", None):
+                break
+    return False
 
 
 def site_rows():
@@ -78,8 +114,12 @@ def facts(safe):
         (True, "It never reads the game's memory and never changes the game's files."),
         (True, "It has no login. It never asks for a password, a login cookie or your email."),
         (True, "It sends nobody your settings, logs or files. They stay on this PC, unless you post a problem report yourself."),
-        (True, "It reads the game's log file, for Sales and the Map tracker. Your loot filter is only read, and a new one written next to "
-               "it, when you press that button in the Craft planner. On the Upgrades page it reads the Path of Building file you open there, again when you save it."
+        (True, "It reads the game's log file, for Sales and the Map tracker"
+               + (", and your loot filter when you press \"Save filter...\" in the Craft planner. It asks you where to save the copy, and puts nothing into the "
+                  "game's folder by itself. Yours isn't changed." if safe else
+                  ". When you press \"Write filter\" in the Craft planner, it reads your loot filter and writes a new one into the game's filter folder. "
+                  "Yours isn't changed.")
+               + " On the Upgrades page it reads the Path of Building file you open there, again when you save it."
                + ("" if safe else " It also looks up your keys in the game's settings, to tell you when one gets in the way of a run.")),
         (True, "The whole code is public, so anyone can check this.")]
 

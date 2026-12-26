@@ -183,6 +183,40 @@ for _ in range(60):
     check(not left_, (left_, a_, b_, l_, p_))
 check(n_ok >= 114, ("the sums fit the tiers that are shown", n_ok, 120))
 
+# ---- the likeliest mods and tiers that give exactly these numbers, and what the numbers leave open is said (the number check of 25 Dec 2026: one made-up rare in five
+# showed a wrong tier as if it was sure, 7% of them one that can't roll the number at all)
+got, left_ = alone("Body Armours", "Hermit Garb", "25% increased Evasion and Energy Shield", "+46 to maximum Life", "+74 to Evasion Rating", "+23 to maximum Energy Shield", "+12 to Intelligence")
+check(not left_ and {(m_.family, m_.tier) for m_ in got} == {("LocalIncreasedEvasionAndEnergyShieldAndLife", 4), ("IncreasedLife", 12), ("LocalBaseEvasionRatingAndEnergyShield", 5), ("Intelligence", 7)}, [(m_.family, m_.tier) for m_ in got])
+note_ = PC.open_tiers(got); check("+46 to maximum Life" in note_ and 'a part of "+46 to maximum Life": T12 (T10 fits too)' in note_ and '"25% increased Evasion and Energy Shield" and a part of "+46 to maximum Life": T4' in note_ and "Intelligence" not in note_ and "Evasion Rating" not in note_, note_)
+check(note_ in PC.warnings(Thing(corrupted=False, sanctified=False), got, []) and PC.open_tiers(alone("Rings", "Gold Ring", "+80 to maximum Life")[0]) == "", "said on the item; nothing to say when it's clear")
+two_ = [PC.Match(got[0].fam, 3, ["+9 to Dexterity"], other=[0]), PC.Match(got[0].fam, 3, ["+8 to Dexterity"], other=[2, 4, 5])]; check('"+9 to Dexterity": T3 (it can also come from other stats)' in PC.open_tiers(two_) and '"+8 to Dexterity": T3 (T2, T4 or T5 fit too)' in PC.open_tiers(two_), PC.open_tiers(two_))
+def whole_rare(cls, base):
+    """[(side, family, mod id)] of a made-up rare with every slot full, as the game rolls them."""
+    one, cap, got_, groups = pool.data[cls][base], dict(zip(("prefix", "suffix"), pool.slots(cls, base))), [], set()
+    for side in cap:
+        for _ in range(cap[side]):
+            can = [r_ for r_ in one.get(side, []) if r_[3] > 0 and not groups & set(r_[4]) and r_[0] not in {g[1] for g in got_}]
+            if can:
+                r_ = dice.choices(can, [x[3] for x in can])[0]; got_.append((side, r_[0], r_[1])); groups |= set(r_[4])
+    return got_
+def summed(texts):
+    """Two mods on one line: the game shows the sum."""
+    by = {}
+    for t_ in texts: by.setdefault(re.sub(r"\d+(?:\.\d+)?", "#", t_), []).append([float(x) for x in re.findall(r"\d+(?:\.\d+)?", t_)])
+    return [re.sub("#", lambda _m, it=iter([sum(v) for v in zip(*vs)]): f"{round(next(it), 2):g}", k) for k, vs in by.items()]
+kinds_ = [(c_, next(iter(b_))) for c_, bs in pool.data.items() if c_ not in ("Waystones", "Tablet", "Relics", "Charms", "Life Flasks", "Mana Flasks") for b_ in [{id(p_): n_ for n_, p_ in bs.items()}.values()]]
+n_, right, sure_, wrong_ = 0, 0, 0, []
+for _ in range(400):
+    cls, base = dice.choice(kinds_); real_ = whole_rare(cls, base); lines = summed([x for _s, _f, mid in real_ for x in rolled(extra.names[mid][1]).split(" / ")])
+    got, left_ = alone(cls, base, *lines)
+    if left_: continue                                                      # "+1 Cooldown Use" beside "+2 Cooldown Uses": a line that isn't known
+    have_ = {(m_.side, m_.family, m_.fam.tiers[m_.tier - 1][0]) for m_ in got}; n_ += 1; right += have_ == set(real_)
+    for x in lines:
+        on_ = [m_.fam.ranges(PC.template(x), m_.tier) for m_ in got if PC.template(x) in m_.fam.temps]
+        check(all(sum(r_[j][0] for r_ in on_) - .011 <= float(v_) <= sum(r_[j][1] for r_ in on_) + .011 for j, v_ in enumerate(re.findall(r"\d+(?:\.\d+)?", x))), ("the tiers shown give this number", cls, x, [(m_.family, m_.tier) for m_ in got]))
+    for m_ in got: sure_ += not m_.other; wrong_ += [(cls, lines, m_.family, m_.tier)] * (not m_.other and (m_.side, m_.family, m_.fam.tiers[m_.tier - 1][0]) not in real_)
+check(n_ > 380 and right > .8 * n_ and len(wrong_) <= .005 * sure_, ("a tier that is shown as sure is right", n_, right, sure_, wrong_[:3]))
+
 # ---- item level: the lowest that can roll every floor tier; the planner's depth at that level
 lvl, why = PC.auto_ilvl(ms, {})
 check(lvl == 82 and why.family == "FireResistance", (lvl, why and why.family))

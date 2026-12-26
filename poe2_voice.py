@@ -316,6 +316,54 @@ def is_folder(u, hwnd):
     return kind.value == "CabinetWClass"
 
 
+def is_game(title, kind):
+    """The game's own window, by its title and its kind (Windows' class name)? Kakao's version may write something behind the name. A browser, a folder and other programs that show something about the
+    game have its name in their title, too: "Path of Exile 2 on Steam - Google Chrome"."""
+    title = title.strip().lower()
+    if not title.startswith("path of exile 2") or kind in ("CabinetWClass", "MozillaWindowClass") or kind.startswith("Chrome_WidgetWin"):
+        return False
+    return not re.search(r"\s[-|\u2013\u2014]\s|:", title)
+
+
+def game_there():
+    """Is the game's window open, in front or not? False also when that can't be told."""
+    if not IS_WIN:
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes as T
+        u, found = ctypes.WinDLL("user32"), []
+        u.IsWindowVisible.argtypes, u.GetWindowTextW.argtypes, u.GetClassNameW.argtypes = [T.HWND], [T.HWND, T.LPWSTR, ctypes.c_int], [T.HWND, T.LPWSTR, ctypes.c_int]
+        kind = ctypes.WINFUNCTYPE(T.BOOL, T.HWND, T.LPARAM)
+
+        def each(h, _x):
+            title, cls = ctypes.create_unicode_buffer(200), ctypes.create_unicode_buffer(64)
+            if u.IsWindowVisible(h) and u.GetWindowTextW(h, title, 200) and u.GetClassNameW(h, cls, 64) and is_game(title.value, cls.value):
+                found.append(h)
+            return not found
+        u.EnumWindows.argtypes = [kind, T.LPARAM]
+        u.EnumWindows(kind(each), 0)
+        return bool(found)
+    except Exception:
+        return False
+
+
+def own_in_front():
+    """Is one of this app's own windows the one the player is in? False also when that can't be told."""
+    if not IS_WIN:
+        return False
+    try:
+        import ctypes
+        import os
+        from ctypes import wintypes as T
+        u, pid = ctypes.WinDLL("user32"), T.DWORD()
+        u.GetForegroundWindow.restype, u.GetWindowThreadProcessId.argtypes = T.HWND, [T.HWND, ctypes.POINTER(T.DWORD)]
+        u.GetWindowThreadProcessId(u.GetForegroundWindow(), ctypes.byref(pid))
+        return pid.value == os.getpid()
+    except Exception:
+        return False
+
+
 def game_in_front():
     """Is Path of Exile 2 the window the player is in?"""
     if not IS_WIN:
@@ -326,9 +374,10 @@ def game_in_front():
         u = ctypes.WinDLL("user32")
         u.GetForegroundWindow.restype = T.HWND
         u.GetWindowTextW.argtypes = [T.HWND, T.LPWSTR, ctypes.c_int]
-        title, hwnd = ctypes.create_unicode_buffer(200), u.GetForegroundWindow()
+        title, kind, hwnd = ctypes.create_unicode_buffer(200), ctypes.create_unicode_buffer(64), u.GetForegroundWindow()
         u.GetWindowTextW(hwnd, title, 200)
-        return title.value.strip().lower().startswith("path of exile 2") and not is_folder(u, hwnd)
+        u.GetClassNameW(ctypes.c_void_p(hwnd), kind, 64)
+        return is_game(title.value, kind.value)
     except Exception:
         return False
 

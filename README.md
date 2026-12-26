@@ -19,6 +19,7 @@ There are two editions. Pick one:
 - **RollsOfExile-Safe** has no automation at all. It never clicks, presses a key or moves your mouse: you copy
   an item with Ctrl+Alt+C and it reads that. Planner, odds, Vaal, Item and Price check, regex, prices, shop
   watch and map tracker all work the same. Replies and prices go on your clipboard to paste yourself.
+  The Safe edition asks where to save the copy of your loot filter, and puts nothing into the game's folder by itself.
   Only in Safe: the live helper needs no second key, says the result out loud and checks your next orb (see below).
 
 **Is it safe?** Both editions have a page that says what the app does, which websites it contacts and what it tells them, and
@@ -36,6 +37,8 @@ Each edition updates itself to the same edition.
 
 New here? Click **Setup wizard** on the Chaos spam tab: it walks you through every screen position.
 The app tells you when a new version is out and updates itself with one click. Your settings are kept.
+If it closes after an update and doesn't come back, start it yourself. Is it still the old version? Then download the new one here once: up to
+0.23.0 that happened in folders with signs like ( ) & % or letters like ü in their name.
 For a while each release also has the same files under the old PoE2Roller names, so older copies can update
 themselves; they are identical (same SHA-256). New downloads: take the RollsOfExile files.
 
@@ -90,7 +93,7 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
   resistances, Spirit. Want 82% fire resistance? Set your own goals. One click tries items from the trade site on your build (the site only allows 30 questions
   in ten minutes, your browser included: the app waits and goes on by itself), another prices the craft, and two bars show how far it still is to the guide (all estimates).
   The arrow beside an item shows which stats bring the plus or the minus. One you don't want to lose? Click **Keep it**, and it only looks for items that have it, too.
-  **Budget plan**: type how many Divine Orbs you want to spend, and it says what to buy and in which order, one item for sale right now for each place, tried on your
+  **Budget plan**: type how much you want to spend, in Divine, Chaos or Exalted Orbs, and it says what to buy and in which order, one item for sale right now for each place, tried on your
   build together.
 - **Prices**: what anything is worth: currency, omens, essences and runes from poe.ninja, uniques and rares from
   the trade site (with how many different sellers the price comes from, rough under 3, and a warning when the

@@ -35,6 +35,10 @@ function Find-Python {
 
     $py = Get-Command "py" -ErrorAction SilentlyContinue
     if ($py) {
+        # Python's new install manager is called "py", too. With no Python on the computer it would ask here whether to get one, where nobody
+        # sees the question, and wait for ever. (docs.python.org/3/using/windows.html, "Configuration")
+        $env:PYTHON_MANAGER_AUTOMATIC_INSTALL = "false"
+        $env:PYTHON_MANAGER_CONFIRM = "false"
         try {
             $exe = (& py -3 -c "import sys; print(sys.executable)" 2>$null | Select-Object -First 1)
             if ($exe -and (Test-Path $exe) -and (Test-Python $exe)) { return $exe }
@@ -121,7 +125,7 @@ function Initialize-Environment($python) {
 
     # 1) libraries shipped next to this launcher (works with no internet)
     $wheels = Join-Path $AppDir "wheels"
-    if (Test-Path $wheels) {
+    if (Test-Path -LiteralPath $wheels) {
         Write-Host "Installing the program's libraries from the included files ..."
         & $vpy -m pip install --disable-pip-version-check --quiet --no-index --find-links $wheels @Packages | Out-Null
         if ($LASTEXITCODE -eq 0) { return $vpyw }
@@ -154,7 +158,7 @@ function Add-DamageCheck {
     Set-Content -Path $tried -Value "tried"
     Write-Host "Getting one more library, for the damage check ..."
     $wheels = Join-Path $AppDir "wheels"
-    if (Test-Path $wheels) {
+    if (Test-Path -LiteralPath $wheels) {
         & $vpy -m pip install --disable-pip-version-check --quiet --no-index --find-links $wheels lupa 2>$null | Out-Null
         if ($LASTEXITCODE -eq 0) { return }
     }
@@ -162,7 +166,7 @@ function Add-DamageCheck {
 }
 
 try {
-    if (-not (Test-Path $Script)) {
+    if (-not (Test-Path -LiteralPath $Script)) {
         throw "poe2_roller.py must be in the same folder as this launcher."
     }
 
@@ -175,7 +179,10 @@ try {
 
     $pythonw = Initialize-Environment $pythonExe
     try { Add-DamageCheck } catch { }
-    Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $Script) -WorkingDirectory $AppDir
+    # Start-Process takes [ and ] in a folder's name for a search pattern. The program finds its files without starting in its folder.
+    $startIn = $AppDir
+    if ($startIn -match '[\[\]]') { $startIn = $Root }
+    Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $Script) -WorkingDirectory $startIn
 }
 catch {
     Show-Message ("Could not start the program.`n`n" + $_.Exception.Message) "Error"

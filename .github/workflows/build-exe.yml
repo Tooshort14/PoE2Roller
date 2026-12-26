@@ -90,14 +90,16 @@ jobs:
             --exclude-module pyscreeze --exclude-module mouseinfo --exclude-module pygetwindow \
             --add-data "data;data" \
             poe2_roller.py
-          pyi-archive_viewer --list --recursive dist/RollsOfExile-Safe.exe > safe_contents.txt 2>&1 || true
-          if grep -q poe2_tools safe_contents.txt; then
-            if grep -qi pyautogui safe_contents.txt; then echo "pyautogui got into the Safe exe"; exit 1; fi
-            echo "Checked: no pyautogui in the Safe exe."
-          else
-            echo "::warning::Couldn't list the Safe exe's contents to check for pyautogui."
-          fi
           git checkout -- poe2_edition.py
+      - name: Every part is in all four downloads, nothing that clicks is in the Safe ones, and the app starts from both zips
+        if: steps.ver.outputs.new == 'true'
+        shell: bash
+        run: >
+          python tools/check_build.py --start
+          dist/RollsOfExile.exe
+          dist/RollsOfExile-Safe.exe
+          dist/RollsOfExile-${{ steps.ver.outputs.v }}.zip
+          dist/RollsOfExile-Safe-${{ steps.ver.outputs.v }}.zip
       - name: Try both exes (they start and stay up, and the damage check gives Path of Building's numbers)
         if: steps.ver.outputs.new == 'true'
         shell: pwsh
@@ -150,6 +152,16 @@ jobs:
           ./tools/virus_scan.ps1 -Files dist/RollsOfExile.exe, dist/RollsOfExile-Safe.exe, dist/RollsOfExile-${{ steps.ver.outputs.v }}.zip, dist/RollsOfExile-Safe-${{ steps.ver.outputs.v }}.zip
           "`n_Rolls of Exile was called PoE2 Roller. The PoE2Roller-named files are identical copies (same SHA-256) so older versions can still update themselves; new downloads: take the RollsOfExile files._" | Add-Content -Encoding utf8 dist/scan.md
           exit 0
+      - name: What's new goes on top of the release's text (the app shows it before an update)
+        if: steps.ver.outputs.new == 'true'
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $new = (Get-Content -Raw -Encoding utf8 docs/whats-new.md).Trim()
+          if ($new.StartsWith("### New in ${{ steps.ver.outputs.v }}`n") -or $new.StartsWith("### New in ${{ steps.ver.outputs.v }}`r`n")) {
+            $scan = Get-Content -Raw -Encoding utf8 dist/scan.md
+            "$new`n`n$scan" | Set-Content -Encoding utf8 dist/scan.md
+          } else { Write-Host "docs/whats-new.md is about another version, so it's left out" }
       - name: Publish release
         if: steps.ver.outputs.new == 'true'
         uses: softprops/action-gh-release@v2

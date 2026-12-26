@@ -17,11 +17,11 @@ import time
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import check_build as CB
+
 OLD_NAME = "PoE2Roller"           # release file name before the rename
-FILES = ["poe2_roller.py", "poe2_affixes.py", "poe2_tools.py", "poe2_update.py", "poe2_trade.py", "poe2_alerts.py",
-         "poe2_craftlog.py", "poe2_market.py", "poe2_prices.py", "poe2_clientlog.py", "poe2_calib.py", "poe2_filter.py", "poe2_build.py", "poe2_lang.py", "poe2_lang_mods.py", "poe2_search.py", "poe2_shop.py", "poe2_overlay.py", "poe2_vaal.py", "poe2_guide.py", "poe2_luck.py", "poe2_pobcraft.py", "poe2_appraise.py", "poe2_regex.py", "poe2_bench.py", "poe2_voice.py", "poe2_trust.py", "poe2_keys.py", "poe2_desktop.py", "poe2_ears.py", "poe2_engine.py", "poe2_why.py", "poe2_upgrades.py", "poe2_fast.py",
-         "poe2_edition.py", "Start_RollsOfExile.bat", "Start-RollsOfExile.ps1", "Start_RollsOfExile.command", "README_FIRST.txt", "README.md",
-         "LICENSE", "requirements.txt"]
+FILES = [f for f in CB.needs() if f.endswith(".py")] + list(CB.BESIDE)       # the program's modules follow from its imports, so a new one can't be forgotten
 
 
 SAFE_EDITION = ('"""This copy is the Safe edition of Rolls of Exile: it never presses a key, clicks or moves the mouse."""\n'
@@ -52,14 +52,16 @@ def safe_file(name, blob):
 def main(out_dir=None):
     src = open(os.path.join(ROOT, "poe2_roller.py"), encoding="utf-8").read()
     version = re.search(r'APP_VERSION = "([^"]+)"', src).group(1)
-    tracked = subprocess.run(["git", "-C", ROOT, "ls-files"], capture_output=True, text=True).stdout.split()
-    files = [f for f in FILES if f in tracked] + sorted(f for f in tracked if f.startswith("data/"))
-    missing = [f for f in FILES if f not in tracked]
+    committed = subprocess.run(["git", "-C", ROOT, "ls-tree", "-r", "--name-only", "HEAD"], capture_output=True, text=True).stdout.splitlines()
+    blobs = {f: subprocess.run(["git", "-C", ROOT, "show", f"HEAD:{f}"], capture_output=True).stdout
+             for f in committed if re.match(r"poe2_\w+\.py$|data/", f) or f in CB.BESIDE}
+    needed = CB.needs(lambda f: blobs[f].decode("utf-8") if f in blobs else None)
+    missing = [f"{f} ({who} needs it)" for f, who in needed.items() if f not in blobs] + [f for f in CB.BESIDE if f not in blobs]
     if missing:
         sys.exit(f"Not committed: {missing}")
+    files = [f for f in needed if f.endswith(".py")] + list(CB.BESIDE) + sorted(f for f in blobs if f.startswith("data/"))
     out_dir = out_dir or os.path.join(ROOT, "dist")
     os.makedirs(out_dir, exist_ok=True)
-    blobs = {f: subprocess.run(["git", "-C", ROOT, "show", f"HEAD:{f}"], capture_output=True).stdout for f in files}
     paths = []
     for name, top, convert in ((f"RollsOfExile-{version}.zip", "RollsOfExile", lambda f, b: b),
                                (f"RollsOfExile-Safe-{version}.zip", "RollsOfExile-Safe", safe_file)):
@@ -70,6 +72,10 @@ def main(out_dir=None):
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = (0o755 if f.endswith(".command") else 0o644) << 16   # Mac launcher runnable
                 z.writestr(info, convert(f, blobs[f]))
+        problem = CB.wrong_zip(path, convert is safe_file)
+        if problem:
+            os.remove(path)
+            sys.exit(f"{name}: {problem}. Nothing is released.")
         sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
         with open(path + ".sha256", "w") as fh:
             fh.write(f"{sha}  {os.path.basename(path)}\n")

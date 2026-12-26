@@ -102,7 +102,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
     (late copies, identical roll, hit on the last orb, stuck clipboard; fails on the 0.8.1 code).
   - Price check (Item check tab): `poe2_trade.py` downloads the trade site's stat list (api/trade2/data/stats,
     cached a week as `trade_stats.json` in the data folder), matches each mod line (local stats for weapons/
-    armour), and opens trade2/search/poe2/<league>?q=<query> (base type for rares, each stat >= `trade_pct`%).
+    armour), and opens trade2/search/poe2/<league>?q=<query> (with the item's base, `_base_type`; each stat >= `trade_pct`%).
     Checked live 2026-12-14 against the real list (api/trade2/data/stats, leagues "Conquerors of Wraeclast",
     "HC ...", Standard, Hardcore): texts have no "+" sign (matching ignores a leading sign); only some local stats
     say "(Local)"; some texts appear twice with no mark (local/global "#% increased Critical Hit Chance" =
@@ -177,7 +177,7 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   - Check market (Craft planner): `TR.TradeClient` (api/trade2 search + fetch, User-Agent
     "PoE2Roller/<ver> (+github)", min gap 1.5 s, follows X-Rate-Limit-Ip/-State, 429 -> `RateLimited`),
     `TR.base_query` (normal base, ilvl min), `TR.finished_query` (made-up rare with each target at its lowest
-    accepted tier's lowest roll via `tier_line`; need < stats -> one count group), `TR.to_chaos` (chaos /
+    accepted tier's lowest roll via `tier_line`; need < stats -> `any_of`, see "What the trade site compares"), `TR.to_chaos` (chaos /
     divine via chaos_per_div / exalted via ex_per_chaos / other orbs via orb_prices), `price_summary` (average of
     the 5 cheapest). Fills Base price and Sells for and simulates again. Request formats checked live in the
     browser pane 2026-12-16 (search 5/10 s, fetch 12/4 s limits); whether Python's own requests pass the
@@ -196,6 +196,12 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   (checks `<zip>.sha256` if attached), backs up the files it replaces to `backup_v<old>/`, writes only app files
   (`poe2_*.py`, `data/*.json|csv`, launcher, readmes; never the config), and restarts through the launcher.
   Exe version: downloads `PoE2Roller.exe` and swaps it like PoE1. 404/no release = quiet.
+  The helper that swaps the exe, and the launcher, are started from their own folder by their bare names (`_start_bat`): "cmd /c" and a batch file
+  can't take every path. Up to 0.23.0 the app closed after an update and never came back from a folder with ( ) & in its path, the exe also not with
+  umlauts, Korean letters or % (found by the PoE1 scout, repaired 25 Dec 2026). The updater of the OLD version does the update: such a player has to
+  download the first repaired version by hand. `tests/window_update.py` tries it with Windows' real cmd and PowerShell.
+  Any restart of a packed copy needs `UP.fresh_env()`: with the closing copy's own surroundings the new one uses the folder that the old one deletes, and
+  crashes ("Load" of a profile did that in the Windows exe up to 0.23.0).
   Release steps: bump APP_VERSION, commit, push: the workflow builds and publishes v<ver> by itself (see
   Standing rules). The repo must be public.
 
@@ -282,6 +288,13 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   (`_clipboard_item`: the player copies with Ctrl+Alt+C; owner chose "the app never presses a key at all"),
   Sales replies and My shop prices go on the clipboard (`_chat_copy`, `_shop_copy_price`), the planner hides
   its RUN IN GAME card, Settings hides clicking, calibration, craft log and run alerts.
+- `tools/check_build.py` stops a build when a part is missing in one of the four downloads (25 Dec 2026; the idea is PoE1's 52eb1f7): it follows the imports from
+  poe2_roller.py and the data files the code names, so nothing has to be listed any more, also in `make_release_zip.py`. It also refuses a file that the
+  updaters out there (0.21.0 to 0.23.0) wouldn't take, and the other edition's parts; `--start` starts the app from a zip. Why: the zip after 0.23.0 lacked
+  poe2_lang_mods.py, which only poe2_lang imports, and wouldn't have started; the old test only looked at what poe2_roller.py itself imports.
+- The loot filter in Safe (owner, 25 Dec 2026, as in PoE1 cebcd70): "Save filter..." asks where to save the copy and never suggests the game's folder;
+  nothing goes there unless the player picks it. Full writes it there itself, as always. Why: GGG is against programs that touch the game's files, and it
+  isn't clear whether a loot filter counts. "Is it safe?", the readmes and the note in Settings say so.
 - Any NEW feature that clicks, types or moves the mouse must be guarded the same way and added to
   tests/smoke_safe.py (it plants a recording pyautogui and fails on any input in Safe).
 - Releases: PoE2Roller.exe + PoE2Roller-<v>.zip (full), PoE2Roller-Safe.exe (built with --exclude-module
@@ -381,6 +394,26 @@ More than 30 requests in 10 minutes, searches and fetches together, counted per 
 - Net worth: nothing priced is "unknown" and isn't saved as a snapshot; uniques from one or two sellers are "rough"; another league: the uniques' prices are forgotten.
 - The scanner's "best three" need up to 27 questions: the last one waits (`patient()`), it isn't refused.
 
+### What the trade site compares, and how the app asks (25 Dec 2026)
+- One number for each stat of an item: the sum of its mods. 33% and 81% increased Energy Shield are one line there with 114%. A fractured, desecrated or crafted mod is a line of its own, with an id of its own
+  kind (771 saved real listings). Written as the game copies them, 752 of those find themselves with the app's search at 100, 90, 85 and 50%, by the number that is shown.
+- The game rounds what it counts per minute: flask charges of 0.37 are 22 a minute, 0.3667 (their tiers are exactly 18-21, 22-25, 26-29 and 30-33 a minute). `_total` counts half of the last digit less, so no
+  search asks for more than the item has. For whole numbers "90%" rounds down, so +3 to Level of all Melee Skills asks for +2 (84 of the 771 have such a line): an open question for the owner.
+- "Any 2 of these 3 stats" (Check market, `any_of`): as good is an item whose numbers reach what some two of them give together. One count group can't say it when stats share a line or have two: 155% increased
+  Physical Damage counted for itself and for the mod with 65% and accuracy, and the finished item looked cheaper than it is. Now several groups that all have to hold: each lets every way to have enough through,
+  and together they stop every item that just misses them all. Of the one-line stats a group has all, or all but k (then once for each choice); with all or none, two kinds of one stat together couldn't be
+  asked for in 1 of 60 random choices.
+- That gets large when many stats share lines. From `MOST` (20 groups and filters) on it gives up ways, and the page says how many: a good item can be missed, a worse one is never found. It has all ways in about
+  95% of random choices of 3 or 4 stats that like to share lines, 62% with 5 or 6, 40% with more; for 3 to 6 stats what it keeps is within 1% of the best possible (compared with an exact solver). Knowing
+  which stats fit on one item together would bring 1 to 2% more: left out. The whole call takes 0.09 s at worst (65,000 random choices; it was 2.6 s in a first version).
+- The first refusal ("too complex") sets the limit to `SMALLER` until the app is closed, and the next click asks the simpler question. No question is asked by itself.
+- A stat the site doesn't have never makes the question easier: `finished_query` gives no query then, and the price is unknown. 89 of the 1,344 stats a player can choose have no line in the site's list; 47 of them
+  are there in other words (`StatIndex.other_words`: "35% reduced Attribute Requirements" in 27 item types, "Loads 2 additional bolts"). Keep it on the Upgrades page uses those, Check market and the price check don't.
+- A magic item's base (`_base_type`): copied with details it's what is left of the name without its mods' names, else the longest known base in it. The sentence above the name of an item his character can't use
+  took the base away from rares, too.
+- Not known, a few searches on the owner's PC would tell: where the limit without a login lies (9 filters in two groups beside 8 of its other ones is the largest with an answer), whether one group may have the same
+  stat twice (Exiled Exchange 2 does that for Mageblood, with 1, 2 and 3 as minimum; these searches would be a quarter smaller), and whether the site compares the shown number or the exact one.
+
 ### Roll weight calibration, second pass (2026-12-20)
 12 more stats measured (4 paced rounds, 52 searches, no limit hit). Method changed: compare each top tier with the next
 one down, allowing 2x listing bias per step (gloves control). The first pass compared top with bottom tiers, but worthless
@@ -403,6 +436,9 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   player copied); "Read my item" button = one read per click.
 - Removed: Profit finder, Craft queue, Stash tools (+ poe2_automation.py), Quick sell, the two-command Thanks & kick (Thanks
   is one whisper). Their DEFAULTS keys stay so saved settings are untouched. Loot filter card moved to the Craft planner.
+- Loot filter (`poe2_filter`, 25 Dec 2026, from PoE1 e52c404 and 1090acf): Windows is asked where Documents is (`DK.documents`: another drive, OneDrive, a
+  name in another language), like the key check and the Upgrades page do. The player's filter goes into the copy byte for byte; only UTF-16 becomes UTF-8. A
+  file of the copy's name that the app didn't make is never written over (both editions). Tests: tests/smoke_filter.py.
 - Safe hides Net worth (needs the Stash scanner) and Custom route (SAFE_HIDDEN). Craft odds window aims at the Craft
   planner's stats (App.odds_targets) when Chaos spam stats are for another item type.
 - What can still roll (Item check, OV.still_roll): open slots, each add-currency with hit chance toward the planner's stats
@@ -877,6 +913,9 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   list shows up red. tests/smoke_trust.py fails when the code has a new address. **A new website goes into SITES** (and needs the owner's
   yes). Full says that it clicks and shows no count (owner's pick). "Check my copy": the exe by its .sha256, the script
   version file by file against the release's zip.
+- `watch()` runs before the window is there, so it must never raise. One damaged certificate in Windows' own list makes Python (3.12 and older) refuse
+  every secure connection: up to 0.23.0 the app didn't open then. `_skip_damaged` takes them one by one and leaves the damaged ones out; the check of
+  every website stays on (25 Dec 2026, from PoE1 e52c404, which only opened again). The same for SSLKEYLOGFILE with a place Python can't write.
 - Tried on the owner's PC, 23 Dec 2026 (claude_test\\ears_pc.py, game 1.0.1): the voice starts in 6 ms (169 ms the first time), Ctrl+Alt+C
   on a ring and on orbs is heard, read once and answered in about 0.1 s, nothing under the mouse reads nothing; the stash light follows
   the rolls. The test pressed the keys itself with the "sent by a program" check off. Not tried: a real finger on the keys, the
@@ -990,7 +1029,7 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   stats (by the mods' own names, `stat_search`; My regex goes in as it is), holds the orb with Shift, clicks, and looks at two parts of the screen: the gold line
   around the item (does it match?) and the item's box (is the new roll there?). It copies the item only when the line lights up, every 25 orbs
   (`FM.EVERY`), and when anything isn't clear.
-- **It finds everything by itself:** a search for a mod the item has now, one for nonsense: what changed is the line. Mouse on and off the item: what changed is
+- **It finds everything by itself:** a search for nonsense, one for the item's own name (else for a mod it has now): what changed is the line. Mouse on and off the item: what changed is
   its box; parts that move by themselves are left out. No setting, any resolution. Not found: the log says why and the run goes on the normal way.
 - **Measured in the game** (owner's PC, 3440 x 1440, 58 Chaos Orbs): 0.13 s an orb with the real app (5 in 0.65 s) against 1.05 s with a right-click each time and
   the app's own waits. The new roll shows 55 to 121 ms after the click. In 20 checked orbs line and copy agreed 20 times. A run stopped by itself on "+3 to Level
@@ -1041,6 +1080,31 @@ another cell. So the text of one item stood in another's place, and the Waystone
 
 **The popup in the game** (25 Dec 2026, a player's waystones): it showed the first line of each mod only, cut at 60 letters, "?" for tiers the app has no list of, and it could hang over the edge of the
 screen. Now every line in full, the game's own tier (`AX.tier_of`, Item check too), and `DK.beside` puts it beside the mouse on the same screen, again when the build's part comes in.
+
+## Five repairs of the runs, first made in the PoE1 app (25 Dec 2026; after 0.23.0)
+Tests play each of them with the stand-in games. Not tried in the real game.
+- **An item level that is too low** (tests/smoke_level.py). T1 physical damage on a bow needs item level 82, and on a level 75 bow Chaos spam and Transmute & Augment used every orb. `_cant_come`
+  says for each picked stat why no orb can bring it to this item: its level, its base, a rune that isn't in it, a fractured mod. Too few left for the goal: the run ends before the first orb (`_picks_refused`,
+  `_out_of_reach`). Enough left: it goes on, and the log names the ones that can't come. A level or base the app can't read counts as "could come". Transmute & Augment looks at every base by itself, a route
+  counts what its essences bring (`_route_refused`), and tablets know which kind gets which mod (`_map_cant_come`; 62 of the 86 mods roll on one kind only).
+  A wanted stat that is on the item, though no orb can bring it back (`_fleeting`): the run goes on as long as it's there, without Fast mode.
+- **A server that is slow for a moment.** An answer more than 3.6 to 4.5 s late was taken for a missed click, and the next orb landed on the new roll. Now the item is looked at until 6 s after the click
+  (`_still_coming`, `LATE`), by the clock: counted in looks it was shorter with Ctrl+C, and a hit was lost on a PC where another program has Ctrl+Alt+C. The same when the stack has one orb less: whether its number
+  changes together with the item (PoE1 3.30.0f) or at the click isn't known for PoE2. If the real game shows it's together, that wait can go. A click that really was missed costs 2 s more than before.
+  Fast mode went off for the rest of the run after four late answers or four same rolls; now only when four of them come with fewer than five good orbs in between (`_fast_true`). When light and text don't
+  agree the item is read once more: the server can have answered right after the first time.
+- **Fast mode rolled over hits** (tests/smoke_fast.py; the pictures of the real cell and the real text still fit). (1) In a full tab the first search was a mod's name: the items beside it have it, too, and
+  several lit cells were taken for one. Now the item's own name, and the smallest closed line around it (`frame_around`, from the PoE1 app; one side may be missing: PoE1 draws none on the left in a tab's
+  first column, not looked up in PoE2). (2) A few changed points counted as a new roll: a name in Discord's voice overlay lit up, and the next orb landed on the real roll (18 of 60 hits at 6 orbs a second).
+  `next_roll` asks for the box to vanish for a moment, or for a clearly other text; after a little change alone the run reads the item and the stack (`_fast_late`). A PoE2 Chaos Orb can change just a number (11.3 to 23.3 life
+  a second: 1% of the text, tests/fast_text.z), so the size alone can't tell. (3) What Alt shows can stay in the box after a copy: `steady` waits until it is as it was before. (4) The app's own window over the
+  box, which counts the orbs, is left out (`own_windows`). (5) After a pause the searches are typed again: the player may have used the box.
+- **Alt+Tab in the middle of a run:** the app went on clicking and pressing keys in the other program. `_in_game` asks right before every click, key and copy; with another program in front the run ends, lets go
+  of Shift and says why (label STOPPED). It ends and doesn't pause: a pause between the two clicks of an orb would have to check item, stack and hand again (the PoE1 app does that). The app's own window doesn't
+  count, or its Pause and Stop buttons would end the run, and neither does a game whose window has another name. Windows' answers (`VO.game_there`, `own_in_front`) weren't tried on a real Windows.
+- **Chat keys and the stash search key** gave the clipboard back after 0.2 s: a game that hung for 0.4 s pasted the player's own text and sent it as a chat message. Now after 5 s (`_lend`, `_give_back`), only if
+  the line is still there. A key pressed while another window is in front types nothing (`_other_window`); a browser's "Path of Exile 2 ..." tab no longer counts as the game (`VO.is_game`).
+- **The stash search box** is empty again after a run with Fast mode (`_search_back`), and as soon as Fast mode goes off. After Stop, in the corner or with the stash closed nothing is typed: the text says "Ctrl+F".
 
 ## Words from other players (24 Dec 2026, 0.21.1)
 Whispers, seller names and item titles come from strangers. They are data, never part of a program: `poe2_alerts.ps_text` hands them to PowerShell as base64
@@ -1204,3 +1268,56 @@ Tried on the owner's PC on 25 Dec 2026 (Windows 11, Python 3.14, a copy of its o
 real items read (armour, speed, crit and damage equal the site's own numbers on every one), the file dialog, a new save noticed within seconds, the "Open" link finds the
 item at its seller, the craft with real white bases (ring 26 s, belt 130 s: it shows how far it is). Not tried: a character really imported from the game (needs his login),
 the "Open the whole list" link (needs a login on the trade site), 125% and 150% on Windows.
+
+## Bugs that the PoE1 app had repaired (25 Dec 2026, the poe1-scout's first look; for the update after 0.23.0)
+
+The list of all 15 is in claude/poe1-watch.md. What is worth knowing about the lead's part of them:
+
+- **Map tracker** (poe2_clientlog.py): the last map of an evening was never written (`close()` does it when the app closes), and the clock ran on when the game was closed in a map
+  (4 minutes became 544). The log says neither, so the thread that reads it looks for the game's window (`game_open`) and sends `{"type": "gone", "at": last seen}`; the same when the PC
+  slept for more than 5 minutes. Areas inside a map belong to it, by their level (at least the map's) and not by a list; hubs pause it (`is_safe`). Two lines with the same seed in maps.csv
+  are one map (`history`), the file stays as it is. The names of 81 maps aren't their code: `_NAMES`, from world_areas.json; six of those were wrong in the owner's real log (Ghetto is Ghetto,
+  Overlook is Vaal City), so what the game writes in the [SCENE] line counts first, and maps.csv keeps it (`name`). The Realmgate was counted
+  as a map. Missions of the Conquerors league are battles on the Atlas and aren't maps. Not seen in the game yet: the level of an area inside a map in the log.
+- "Follow the game's log" switched off only said so: the thread read on (found while testing). `_log_thread` is the one reader now; another one there, or none, and it ends.
+- **A mod with one tier is no T1** (`TL.scan_row`): the game writes "Tier: 1" on every mod of a jewel, a tablet and a waystone.
+- **Luck card**: a share is two numbers, (needed more, needed fewer). Those who needed exactly as many are neither. The card stands over the app's own window, one at a time.
+- **The menu** (`SideNav.AIR`): Windows draws an edge of 2 points around every label (Tk 8.6), other systems 1, so a low window that fitted here cut off the last four pages there (1366 x 768
+  at 125%). Labels have bd=0 now, and in the tightest step the sections have no title. tests/smoke_window.py draws with Windows' edges (AS_ON_WINDOWS); with real Windows letters:
+  `DK.use_fonts` first. It found two more: the stat window's search and rune rows beside a long item type, and a status text wider than its card (`_fit_wrap` stops at the narrower one).
+- **Copy keys**: `copy_name()` for a text that is written when it's needed; texts that are always there keep `COPY_NAME`, and `_name_copy_keys` puts the right keys in when a page comes up, a
+  Tooltip when it opens. tests/smoke_copykeys.py goes over every page of both editions.
+
+## The number check before 0.24.0 (25 Dec 2026)
+
+Its five findings, all in tests now:
+
+- **Another league from the list** (Prices page, the stat window): the name changed at once and the prices of the league before stood under it. `_league_to` fetches first (`PriceBook.fetch`), then name and
+  prices change together (`put`); no answer: he stays where he is. `PriceBook.turn` drops an answer that was asked for before the switch. What was worked out goes (`_other_league`); searches and plans keep the
+  league they were asked in; the shop no longer reports the other league's items as sold.
+- **Budget plan**: after "Bought it" the box holds what is left (`_up_left`), and the plan after "Keep it" goes by that.
+- **My build's tiers** (`match_item`): one made-up rare in five showed a wrong tier as if it was sure. Now: lines that share no mod are worked out apart (`_apart`), `_sets` lists every set of mods and tiers that
+  gives exactly these numbers with its chance (weights and the ways its rolls add up), `_likeliest` takes the best one that fits on the item, and what isn't sure to 90% is said on the tile (`Match.other`,
+  `open_tiers`). A tier without that note is right in 999 of 1000 made-up rares. Lines that nothing gives exactly (an older patch, typed by hand, sanctified) go the old way (`_nearest`).
+- **Map tracker**: average and maps per hour go by the maps that are over, from the start of the first to the start of the one in progress, without the time the game was closed. "-" until one is over. The
+  language comes from the places, too: hideouts end with "Hideout" in English (every one in the owner's log), a map's name is compared with `nice_area`; `words` counts for and against, an item or a level-up decides.
+- A drop-down named a number that never rolls: "(16-20)% chance to fire 2 additional Projectiles" is "16+".
+- **Second look at the league switch**: what was asked for in the league before and came in after the switch still counted (price check, Find routes, Check market, Appraise, the scanner, Load prices), and the numbers in
+  "Base price" and "Sells for" stayed. `_same_league()` gives a function that says whether he is still there; a late answer is dropped and said (`AGAIN`). An empty base price is "the base" among the missing prices, not 0.
+- **Trade searches** (195,000 made-up items: "any N of M" finds nothing worse): bases and finished items are asked for uncorrupted (`TR.CLEAN`, taken by the real site); whole numbers under 10 are searched as they are ("+3 to Level of
+  all Spell Skills" was asked for as 2, the tier below); a two-line stat of which the site knows one line counts as unknown; a Time-Lost jewel is asked for with its own numbers (1-2% Accuracy, not 6-9%).
+  Known and left: three crossbow stats whose words change with the tier ("an additional bolt" / "2 additional bolts") can be missed, 61 of 114,351 made-up items.
+
+**Tests on the owner's PC**: work/pc24/t24run.py runs them there hidden and with low priority (32 cores: all in 2 minutes, 15 here), started once by hand; a new `t24run_go.json` starts the next round. It found
+what Linux can't: Fast mode rolling over a hit when another program has Ctrl+Alt+C (his PC has that), Python 3.14 and an empty certificate, and seven tests that asked the real PC for the player's keys, the
+window in front or Ctrl+Alt+C. Tests of runs set `KY.copy_taken`, `KY.settings_file` and `VO.game_in_front` themselves now.
+
+**In the real game** (25 Dec 2026, 22:47 to 23:20, a Dueling Wand of item level 79 and his Chaos Orbs, Ctrl+Alt+C taken by another program): dry run, LEVEL TOO LOW, Fast mode in the Currency tab and in the first column of a
+normal tab (219 orbs in 11 runs, every run used exactly what it said; 6 hits in the 189 orbs for stats that come with 2.7%), starting again with an old search in the box, F8 in Fast mode, a window that comes to the front in a normal run and in Fast mode
+(stops before the next click, Shift is up, nothing reaches the other window), the hideout key (the clipboard is back after 5 s; with another window in front nothing is typed), the Stash scanner on a whole tab (144 cells in 72 s), the
+Waystone roller on five waystones, the bench's list, Check market and the budget plan with the real trade site. Not tried there: a real three-to-one at the bench, Transmute & Augment, the Alchemy and Exalted step.
+It found one bug that every test had missed: **the game ends its lines with \r\n**, and `MapMods.read` looked for `^Corrupted$`, so no corrupted waystone was known as one and a run stopped there (since the first version of the page).
+`AX.is_corrupted` answers that for every page now. All tests were run once with a fake game that ends its lines like the real one: nothing else trips over it (three tests compare whole texts themselves).
+
+**What's new** (`docs/whats-new.md`, since 0.24.0): goes on top of the release's text, so the app shows it under "What's new" before the player updates. Its first line has to be `### New in <APP_VERSION>`, or it is left out
+(tests/smoke_release.py checks that). Until 0.23.0 that window only showed the virus scan. Write it anew for every release, for players, without names.

@@ -218,7 +218,7 @@ for npre, nsuf, want in ((1, 1, 2), (2, 2, 0)):
 m.tk.Label = real_label
 
 # ---- build import: stats no rare can hold, and a base that really holds four prefixes
-M = lambda side: NS(side=side, above=False, fam=NS(groups=()))
+M = lambda side: NS(side=side, above=False, other=(), lines=(), fam=NS(groups=()))
 plain = NS(rarity="rare", sanctified=False, corrupted=False)
 check(any("holds 2" in w for w in PC.warnings(plain, [M("prefix")] * 3, [], slots=(2, 2))), "3 prefixes on a jewel")
 check(not PC.warnings(plain, [M("prefix")] * 4, [], slots=(4, 2)), "4 prefixes on a Dusk Ring")

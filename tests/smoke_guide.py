@@ -692,6 +692,11 @@ check(any(q_["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"] 
 check(all(q_["query"]["status"]["option"] == "securable" for q_ in a._g_trade.q), "instant-buyout listings")
 check(all(q_["query"]["filters"]["misc_filters"]["filters"]["ilvl"]["min"] == il8 for q_ in a._g_trade.q),
       "both lookups need the item level")
+# a stat with a line the site can't search for: a magic base without that line is another one, so there is no price for it, and no question
+class Hard8: ids, label = {"LocalArmourAndStunThreshold6"}, "armour and stun threshold"
+_raw_stats["result"][0]["entries"].append({"id": "explicit.stat_armour", "text": "#% increased Armour", "type": "explicit"})
+a._g_trade = FakeTrade(); bx8, px8, note8 = a._g_trade_bases(c8, b8, il8, gp8, Hard8); _raw_stats["result"][0]["entries"].pop()
+check(bx8 == 2 and px8 is None and len(a._g_trade.q) == 1 and "can't search for" in note8 and "Stun Threshold" in note8, (bx8, px8, len(a._g_trade.q), note8))
 # a lower item level that still rolls every accepted tier: its whites are checked too, the cheaper one wins
 class FakeTrade2(FakeTrade):
     def prices(self, query, league, n=10):
@@ -705,6 +710,7 @@ a._g_trade = FakeTrade2()
 bx9, px9, note9 = a._g_trade_bases(c8, b8, il8, gp8, hard8, need=40)
 check(bx9 == 3 and "Item level 40+ is enough" in note9 and "90.0 ex" in note9, (bx9, note9))
 check(a._g_trade.q[-1]["query"]["filters"]["misc_filters"]["filters"]["ilvl"]["min"] == 40, "magic base at 40+")
+check(all(q_["query"]["filters"]["misc_filters"]["filters"]["corrupted"] == {"option": "false"} for q_ in a._g_trade.q), "nothing can be crafted on a corrupted base, white or magic, and they are cheap")
 # lower still (top tiers out of reach): a full route is worked out on those bases too (card L)
 g8 = a._g_goal(gp8)
 need8, lo8 = G.needed_ilvl(g8, gp8), G.lowest_ilvl(g8, gp8)

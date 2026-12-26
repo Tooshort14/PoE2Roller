@@ -4,7 +4,16 @@ __file__ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smoke_chaos
 src = open(__file__).read()
 exec(src.split("BASE=")[0])
 import poe2_roller as m
+m.VO.game_in_front = lambda: True                    # not another window on this PC
 TL = m.TL
+
+# ---- the game ends its lines with \r\n: until 0.23.0 no corrupted waystone was known as one, so the roller tried its orbs on it and stopped there (found in the real game, 25 Dec 2026) ----
+REAL = ("Item Class: Waystones\r\nRarity: Rare\r\nAgony Order\r\nWaystone (Tier 15)\r\n--------\r\nMonster Level: 79\r\nItem Rarity: +25% (augmented)\r\n--------\r\nItem Level: 81\r\n--------\r\n"
+        "{ Prefix Modifier \"Infernal\" (Tier: 1) }\nMonsters deal 16(15-19)% of Damage as Extra Fire\r\n{ Suffix Modifier \"of Enduring\" (Tier: 1) }\nMonsters are Armoured\r\n--------\r\n"
+        "Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.\r\n--------\r\nEND\r\n")
+for end, want in (("Corrupted", True), ("Twice Corrupted", True), ("Mirrored", False)):
+    for text in (REAL.replace("END", end), REAL.replace("END", end).replace("\r\n", "\n")): assert TL.MapMods([]).read(text)["corrupted"] is want, (end, "\r" in text)
+print("waystone: corrupted is read with the game's own line ends")
 
 # ---- fake game: waystones in stash cells, orbs at fixed spots ----
 FIRE = "Monsters deal 22(20-24)% of Damage as Extra Fire"

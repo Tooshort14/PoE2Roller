@@ -218,7 +218,7 @@ def fmt_c(chaos):
 class ShopState:
     def __init__(self, folder):
         self.path = os.path.join(folder, "shop.json") if folder else None
-        self.seen, self.markets, self.pinged, self.account, self.empty = {}, {}, {}, "", 0
+        self.seen, self.markets, self.pinged, self.account, self.league, self.empty = {}, {}, {}, "", "", 0
         if self.path and os.path.exists(self.path):
             try:
                 d = json.load(open(self.path, encoding="utf-8"))
@@ -226,7 +226,7 @@ class ShopState:
                 # numbers saved before 0.17 counted listings, not sellers (no "fixed" key): check those again
                 self.markets = {k: v for k, v in self.markets.items()
                                 if not isinstance(v, dict) or v.get("mk") is None or "fixed" in v["mk"]}
-                self.account = d.get("account", "")
+                self.account, self.league = d.get("account", ""), d.get("league", "")
             except (OSError, ValueError):
                 pass
 
@@ -235,17 +235,18 @@ class ShopState:
             return
         try:
             with open(self.path, "w", encoding="utf-8") as f:
-                json.dump({"account": self.account, "seen": self.seen, "markets": self.markets,
+                json.dump({"account": self.account, "league": self.league, "seen": self.seen, "markets": self.markets,
                            "pinged": self.pinged}, f)
         except OSError:
             pass
 
-    def update(self, rows, account=""):
-        """Remember this check's listings; returns the ones listed last time that are gone now. A new account
+    def update(self, rows, account="", league=""):
+        """Remember this check's listings; returns the ones listed last time that are gone now. A new account or another league
         starts fresh, and one empty answer in a row is not trusted (a glitch would look like everything sold)."""
         acct = (account or "").strip().lower()
-        if acct != self.account:
+        if acct != self.account or league and self.league and league != self.league:
             self.account, self.seen, self.markets, self.pinged, self.empty = acct, {}, {}, {}, 0
+        self.league = league or self.league
         if not rows and self.seen and self.empty < 1:
             self.empty += 1
             return []

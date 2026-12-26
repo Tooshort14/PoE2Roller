@@ -12,4 +12,4 @@ nothing is looked at twice.
 - **For later** (claude/ideas.md): What's new after an update, a panel over the game, followed loot filters, waystone odds from his own rolls, a money limit, pause on a whisper.
 - **Decided against:** profit finder, moving stash items, profit per hour, random waits (the owner); flip finder (the trade site allows 30 questions in ten minutes); phone control (a new website).
 - **Only PoE1:** Alterations, Horticrafting, essences there, fossils, influences, Recombinator, map device, recipe sets.
-- **Not checked:** in the real game whether a stash tab's first column lacks its left line (Fast mode), what side areas are called (their time and deaths aren't counted).
+- **Not checked:** in the real game whether a stash tab's first column lacks its left line (Fast mode); at which level the log lists an area inside a map (the Map tracker goes by it).

@@ -142,8 +142,10 @@ check(KY.fill_keys(None) == [] and KY.fill_keys({}) == [], "no list")
 src = open(os.path.join(ROOT, "poe2_keys.py"), encoding="utf-8").read()
 check(not re.search(r"\bopen\([^)]*[\"'][wax+]", src) and "write" not in src.split('"""', 2)[2], "nothing in there can change the game's file")
 # has another program taken Ctrl+Alt+C for all of Windows? Asked for real where the tests run on Windows (the release build): this test takes it itself
-check(KY.copy_taken() is False, "nobody has it here")
-if sys.platform.startswith("win"):
+check(KY.copy_taken() in (False, sys.platform.startswith("win")), "nobody can have it elsewhere")
+if KY.copy_taken():
+    print("(Another program on this PC has Ctrl+Alt+C: that part was left out.)")
+elif sys.platform.startswith("win"):
     import ctypes, threading
     for mods in (3, 7):                                                    # with Ctrl and Alt, and with Shift too
         have, let = threading.Event(), threading.Event()
