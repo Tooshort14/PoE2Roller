@@ -73,24 +73,30 @@ class Words:
         s, tail = (s[:tail.start()], tail.group(0)) if tail else (s, "")
         if self.d.get("fixed") and s.endswith(_spaces(self.d["fixed"])):
             s, tail = s[:-len(_spaces(self.d["fixed"]))].strip(), " — Unscalable Value" + tail
-        nums = list(_NUM.finditer(s))
+        nums, exact = list(_NUM.finditer(s)), (self.weapon.get(_tidy(s)) if cls in WEAPONS else None) or self.stats.get(_tidy(s))
+        if nums and exact and "#" not in exact:
+            return exact + tail                              # "1 more essence" has words of its own
         # some numbers are part of the words ("2 additional Projectiles"): first all of them as numbers, then fewer
         for n in range(len(nums), -1, -1):
             for pick in itertools.combinations(range(len(nums)), n):
-                out, at = "", 0
-                for i, m in enumerate(nums):
-                    out += s[at:m.start()] + ("#" if i in pick else m.group(0))
-                    at = m.end()
-                k = _tidy(out + s[at:])
-                eng = (self.weapon.get(k) if cls in WEAPONS else None) or self.stats.get(k)
-                if eng is None or eng.count("#") != len(pick):
-                    continue
-                parts = eng.split("#")
-                got = parts[0]
-                for i, rest in zip(pick, parts[1:]):
-                    num = re.sub(r"(?<=\d),(?=\d)", ".", nums[i].group(0))
-                    got += (num[1:] if got.endswith("+") and num.startswith("+") else num) + rest
-                return got + tail
+                for less in (True, False):                   # "-#% recovery" can be the language's way to say "#% less recovery"
+                    minus = {i for i in pick if less and nums[i].group(0).startswith("-")}
+                    if less and not minus:
+                        continue
+                    out, at = "", 0
+                    for i, m in enumerate(nums):
+                        out += s[at:m.start()] + ("-#" if i in minus else "#" if i in pick else m.group(0))
+                        at = m.end()
+                    k = _tidy(out + s[at:])
+                    eng = (self.weapon.get(k) if cls in WEAPONS else None) or self.stats.get(k)
+                    if eng is None or eng.count("#") != len(pick):
+                        continue
+                    parts = eng.split("#")
+                    got = parts[0]
+                    for i, rest in zip(pick, parts[1:]):
+                        num = re.sub(r"(?<=\d),(?=\d)", ".", nums[i].group(0))[i in minus:]
+                        got += (num[1:] if got.endswith("+") and num.startswith("+") else num) + rest
+                    return got + tail
             if len(nums) > 6:
                 break
         return None
@@ -121,7 +127,7 @@ class Words:
     def read(self, text):
         """(the copied item's text in English, [prefix and suffix lines the lists don't know])."""
         lines = [ln.rstrip() for ln in (text or "").replace("\r\n", "\n").split("\n")]
-        out, missed, section, kind, names, cls, plain = [], [], 0, "", [], 0, SEP not in text
+        out, missed, section, kind, names, cls, plain, mods = [], [], 0, "", [], 0, SEP not in text, SEP not in text
         described = any(ln.startswith("{") for ln in lines)
         for ln in lines:
             s = _spaces(ln)
@@ -148,13 +154,14 @@ class Words:
                     out.append(s)
                 elif label and not kind:
                     out.append(f"{label[1]} {s[len(label[0]):].strip()}")
+                    mods = mods or label[1] == "Item Level:"          # what stands above it is the item's own ("Monster Level: 79"), never a mod
                 elif s.casefold() in self.lines:
                     out.append(self.lines[s.casefold()])
                 elif self.d.get("unidentified") and s.startswith(self.d["unidentified"]):
                     out.append("Unidentified")
                 else:
                     got = self.stat(s, out[cls].split(": ", 1)[-1] if section else "")
-                    if got is None and (("Prefix" in kind or "Suffix" in kind) if described else re.search(r"\d", s)) and not (
+                    if got is None and mods and (("Prefix" in kind or "Suffix" in kind) if described else re.search(r"\d", s)) and not (
                             s.startswith("(") and s.endswith(")")):
                         missed.append(s)
                     out.append(got or s)

@@ -350,6 +350,7 @@ for asks, worth, want in (("3 divine", 3, ("3 div", "3 div (≈ 204 chaos)", "3 
                           ("1 exalted", 1 / 340, ("1 ex", "1 ex (≈ 0.2 chaos)", "1 ex")), ("2 odd orb", None, ("2 odd orb",) * 3), ("", None, ("no price",) * 3)):
     check(tuple(U.asking(asks, worth, c, per(c)) for c in U.COINS) == want, (asks, [U.asking(asks, worth, c, per(c)) for c in U.COINS]))
 got = U.listing(sale(item), div); check((got["name"], got["base"], got["price"], got["asks"], got["seller"], got["corrupted"]) == ("Doom Loop", "Topaz Ring", 3, "3 divine", "Me#1", True), got)
+one = U.listing(sale(item, 3), div); check(U.priced(one, lambda p: p["amount"] * 2)["price"] == 6 and one["price"] == 3 and U.priced(U.listing(sale(item, 2, "odd orb"), div), div)["price"] is None, "the same item at another rate")
 check([U.listing(sale(item, n, "exalted"), div)["asks"] for n in (1234567, 1500, 0.5, 12.25)] == ["1,234,567 exalted", "1,500 exalted", "0.5 exalted", "12.25 exalted"], "a big number is written out")
 check(U.listing(sale(item, 2, "odd orb"), div)["price"] is None and U.listing(sale(item, 2, "odd orb"), div)["asks"] == "2 odd orb" and U.listing({"item": item, "listing": {"account": None}}, div)["price"] is None and U.listing(None, div) is None, "a price we can't read is unknown, never 0")
 r_ = lambda score, price, bad=(): {"score": score, "price": price, "bad": list(bad)}
@@ -501,6 +502,17 @@ def markets(rounds, shared):
 for rounds, shared in ((100, ()), (60, (("A", "B"), ("C", "D")))):
     low, mean = markets(rounds, shared); check(low > 0.96 and mean > 0.995, ("against the best possible: worst and average", shared, round(low, 3), round(mean, 4)))
     print("budget plan against the best possible:", shared, round(low, 3), round(mean, 4))
+# each plan sees ten of the fifty for sale. The items of the one before stay in the game, so with as much money, or more, the next one is never worse
+random.seed(11); worse = 0
+for _round in range(60):
+    market = {s: [thing(round(10 ** random.uniform(-1.3, 1.3), 2), round(random.uniform(.02, .45), 4), 0, random.choice((0, 0, 8))) for _i in range(50)] for s in "ABCDEF"}
+    some = lambda: {s: random.sample(x, 10) for s, x in market.items()}; w, money = World(random.choice((70, 75))), 10 ** random.uniform(.3, 1.3); value = U.valuer(w.numbers({}))
+    worth = lambda got: value(got[-1]["item"]["new"]) if got else 0.0
+    one = U.shopping(w, some(), w.numbers({}), money); had = {x["slot"]: x["item"] for x in one}; two = some(); more = money * random.uniform(1, 1.3)
+    alone = U.shopping(w, two, w.numbers({}), more); worse += worth(alone) < worth(one) - U.LEAST
+    both = U.shopping(w, {s: x + [y for at, y in had.items() if at == s] for s, x in two.items()}, w.numbers({}), more, start=had)
+    check(worth(both) >= worth(one) - U.LEAST - 1e-9, ("more money, a worse plan", money, more, worth(one), worth(alone), worth(both)))
+check(worse > 3, ("without them it often was", worse))
 
 # a listed item as the player reads it, not as a file
 text = "Rarity: Rare\nEagle Band\nPrismatic Ring\nItem Level: 81\nQuality: 20\nSockets: S S\nLevelReq: 60\nImplicits: 2\n{enchant}{rune}+12% to Fire Resistance\n+7% to all Elemental Resistances\n{fractured}Adds 18 to 29 Fire damage to Attacks\n{desecrated}+30 to Intelligence\nCorrupted"

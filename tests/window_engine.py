@@ -46,6 +46,35 @@ a.check_text(ring("+110(100-119) to maximum Life"), popup=True)
 check(until(lambda: "Survivability" in words(a.vs_calc) and "Survivability" in words(a.chk_pop)), (words(a.vs_calc), words(a.chk_pop)))
 check(until(lambda: "Mostly: " in words(a.chk_pop), 20) and "to maximum Life" in words(a.chk_pop).split("Mostly: ")[1] and not arrows(a.chk_pop) and len(arrows(a.vs_calc)) == 2, ("the popup says it in one line, Item check has the arrows", words(a.chk_pop)))
 shot(a.chk_pop, "popup"); check(not cut_off(a.chk_pop), ("cut off in the popup", cut_off(a.chk_pop)))
+# the popup says everything a mod does, in full, and the game's own tier where the app has no list of them (a Korean player's waystone, 25 Dec 2026)
+WAY = """Item Class: Waystones
+Rarity: Rare
+Pass Rush
+Waystone (Tier 15)
+--------
+Waystone Tier: 15
+--------
+Item Level: 79
+--------
+{ Prefix Modifier "Frostbitten" (Tier: 1) }
+Monsters deal 17(15-19)% of Damage as Extra Cold
+{ Suffix Modifier "of Deadliness" (Tier: 2) }
+Monsters have 203(200-240)% increased Critical Hit Chance
+Monsters have +21(20-25)% Critical Damage Bonus
+{ Suffix Modifier "of Overpowering" (Tier: 1) }
+Monster have 112(100-119)% increased Elemental Ailment Application
+"""
+a.check_text(WAY, popup=True); a.update(); said = words(a.chk_pop); shot(a.chk_pop, "popup_waystone")
+check(all(x in said for x in ("as Extra Cold", "Critical Hit Chance", "+21(20-25)% Critical Damage Bonus", "Elemental Ailment Application", "T1", "T2")) and "?" not in said and not cut_off(a.chk_pop), said)
+rows = words(a.chk_box); check("3 of 3 mods are T1 or T2" in a.chk_sum.cget("text") and "?" not in rows and "T2" in rows, ("Item check says the same", a.chk_sum.cget("text"), rows))
+# and it stays on the screen, beside the mouse and not under it, wherever the item is, also when it grows
+W_, H_ = a.winfo_screenwidth(), a.winfo_screenheight(); real_ = a.winfo_pointerx, a.winfo_pointery
+for x, y in ((W_ - 20, 20), (20, H_ - 20), (20, 20), (W_ // 2, H_ - 120), (W_ - 200, H_ // 2), (W_ - 20, H_ - 20)):
+    a.winfo_pointerx, a.winfo_pointery = (lambda: x), (lambda: y); a.check_text(WAY, popup=True); a.update(); p = a.chk_pop; l, t, w, h = p.winfo_rootx(), p.winfo_rooty(), p.winfo_width(), p.winfo_height()
+    check(l >= 0 and t >= 0 and l + w <= W_ and t + h <= H_ and not (l <= x <= l + w and t <= y <= t + h), ("the popup on the screen", (x, y), (l, t, w, h), (W_, H_)))
+a.check_text(ring("+110(100-119) to maximum Life"), popup=True); check(until(lambda: "Mostly: " in words(a.chk_pop), 20), words(a.chk_pop)); a.update(); p = a.chk_pop
+check(p.winfo_rooty() + p.winfo_height() <= H_ and p.winfo_rootx() + p.winfo_width() <= W_, ("grown at the bottom edge", p.winfo_rooty(), p.winfo_height(), H_))
+a.winfo_pointerx, a.winfo_pointery = real_
 # a jewel: calculated for the sockets of the tree (this one has none), without a line by line against some other item. A waystone isn't for the build at all
 a.check_text("Item Class: Jewels\nRarity: Rare\nDoom Eye\nSapphire\n--------\nItem Level: 80\n--------\n{ Prefix Modifier \"X\" (Tier: 1) }\n15% increased Lightning Damage\n")
 check(a.vs_card.winfo_manager() == "grid" and until(lambda: "can't wear" in words(a.vs_calc)) and not a.vs_title.winfo_manager() and not words(a.vs_box).strip(), ("a jewel", words(a.vs_calc), a.vs_title.cget("text"), words(a.vs_box)))

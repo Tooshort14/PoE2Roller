@@ -41,7 +41,9 @@ def other(text, w, lang):
             out.append(lines[ln])
         else:
             tail = re.search(r" \((?:rune|implicit|enchant|crafted|fractured|desecrated)\)$", ln)
-            body = ln[:tail.start()] if tail else ln
+            body, fixed_ = ln[:tail.start()] if tail else ln, ""
+            if body.endswith(" — Unscalable Value"):
+                body, fixed_ = body[:-len(" — Unscalable Value")], " " + d["fixed"]
             nums = [x.group(0) for x in LN._NUM.finditer(body)]
             k = back.get(LN.key(body))
             if k is None or "\n" in str(k):
@@ -54,5 +56,5 @@ def other(text, w, lang):
                     return None
             for n in nums:
                 k = k.replace("#", n.replace(".", ",") if lang != "日本語" else n, 1)
-            out.append(k + (tail.group(0) if tail else ""))
+            out.append(k + fixed_ + (tail.group(0) if tail else ""))
     return "\n".join(out)

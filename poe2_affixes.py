@@ -374,6 +374,11 @@ def plain_line(line):
     return _ROLL_RE.sub(lambda m: m.group(1), line)
 
 
+def tier_of(mod):
+    """A mod's tier (1 = best) from analyze_item; the game's own number where the app has no list of its tiers. None: neither says it."""
+    return mod["tier"] or int(mod.get("game_tier") or 0) or None
+
+
 def parse_item(text):
     """Pull what the matcher needs from copied item text."""
     lines = [l.rstrip() for l in (plain_copy(text) or "").replace("\r", "").split("\n")]
@@ -1458,6 +1463,12 @@ def _ranges(line):
     return _SPAN.sub(lambda k: "(%s-%s)" % tuple(sorted(k.groups(), key=float)), line)
 
 
+# what a waystone's mod gives on top: the data lists it with the mod, the item only as a total above its mods. And what the game writes behind a line without a range
+_MAP_BONUS = re.compile(r"\d+% more (?:Waystones found in Area|Rarity of Items found in this Area|Pack size|Magic and Rare Monsters)$"
+                        r"|(?:Rare )?Monsters have \d+% more (?:Effectiveness|chance of Monster Modifiers)$")
+_FIXED = re.compile(r"\s*[—–]\s*Unscalable Value\s*$", re.I)
+
+
 def english_names(text, pool, extra):
     """(text, [lines]) for a copied item from a game in another language that is already in English but for its mods' names ("Kraftvoll"): puts
     the English names in. The ranges on a mod's lines say which one it is; a name that isn't sure stays. The lines: mods that say something no
@@ -1466,22 +1477,24 @@ def english_names(text, pool, extra):
     cls, base = info["item_class"], find_base(text, info, pool)
     if not info["blocks"] or cls not in pool.data:
         return text, []
-    bare = lambda lines: frozenset(_ranges(x).lstrip("+") for x in lines)
+    bare = lambda lines: frozenset(re.sub(r"^(?:\+|-(?=\())", "", _ranges(_FIXED.sub("", x))) for x in lines)            # +(1-2), -(-8--6): the sign stands in the range already
+    shown = lambda stat: [x for x in stat.split(" / ") if not _MAP_BONUS.match(x)] or stat.split(" / ")
     if not hasattr(extra, "all_lines"):
-        every = [n[1] for src in (extra.names, getattr(pool, "rune_names", {})) for n in src.values()]
-        extra.all_lines, extra.all_words = {bare(x.split(" / ")) for x in every}, {words(x) for x in every}
+        every = [shown(n[1]) for src in (extra.names, getattr(pool, "rune_names", {})) for n in src.values()]
+        extra.all_lines, extra.all_words = {bare(x) for x in every}, {words(x) for x in every}
     rune = pool.rune_named(rune_kind_of(text)) if hasattr(pool, "rune_named") else ""
     if rune and base and rune in pool.rune_pools.get(cls, {}):
         ones = [pool.with_rune(cls, base, rune)]
+    elif base in pool.data[cls] and cls != "Waystones":       # a waystone that Vaal made one tier higher keeps the mods of its old tier
+        ones = [pool.data[cls][base]]
     else:
-        ones = [pool.data[cls][base]] if base in pool.data[cls] else list({id(p): p for p in pool.data[cls].values()}.values())
+        ones = list({id(p): p for p in pool.data[cls].values()}.values())
     known, strange = {}, []                          # known: {(from the Well of Souls, side, its lines without a +): {name: its lines}}
     for well, src in [(False, one) for one in ones] + [(True, extra.desecrated_pool(cls, base) if base else {})]:
         for side in ("prefix", "suffix"):
             for r in src.get(side, []):
                 name, stat = ((extra.names.get(r[1]) or getattr(pool, "rune_names", {}).get(r[1]) or ["", ""]) + [""])[:2]
-                said = [_ranges(x) for x in stat.split(" / ")]
-                known.setdefault((well, side, bare(stat.split(" / "))), {})[name] = said
+                known.setdefault((well, side, bare(shown(stat))), {})[name] = [_ranges(x) for x in shown(stat)]
     out, lines = [], text.split("\n")
     for i, ln in enumerate(lines):
         m = _HEADER_RE.search(ln)
@@ -1498,7 +1511,7 @@ def english_names(text, pool, extra):
                     line = lines[k].strip().lstrip("+")
                     lines[k] = ("+" if "+" + _ranges(line) in said else "") + line
             elif not names and mine and which[1] not in extra.all_lines and (
-                    words([lines[k] for k in mine]) not in extra.all_words or not any("(" in _ranges(lines[k]) for k in mine)):
+                    words([_FIXED.sub("", lines[k]) for k in mine]) not in extra.all_words or not any("(" in _ranges(lines[k]) for k in mine)):
                 strange.append(lines[mine[0]].strip())       # a known stat with another range is only a patch that changed the numbers
         out.append(ln)
     return "\n".join(out), strange

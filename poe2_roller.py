@@ -4357,7 +4357,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         e = ttk.Entry(b, textvariable=self.vars["up_money"], width=6)
         e.pack(side="left", padx=(8, 6))
         e.bind("<Return>", lambda ev: None if self.up_buy_busy else self._up_buy())
-        self._up_coin_box(b, "up_money_in", self._up_buy_show)
+        self._up_coin_box(b, "up_money_in")
         ttk.Label(b, text="to spend").pack(side="left", padx=(6, 0))
         self.up_buy_btn = ttk.Button(b, text="Make a plan", style="Accent.TButton", command=self._up_buy)
         self.up_buy_btn.pack(side="left", padx=(12, 0))
@@ -4384,7 +4384,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         b.grid(row=1, column=0, sticky="w")
         ttk.Label(b, text="Up to").pack(side="left")
         ttk.Entry(b, textvariable=self.vars["up_budget"], width=6).pack(side="left", padx=(8, 6))
-        self._up_coin_box(b, "up_budget_in", self._up_show_found)
+        self._up_coin_box(b, "up_budget_in")
         self.up_find_btn = ttk.Button(b, text="Find it on trade", style="Hero.TButton", command=self._up_find)
         self.up_find_btn.pack(side="left", padx=(12, 0))
         self.up_find_unique = ttk.Button(b, text="", command=lambda: self._up_find("unique"))
@@ -4856,6 +4856,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             out = self.up_found.get((slot, "rare")) or {}
             out = out.get("was") or out                              # it was just looking again
             if "budget" in out:
+                self._up_same_money(out, "up_budget")
                 self.up_found[(slot, "rare")] = out
                 self.up_after.setdefault(slot, []).append(line)
             self._up_toggle_line(slot, line)
@@ -5196,7 +5197,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self._up_say(self.up_sale_note, "Type the most you want to pay.", RED)
             return
         self._save_config(quiet=True)
-        slot, seq, now, coin = row["slot"], self.up_seq, self.up_all["now"], self.vars["up_budget_in"].get()
+        slot, seq, now, typed, coin = row["slot"], self.up_seq, self.up_all["now"], self.vars["up_budget"].get(), self.vars["up_budget_in"].get()
         if self.up_trading:
             self.up_line.append((slot, kind, seq))
             self.up_found[(slot, kind)] = {"busy": "In line.", "was": was}
@@ -5215,7 +5216,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         post = lambda fn: self.q.put(("engine", fn))
 
         def work():
-            out = {"rows": [], "total": 0, "tried": 0, "got": 0, "more": 0, "least": 1, "by": "price", "budget": f"{UG.plain(budget)} {coin}", "kind": kind, "error": "", "url": "", "fixed": [], "other": "",
+            out = {"rows": [], "total": 0, "tried": 0, "got": 0, "more": 0, "least": 1, "by": "price", "budget": f"{UG.plain(budget)} {coin}", "money": (typed, coin), "kind": kind, "error": "", "url": "", "fixed": [], "other": "",
                    "cut": "", "rest": False, "few": 6 if row.get("fix") else 2, "spare": sorted(spare)}
             try:
                 index, client = self._market()
@@ -5411,7 +5412,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 who.note(f"Your {r_['hand']} has to go for it, that's counted.")
             if r_["lost"]:
                 who.note(f"You'd lose: {'; '.join(r_['lost'])}.")
-            tk.Label(box, text=UG.asking(r_["asks"], r_["price"], *self._up_worth(out, "up_budget_in")), bg=CARD, fg=TEXT, font=("Segoe UI", 10)).grid(row=at + 1, column=1, sticky="e", padx=(0, 10))
+            tk.Label(box, text=UG.asking(r_["asks"], r_["price"], *self._up_worth(out)), bg=CARD, fg=TEXT, font=("Segoe UI", 10)).grid(row=at + 1, column=1, sticky="e", padx=(0, 10))
             for j, x in enumerate((r_["damage"], r_["survivability"])):
                 tk.Label(box, text=EN.percent(x), bg=CARD, fg=self._en_color(x), font=("Segoe UI Semibold", 11)).grid(row=at + 1, column=2 + j, sticky="e", padx=(0, 10))
             b = tk.Frame(box, bg=CARD)
@@ -5439,20 +5440,25 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             ("Path of Building doesn't count: ", r_["unread"]), ("You would lose this, and that isn't counted either: " if r_["unread"] else "You would lose this, and it isn't counted: ", r_["lost"])) if x]
         return "\n\n".join(x for x in tip if x)
 
-    def _up_coin_box(self, master, key, show):
-        """The orb a number of his is in. The prices under it go along (show); the number itself stays as he typed it."""
+    def _up_coin_box(self, master, key):
+        """The orb a number of his is in. It counts for the next plan or search: what is on the page stays in the orb it was asked for in."""
         def picked(_e):
             box.selection_clear()
             self._save_config(quiet=True)
-            show()
         box = ttk.Combobox(master, textvariable=self.vars[key], values=tuple(UG.COINS), state="readonly", width=8)
         box.bind("<<ComboboxSelected>>", picked)
         box.pack(side="left")
 
-    def _up_worth(self, got, key):
-        """(the orb he counts in there, how many of them a Divine Orb was worth when these were found)"""
-        coin = self.vars[key].get()
+    @staticmethod
+    def _up_worth(got):
+        """(the orb he asked in, how many of them a Divine Orb was worth when these were found)"""
+        coin = got["money"][1]
         return coin, UG.per_divine(coin, *got["rates"])
+
+    def _up_same_money(self, got, key):
+        """Keep it looks again by itself: for the money these were found for, whatever stands in the box by now."""
+        for name, x in zip((key, f"{key}_in"), got["money"]):
+            self.vars[name].set(x)
 
     def _up_got(self, place, raw):
         """He has it now: on his character here, until its file is saved again."""
@@ -5482,7 +5488,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.up_buy_run += 1
         run, seq, now, level, places, coin = self.up_buy_run, self.up_seq, self.up_all["now"], self.en_level, dict(self.up_rows), self.vars["up_money_in"].get()
         todo, goals, weight, keep = UG.order(list(places.values()))[0], self._up_goals(), self.vars["up_weight"].get(), self._up_json("up_keep", {})
-        plan = {"now": now, "guide": (self.up_guide or {}).get("now"), "what": self._up_buy_key(), "had": dict(self._own_got())}
+        plan = {"now": now, "guide": (self.up_guide or {}).get("now"), "what": self._up_buy_key(), "had": dict(self._own_got()), "money": (self.vars["up_money"].get(), coin)}
+        last, got = self.up_buy_plan or {"rows": (), "clock": 0, "league": ""}, self._own_got()      # what the plan before had stays in the game for ten minutes, too
+        last = last["league"], {x["slot"]: x["item"] for x in last["rows"] if time.time() - last["clock"] < 600 and [x["at"], x["item"]["raw"]] not in got}
         before = {}                                                  # what "Find it on trade" found a moment ago
         for key, out in self.up_found.items():
             if isinstance(key, tuple) and time.time() - out.get("clock", 0) < 600:
@@ -5523,7 +5531,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 have.update({slot: (keys[slot], time.time(), entries) for slot, entries in got["found"].items()})
                 self.up_lean, plan["late"], plan["hard"], told = got["lean"], got["late"], got["hard"], {}
                 post(lambda: self.up_stock.update(have))
-                listed = {slot: before.get(slot, []) + [x for x in (UG.listing(e, to_div) for e in entries) if x] for slot, (_key, _t, entries) in have.items()}      # the same one twice: its price of now
+                start = {slot: UG.priced(x, to_div) for slot, x in last[1].items() if last[0] == league and slot in have}
+                listed = {slot: [UG.priced(x, to_div) for x in before.get(slot, [])] + [x for s_, x in start.items() if s_ == slot] + [x for x in (UG.listing(e, to_div) for e in entries) if x]
+                          for slot, (_key, _t, entries) in have.items()}                      # the same one twice: its price of now
                 shops = {}
                 for slot in listed:                                  # two rings, or two weapons of a kind, choose from the same ones
                     alike = [x for other in [slot] + [o for o in listed if o != slot and places[o]["cls"] == places[slot]["cls"]] for x in listed[other]]
@@ -5543,7 +5553,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 def tick():
                     if not wanted():
                         raise UG.Stopped
-                plan["rows"] = UG.shopping(trying, shops, now, divine, goals, weight, keep, {slot: row["needs"].get("Speed") or 0 for slot, row in places.items()}, tick, told)
+                plan["rows"] = UG.shopping(trying, shops, now, divine, goals, weight, keep, {slot: row["needs"].get("Speed") or 0 for slot, row in places.items()}, tick, told, start)
                 for x in plan["rows"]:
                     x["at"] = places[x["slot"]]["at"]
                 plan.update(told)
@@ -5582,6 +5592,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _up_buy_keep(self, slot, line):
         """From an open arrow in the plan: this stat has to stay. The page is worked out again, then a new plan is made with it."""
         if line not in self._up_json("up_keep", {}).get(slot, []):
+            self._up_same_money(self.up_buy_plan, "up_money")
             self.up_buy_next = True
             self._up_toggle_line(slot, line)
             self._up_buy_show()
@@ -5609,10 +5620,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self._up_say(self.up_buy_note, self.up_buy_busy or said or self.UP_BUY_NOTE, col if said and not self.up_buy_busy else MUTED)
             return
         names = lambda slots: ", ".join(slots[:-1]) + (" and " if slots[1:] else "") + slots[-1]
-        worth = self._up_worth(p, "up_money_in")
+        worth = self._up_worth(p)
         div = lambda n: "≈ {}".format(UG.amount(n, *worth)).replace("≈ <", "<")
         rows, changed, old = p["rows"], self._up_buy_changed(), self._up_old(p)
-        note = f"Found at {time.strftime('%H:%M', time.localtime(p['clock']))}: " + (
+        note = f"Found at {time.strftime('%H:%M', time.localtime(p['clock']))} for {UG.plain(AX.number(p['money'][0]))} {worth[0]}: " + (
             f"{len(rows)} item{'s' if len(rows) > 1 else ''} for {div(rows[-1]['paid'])}, out of {p['tried']} for sale, tried on your build together. Buy from the top: what brings "
             "the most for its price comes first, and every line counts the ones above it, too. The arrow shows which stats do it." if rows else
             f"None of the {p['tried']} for sale that were tried makes your build better." if p["tried"] else "Nothing for sale for that money.")
@@ -7719,7 +7730,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 sub.append(g)
         self.chk_sub.config(text="   ·   ".join(sub))
         mods = res["mods"]
-        good = [m for m in mods if m["tier"] in (1, 2)]
+        good = [m for m in mods if AX.tier_of(m) in (1, 2)]
         lines = []
         if mods:
             lines.append(f"{len(good)} of {len(mods)} mods are T1 or T2.")
@@ -7748,8 +7759,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         for m in mods:
             row = tk.Frame(self.chk_box, bg=CARD)
             row.pack(fill="x", pady=3)
-            bg, fg = self.tier_colors(m["tier"])
-            chip = f"T{m['tier']}" if m["tier"] else "?"
+            tier = AX.tier_of(m)
+            bg, fg = self.tier_colors(tier)
+            chip = f"T{tier}" if tier else "?"
             tk.Label(row, text=chip, bg=bg, fg=fg, font=("Segoe UI Semibold", 10), width=4).pack(side="left",
                                                                                                 padx=(0, 8))
             tk.Label(row, text=f"of {m['tiers']}" if m["tiers"] else "", bg=CARD, fg=MUTED, font=("Segoe UI", 8),
@@ -8062,26 +8074,25 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         outer.pack()
         inner = tk.Frame(outer, bg=CARD, padx=10, pady=8)
         inner.pack(padx=1, pady=1)
+
+        def line(chip, colors, width, lines, fg):          # everything a mod does, in full: a second line is often the important one
+            row = tk.Frame(inner, bg=CARD)
+            row.pack(anchor="w", pady=1)
+            tk.Label(row, text=chip, bg=colors[0], fg=colors[1], font=("Segoe UI Semibold", 9), width=width
+                     ).pack(side="left", anchor="n", padx=(0, 6))
+            tk.Label(row, text="\n".join(lines), bg=CARD, fg=fg, font=("Segoe UI", 9), wraplength=grown(360),
+                     justify="left").pack(side="left")
         head = res["base"] or res["item_class"]
         if (res["rarity"] or "").lower() == "unique" and res.get("name"):
             head = f"{res['name']}  ·  {head}"
         tk.Label(inner, text=head, bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10)).pack(anchor="w")
         for m in res["mods"]:
-            row = tk.Frame(inner, bg=CARD)
-            row.pack(anchor="w", pady=1)
-            bg, fg = self.tier_colors(m["tier"])
-            tk.Label(row, text=f"T{m['tier']}" if m["tier"] else "?", bg=bg, fg=fg, font=("Segoe UI Semibold", 9),
-                     width=4).pack(side="left", padx=(0, 6))
-            tk.Label(row, text=(m["lines"][0] if m["lines"] else m["name"])[:60], bg=CARD,
-                     fg=PREFIX_C if m["kind"] == "Prefix" else SUFFIX_C, font=("Segoe UI", 9)).pack(side="left")
+            tier = AX.tier_of(m)
+            line(f"T{tier}" if tier else "?", self.tier_colors(tier), 4, m["lines"] or [m["name"]],
+                 PREFIX_C if m["kind"] == "Prefix" else SUFFIX_C)
         for o in res.get("other", []):
-            row = tk.Frame(inner, bg=CARD)
-            row.pack(anchor="w", pady=1)
-            bg, fg = self.roll_colors(o["roll"])
-            tk.Label(row, text=f"{round(100 * o['roll'])}%" if o["roll"] is not None else "—", bg=bg, fg=fg,
-                     font=("Segoe UI Semibold", 9), width=5).pack(side="left", padx=(0, 6))
-            tk.Label(row, text=AX.plain_line(o["lines"][0])[:60], bg=CARD, fg=TEXT,
-                     font=("Segoe UI", 9)).pack(side="left")
+            line(f"{round(100 * o['roll'])}%" if o["roll"] is not None else "—", self.roll_colors(o["roll"]), 5,
+                 [AX.plain_line(x) for x in o["lines"]], TEXT)
         op = res.get("open", {})
         if op.get("cap") and res["advanced"]:
             tk.Label(inner, text=f"Open: {op['prefix']} prefix, {op['suffix']} suffix", bg=CARD, fg=MUTED,
@@ -8092,7 +8103,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             tk.Label(inner, text=label + (f"  ·  {len(wc['nogo'])} no-go" if wc["nogo"] else ""), bg=CARD, fg=col,
                      font=("Segoe UI Semibold", 11)).pack(anchor="w", pady=(4, 0))
             for bad in wc["nogo"][:3]:          # (not x: x and y hold the popup's position)
-                tk.Label(inner, text="✗ " + bad["text"][:60], bg=CARD, fg=RED, font=("Segoe UI", 9)).pack(anchor="w")
+                tk.Label(inner, text="✗ " + bad["text"], bg=CARD, fg=RED, font=("Segoe UI", 9), wraplength=grown(400),
+                         justify="left").pack(anchor="w")
         b = getattr(self, "build", None)
         if b is not None and b.wears(res.get("item_class")):
             fr = tk.Frame(inner, bg=CARD)
@@ -8112,8 +8124,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             ab.pack(anchor="w", pady=(6, 0))
             ab.bind("<Button-1>", lambda e: (pop.destroy(), self._ap_start(getattr(self, "chk_text", "") or ""),
                                              "break")[2])
+
+        def place(_event=None):                            # beside the mouse, on its screen; again when the build's part comes in
+            left, top = DK.beside(int(x), int(y), outer.winfo_reqwidth(), outer.winfo_reqheight(), area)
+            pop.geometry(f"+{left}+{top}")
+        area = DK.monitor_at(x, y, (0, 0, self.winfo_screenwidth(), self.winfo_screenheight()))
         pop.update_idletasks()
-        pop.geometry(f"+{int(x) + 24}+{int(y) + 16}")
+        place()
+        outer.bind("<Configure>", place)
         pop.bind("<Button-1>", lambda e: pop.destroy())
         self.chk_pop = pop
         self.after(9000, lambda: pop.winfo_exists() and pop.destroy())
@@ -15669,7 +15687,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         for item text."""
         k, marker, waited, text = cfg["looks"], f"poe2roller-wait-{time.time_ns()}", 0, ""
         if self._came_late(k):
-            self._hung(k, self._missed(k, spot))
+            self._hung(k, self._maybe_missed(k, spot))
             if not k.read:                                # nothing was read so far: maybe the game is always that slow
                 self._wait_longer(k, (k.late or 400) + 400)
         try:
@@ -15706,7 +15724,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         since = k.clean if since is None else since
         return [o for o in k.open if o[1] != spot and o[0] > since and self._clock() - o[0] < self.LATEST and o[2] in (None, text)]
 
-    def _missed(self, k, spot, since=None):
+    def _maybe_missed(self, k, spot, since=None):
         """The spots that looked empty since the last good answer (or since), but maybe because the game was hanging. That can take longer than LATEST."""
         since = k.clean if since is None else since
         return {o[1] for o in k.open if o[1] != spot and o[0] > since and self._clock() - o[0] < 2 * self.LATEST and o[2] is None}
@@ -15736,7 +15754,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         k = cfg["looks"]
         slow, more, mixed = k.took > 2 * (k.usual or 50) + 50, bool(k.one) and k.came > k.one and k.odd < 3, k.mixed             # more than one answer came
         order = -self.LATEST if slow or more or mixed else None                  # then not even the order of the answers is trusted
-        others, empty, missed = self._others(k, spot, text, order), self._others(k, spot, None, order), self._missed(k, spot, order)
+        others, empty, missed = self._others(k, spot, text, order), self._others(k, spot, None, order), self._maybe_missed(k, spot, order)
         again, late, since, k.mixed = text, True, self._clock() - max([o[0] for o in empty], default=self._clock()), False
         if n or mixed:
             again = self._ask_sure(spot, cfg)
@@ -15790,7 +15808,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             while left and not self._came_late(k) and self._clock() - left[-1][0] < self.LATEST:
                 self._sleep(50)
             if left and self._came_late(k):
-                self._hung(k, self._missed(k, None))
+                self._hung(k, self._maybe_missed(k, None))
             now, k.again = [cell for cell in cells if spot(cell) in k.again], set()
             if not now:
                 return

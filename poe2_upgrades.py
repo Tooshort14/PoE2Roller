@@ -1166,14 +1166,19 @@ def plain(n):
 
 
 def listing(entry, to_div):
-    """One listing of the site: {"name", "base", "price" (Divine Orbs, None: a currency without a rate), "asks", "seller", "text"}, or None."""
+    """One listing of the site: {"name", "base", "price" (Divine Orbs, None: a currency without a rate), "asks", "cost" (as the site has it), "seller", "text"}, or None."""
     item, lst = (entry or {}).get("item") or {}, (entry or {}).get("listing") or {}
     if not item or not lst:
         return None
     p = lst.get("price") or {}
     asks = f"{plain(p['amount'])} {p['currency']}" if isinstance(p.get("amount"), (int, float)) and p.get("currency") else ""
     return {"name": words(item.get("name") or item.get("typeLine") or ""), "base": words(item.get("baseType") or item.get("typeLine") or ""), "price": to_div(p) if asks else None,
-            "asks": asks, "seller": ((lst.get("account") or {}).get("name") or ""), "text": listing_text(item), "corrupted": bool(item.get("corrupted"))}
+            "asks": asks, "cost": p, "seller": ((lst.get("account") or {}).get("name") or ""), "text": listing_text(item), "corrupted": bool(item.get("corrupted"))}
+
+
+def priced(found, to_div):
+    """The same listing at the rates of now."""
+    return dict(found, price=to_div(found["cost"]) if found["asks"] else None)
 
 
 # ---- what he counts his money in: {its name: (the trade site's word, the one on the page)}
@@ -1270,10 +1275,11 @@ def mixed(ids, most):
     return ids[:most - most // 2] + evenly(ids[most - most // 2:], most // 2)
 
 
-def shopping(ask, places, now, money, goals=None, weight="both", locks=None, speeds=None, tick=lambda: None, told=None):
+def shopping(ask, places, now, money, goals=None, weight="both", locks=None, speeds=None, tick=lambda: None, told=None, start=None):
     """What to buy with `money` Divine, one item a place. places: {place: [listing()]}; locks, speeds: {place: ...} as in rate(). The engine tries the
     items together: one more fire resistance ring doesn't help when the first one was enough, and two items that each leave just enough resistance can be
-    short together. tick() is called between two questions and may raise.
+    short together. tick() is called between two questions and may raise. start: {place: item} of an earlier plan; when the money is enough for it, this one
+    isn't worse.
     [{"slot", "item", "paid", "damage", "survivability", "bad", "rows"}] in the order to buy them: what brings the most for its price first, and never something
     that breaks the build until the next one is there (if there is no such order, bad says what). paid and the percentages are for everything up to that line,
     rows says what this one changes.
@@ -1344,8 +1350,10 @@ def shopping(ask, places, now, money, goals=None, weight="both", locks=None, spe
                 able = [(r, math.ceil(r["price"] / money * parts - 1e-6)) for r in seen[slot][1] if not r["bad"] and r["gain"] >= LEAST and (slot, who(r)) not in barred | useless]
                 table = [max([table[m]] + [(table[m - c][0] + r["gain"], dict(table[m - c][1], **{slot: r})) for r, c in able if c <= m], key=lambda x: x[0]) for m in range(parts + 1)]
             best, new = table[-1]
-        if best < sum(next(r["gain"] for r in seen[slot][1] if who(r) == who(r_)) for slot, r_ in plan.items()) + 2 * LEAST:
-            return False
+        return best >= sum(next(r["gain"] for r in seen[slot][1] if who(r) == who(r_)) for slot, r_ in plan.items()) + 2 * LEAST and better(new)
+
+    def better(new):
+        """Take these instead, when the engine agrees that they bring more together."""
         whole = lambda some_: [x for slot, r in some_.items() for x in look(slot, [r], {s_: x["raw"] for s_, x in some_.items() if s_ != slot})[:1]]
         tried = whole(new)
         if len(tried) < len(new) or any(r["bad"] for r in tried) or value(tried[0]["new"]) < (value(whole(plan)[0]["new"]) if plan else value(now)) + LEAST:
@@ -1363,8 +1371,12 @@ def shopping(ask, places, now, money, goals=None, weight="both", locks=None, spe
             if any([fresh(slot) for slot in seen]) or drop():         # nothing left to do: seen with everything else on, too?
                 continue
             tries -= 1
-            if tries < 0 or not another():
+            if tries >= 0 and another():
+                continue
+            old = {s_: r for s_, x in (start or {}).items() for r in seen.get(s_, ((), ()))[1] if who(r) == who(x)}
+            if not old or clash(old) or sum(r["price"] for r in old.values()) > money + 1e-9 or not better(old):
                 break
+            start, tries = None, 1                                   # from there on, with the money that is left
             continue
         _ratio, slot, item = moves[0]
         if not fresh(slot):

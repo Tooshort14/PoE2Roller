@@ -435,6 +435,21 @@ check((end, st["exalt"], GAME.used) == ("STOPPED", 1, ["Exalted Orb"]) and "2, 3
 check(not any("Missed clicks" in x for x in log), ("the tablet is full: the waits are fine", log))
 a.vars["wr_use_exalt"].set(False); a.vars["wr_table"].set("Waystones"); a.vars["wr_goal"].set("regex"); a.rxg["wr"].mode_changed()
 
+# ---- a game in Korean: two real waystones (tests/real_korean.txt), one Chaos Orb turns the first into the second. Until 0.23.0 the first look stopped the run ("doesn't know this line")
+WAYS = open(os.path.join(HERE, "real_korean.txt"), encoding="utf-8").read().split("\n=====\n")[:2]
+class Korean(Stone):
+    def text(s): return WAYS[s.n % 2]
+goal = a.vars["wr_mode"].get(), dict(a.rx_sel); a.vars["wr_mode"].set("single"); a.vars["wr_goal"].set("stats"); a.rxg["wr"].mode_changed()
+fam = lambda what: next(f["key"] for f in a.mapmods["Waystones"].fams if what in f["text"])
+a.rx_sel["Waystones"] = {fam("Shocked Ground"): "want"}
+end, text, log, st = run(a._wr_launch, Game(Korean()))
+check((end, st["chaos"], GAME.used) == ("DONE", 1, ["Chaos Orb"]), ("picked: Shocked Ground, the second one has it", end, text, st, log[-4:]))
+a.rx_sel["Waystones"] = {fam("as Extra Cold"): "want", fam("Chilled Ground"): "avoid"}
+end, text, log, st = run(a._wr_launch, Game(Korean())); check((end, st["chaos"]) == ("DONE", 1), ("both deal extra cold, the first one has the no-go, too", end, text, st))
+a.rx_sel["Waystones"] = {fam("Chilled Ground"): "want"}
+end, text, log, st = run(a._wr_launch, Game(Korean())); check((end, st["chaos"]) == ("DONE", 0), ("the first one has it: no orb is used", end, text, st))
+a.vars["wr_mode"].set(goal[0]); a.rx_sel.clear(); a.rx_sel.update(goal[1]); a.vars["wr_goal"].set("regex"); a.rxg["wr"].mode_changed()
+
 # ---- paused: the item is looked at again before the next orb, on every page (waystones didn't; found 23 Dec 2026) ----
 def by_hand(what, n):
     """After n orbs the player pauses the run, does something by hand and presses Resume."""

@@ -173,6 +173,13 @@ def popup_at(left, top, high, w, h, area):
     return max(l + 8, min(left + 12, r - 8 - w)), y
 
 
+def beside(x, y, w, h, area):
+    """Where a small window of w x h goes for the mouse at x, y: right of it, left of it when there is no room, never off its monitor and never under the mouse."""
+    l, t, r, b = area
+    left = x + 24 if x + 24 + w <= r - 8 else x - 24 - w
+    return max(l + 8, min(left, r - 8 - w)), max(t + 8, min(y + 16, b - 8 - h))
+
+
 def wheel_events(platform=sys.platform):
     return ("<MouseWheel>", "<Button-4>", "<Button-5>") if platform.startswith("linux") else ("<MouseWheel>",)
 

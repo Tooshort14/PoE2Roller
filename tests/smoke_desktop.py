@@ -32,6 +32,8 @@ check(DK.popup_at(2500, 300, 20, 300, 200, right) == (2512, 326), "under it")
 check(DK.popup_at(3700, 300, 20, 300, 200, right) == (3532, 326), "at the edge of its own monitor, not of the main one")
 check(DK.popup_at(2500, 900, 20, 300, 200, right) == (2512, 694) and DK.popup_at(-700, -100, 20, 300, 200, above) == (-688, -306), "no room under it: above it")
 check(DK.popup_at(2500, 500, 20, 300, 700, right) == (2512, 332) and DK.popup_at(2500, 400, 20, 300, 1200, right)[1] == 8, "too high for both: as much of it as fits")
+check(DK.beside(2500, 300, 300, 200, right) == (2524, 316) and DK.beside(3700, 300, 300, 200, right) == (3376, 316), "beside the mouse: right of it, left of it at the edge")
+check(DK.beside(3700, 1030, 300, 200, right) == (3376, 832) and DK.beside(-790, -1430, 300, 200, above) == (-766, -1414) and DK.beside(-700, -10, 300, 200, above) == (-676, -208), "it stays on its monitor")
 
 # ---- the app's own folder
 home = os.path.join(tmp, "home")

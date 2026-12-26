@@ -41,7 +41,7 @@ done = {}
 for lang in OTHERS:
     w = LN.words(DATA, lang); same = tried = 0
     for text in ITEMS:
-        if re.search(r"^Item Class: (Waystones|Tablet)|^Unidentified", text, re.M):
+        if re.search(r"^Unidentified", text, re.M):
             continue
         text = AX.plain_copy(text)
         there = other(text, w, lang)
@@ -59,6 +59,28 @@ for lang in OTHERS:
     done[lang] = (same, tried)
 print(done)
 check(all(s >= .85 * t and t >= 25 for s, t in done.values()), done)
+
+# ---------------------------------------------------------------- copied in a real game in another language (tests/real_korean.txt, from a player): the first ones the lists were tried on
+def real(text):
+    back, missed = LN.words(DATA, LN.item_language(text)).read(AX.plain_copy(text)); return AX.english_names(back, P, X) + (missed,)
+KOREAN = open(os.path.join(ROOT, "tests", "real_korean.txt"), encoding="utf-8").read().strip("\n").split("\n=====\n")
+way, strange, missed = real(KOREAN[0]); r = AX.analyze_item(way, D, P, X)
+check(not strange and not missed and (r["item_class"], r["base"], r["rarity"], r["ilvl"]) == ("Waystones", "Waystone (Tier 15)", "Rare", 81), (strange, missed, way))
+check([(x["kind"], x["name"], x["tier"], len(x["lines"])) for x in r["mods"]] == [("Prefix", "Frostbitten", 1, 1), ("Prefix", "Destructive", 1, 2), ("Prefix", "Puncturing", 1, 1), ("Suffix", "of the Unwavering", 1, 2),
+      ("Suffix", "of Sleet", 1, 1), ("Suffix", "of Overpowering", 1, 1)], r["mods"])
+MODS = {k: m.TL.MapMods(X.maps.get(k, [])) for k in ("Waystones", "Tablet")}
+found = lambda text, kind: sorted(MODS[kind].by_key[k]["name"] for k in MODS[kind].read(text)["have"])
+check(MODS["Waystones"].read(way)["totals"] == {"rarity": 37, "waystones": 80, "pack": 9, "effectiveness": 26} and len(found(way, "Waystones")) == 6, MODS["Waystones"].read(way))
+WANT_KO = [("Waystones", "Waystone (Tier 15)", "Rare", 81, ["Shattering", "Frostbitten", "Destructive", "of Shocking", "of the Unwavering", "of the Prism"]),
+           ("Tablet", "Expedition Tablet", "Rare", 79, ["Collector's", "Elevated", "of Runes", "of Knowledge"]),
+           ("Amulets", "Lapis Amulet", "Unique", 81, []), ("Jewels", "Sapphire", "Rare", 81, ["Lethal", "Chilling", "of Snowbreathing", "of Enchanting"])]
+for text, (cls, base, rarity, ilvl, names) in zip(KOREAN[1:], WANT_KO):
+    text, strange, missed = real(text); r = AX.analyze_item(text, D, P, X)
+    check(not strange and not missed and (r["item_class"], r["base"], r["rarity"], r["ilvl"]) == (cls, base, rarity, ilvl) and [x["name"] for x in r["mods"]] == names and all(x["tier"] == 1 for x in r["mods"]), (cls, strange, missed, r))
+amulet = real(KOREAN[3])[0]; check("Ligurium Talisman" in amulet and "+35(30-35) to Spirit" in amulet and "Grants Skill: Level 18 Self Sacrifice" in amulet and "Life Regeneration is applied to Energy Shield instead" in amulet, amulet)
+# a white waystone: "Monster Level: 79" isn't a mod nobody knows (no roller got past it)
+for lang in OTHERS:
+    white = other(next(t for t in ITEMS if "Rarity: Normal\nWaystone (Tier 15)" in t), LN.words(DATA, lang), lang); check(LN.words(DATA, lang).read(white)[1] == [], (lang, white))
 
 # ---------------------------------------------------------------- every stat that can roll on gear, once, at its best tier
 LISTED = set(LN.words(DATA, "Deutsch").d["items"].values())
