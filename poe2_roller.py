@@ -7559,6 +7559,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.mp_now_sub = tk.Label(f1, text="Open a map and it starts by itself.", bg=CARD, fg=MUTED,
                                    font=("Segoe UI", 9), anchor="w")
         self.mp_now_sub.grid(row=2, column=0, columnspan=4, sticky="w", pady=(0, 12))
+        self.mp_log_btn = ttk.Button(f1, text="Choose the log...", command=self._log_browse)
+        self.mp_log_btn.grid(row=1, column=3, rowspan=2, sticky="e", pady=(0, 12))
+        self.mp_log_btn.grid_remove()
         self.mp_tiles = {}
         for i, (key, label) in enumerate((("maps", "Maps this session"), ("avg", "Average time"),
                                           ("per_hour", "Maps per hour"), ("deaths", "Deaths"))):
@@ -7592,6 +7595,15 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                                    r.get("level", ""), f"{int(mins)}:{int(mins % 1 * 60):02d}",
                                                    r.get("deaths", ""), r.get("entries", "")))
 
+    def _mp_idle(self):
+        """The NOW card while no map is open: (what it says, the line under it, can the log be chosen here)."""
+        if not self.vars["log_watch"].get():
+            return "Switched off", "The app sees your maps in the game's log. Tick \"Follow the game's log\" on the Sales page.", False
+        if self.__dict__.get("log_path") == "":
+            return ("The game's log wasn't found", "The app sees your maps there. It's Client.txt in the game's logs folder, in Kakao's version "
+                                                   "KakaoClient.txt.", True)
+        return "Not in a map", "Open a map and it starts by itself.", False
+
     def _mp_refresh(self):
         self._mp_fill_history()
         self._mp_tick(once=True)
@@ -7605,6 +7617,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 self.mp_now.config(text=f"{cur['name']}  ·  level {cur['level']}", fg=TEXT)
                 self.mp_now_sub.config(text=f"{secs // 60}:{secs % 60:02d} inside  ·  {cur['deaths']} death(s)  ·  "
                                             + ("in the map" if m.inside else "out of the map (portal back in to continue)"))
+            title, line, choose = self._mp_idle()
+            if not cur:
+                self.mp_now.config(text=title, fg=TEXT)
+                self.mp_now_sub.config(text=line)
+            (self.mp_log_btn.grid if choose else self.mp_log_btn.grid_remove)()
             st = m.stats()
             self.mp_tiles["maps"].config(text=str(st["maps"]))
             self.mp_tiles["avg"].config(text=f"{int(st['avg_min'])}:{int(st['avg_min'] % 1 * 60):02d}")

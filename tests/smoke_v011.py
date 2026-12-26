@@ -131,11 +131,20 @@ LG.find_log, real_find = find, LG.find_log
 a._log_thread = None; a.vars["log_watch"].set(True); a.vars["client_log"].set("")
 a._log_start(); text = told(want=lambda: a.sl_path.config.called and a._log_thread is None)
 check(asked == [("", False)] and "Client.txt" in text and "KakaoClient.txt" in text and "Browse" in text and a._log_thread is None, ("not found: which file to choose, and it can be tried again", asked, text))
+# ... and the Map tracker says why it stays empty (Steam on another drive, 25 Dec 2026: "Not in a map" without a reason), with a button to choose the log
+a.mp_now, a.mp_now_sub, a.mp_log_btn = mock.MagicMock(), mock.MagicMock(), mock.MagicMock()
+says = lambda: (a._mp_tick(once=True), a.mp_now.config.call_args.kwargs["text"], a.mp_now_sub.config.call_args.kwargs["text"], a.mp_log_btn.mock_calls[-1][0])[1:]
+a.maps.cur = None
+title, line, button = says()
+check("wasn't found" in title and "KakaoClient.txt" in line and "Client.txt" in line and button == "grid", ("no log: it says so, and where it can be chosen", title, line, button))
+a.vars["log_watch"].set(False); title, line, button = says(); a.vars["log_watch"].set(True)
+check("Sales" in line and "Follow the game's log" in line and button == "grid_remove", ("switched off: it says where", title, line, button))
 here[0] = log
 a._log_start(); check(told(want=lambda: a.sl_path.config.call_args.kwargs["text"] == log) == log, "found: its place is shown")
 a.maps.cur = None
 with open(log, "a", encoding="utf-8") as f: f.write('2026/12/26 11:08:12 1 x [DEBUG Client 1] Generating level 79 area "MapWillow" with seed 7\n')
 told(want=lambda: a.maps.cur); check(a.maps.cur and a.maps.cur["name"] == "Willow", "and it is followed")
+a.maps.cur = None; check(says() == ("Not in a map", "Open a map and it starts by itself.", "grid_remove"), ("a log and no map: as before", says()))
 a._log_stop = True; LG.find_log = real_find
 picked = {}
 fd = types.ModuleType("tkinter.filedialog"); fd.askopenfilename = lambda **k: (picked.update(k), "")[1]
