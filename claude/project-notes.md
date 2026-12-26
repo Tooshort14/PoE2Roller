@@ -1204,3 +1204,21 @@ Tried on the owner's PC on 25 Dec 2026 (Windows 11, Python 3.14, a copy of its o
 real items read (armour, speed, crit and damage equal the site's own numbers on every one), the file dialog, a new save noticed within seconds, the "Open" link finds the
 item at its seller, the craft with real white bases (ring 26 s, belt 130 s: it shows how far it is). Not tried: a character really imported from the game (needs his login),
 the "Open the whole list" link (needs a login on the trade site), 125% and 150% on Windows.
+
+## Bugs that the PoE1 app had repaired (25 Dec 2026, the poe1-scout's first look; for the update after 0.23.0)
+
+The list of all 15 is in claude/poe1-watch.md. What is worth knowing about the lead's part of them:
+
+- **Map tracker** (poe2_clientlog.py): the last map of an evening was never written (`close()` does it when the app closes), and the clock ran on when the game was closed in a map
+  (4 minutes became 544). The log says neither, so the thread that reads it looks for the game's window (`game_open`) and sends `{"type": "gone", "at": last seen}`; the same when the PC
+  slept for more than 5 minutes. Areas inside a map belong to it, by their level (at least the map's) and not by a list; hubs pause it (`is_safe`). Two lines with the same seed in maps.csv
+  are one map (`history`), the file stays as it is. The names of 79 maps weren't the game's ("Ghetto" is Blooming Field): `_NAMES`, from world_areas.json. The Realmgate was counted
+  as a map. Missions of the Conquerors league are battles on the Atlas and aren't maps. Not seen in the game yet: the level of an area inside a map in the log.
+- "Follow the game's log" switched off only said so: the thread read on (found while testing). `_log_thread` is the one reader now; another one there, or none, and it ends.
+- **A mod with one tier is no T1** (`TL.scan_row`): the game writes "Tier: 1" on every mod of a jewel, a tablet and a waystone.
+- **Luck card**: a share is two numbers, (needed more, needed fewer). Those who needed exactly as many are neither. The card stands over the app's own window, one at a time.
+- **The menu** (`SideNav.AIR`): Windows draws an edge of 2 points around every label (Tk 8.6), other systems 1, so a low window that fitted here cut off the last four pages there (1366 x 768
+  at 125%). Labels have bd=0 now, and in the tightest step the sections have no title. tests/smoke_window.py draws with Windows' edges (AS_ON_WINDOWS); with real Windows letters:
+  `DK.use_fonts` first. It found two more: the stat window's search and rune rows beside a long item type, and a status text wider than its card (`_fit_wrap` stops at the narrower one).
+- **Copy keys**: `copy_name()` for a text that is written when it's needed; texts that are always there keep `COPY_NAME`, and `_name_copy_keys` puts the right keys in when a page comes up, a
+  Tooltip when it opens. tests/smoke_copykeys.py goes over every page of both editions.
