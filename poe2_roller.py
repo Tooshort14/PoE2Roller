@@ -203,15 +203,28 @@ def game_rect():
         return None
 
 
-def game_open():
-    """Is the game's window there, in front or not? True when that can't be told (only Windows says it)."""
-    if not IS_WIN:
+def game_windows():
+    """The game's windows, in front or not. Windows only."""
+    import ctypes
+    user32, found = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def cb(hwnd, _):
+        n = user32.GetWindowTextLengthW(hwnd)
+        if n and user32.IsWindowVisible(hwnd):
+            buf = ctypes.create_unicode_buffer(n + 1)
+            user32.GetWindowTextW(hwnd, buf, n + 1)
+            if buf.value.strip() == "Path of Exile 2" and not VO.is_folder(user32, hwnd):
+                found.append(hwnd)
         return True
+    user32.EnumWindows(cb, 0)
+    return found
+
+
+def game_open():
+    """Is the game running? True when that can't be told (only Windows says it)."""
     try:
-        import ctypes
-        u = ctypes.WinDLL("user32")
-        u.FindWindowW.argtypes, u.FindWindowW.restype = [ctypes.c_wchar_p, ctypes.c_wchar_p], ctypes.c_void_p
-        return bool(u.FindWindowW(None, "Path of Exile 2"))
+        return not IS_WIN or bool(game_windows())
     except Exception:
         return True
 
@@ -6924,19 +6937,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return True
         try:
             import ctypes
-            user32 = ctypes.windll.user32
-            found = []
-
-            @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
-            def cb(hwnd, _):
-                n = user32.GetWindowTextLengthW(hwnd)
-                if n and user32.IsWindowVisible(hwnd):
-                    buf = ctypes.create_unicode_buffer(n + 1)
-                    user32.GetWindowTextW(hwnd, buf, n + 1)
-                    if buf.value.strip() == "Path of Exile 2" and not VO.is_folder(user32, hwnd):
-                        found.append(hwnd)
-                return True
-            user32.EnumWindows(cb, 0)
+            user32, found = ctypes.windll.user32, game_windows()
             if not found:
                 return False
             small = user32.IsIconic(found[0])

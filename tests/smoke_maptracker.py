@@ -23,6 +23,10 @@ def line(text):
         f.write("2026/12/26 10:50:28 1 2caa05ff [DEBUG Client 1] " + text + "\n")
 area = lambda code, seed, level=79: f'Generating level {level} area "{code}" with seed {seed}'
 a = m.App(); a.destroy = lambda *x: None
+if m.IS_WIN and not m.game_windows():                    # for real, where Windows is: a window with the game's name (a real one, not this test's stand-ins)
+    import subprocess
+    p = subprocess.Popen([sys.executable, "-c", "import tkinter as tk, sys; r = tk.Tk(); r.title('Path of Exile 2'); r.after(60000, r.destroy); r.mainloop()"], stdin=subprocess.DEVNULL)
+    until(m.game_windows, "the game's window is seen", 30); check(m.game_open(), "the game is open"); p.kill(); p.wait(); until(lambda: not m.game_open(), "and it's gone", 10)
 game = {"open": True}; m.game_open = lambda: game["open"]
 a.vars["client_log"].set(LOG); a.vars["log_watch"].set(True)
 def read():
