@@ -189,6 +189,34 @@ def game_rect():
         return None
 
 
+def own_windows():
+    """[(left, top, right, bottom)] of this app's windows that lie over the one in front, or [] where that can't be told. From a run's thread, so not through tkinter."""
+    out = []
+    if not IS_WIN:
+        return out
+    try:
+        import ctypes
+        from ctypes import wintypes as T
+        u, pid = ctypes.WinDLL("user32"), T.DWORD()
+        u.GetForegroundWindow.restype, u.GetWindowThreadProcessId.argtypes = T.HWND, [T.HWND, ctypes.POINTER(T.DWORD)]
+        u.IsWindowVisible.argtypes, u.IsIconic.argtypes, u.GetWindowRect.argtypes = [T.HWND], [T.HWND], [T.HWND, ctypes.POINTER(T.RECT)]
+        kind = ctypes.WINFUNCTYPE(T.BOOL, T.HWND, T.LPARAM)
+        u.EnumWindows.argtypes, front = [kind, T.LPARAM], u.GetForegroundWindow()
+
+        def each(h, _x):                              # from the top down
+            u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            if pid.value == os.getpid() and u.IsWindowVisible(h) and not u.IsIconic(h):
+                r = T.RECT()
+                u.GetWindowRect(h, ctypes.byref(r))
+                if r.right - r.left > 4 and r.bottom - r.top > 4:
+                    out.append((r.left, r.top, r.right, r.bottom))
+            return h != front                         # what comes after the game is behind it
+        u.EnumWindows(kind(each), 0)
+    except Exception:
+        pass
+    return out
+
+
 def game_open():
     """Is the game's window there, in front or not? True when that can't be told (only Windows says it)."""
     if not IS_WIN:
@@ -16306,10 +16334,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                             result = refused
                             return
                         prev = text
+                    if fast and text:                     # the search box may hold the player's own words now, and then a hit wouldn't light up
+                        fast = self._fast_ready(cfg, targets, goal, text, hits, fast)
                 n, why = self._fast_orbs(cfg, fast, limit - used, used) if fast else (0, "")
                 used += n
                 self.clog.unread(n)
                 if why == "late" or not n:
+                    if fast:
+                        fast.known = None                 # another roll
                     if why != "late":
                         self._use_ctx = ("Chaos spam", cfg.get("orb_name", "Chaos Orb"))
                         self._use_chaos(cfg)
@@ -16317,7 +16349,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     if not cfg["dry_run"]:
                         q.put(("used", used))
                     self._sleep(cfg["action_ms"])
-                    text, changed = self._fast_late(cfg) if why == "late" else self._read_result(cfg["item_x"], cfg["item_y"], prev, cfg)
+                    if why == "late":
+                        text, changed, why = self._fast_late(cfg)
+                    else:
+                        text, changed = self._read_result(cfg["item_x"], cfg["item_y"], prev, cfg)
                 else:                                 # n orbs, each with a new roll on the screen: read what is on the item now
                     text, changed = self._read_result_raw(cfg["item_x"], cfg["item_y"], prev, cfg)[0], True
                     self._in_hand = bool(self.__dict__.get("_orb_held")) and self._in_hand
@@ -16423,9 +16458,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         left, self._searched = self._searched, ""
         return result[:2] + (result[2] + " Fast mode's search is still in your stash's search box, so nearly everything looks grey: press Ctrl+F and empty it.",) if left else result
 
-    def _fast_ready(self, cfg, targets, goal, text, hits):
+    def _fast_ready(self, cfg, targets, goal, text, hits, before=None):
         """Types the search for the wanted stats and finds the line around the item that lights up. A poe2_fast.Watch, or None: then the log says why,
-        and the run goes on as always."""
+        and the run goes on as always. before: the Watch of the same run before a pause."""
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
         def off(why):
@@ -16438,7 +16473,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         else:
             have = {i for i, t in enumerate(targets) if any(h is t for h in hits)}
             want, why = FM.stat_search([t.family.names(t.tiers) for t in targets], have, cfg["need"])
-        own = FM.own_search(raw, plain=bool(goal))
+        # what only this item has: its name. If the game doesn't find it by that, the name of one of its mods, which can be on the item beside it, too
+        own = FM.by_name([ln for ln in AX.plain_copy(raw).replace("\r", "").split("\n")[2:4] if not ln.startswith("--")])
+        own += [words for words in (FM.own_search(raw, plain=bool(goal)),) if words]
         if not want or not own:
             return off(why or "the copied item shows no mod names")
         grab, rect = FM.screen(), game_rect()
@@ -16446,11 +16483,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return off("the app can't see the game's window")
         fast, x, y = FM.Watch(grab, RX.Search(want)), cfg["item_x"], cfg["item_y"]
         try:
-            box, shots = fast.around(x, y, rect), []
-            for words in (own, FM.NOTHING):
+            box = fast.around(x, y, rect)
+            self._type_search(FM.NOTHING)
+            grey = fast.picture(box)
+            for words in own:
                 self._type_search(words)
-                shots.append(fast.picture(box))
-            if not fast.learn_line(box, *shots, x, y):
+                if fast.learn_line(box, fast.picture(box), grey, x, y):
+                    break
+            else:
                 return off("the item didn't light up in the stash search. It has to be in your stash (a normal tab, or the big slot in the Currency "
                            "tab), not in your inventory")
             self._type_search(want)
@@ -16459,6 +16499,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except LookupError as e:
             return off(str(e))
         fast.rect = rect
+        if before:
+            fast.strikes, fast.seen = before.strikes, before.seen
+            return fast
         most = f", at most {round(1 / cfg['gap'])} orb{'' if cfg['gap'] == 1 else 's'} a second" if cfg.get("gap") else ", with no speed limit"
         self.q.put(("log", f"Fast mode is on{most}: the app reads the item when the stash search lights it up, and once every "
                            f"{FM.EVERY} orbs. Leave the search box alone until the run is over.", GREEN))
@@ -16477,8 +16520,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         looks = []
         for _ in range(8):
             looks.append(fast.picture(box))
-            self._sleep(20)
-        return fast.learn_box(box, off, looks)
+            self._sleep(40)
+        return fast.learn_box(box, off, looks, own_windows())
 
     def _fast_orbs(self, cfg, fast, most, used):
         """Orb after orb while the item stays grey. (orbs that brought a new roll, why it stopped): "lit", "look" (time to read the item once), "stack" (it
@@ -16495,16 +16538,22 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if fast.window is None and not self._fast_box(cfg, fast):
                 fast.why = "the item's box can't be seen clearly"
                 return 0, ""
-            text, light = fast.look()
+            if fast.known is None:                    # the item was copied after an orb that went the normal way: what Alt shows has to be gone from its box
+                self._sleep(max(0, cfg["looks"].asked + 1000 * FM.ALT - self._clock()))
+            text, light = fast.steady()
             while n < most:
                 alive()
                 if light == "grey" and n < FM.EVERY and not self.pause_event.is_set() and self._pace(cfg, .05):
-                    light = fast.look()[1]            # it waited: is everything still as it was? (two pictures: .035 s)
+                    last, (text, light) = text, fast.look()             # it waited: is everything still as it was? (two pictures: .035 s)
+                    if fast.is_other(last, text):
+                        return n, "look"              # it isn't: the item has another roll than the one that came after the last click
                 if self.pause_event.is_set():
                     return n, "pause"
                 if light != "grey" or not fast.there(text) or tuple(pyautogui.position()) != (x, y):
+                    fast.known = text if light == "lit" else None
                     return n, "lit" if light == "lit" else ""
                 if n >= FM.EVERY:
+                    fast.known = text
                     return n, "look"
                 if self._orb_left.get(at, 0) <= 0:
                     return n, "stack"
@@ -16527,8 +16576,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return n, "late" if self._in_hand == "maybe" else ""
 
     def _fast_late(self, cfg):
-        """Fast mode clicked, and no new roll showed on the screen. (the item's text, was the orb used?) One orb less on the stack: the answer is there, so the same roll came again.
-        Else it is still on its way, or the game missed the click: from here on as without Fast mode."""
+        """Fast mode clicked, and no new roll showed on the screen for sure. (the item's text, was the orb used?, "same" or "late"). One orb less on the stack: the answer is
+        there, so the same roll came again, or nearly. Else it is still on its way, or the game missed the click: from here on as without Fast mode."""
         x, y = cfg["item_x"], cfg["item_y"]
         prev = self._copy_item(cfg)
         n, used = self._stack_says(cfg) if prev else (0, False)
@@ -16538,7 +16587,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         else:
             text, changed = self._read_result(x, y, prev, cfg, 200)                      # the usual wait for a roll is over already
         self.clog.unread(bool(text) and changed)
-        return text, changed
+        return text, changed, "same" if used else "late"
 
     def _fast_off(self, why, how_long="the rest of this run", then="", clear=True):
         """No Fast mode from here on. clear: its search goes out of the box at once, not only at the end of the run: his whole stash is grey meanwhile."""
@@ -16551,7 +16600,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _fast_true(self, fast, text, why, n):
         """After the item was read: does the light tell the truth? (the Watch, or None to go on without it; does the item have to be read once more?) n: orbs whose new roll was seen
-        since the last time. A server that is slow for a moment, or the same roll twice, is no reason to stop: only when that happens four times with hardly a good orb in between."""
+        since the last time. A server that is slow for a moment is no reason to stop, only when that happens four times with hardly a good orb in between. A roll that had to be asked for
+        ("same") counts half."""
         try:
             light = fast.light()
         except LookupError:
@@ -16559,8 +16609,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if light and light != ("lit" if fast.search.matches(self._raw(text)) else "grey"):
             return fast, True
         fast.seen += n
-        if not light or why == "late":
-            fast.strikes, fast.seen = 1 if fast.seen >= 5 else fast.strikes + 1, 0
+        bad = 1 if not light or why == "late" else .5 if why == "same" else 0
+        if bad:
+            fast.strikes, fast.seen = bad + (0 if fast.seen >= 5 else fast.strikes), 0
         if fast.why or fast.strikes >= 4:
             return self._fast_off(fast.why or "the screen or the server isn't steady enough"), False
         return fast, False

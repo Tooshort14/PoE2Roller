@@ -990,7 +990,7 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   stats (by the mods' own names, `stat_search`; My regex goes in as it is), holds the orb with Shift, clicks, and looks at two parts of the screen: the gold line
   around the item (does it match?) and the item's box (is the new roll there?). It copies the item only when the line lights up, every 25 orbs
   (`FM.EVERY`), and when anything isn't clear.
-- **It finds everything by itself:** a search for a mod the item has now, one for nonsense: what changed is the line. Mouse on and off the item: what changed is
+- **It finds everything by itself:** a search for nonsense, one for the item's own name (else for a mod it has now): what changed is the line. Mouse on and off the item: what changed is
   its box; parts that move by themselves are left out. No setting, any resolution. Not found: the log says why and the run goes on the normal way.
 - **Measured in the game** (owner's PC, 3440 x 1440, 58 Chaos Orbs): 0.13 s an orb with the real app (5 in 0.65 s) against 1.05 s with a right-click each time and
   the app's own waits. The new roll shows 55 to 121 ms after the click. In 20 checked orbs line and copy agreed 20 times. A run stopped by itself on "+3 to Level
@@ -1053,6 +1053,12 @@ Tests play each of them with the stand-in games. Not tried in the real game.
   for about 6.5 s (5.7) before the next orb; a click that really was missed costs 2 s more. Fast mode went off for the rest of the run after four late answers or four same rolls in a row of 400 orbs; now
   only when four of them come with fewer than five good orbs in between (`_fast_true`). Nothing new on the screen: the stack is read first (`_fast_late`), its number changes together with the item (seen in
   PoE1 3.30.0f, not checked in PoE2). When light and text don't agree the item is read once more: the server can have answered right after the first time.
+- **Fast mode rolled over hits** (tests/smoke_fast.py; the pictures of the real cell and the real text still fit). (1) In a full tab the first search was a mod's name: the items beside it have it, too, and
+  several lit cells were taken for one. Now the item's own name, and the smallest closed line around it (`frame_around`, from the PoE1 app; one side may be missing: PoE1 draws none on the left in a tab's
+  first column, not looked up in PoE2). (2) A few changed points counted as a new roll: a name in Discord's voice overlay lit up, and the next orb landed on the real roll (18 of 60 hits at 6 orbs a second).
+  `next_roll` asks for the box to vanish for a moment, or for a clearly other text; a little change alone sends the run to the stack (`_fast_late`). A PoE2 Chaos Orb can change just a number (11.3 to 23.3 life
+  a second: 1% of the text, tests/fast_text.z), so the size alone can't tell. (3) What Alt shows can stay in the box after a copy: `steady` waits until it is as it was before. (4) The app's own window over the
+  box, which counts the orbs, is left out (`own_windows`). (5) After a pause the searches are typed again: the player may have used the box.
 - **The stash search box** is empty again after a run with Fast mode (`_search_back`), and as soon as Fast mode goes off. After Stop, in the corner or with the stash closed nothing is typed: the text says "Ctrl+F".
 
 ## Words from other players (24 Dec 2026, 0.21.1)
