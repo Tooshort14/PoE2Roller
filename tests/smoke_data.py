@@ -41,6 +41,8 @@ with tempfile.TemporaryDirectory() as d:
         RD.fetch()
         check("data/mods.json" in web.asked and os.path.exists(os.path.join(d, "data", "mods.json")), "matching files are fetched")
         check(open(os.path.join(d, "version.txt")).read().strip() == "1.0.1.1.2", "with their version")
+        check("data/Korean/mods.json" in web.asked and "data/Traditional%20Chinese/item_classes.json" in web.asked and
+              os.path.exists(os.path.join(d, "data", "Traditional Chinese", "mods.json")) and "build_lang_mods.py" in RD.STEPS, ("and the game's other languages", web.asked))
     finally:
         RD.urllib.request.urlopen, RD.GAME = real
 

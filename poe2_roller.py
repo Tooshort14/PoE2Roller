@@ -447,7 +447,7 @@ DEFAULTS = {
     "st_rar": "Magic,Rare", "st_cls": "", "st_text": "", "st_keepers": False, "st_min_t1": 1,
     "st_junk_min_t1": 1,
     "log_watch": True,               # follow the game's Client.txt (sales, map tracker)
-    "client_log": "",                # its path when it isn't found by itself
+    "client_log": "",                # its path when it isn't found by itself (Kakao's version: KakaoClient.txt)
     "shop_account": "",              # My shop: account name with #number (trade site)
     "shop_watch": False,             # check my listings every shop_every minutes
     "shop_every": 30,
@@ -6708,19 +6708,17 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     # ---------- Trade & maps: the game's log ----------
     def _log_start(self):
-        """Follow Client.txt in the background; events go to the queue."""
+        """Follow the game's log (Client.txt, or KakaoClient.txt) in the background; events go to the queue."""
         if getattr(self, "_log_thread", None) or not self.vars["log_watch"].get():
             return
-        path = LG.find_log((self.vars["client_log"].get() or "").strip())
-        self.log_path = path
-        self._log_status()
-        if not path:
-            return
+        own = (self.vars["client_log"].get() or "").strip()
         self._log_stop = False
 
         def work():
-            tail = LG.LogTail(path)
-            while not getattr(self, "_log_stop", False):
+            path = LG.find_log(own)                   # not in the window's thread: the game can be on a disk that has to wake up first
+            self.q.put(("log_path", path))
+            tail = LG.LogTail(path) if path else None
+            while tail and not getattr(self, "_log_stop", False):
                 for line in tail.poll():
                     ev = LG.parse_line(line)
                     if ev:
@@ -6739,12 +6737,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         elif p:
             lbl.config(text=p, foreground=GREEN)
         else:
-            lbl.config(text="Client.txt not found: choose it with Browse.", foreground="#e0a050")
+            lbl.config(text="Not found. Browse to the game's logs folder: Client.txt, or KakaoClient.txt in Kakao's version.", foreground="#e0a050")
 
     def _log_browse(self):
         from tkinter import filedialog
-        p = filedialog.askopenfilename(title="Path of Exile 2 Client.txt (in the game's logs folder)",
-                                       filetypes=(("Client.txt", "Client.txt"), ("Text", "*.txt")))
+        p = filedialog.askopenfilename(title="Client.txt or KakaoClient.txt, in the game's logs folder",
+                                       filetypes=(("The game's log", LG.NAMES), ("Text", "*.txt")))
         if p:
             self.vars["client_log"].set(p)
             self._save_config(quiet=True)
@@ -6757,6 +6755,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         res = self.maps.feed(ev) if hasattr(self, "maps") else None
         if res:
             self._mp_refresh()
+        if t == "scene":
+            self._game_speaks(LN.by_letters(ev["name"]))
         if t == "level":
             self.my_char = ev["who"]
         if t == "whisper_in" and ev.get("buy"):
@@ -6812,8 +6812,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                     "a buyer can reach you on your phone.", text="Alert me when someone wants to buy",
                variable=self.vars["sale_alert"], command=lambda: self._save_config(quiet=True)
                ).grid(row=1, column=0, columnspan=3, sticky="w")
-        tipped(f2, ttk.Checkbutton, "Reads the game's log file (logs/Client.txt) for whispers and areas. Only "
-                                    "reads; nothing is sent anywhere.", text="Follow the game's log",
+        tipped(f2, ttk.Checkbutton, "Reads the game's log file (logs/Client.txt, in Kakao's version logs/KakaoClient.txt) for whispers "
+                                    "and areas. Only reads; nothing is sent anywhere.", text="Follow the game's log",
                variable=self.vars["log_watch"],
                command=lambda: (self._save_config(quiet=True), self._log_start(), self._log_status())
                ).grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
@@ -7547,13 +7547,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _vaal_from_clipboard(self):
         try:
-            text = pyperclip.paste() or ""
+            text = self._tr(pyperclip.paste() or "")
         except Exception:
             text = ""
         if "Rarity:" not in text:
             self.vl_note.config(text="No item in the clipboard. Copy one in game with Ctrl+Alt+C first.")
             return
-        res = AX.analyze_item(self._tr(text), self.affixes, self.pool, self.extra)
+        res = AX.analyze_item(text, self.affixes, self.pool, self.extra)
         cls, base = res.get("item_class"), res.get("base")
         if cls not in self.vaal.classes:
             self.vl_note.config(text=f"{cls or 'This item'} has no Vaal enchantments in the game data.")
@@ -7591,6 +7591,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
         self._head(head, "Map tracker", "Times every map from the game's log: how long, how many deaths, maps per hour.")
         self.maps = LG.MapTracker(DATA_DIR)
+        self.maps.language(self.vars["game_lang"].get())
         c1, f1 = self._card(root, "NOW")
         c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
         self.mp_now = tk.Label(f1, text="Not in a map", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 15), anchor="w")
@@ -7598,11 +7599,17 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.mp_now_sub = tk.Label(f1, text="Open a map and it starts by itself.", bg=CARD, fg=MUTED,
                                    font=("Segoe UI", 9), anchor="w")
         self.mp_now_sub.grid(row=2, column=0, columnspan=4, sticky="w", pady=(0, 12))
+        self.mp_log_btn = ttk.Button(f1, text="Choose the log...", command=self._log_browse)
+        self.mp_log_btn.grid(row=1, column=3, rowspan=2, sticky="e", pady=(0, 12))
+        self.mp_log_btn.grid_remove()
         self.mp_tiles = {}
         for i, (key, label) in enumerate((("maps", "Maps this session"), ("avg", "Average time"),
                                           ("per_hour", "Maps per hour"), ("deaths", "Deaths"))):
             self.mp_tiles[key] = self._stat(f1, 3, i, label)
             f1.columnconfigure(i, weight=1)
+        self.mp_note = tk.Label(f1, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w")
+        self.mp_note.grid(row=5, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        self.mp_note.grid_remove()
         c2, f2 = self._card(root, "HISTORY")
         c2.grid(row=2, column=0, sticky="ew")
         f2.columnconfigure(0, weight=1)
@@ -7629,7 +7636,16 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 mins = 0
             self.mp_tree.insert("", "end", values=(r.get("start", ""), LG.nice_area(r.get("area", "")),
                                                    r.get("level", ""), f"{int(mins)}:{int(mins % 1 * 60):02d}",
-                                                   r.get("deaths", ""), r.get("entries", "")))
+                                                   r.get("deaths") or "?", r.get("entries", "")))
+
+    def _mp_idle(self):
+        """The NOW card while no map is open: (what it says, the line under it, can the log be chosen here)."""
+        if not self.vars["log_watch"].get():
+            return "Switched off", "The app sees your maps in the game's log. Tick \"Follow the game's log\" on the Sales page.", False
+        if self.__dict__.get("log_path") == "":
+            return ("The game's log wasn't found", "The app sees your maps there. It's Client.txt in the game's logs folder, in Kakao's version "
+                                                   "KakaoClient.txt.", True)
+        return "Not in a map", "Open a map and it starts by itself.", False
 
     def _mp_refresh(self):
         self._mp_fill_history()
@@ -7642,13 +7658,21 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if cur:
                 secs = int(m.current_secs())
                 self.mp_now.config(text=f"{cur['name']}  ·  level {cur['level']}", fg=TEXT)
-                self.mp_now_sub.config(text=f"{secs // 60}:{secs % 60:02d} inside  ·  {cur['deaths']} death(s)  ·  "
+                died = f"{cur['deaths']} death{'' if cur['deaths'] == 1 else 's'}" if m.deaths_known else "deaths unknown"
+                self.mp_now_sub.config(text=f"{secs // 60}:{secs % 60:02d} inside  ·  {died}  ·  "
                                             + ("in the map" if m.inside else "out of the map (portal back in to continue)"))
+            title, line, choose = self._mp_idle()
+            if not cur:
+                self.mp_now.config(text=title, fg=TEXT)
+                self.mp_now_sub.config(text=line)
+            (self.mp_log_btn.grid if choose else self.mp_log_btn.grid_remove)()
             st = m.stats()
             self.mp_tiles["maps"].config(text=str(st["maps"]))
             self.mp_tiles["avg"].config(text=f"{int(st['avg_min'])}:{int(st['avg_min'] % 1 * 60):02d}")
             self.mp_tiles["per_hour"].config(text=f"{st['per_hour']:.1f}")
-            self.mp_tiles["deaths"].config(text=str(st["deaths"]))
+            self.mp_tiles["deaths"].config(text="?" if st["deaths"] is None else str(st["deaths"]))
+            self.mp_note.config(text=f"Deaths: the app doesn't know yet how the log says it when the game is in {self._game_lang}.")
+            (self.mp_note.grid if st["deaths"] is None else self.mp_note.grid_remove)()
         except Exception:
             pass
         if not once:
@@ -7895,12 +7919,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         return "#24272e", MUTED
 
     def check_clipboard(self):
-        try:
-            text = self.clipboard_get()
-        except Exception:
-            text = ""
         self.tabs.select(self.check_tab_index)
-        self.check_text(text)
+        self.check_text(self._clip_get())
 
     def copy_check(self):
         if self.chk_lines:
@@ -7928,7 +7948,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 for _ in range(30):
                     time.sleep(0.03)
                     text = pyperclip.paste() or ""
-                    if "Rarity:" in text:
+                    if LN.is_item(text):
                         break
                 self.q.put(("check_price" if price else "check", self._tr(text)))
             except Exception as e:
@@ -7941,7 +7961,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             text = pyperclip.paste() or ""
         except Exception:
             text = ""
-        if "Rarity:" not in text:
+        if not LN.is_item(text):
             self._log(f"Nothing copied: hover the item in the game and press {COPY_NAME} first, then this key.",
                       "#e0a050")
         return text
@@ -8059,7 +8079,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 for _ in range(30):
                     time.sleep(0.03)
                     text = pyperclip.paste() or ""
-                    if "Rarity:" in text:
+                    if LN.is_item(text):
                         break
                 self.q.put(("odds", self._tr(text)))
             except Exception as e:
@@ -13203,14 +13223,20 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             return ""
 
+    def _game_speaks(self, lang):
+        """The game's language, seen on an item or in the log. Any thread."""
+        if lang and lang != self.__dict__.get("_game_lang"):
+            self._game_lang = lang
+            self.q.put(("language", lang))
+
     def _tr(self, text):
         """Copied item text as the app reads it: in English (whatever the game's language is, see poe2_lang), and without the
         sentence above the name of an item your character can't use. Any thread."""
         text = AX.plain_copy(text)
+        if text in self.__dict__.get("_raws", {}):         # translated already: that's no item from an English game
+            return text
         lang = LN.item_language(text)
-        if lang and lang != self.__dict__.get("_game_lang"):
-            self._game_lang = lang
-            self.q.put(("language", lang))
+        self._game_speaks(lang)
         if lang in ("", "English"):
             return text
         try:
@@ -13982,7 +14008,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         ttk.Label(lr, text="Game language", style="TLabel").pack(side="left")
         self.lang_note = tk.Label(lr, text=self.vars["game_lang"].get(), bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10))
         self.lang_note.pack(side="left", padx=(12, 0))
-        InfoIcon(lr, "Seen from the items you copy: nothing to choose. When it isn't English, the app reads your items with the game's own words "
+        InfoIcon(lr, "Seen from the items you copy and the game's log: nothing to choose. When it isn't English, the app reads your items with the game's own words "
                      f"for {len(LN.RARITY) - 1} other languages. A run stops when an item has a line it doesn't know.").pack(side="left", padx=(6, 0))
 
         c1, f1 = self._card(sl, "CLICKING AND READING")
@@ -17196,6 +17222,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 elif kind == "language":
                     self.vars["game_lang"].set(msg[1])
                     self.lang_note.config(text=msg[1])
+                    self.maps.language(msg[1])
                     self._save_config(quiet=True)
                 elif kind == "copied":
                     if self.__dict__.get("sw_on"):
@@ -17210,6 +17237,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                             self.price_check(ask=False)
                 elif kind == "price_result":
                     self._mk_show(msg[1], msg[2])
+                elif kind == "log_path":
+                    self.log_path = msg[1]
+                    if not msg[1]:
+                        self._log_thread = None       # it can be looked for again
+                    self._log_status()
                 elif kind == "log_event":
                     self._log_event(msg[1])
                 elif kind == "chat_key":
@@ -17508,7 +17540,7 @@ class SearchBox:
             text = ""
         if not (text or "").strip():
             self._say("Nothing to paste: copy your regex first.", RED)
-        elif "Rarity:" in text and "--------" in text:
+        elif LN.item_language(text):
             self._say("That's an item, not a regex." + self.TEST_HINT, RED)
         else:
             self.saved_var.set("")
@@ -19137,11 +19169,7 @@ class StatPicker(tk.Toplevel):
         self._recalc()
 
     def _class_from_clipboard(self):
-        try:
-            text = self.clipboard_get()
-        except Exception:
-            text = ""
-        cls = AX.parse_item(text)["item_class"]
+        cls = AX.parse_item(self.app._clip_get())["item_class"]
         if cls in self.data.classes:
             self._select_class(cls)
         else:

@@ -1,6 +1,6 @@
 """
-Reads Path of Exile 2's log file (logs/Client.txt) as the game writes it: area changes, map runs, deaths,
-level-ups, whispers (buy requests), trades. Reading the log is read-only and never touches the game.
+Reads Path of Exile 2's log file (logs/Client.txt; Kakao's version: logs/KakaoClient.txt) as the game writes it: area
+changes, map runs, deaths, level-ups, whispers (buy requests), trades. Reading the log is read-only and never touches the game.
 
 Line formats, checked against a real PoE2 1.0 Client.txt (2026-12-17):
   ... [DEBUG Client 2448] Generating level 79 area "MapEpitaph" with seed 2612942605
@@ -9,6 +9,12 @@ Line formats, checked against a real PoE2 1.0 Client.txt (2026-12-17):
   ... [INFO Client 2448] : Name (Ritualist) is now level 94
   ... [INFO Client 2448] @From <GUILD> Name: Hi, I would like to buy your X, Base listed for 1 divine in ...
   ... [INFO Client 2448] : Trade accepted.   /  : Trade cancelled.  /  : AFK mode is now ON. ...
+In a game in another language the areas are the same (a player's Korean log, 25 Dec 2026): "Generating level 79 area", then
+"[SCENE] Set Source [버드나무]". What starts with ": " and the whispers are in the game's language:
+- level-ups and the word before a whisper: the game's own texts, from Exiled Exchange 2's client_strings.js (MIT, made from the game's files).
+- a buyer's message: as the trade site writes it, in the seller's language (Awakened PoE Trade's client-log.ts has all of them).
+- a death: nobody has the line for sure. For Korean three wordings go around; until one was really seen, the number of deaths is unknown.
+- a finished trade: only known in English.
 """
 import csv
 import os
@@ -17,28 +23,50 @@ import time
 
 import poe2_desktop as DK
 
-LOG_PATHS = (r"C:\Program Files (x86)\Steam\steamapps\common\Path of Exile 2\logs\Client.txt",
-             r"C:\Program Files (x86)\Grinding Gear Games\Path of Exile 2\logs\Client.txt",
-             r"C:\Program Files\Steam\steamapps\common\Path of Exile 2\logs\Client.txt",
-             r"C:\Program Files\Grinding Gear Games\Path of Exile 2\logs\Client.txt")
+# Where the game is when nobody chose another folder. Kakao's version (Korea) has a launcher and names of its own: C:\Kakaogames\Path of Exile2 on a player's PC
+# (25 Dec 2026) and in Kakao's notices, without a space before the 2; C:\Daum Games until June 2026
+FOLDERS = (r"C:\Program Files (x86)\Steam\steamapps\common\Path of Exile 2", r"C:\Program Files (x86)\Grinding Gear Games\Path of Exile 2",
+           r"C:\Program Files\Steam\steamapps\common\Path of Exile 2", r"C:\Program Files\Grinding Gear Games\Path of Exile 2",
+           r"C:\Kakaogames\Path of Exile2", r"C:\Kakaogames\Path of Exile 2", r"C:\Daum Games\Path of Exile2", r"C:\Daum Games\Path of Exile 2")
+NAMES = ("Client.txt", "KakaoClient.txt")
 
 _STAMP = re.compile(r"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d)\s+\d+\s+\S+\s+\[\w+ Client \d+\]\s?(.*)$")
 _AREA = re.compile(r'^Generating level (\d+) area "([^"]+)" with seed (\d+)')
 _SCENE = re.compile(r"^\[SCENE\] Set Source \[(.+)\]$")
-_SLAIN = re.compile(r"^: (\S+) has been slain\.$")
-_LEVEL = re.compile(r"^: (\S+) \(([^)]+)\) is now level (\d+)$")
-_WHISPER = re.compile(r"^@(From|To) (?:<([^>]*)> )?([^:]+): (.*)$")
+_SLAIN = re.compile(r"^: (\S+?)(?: has been slain| has committed suicide|(?:님이|이\(가\)) ?(?:사망했습니다|살해당했습니다|스스로 목숨을 끊었습니다|자살했습니다))\.?$")
+LEVELS = {"English": " is now level #", "Deutsch": " ist jetzt Stufe #", "Français": " vient de passer au niveau #", "Español": " es ahora nivel #",
+          "Português": " chegou ao nível #", "Русский": " достигает # уровня", "日本語": "は現在レベル#です", "한국어": "의 레벨이 #이(가) 되었습니다",
+          "繁體中文": " 現在等級 #", "ไทย": " ขึ้นเลเวล # แล้ว"}
+_LEVEL = re.compile(r"^: (\S+?) ?[(（]([^)）]+)[)）](?:" + "|".join(re.escape(x).replace(r"\#", r"(\d+)") for x in LEVELS.values()) + r")\.?$")
+_FROM = ("From", "Von", "De", "От кого", "差出人", "수신", "來自", "จาก")
+_TO = ("To", "An", "À", "Para", "Кому", "宛先", "발신", "向", "ถึง")
+_WHISPER = re.compile(rf"^@({'|'.join(_FROM + _TO)}) (?:<([^>]*)> )?([^:]+): (.*)$")
 _JOINED = re.compile(r"^: (\S+) has (joined|left) the area\.$")
 _BUY = re.compile(r"(?:Hi, )?I would like to buy your (.+?)(?: listed for ([\d.,]+) (.+?))? in ([^(.]+)"
                   r"(?:\(stash tab \"(.*?)\"; position: left (\d+), top (\d+)\))?", re.I)
+# the same in the other languages
+_BUYS = [re.compile(p) for p in (
+    r'안녕하세요, (?P<league>.+?)(?:\(보관함 탭 "(?P<tab>.*)", 위치: 왼쪽 (?P<left>\d+), 상단 (?P<top>\d+)\))?에 (?:(?P<price>.+?)\(으\)로 )?올려놓은 (?P<item>.+?)\(을\)를 구매하고 싶습니다',
+    r"Hi, ich möchte '(?P<item>.+?)' zum angebotenen Preis von (?P<price>.+?) in der (?P<league>.+?)-Liga kaufen"
+    r'(?: \(Truhenfach "(?P<tab>.*)"; Position: (?P<left>\d+) von links, (?P<top>\d+) von oben\))?',
+    r"Bonjour, je souhaiterais t'acheter (?P<item>.+?) pour (?P<price>.+?) dans la ligue (?P<league>[^(]+)"
+    r'(?:\(onglet de réserve "(?P<tab>.*)" ; (?P<left>\d+)e en partant de la gauche, (?P<top>\d+)e en partant du haut\))?',
+    r'Hola, quisiera comprar tu (?P<item>.+?) listado por (?P<price>.+?) en (?P<league>[^(]+)(?:\(pestaña de alijo "(?P<tab>.*)"; posición: izquierda ?(?P<left>\d+), arriba (?P<top>\d+)\))?',
+    r'Olá, eu gostaria de comprar o seu item (?P<item>.+?) listado por (?P<price>.+?) na (?P<league>[^(]+)(?:\(aba do baú: "(?P<tab>.*)"; posição: esquerda (?P<left>\d+), topo (?P<top>\d+)\))?',
+    r'Здравствуйте, хочу купить у вас (?P<item>.+?) за (?P<price>.+?) в лиге (?P<league>[^(]+)(?:\(секция "(?P<tab>.*)"; позиция: (?P<left>\d+) столбец, (?P<top>\d+) ряд\))?',
+    r'こんにちは、(?P<league>.+?) リーグで (?P<price>.+?) で売っている、あなたの (?P<item>.+?) を購入したいです(?: \(スタッシュタブ "(?P<tab>.*)"; 位置: 左から (?P<left>\d+), 上から (?P<top>\d+)\))?',
+    r'你好，我想購買 (?P<item>.+?) 標價 (?P<price>.+?) 在 (?P<league>[^(]+)(?:\(倉庫頁 "(?P<tab>.*)"; 位置: 左 (?P<left>\d+), 上 (?P<top>\d+)\))?',
+    r'สวัสดี, เราต้องการจะชื้อของคุณ (?P<item>.+?) ใน ราคา (?P<price>.+?) ใน (?P<league>[^(]+)(?:\(stash tab "(?P<tab>.*)"; ตำแหน่ง: ซ้าย (?P<left>\d+), บน (?P<top>\d+)\))?')]
 _BULK = re.compile(r"(?:Hi, )?I'd like to buy your ([\d.,]+) (.+?) for my ([\d.,]+) (.+?) in (.+?)\.?$", re.I)
 
 
-def find_log(custom=""):
-    for p in ((custom,) if custom else ()) + LOG_PATHS + tuple(DK.game_logs()):
-        if p and os.path.isfile(p):
-            return p
-    return ""
+def find_log(custom="", folders=None):
+    """The game's log file, or "". custom: the player's own choice, always first. Of several the one written last: that's the game played now (Steam's version and
+    Kakao's can both be there). folders: where the game can be, else where the launchers put it and the usual places."""
+    if custom and os.path.isfile(custom):
+        return custom
+    logs = (os.path.join(f, "logs", name) for f in (DK.game_folders() + list(FOLDERS) if folders is None else folders) for name in NAMES)
+    return max([p for p in logs if os.path.isfile(p)] + list(DK.game_logs()), key=os.path.getmtime, default="")
 
 
 def parse_line(line):
@@ -58,11 +86,11 @@ def parse_line(line):
     elif _SLAIN.match(rest):
         ev = {"type": "slain", "who": _SLAIN.match(rest).group(1)}
     elif _LEVEL.match(rest):
-        g = _LEVEL.match(rest)
-        ev = {"type": "level", "who": g.group(1), "cls": g.group(2), "level": int(g.group(3))}
+        who, cls, *level = _LEVEL.match(rest).groups()
+        ev = {"type": "level", "who": who, "cls": cls, "level": int(next(n for n in level if n))}
     elif _WHISPER.match(rest):
         g = _WHISPER.match(rest)
-        ev = {"type": "whisper_in" if g.group(1) == "From" else "whisper_out", "guild": g.group(2) or "",
+        ev = {"type": "whisper_in" if g.group(1) in _FROM else "whisper_out", "guild": g.group(2) or "",
               "who": g.group(3).strip(), "msg": g.group(4)}
         buy = parse_buy(g.group(4))
         if buy:
@@ -89,7 +117,12 @@ def parse_buy(msg):
                 "league": b.group(5), "tab": "", "left": None, "top": None, "bulk": True}
     m = _BUY.search(msg or "")
     if not m:
-        return None
+        m = next(filter(None, (p.search(msg or "") for p in _BUYS)), None)
+        if not m:
+            return None
+        price = re.match(r"([\d.,]+)\s*(.+)$", m["price"] or "")
+        return {"item": m["item"], "amount": price[1] if price else "", "currency": price[2] if price else m["price"] or "", "league": m["league"].strip(),
+                "tab": m["tab"] or "", "left": int(m["left"]) if m["left"] else None, "top": int(m["top"]) if m["top"] else None, "bulk": False}
     return {"item": m.group(1), "amount": m.group(2) or "", "currency": m.group(3) or "", "league": m.group(4).strip(),
             "tab": m.group(5) or "", "left": int(m.group(6)) if m.group(6) else None,
             "top": int(m.group(7)) if m.group(7) else None, "bulk": False}
@@ -158,6 +191,16 @@ class MapTracker:
         self.entered = 0.0
         self.done = []
         self.session_start = self.clock()
+        self.foreign = self.seen_death = False      # the game isn't in English; a death was read, so its line is known
+
+    @property
+    def deaths_known(self):
+        """In English, and in another language once the app has read a death: then its line is the one the app looks for."""
+        return self.seen_death or not self.foreign
+
+    def language(self, name):
+        """The game's language, when the app knows it from an item."""
+        self.foreign = name != "English"
 
     def _close(self):
         if not self.cur:
@@ -174,6 +217,8 @@ class MapTracker:
     def feed(self, ev):
         """Returns ("start"|"end"|"death", run) or None."""
         t = ev.get("type")
+        if t == "scene" and any(c.isalpha() and ord(c) > 0x24F for c in ev["name"]):       # no Latin letters: the game isn't in English
+            self.foreign = True
         if t == "area":
             area, seed = ev["area"], ev["seed"]
             if is_map(area):
@@ -192,6 +237,7 @@ class MapTracker:
                 self.cur["secs"] += self.clock() - self.entered
                 self.inside = False
             return None
+        self.seen_death = self.seen_death or t == "slain"
         if t == "slain" and self.cur and self.inside:
             self.cur["deaths"] += 1
             return ("death", self.cur)
@@ -203,12 +249,13 @@ class MapTracker:
         return self.cur["secs"] + ((self.clock() - self.entered) if self.inside else 0.0)
 
     def stats(self):
+        """deaths: None when the app can't count them (deaths_known)."""
         runs = self.done + ([dict(self.cur, secs=self.current_secs())] if self.cur else [])
         if not runs:
-            return {"maps": 0, "avg_min": 0, "deaths": 0, "per_hour": 0}
+            return {"maps": 0, "avg_min": 0, "deaths": 0 if self.deaths_known else None, "per_hour": 0}
         hours = max((self.clock() - self.session_start) / 3600, 1e-6)
         return {"maps": len(runs), "avg_min": sum(r["secs"] for r in runs) / 60 / len(runs),
-                "deaths": sum(r["deaths"] for r in runs), "per_hour": len(self.done) / hours}
+                "deaths": sum(r["deaths"] for r in runs) if self.deaths_known else None, "per_hour": len(self.done) / hours}
 
     def _save(self, run):
         if not self.folder:
@@ -220,7 +267,7 @@ class MapTracker:
                 w = csv.DictWriter(f, fieldnames=MAP_FIELDS)
                 if new:
                     w.writeheader()
-                w.writerow({k: run.get(k, "") for k in MAP_FIELDS})
+                w.writerow({k: run.get(k, "") if k != "deaths" or self.deaths_known else "" for k in MAP_FIELDS})
         except OSError:
             pass
 

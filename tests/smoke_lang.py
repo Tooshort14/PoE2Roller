@@ -27,6 +27,10 @@ for w, line, want in ((de, "+130(120-139) zu maximalem Leben", "+130(120-139) to
                       (de, "+42(41-45)% zu Feuerwiderstand (rune)", "+42(41-45)% to Fire Resistance (rune)"),
                       (de, "Das ist kein Wert mit 5", None), (de, "", None)):
     check(w.stat(line) == want, (line, w.stat(line)))
+ko = LN.words(DATA, "한국어")       # Korean says the seconds first: "for 4 seconds 20% of that amount"
+for line, want in (("4초 동안 상실량의 20(15-25)%를 가호로 획득", "20(15-25)% of that amount as Guard for 4 seconds"),
+                   ("효과 만료 시 6초 동안 현재 룬 수호의 35(30-40)%와 동일한 가호 획득", "Gain Guard equal to 35(30-40)% of Current Runic Ward for 6 seconds when Effect ends")):
+    check(ko.stat(line) == want, ("numbers swapped", line, ko.stat(line)))
 check(de.base("Topasring", whole=True) == "Topaz Ring" == de.base("Viriler Topasring des Eises") and de.base("Edler Topasring", whole=True) == "", "part of a name can be another base")
 check(LN.key("+130(120-139) to maximum Life") == LN.key("# to maximum Life") == LN.key("+(10-19) to maximum Life"), LN.key("+130(120-139) to maximum Life"))
 check(LN.key("-9(-10--8)% maximum Player Resistances") == "#% maximum player resistances", LN.key("-9(-10--8)% maximum Player Resistances"))
