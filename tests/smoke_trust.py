@@ -33,6 +33,72 @@ for h in ("www.pathofexile.com", "fr.pathofexile.com", "web.poecdn.com", "poe.ni
     check(TU.site_of(h), h)
 check(all(s.why and s.sent for s in TU.SITES), "each says why, and what it's told")
 
+# ---- one damaged certificate in Windows' own list makes Python (up to 3.12 at least) refuse every secure connection, because it hands the whole list over at once. The app
+# sets up its notes on websites before the window is there, so up to 0.23.0 it didn't even open. It has to open always, and the good certificates have to work
+import base64, contextlib, http.server, ssl, threading
+ONE, TWO, CUT = (base64.b64decode(c) for c in (        # made-up authorities, only their public part; the third is cut off below
+    "MIIBiDCCAS+gAwIBAgIUVG9y0B1jPNXMWtSdwnui1EywNAswCgYIKoZIzj0EAwIwETEPMA0GA1UEAwwGVGVzdCAxMCAXDTI2MTIyNjA0MDQ0OFoYDzIxMjYxMjAyMDQwNDQ4WjARMQ8wDQYDVQQDDAZUZXN0IDEwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQ7FRv/xciGJvaSiFlcQa/1GiTue6zg6Z/JdxvuD7wrlDvJS4iC7WL39tDROmsOrD5/73mUuV9WSfL90PfEo9yuo2MwYTAdBgNVHQ4EFgQUDnV8tN54ACWiwwmBY4CNKEnJ/BEwHwYDVR0jBBgwFoAUDnV8tN54ACWiwwmBY4CNKEnJ/BEwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAgQwCgYIKoZIzj0EAwIDRwAwRAIgBIu9Vd6KKe4eJYeQhqAyhCr0aylqW83kctesgv/FbF8CIC4q7707p0klhkz2idEHAQJpQdfRfxuoqOea2duCbgM/",
+    "MIIBiTCCAS+gAwIBAgIUR4m6A+6VKVlJxG8MpDV9Eko2QJwwCgYIKoZIzj0EAwIwETEPMA0GA1UEAwwGVGVzdCAyMCAXDTI2MTIyNjA0MDQ0OFoYDzIxMjYxMjAyMDQwNDQ4WjARMQ8wDQYDVQQDDAZUZXN0IDIwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQzcNEKZyHWkQU3UirPQkFtp1AfBZQ2MVdS5XPB8dw82OKGL+kvd9rWw1ODcvqPzZJvPq13EiyF4pOBx11QQ2QYo2MwYTAdBgNVHQ4EFgQUrTggmGDOfGQyta49K/Ocldyf3LYwHwYDVR0jBBgwFoAUrTggmGDOfGQyta49K/Ocldyf3LYwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAgQwCgYIKoZIzj0EAwIDSAAwRQIgd4BjXpPgM1yJsEodaqE76//OWhrpAFRaz3dTHTKiClYCIQCrXwZL20Sg2ZqcEzPT7iEY4jaIPoPOM+gnKGa/p24hiw==",
+    "MIIBiTCCAS+gAwIBAgIUeEguYzzegHCL/Tti66VnGLHIW6gwCgYIKoZIzj0EAwIwETEPMA0GA1UEAwwGVGVzdCAzMCAXDTI2MTIyNjA0MDQ0OFoYDzIxMjYxMjAyMDQwNDQ4WjARMQ8wDQYDVQQDDAZUZXN0IDMwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARwHjBnkd6+BUX26z9lCLAqY982awFuWVedmXR6sVK24NfuEHtzGhHkmFWdqbvOpVUz377lw/uEW2l1rTcpw9Dfo2MwYTAdBgNVHQ4EFgQUlytMMSkahpf1UlBFMC42JWe9yaYwHwYDVR0jBBgwFoAUlytMMSkahpf1UlBFMC42JWe9yaYwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAgQwCgYIKoZIzj0EAwIDSAAwRQIgVNF2phK0q/3V2hcaMHsmmhR8v1LbmiEdHilk+fed7CkCIQCUtv8d1onDeCUPTFsnue2LPhxNA6qETDeJuRxZT3yNBA=="))
+BAD = CUT[:200]
+@contextlib.contextmanager
+def windows_has(*certificates):
+    """Python as on Windows, with these certificates in Windows' list."""
+    for_mail = (CUT, "x509_asn", {"1.3.6.1.5.5.7.3.4"})                                                      # one that isn't for websites: never taken
+    with mock.patch.object(ssl, "enum_certificates", lambda store: [(c, "x509_asn", True) for c in certificates] + [for_mail] if store == "ROOT" else [], create=True), \
+            mock.patch.object(sys, "platform", "win32"):
+        yield
+names = lambda context: sorted(dict(x[0] for x in c["subject"])["commonName"] for c in context.get_ca_certs() if dict(x[0] for x in c["subject"]).get("commonName", "").startswith("Test "))
+urllib.request._opener = None
+with windows_has(ONE, BAD, b"", TWO):
+    check(TU.watch() is True and urllib.request._opener is not None, "a damaged certificate: the app opens, and its requests are noted")
+    context = ssl.create_default_context()
+    check(names(context) == ["Test 1", "Test 2"], ("the good ones count, also behind the damaged one", names(context)))
+    check(context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname, "every website is still checked")
+with windows_has(BAD): check(TU.watch() is True and names(ssl.create_default_context()) == [], "only damaged ones: nothing counts as good")
+with windows_has(ONE, TWO): check(TU.watch() is True and names(ssl.create_default_context()) == ["Test 1", "Test 2"], "a healthy PC, as before")
+# the same outcome from a setting: some programs ask for the keys of secure connections in a file that Python may not be allowed to write
+with mock.patch.dict(os.environ, {"SSLKEYLOGFILE": os.path.join(tempfile.mkdtemp(), "not there", "keys.txt")}):
+    check(TU.watch() is True and "SSLKEYLOGFILE" not in os.environ, "a file for the keys that can't be written: the app goes without it")
+keys_ = os.path.join(tempfile.mkdtemp(), "keys.txt")
+with mock.patch.dict(os.environ, {"SSLKEYLOGFILE": keys_}): check(TU.watch() is True and os.environ["SSLKEYLOGFILE"] == keys_, "one that can be written stays as it is")
+def refuse(*a, **k): raise ssl.SSLError("[ASN1: NOT_ENOUGH_DATA] not enough data")
+urllib.request._opener = None
+with mock.patch.object(ssl, "_create_default_https_context", refuse), mock.patch.object(ssl, "create_default_context", refuse):
+    check(TU.watch() is False and urllib.request._opener is None, "whatever else Python refuses: nothing is changed, and nothing is raised")
+    check(m.App(), "and the app opens")
+# real connections: to a website with a good certificate, and never to one with a stranger's, or with one for another name
+d, made = tempfile.mkdtemp(), False
+def openssl(*what): subprocess.run(["openssl", *what], cwd=d, check=True, capture_output=True, stdin=subprocess.DEVNULL)
+try:
+    for who, name in (("ours", "DNS:localhost"), ("stranger", "DNS:localhost"), ("other", "DNS:somewhere.else")):
+        by = "ours" if who == "other" else who                                                               # who vouches for it
+        if by == who: openssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", who + ".ca.key", "-out", who + ".ca", "-days", "2", "-subj", "/CN=Authority " + who, "-addext", "keyUsage=critical,keyCertSign")
+        openssl("req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", who + ".key", "-out", who + ".csr", "-subj", "/CN=localhost")
+        open(os.path.join(d, who + ".ext"), "w").write(f"subjectAltName={name}\nbasicConstraints=CA:FALSE\nauthorityKeyIdentifier=keyid\n")
+        openssl("x509", "-req", "-in", who + ".csr", "-CA", by + ".ca", "-CAkey", by + ".ca.key", "-CAcreateserial", "-days", "2", "-extfile", who + ".ext", "-out", who + ".crt")
+    made = True
+except (OSError, subprocess.CalledProcessError) as e:
+    print("note: no openssl that works here, so no real connection was tried:", e)
+if made:
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(s): s.send_response(200); s.end_headers(); s.wfile.write(b"hello")
+        def log_message(s, *a): pass
+    def website(who):
+        site, secure = http.server.HTTPServer(("127.0.0.1", 0), Page), ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        secure.load_cert_chain(os.path.join(d, who + ".crt"), os.path.join(d, who + ".key"))
+        site.socket = secure.wrap_socket(site.socket, server_side=True); site.handle_error = lambda *a: None
+        threading.Thread(target=site.serve_forever, daemon=True).start()
+        return f"https://localhost:{site.server_port}/"
+    der = ssl.PEM_cert_to_DER_cert(open(os.path.join(d, "ours.ca")).read())
+    with mock.patch.dict(os.environ, {"no_proxy": "localhost", "NO_PROXY": "localhost"}), windows_has(ONE, BAD, der):
+        check(TU.watch() is True, "...")
+        check(urllib.request.urlopen(website("ours"), timeout=20).read() == b"hello", "a website with a good certificate loads")
+        for who, why in (("stranger", "unable to get local issuer"), ("other", "Hostname mismatch")):
+            try: urllib.request.urlopen(website(who), timeout=20); check(False, (who, "is let through"))
+            except urllib.error.URLError as e: check(isinstance(e.reason, ssl.SSLCertVerificationError) and why in str(e.reason), (who, e.reason))
+urllib.request._opener = None
+
 # ---- requests are noted as they go out, also the ones a site sends on
 TU.watch()
 seen = TU.contacted

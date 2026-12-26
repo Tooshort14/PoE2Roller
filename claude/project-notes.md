@@ -883,6 +883,9 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   list shows up red. tests/smoke_trust.py fails when the code has a new address. **A new website goes into SITES** (and needs the owner's
   yes). Full says that it clicks and shows no count (owner's pick). "Check my copy": the exe by its .sha256, the script
   version file by file against the release's zip.
+- `watch()` runs before the window is there, so it must never raise. One damaged certificate in Windows' own list makes Python (3.12 and older) refuse
+  every secure connection: up to 0.23.0 the app didn't open then. `_skip_damaged` takes them one by one and leaves the damaged ones out; the check of
+  every website stays on (25 Dec 2026, from PoE1 e52c404, which only opened again). The same for SSLKEYLOGFILE with a place Python can't write.
 - Tried on the owner's PC, 23 Dec 2026 (claude_test\\ears_pc.py, game 1.0.1): the voice starts in 6 ms (169 ms the first time), Ctrl+Alt+C
   on a ring and on orbs is heard, read once and answered in about 0.1 s, nothing under the mouse reads nothing; the stash light follows
   the rolls. The test pressed the keys itself with the "sent by a program" check off. Not tried: a real finger on the keys, the

@@ -52,9 +52,45 @@ class _Note(urllib.request.BaseHandler):
     http_request = https_request = _note
 
 
+def _skip_damaged():
+    """Windows has a list of who may vouch for a website. Python (up to 3.12 at least) takes the whole list at once, and one damaged certificate in it makes
+    it refuse every secure connection. Then they are taken one by one, and only the damaged ones are left out, as newer Pythons do. Nothing else changes:
+    a website that nobody on the list vouches for is refused, as always."""
+    import ssl
+    usual = getattr(ssl.SSLContext, "_load_windows_store_certs", None)
+    if usual is None or hasattr(usual, "skips_damaged"):
+        return
+
+    def load(self, store, purpose):
+        try:
+            return usual(self, store, purpose)
+        except ssl.SSLError:
+            pass
+        for certificate, kind, trust in ssl.enum_certificates(store):
+            if kind == "x509_asn" and (trust is True or purpose.oid in trust):
+                try:
+                    self.load_verify_locations(cadata=certificate)
+                except (ssl.SSLError, ValueError):             # damaged, or empty
+                    pass
+    load.skips_damaged = True
+    ssl.SSLContext._load_windows_store_certs = load
+
+
 def watch():
-    """From now on every request of the program is noted. Nothing about the requests changes."""
-    urllib.request.install_opener(urllib.request.build_opener(_Note()))
+    """From now on every request of the program is noted. Nothing about the requests changes. The window opens after this, so it never raises: False when Python
+    refuses every secure connection on this PC. Then each request says why."""
+    for _again in range(2):
+        try:
+            import ssl
+            _skip_damaged()
+            ssl.create_default_context()                       # Pythons before 3.12 would only find out at the first request
+            urllib.request.install_opener(urllib.request.build_opener(_Note()))
+            return True
+        except Exception:
+            # some programs (a virus scanner, a network tool) ask for the keys of secure connections in a file, and Python may not be allowed to write it
+            if not os.environ.pop("SSLKEYLOGFILE", None):
+                break
+    return False
 
 
 def site_rows():
