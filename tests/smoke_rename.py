@@ -40,7 +40,7 @@ for n in ("Mine.filter", "Mine + PoE2Roller.filter", "Mine + RollsOfExile.filter
 check(FL.list_filters(d) == ["Mine"], ("old and new copies are not offered as a base", FL.list_filters(d)))
 old_block = FL.OLD_MARKS[0] + "\nShow\n    BaseType == \"X\"\n" + FL.OLD_MARKS[1] + "\n"
 check(FL.strip_block(old_block + "Show\n    Rarity Unique\n") == "Show\n    Rarity Unique\n", "an old block is replaced")
-src_fl = src[src.index("    def _fl_write(self):"):src.index("    def _log_start(self):")]
+src_fl = src[src.index("    def _fl_write(self):"):src.index("    def _log_start(self")]
 check("FL.OLD_SUFFIX" in src_fl and "delete it" in src_fl and "os.remove" not in src_fl,
       "the old filter copy is pointed out, never deleted")
 # no "PoE2 Roller" left where players can see it (docstrings and the hidden folder names don't count)
@@ -139,6 +139,14 @@ OLD_SAFE_RE = re.compile(r"^PoE2Roller-Safe-[\d.]+\.zip$", re.I)
 # ---- release files: new names, plus byte-identical old-named copies for apps that haven't updated yet
 spec = importlib.util.spec_from_file_location("mrz", os.path.join(ROOT, "tools", "make_release_zip.py"))
 mrz = importlib.util.module_from_spec(spec); spec.loader.exec_module(mrz)
+# every module the app imports is in the zip, also one that only another module needs (without poe2_lang_mods the zip of 25 Dec 2026 wouldn't have started)
+inside, todo = set(), ["poe2_roller"]
+while todo:
+    one = todo.pop()
+    if one not in inside:
+        inside.add(one)
+        todo += re.findall(r"^\s*(?:import|from) (poe2_\w+)", open(os.path.join(ROOT, one + ".py"), encoding="utf-8").read(), re.M)
+check(len(inside) > 30 and not {f"{x}.py" for x in inside} - set(mrz.FILES), ("missing in tools/make_release_zip.py", sorted({f"{x}.py" for x in inside} - set(mrz.FILES))))
 tracked = subprocess.run(["git", "-C", ROOT, "ls-files"], capture_output=True, text=True).stdout.split()
 need = ("Start_RollsOfExile.bat", "Start-RollsOfExile.ps1", "Start_RollsOfExile.command", "data/RollsOfExile.png",
         "RollsOfExile.ico", "poe2_luck.py")
