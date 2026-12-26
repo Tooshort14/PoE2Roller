@@ -54,5 +54,26 @@ for lang, item in GAMES.items():
     # ---- an item pasted where a search text belongs
     box = a.rxg["wr"]; box.note = mock.MagicMock(); a.vars["wr_rx"].set(""); box.paste()
     check(not box.text() and "an item" in says(box.note), (lang, "an item in the My regex box", box.text()[:40]))
+# ---------------------------------------------------------------- the log of a Korean game: the language is known from the first place on, and what can't be read is "?", not 0
+import poe2_clientlog as LG
+a = m.App(); a.clog.enabled = False; a._save_config = lambda **k: None; a.after = lambda *x: None
+a.maps = LG.MapTracker(None); a._log = lambda text, *x, **k: logs.append(text); a.lang_note = mock.MagicMock()
+for w_ in ("mp_now", "mp_now_sub", "mp_log_btn", "mp_tree", "mp_note"): setattr(a, w_, mock.MagicMock())
+a.mp_tiles = {k: mock.MagicMock() for k in ("maps", "avg", "per_hour", "deaths")}
+I = "2026/12/26 11:08:13 2627890 775ae813 [INFO Client 10692] "
+line = lambda text: a._log_event(LG.parse_line(I.replace("INFO", "DEBUG") + text if text.startswith("Gen") else I + text))
+line('Generating level 79 area "MapWillow" with seed 7'); a._mp_tick(once=True)
+check(says(a.mp_tiles["deaths"]) == "0" and "0 deaths" in says(a.mp_now_sub), "an English game so far: 0 deaths is known")
+line("[SCENE] Set Source [버드나무]"); a._poll(); a._mp_tick(once=True)
+check((a.vars["game_lang"].get(), a._game_lang, says(a.lang_note)) == ("한국어",) * 3, ("the game's language, before any item was copied", a.vars["game_lang"].get(), a._game_lang))
+check(says(a.mp_tiles["deaths"]) == "?" and "unknown" in says(a.mp_now_sub) and "0 death" not in says(a.mp_now_sub) and "한국어" in says(a.mp_note), (says(a.mp_tiles["deaths"]), says(a.mp_now_sub)))
+line(": Me님이 사망했습니다."); a._mp_tick(once=True)
+check(says(a.mp_tiles["deaths"]) == "1" and "1 death " in says(a.mp_now_sub), ("one was read: it counts", says(a.mp_now_sub)))
+for place, lang in (("Сад", "Русский"), ("ป่า", "ไทย"), ("ヤナギの森", "日本語"), ("Twisted Hideout", None), ("沼地", None), ("Forêt", None)):      # those letters aren't one language's
+    before = a._game_lang; line(f"[SCENE] Set Source [{place}]"); a._poll(); check(a._game_lang == (lang or before), (place, a._game_lang))
+a._tr(ITEM); a._poll(); check(a._game_lang == "English" and a.maps.foreign is False, "an item says it better: an English one, an English game")
+a._poll(); a.maps.seen_death = False
+a._mp_fill_history(); LG.history = lambda *x: [{"start": "x", "area": "MapWillow", "level": "79", "minutes": "2", "deaths": "", "entries": "1"}, {"start": "y", "area": "MapCrypt", "deaths": "3"}]
+a._mp_fill_history(); rows = [c.kwargs["values"][4] for c in a.mp_tree.insert.call_args_list[-2:]]; check(rows == ["3", "?"], ("HISTORY", rows))
 clip["t"] = "hello"; logs.clear(); a._clipboard_item(); check(logs and "Nothing copied" in logs[0], "no item: Safe says so")
 print(ok, "checks passed")

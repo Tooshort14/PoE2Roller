@@ -40,6 +40,14 @@ def is_item(text):
     return "Rarity:" in (text or "") or bool(item_language(text))
 
 
+_LETTERS = (("한국어", "가", "힣"), ("Русский", "Ѐ", "ӿ"), ("ไทย", "\u0e01", "\u0e7f"), ("日本語", "\u3041", "\u30fa"))
+
+
+def by_letters(text):
+    """The game's language, told by the letters of a name it wrote, or "": Latin letters and Chinese characters belong to several."""
+    return next((lang for lang, first, last in _LETTERS if any(first <= c <= last for c in text or "")), "")
+
+
 def _spaces(s):
     """One kind of space (French has narrow ones before its colons), and none around the text."""
     return re.sub(r"[\s\u00a0\u202f\u2009]+", " ", s).replace(" :", ":").strip()

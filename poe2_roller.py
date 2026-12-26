@@ -6718,6 +6718,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         res = self.maps.feed(ev) if hasattr(self, "maps") else None
         if res:
             self._mp_refresh()
+        if t == "scene":
+            self._game_speaks(LN.by_letters(ev["name"]))
         if t == "level":
             self.my_char = ev["who"]
         if t == "whisper_in" and ev.get("buy"):
@@ -7552,6 +7554,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
         self._head(head, "Map tracker", "Times every map from the game's log: how long, how many deaths, maps per hour.")
         self.maps = LG.MapTracker(DATA_DIR)
+        self.maps.language(self.vars["game_lang"].get())
         c1, f1 = self._card(root, "NOW")
         c1.grid(row=1, column=0, sticky="ew", pady=(0, 12))
         self.mp_now = tk.Label(f1, text="Not in a map", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 15), anchor="w")
@@ -7567,6 +7570,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                           ("per_hour", "Maps per hour"), ("deaths", "Deaths"))):
             self.mp_tiles[key] = self._stat(f1, 3, i, label)
             f1.columnconfigure(i, weight=1)
+        self.mp_note = tk.Label(f1, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w")
+        self.mp_note.grid(row=5, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        self.mp_note.grid_remove()
         c2, f2 = self._card(root, "HISTORY")
         c2.grid(row=2, column=0, sticky="ew")
         f2.columnconfigure(0, weight=1)
@@ -7593,7 +7599,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 mins = 0
             self.mp_tree.insert("", "end", values=(r.get("start", ""), LG.nice_area(r.get("area", "")),
                                                    r.get("level", ""), f"{int(mins)}:{int(mins % 1 * 60):02d}",
-                                                   r.get("deaths", ""), r.get("entries", "")))
+                                                   r.get("deaths") or "?", r.get("entries", "")))
 
     def _mp_idle(self):
         """The NOW card while no map is open: (what it says, the line under it, can the log be chosen here)."""
@@ -7615,7 +7621,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if cur:
                 secs = int(m.current_secs())
                 self.mp_now.config(text=f"{cur['name']}  ·  level {cur['level']}", fg=TEXT)
-                self.mp_now_sub.config(text=f"{secs // 60}:{secs % 60:02d} inside  ·  {cur['deaths']} death(s)  ·  "
+                died = f"{cur['deaths']} death{'' if cur['deaths'] == 1 else 's'}" if m.deaths_known else "deaths unknown"
+                self.mp_now_sub.config(text=f"{secs // 60}:{secs % 60:02d} inside  ·  {died}  ·  "
                                             + ("in the map" if m.inside else "out of the map (portal back in to continue)"))
             title, line, choose = self._mp_idle()
             if not cur:
@@ -7626,7 +7633,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self.mp_tiles["maps"].config(text=str(st["maps"]))
             self.mp_tiles["avg"].config(text=f"{int(st['avg_min'])}:{int(st['avg_min'] % 1 * 60):02d}")
             self.mp_tiles["per_hour"].config(text=f"{st['per_hour']:.1f}")
-            self.mp_tiles["deaths"].config(text=str(st["deaths"]))
+            self.mp_tiles["deaths"].config(text="?" if st["deaths"] is None else str(st["deaths"]))
+            self.mp_note.config(text=f"Deaths: the app doesn't know yet how the log says it when the game is in {self._game_lang}.")
+            (self.mp_note.grid if st["deaths"] is None else self.mp_note.grid_remove)()
         except Exception:
             pass
         if not once:
@@ -13178,6 +13187,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             return ""
 
+    def _game_speaks(self, lang):
+        """The game's language, seen on an item or in the log. Any thread."""
+        if lang and lang != self.__dict__.get("_game_lang"):
+            self._game_lang = lang
+            self.q.put(("language", lang))
+
     def _tr(self, text):
         """Copied item text as the app reads it: in English (whatever the game's language is, see poe2_lang), and without the
         sentence above the name of an item your character can't use. Any thread."""
@@ -13185,9 +13200,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if text in self.__dict__.get("_raws", {}):         # translated already: that's no item from an English game
             return text
         lang = LN.item_language(text)
-        if lang and lang != self.__dict__.get("_game_lang"):
-            self._game_lang = lang
-            self.q.put(("language", lang))
+        self._game_speaks(lang)
         if lang in ("", "English"):
             return text
         try:
@@ -13959,7 +13972,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         ttk.Label(lr, text="Game language", style="TLabel").pack(side="left")
         self.lang_note = tk.Label(lr, text=self.vars["game_lang"].get(), bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 10))
         self.lang_note.pack(side="left", padx=(12, 0))
-        InfoIcon(lr, "Seen from the items you copy: nothing to choose. When it isn't English, the app reads your items with the game's own words "
+        InfoIcon(lr, "Seen from the items you copy and the game's log: nothing to choose. When it isn't English, the app reads your items with the game's own words "
                      f"for {len(LN.RARITY) - 1} other languages. A run stops when an item has a line it doesn't know.").pack(side="left", padx=(6, 0))
 
         c1, f1 = self._card(sl, "CLICKING AND READING")
@@ -17168,6 +17181,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 elif kind == "language":
                     self.vars["game_lang"].set(msg[1])
                     self.lang_note.config(text=msg[1])
+                    self.maps.language(msg[1])
                     self._save_config(quiet=True)
                 elif kind == "copied":
                     if self.__dict__.get("sw_on"):

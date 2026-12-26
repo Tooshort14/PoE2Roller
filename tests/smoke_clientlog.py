@@ -85,4 +85,44 @@ check([g and g["type"] for g in got] == ["area", "scene", "area", None, None, No
 k = LG.MapTracker(None, clock=lambda: clock[0])
 check(k.feed(got[0])[0] == "start" and k.cur["name"] == "Willow", "a map run starts"); clock[0] += 60; k.feed(got[2])
 check(not k.inside and k.cur["secs"] == 60, "and stands still in the hideout")
+
+# ---------------------------------------------------------------- the other languages: whispers and level-ups in the game's own words, a buyer's message as the trade site writes it
+LINES = {"한국어": ("@수신 ", "@발신 ", ": Me (의식술사)의 레벨이 94이(가) 되었습니다"), "Deutsch": ("@Von ", "@An ", ": Me (Ritualist) ist jetzt Stufe 94"),
+         "Français": ("@De ", "@À ", ": Me (Ritualiste) vient de passer au niveau 94."), "Español": ("@De ", "@Para ", ": Me (Ritualista) es ahora nivel 94"),
+         "Português": ("@De ", "@Para ", ": Me (Ritualista) chegou ao nível 94"), "Русский": ("@От кого ", "@Кому ", ": Me (Ритуалист) достигает 94 уровня"),
+         "日本語": ("@差出人 ", "@宛先 ", ": Me (リチュアリスト)は現在レベル94です"), "繁體中文": ("@來自 ", "@向 ", ": Me (祭儀師) 現在等級 94"), "ไทย": ("@จาก ", "@ถึง ", ": Me (Ritualist) ขึ้นเลเวล 94 แล้ว")}
+BUYS = {"한국어": '안녕하세요, Standard(보관함 탭 "~price", 위치: 왼쪽 3, 상단 5)에 1 divine(으)로 올려놓은 Golem Nail(을)를 구매하고 싶습니다',
+        "Deutsch": 'Hi, ich möchte \'Golem Nail\' zum angebotenen Preis von 1 divine in der Standard-Liga kaufen (Truhenfach "~price"; Position: 3 von links, 5 von oben)',
+        "Français": 'Bonjour, je souhaiterais t\'acheter Golem Nail pour 1 divine dans la ligue Standard (onglet de réserve "~price" ; 3e en partant de la gauche, 5e en partant du haut)',
+        "Español": 'Hola, quisiera comprar tu Golem Nail listado por 1 divine en Standard (pestaña de alijo "~price"; posición: izquierda3, arriba 5)',
+        "Português": 'Olá, eu gostaria de comprar o seu item Golem Nail listado por 1 divine na Standard (aba do baú: "~price"; posição: esquerda 3, topo 5)',
+        "Русский": 'Здравствуйте, хочу купить у вас Golem Nail за 1 divine в лиге Standard (секция "~price"; позиция: 3 столбец, 5 ряд)',
+        "日本語": 'こんにちは、Standard リーグで 1 divine で売っている、あなたの Golem Nail を購入したいです (スタッシュタブ "~price"; 位置: 左から 3, 上から 5)',
+        "繁體中文": '你好，我想購買 Golem Nail 標價 1 divine 在 Standard (倉庫頁 "~price"; 位置: 左 3, 上 5)',
+        "ไทย": 'สวัสดี, เราต้องการจะชื้อของคุณ Golem Nail ใน ราคา 1 divine ใน Standard (stash tab "~price"; ตำแหน่ง: ซ้าย 3, บน 5)'}
+check(set(LINES) == set(BUYS) == set(LG.LEVELS) - {"English"}, "all nine")
+for lang, (come, go, up) in LINES.items():
+    e = LG.parse_line(I + come + "<길드 X> Buyer_One: " + BUYS[lang])
+    check(e and (e["type"], e["who"], e["guild"]) == ("whisper_in", "Buyer_One", "길드 X"), (lang, "a whisper", e))
+    check(e["buy"] == {"item": "Golem Nail", "amount": "1", "currency": "divine", "league": "Standard", "tab": "~price", "left": 3, "top": 5, "bulk": False}, (lang, "what they want to buy", e.get("buy")))
+    e = LG.parse_line(I + go + "Seller: 안녕"); check(e and (e["type"], e["who"], e["msg"]) == ("whisper_out", "Seller", "안녕"), (lang, "one of your own", e))
+    e = LG.parse_line(I + up); check(e and (e["type"], e["who"], e["level"]) == ("level", "Me", 94), (lang, "a level", e))
+check(LG.parse_buy('안녕하세요, 정복자(보관함 탭 "팔 것 (3)", 위치: 왼쪽 12, 상단 1)에 10 신성한 오브(으)로 올려놓은 골렘 손톱 에메랄드 반지(을)를 구매하고 싶습니다 급해요!')
+      == {"item": "골렘 손톱 에메랄드 반지", "amount": "10", "currency": "신성한 오브", "league": "정복자", "tab": "팔 것 (3)", "left": 12, "top": 1, "bulk": False}, "Korean names, and a word added")
+check(LG.parse_buy("안녕하세요, 파티 하실래요?") is None and LG.parse_line(I + "@수신 Pal: 안녕하세요").get("buy") is None, "a hello is no buyer")
+# the seller's language decides the message: an English whisper in a Korean game is a buyer, too
+e = LG.parse_line(I + "@수신 Buyer: Hi, I would like to buy your Golem Nail listed for 1 divine in Standard"); check(e["buy"]["item"] == "Golem Nail", e)
+
+# ---------------------------------------------------------------- deaths: in English known; in another language no source has the line for sure. Until one is seen the number is unknown, never 0
+for text, who in ((": Me has been slain.", "Me"), (": Me has committed suicide.", "Me"), (": 아무개님이 사망했습니다.", "아무개"), (": 아무개님이 살해당했습니다.", "아무개"), (": 아무개님이 스스로 목숨을 끊었습니다.", "아무개")):
+    e = LG.parse_line(I + text); check(e and (e["type"], e["who"]) == ("slain", who), (text, e))
+check(LG.parse_line(I + "#아무개: 님이 사망했습니다") is None and LG.parse_line(I + "%아무개: X님이 사망했습니다.") is None, "chat about a death is no death")
+d2 = tempfile.mkdtemp(); k = LG.MapTracker(d2, clock=lambda: clock[0])
+check(k.deaths_known and k.stats()["deaths"] == 0, "English until something says otherwise")
+k.feed(LG.parse_line(I + "[SCENE] Set Source [버드나무]")); check(not k.deaths_known, "a place with a Korean name: a Korean game")
+k.feed(area("MapWillow", "7")); check(k.stats()["deaths"] is None, k.stats())
+k.feed(area("MapCrypt", "8")); check(LG.history(d2)[0]["deaths"] == "", ("the list says nothing instead of 0", LG.history(d2)))
+k.feed(LG.parse_line(I + ": Me님이 사망했습니다.")); check(k.deaths_known and k.stats()["deaths"] == 1, "one was read, so the app knows that line: from now on it counts")
+k.feed(area("MapEpitaph", "9")); check(LG.history(d2)[1]["deaths"] == "1", LG.history(d2))
+k = LG.MapTracker(None); k.language("Deutsch"); check(not k.deaths_known, "said by the app: from the last copied item"); k.language("English"); check(k.deaths_known, "and back")
 print(f"{ok} checks passed")
