@@ -5639,14 +5639,30 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._up_buy_show()
 
     def _up_buy_got(self, x):
-        """He bought this one of the plan. The page is worked out again and comes back to the plan: the next one is waiting."""
-        self.up_buy_back = True
+        """He bought this one of the plan. The page is worked out again and comes back to the plan: the next one is waiting. What he has left stands in the box."""
+        self.up_buy_back, same = True, (self.vars["up_money"].get(), self.vars["up_money_in"].get()) == self.up_buy_plan["money"]
         self._up_got(x["at"], x["item"]["raw"])
+        if same:
+            self.vars["up_money"].set(self._up_left())
+
+    def _up_left(self):
+        """What is left of the plan's money after what he bought from it, rounded down, in the orb of the plan. Less than that in the box: that is what he has."""
+        p, got, box = self.up_buy_plan, [list(x) for x in self._own_got()], None
+        money, coin = p["money"]
+        left = AX.number(money) - sum(x["item"]["price"] for x in p["rows"] if [x["at"], x["item"]["raw"]] in got) * UG.per_divine(coin, *p["rates"])
+        if self.vars["up_money_in"].get() == coin:
+            try:
+                box = AX.number(self.vars["up_money"].get())
+            except ValueError:
+                pass
+        return UG.plain(min(math.floor(max(0, left) * 100 + 1e-6) / 100, box if box and box > 0 else math.inf))
 
     def _up_buy_keep(self, slot, line):
         """From an open arrow in the plan: this stat has to stay. The page is worked out again, then a new plan is made with it."""
         if line not in self._up_json("up_keep", {}).get(slot, []):
-            self._up_same_money(self.up_buy_plan, "up_money")
+            left = self._up_left()
+            self.vars["up_money_in"].set(self.up_buy_plan["money"][1])
+            self.vars["up_money"].set(left)
             self.up_buy_next = True
             self._up_toggle_line(slot, line)
             self._up_buy_show()
