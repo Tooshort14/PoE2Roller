@@ -17,6 +17,11 @@ Real players use it and spend real currency on what it says, so a wrong number c
 - Challenge ideas that look wrong, including the owner's and your own. Say so before building.
 - If notes, code and the owner's words disagree, show the conflict. The owner's latest decision wins.
 
+## The agent team
+
+`claude/team.md` says who does what and how they work together (owner's wish, 25 Dec 2026). A player's message goes to
+`player-helper` at once, whatever else is running. Before a push is asked for: `safety-checker` on the whole range.
+
 ## Always ask questions first
 
 Before starting any task, ask the owner at least 3 questions, even when the request seems clear. The questions
@@ -45,10 +50,9 @@ also help the owner think of new ideas, so they matter as much as the answers.
 4. **Build.** Change what the task needs. Any bug you find while testing gets reproduced, fixed and tested too, and
    the report says so (owner, 2026-12-21). Bigger changes to how something works still get asked first.
 5. **Prove it.** Run every test (stubbed tkinter, no PC needed): `python tests/run_all.py`. The quick ones also run
-   by themselves when you finish (`.claude/hooks/check.py`). If a cost, chance, price or profit changed, have the
-   `numbers-checker` agent review the diff. For a screen change, use the
-   changed button or feature the way a player would, look at it with `--shots DIR`, check for cut-off text, and send
-   the owner the screenshots before saying it's done. Take as long as this needs.
+   by themselves when you finish (`.claude/hooks/check.py`). If a cost, chance, price or profit changed, have
+   `numbers-checker` review the diff. For a screen change, use it the way a player would (`screen-checker`), and send the
+   owner the screenshots before saying it's done. Take as long as this needs.
 6. **Install.** Close the running app, copy the changed files to the owner's PC (`Desktop\poestuff\PoE2Roller`),
    and start it with `Start_RollsOfExile.bat`. Do this without being asked. If the PC can't be reached, say so.
 7. **Report.** What changed, what was tested and the result, what was NOT tested (say "not tried in the game"

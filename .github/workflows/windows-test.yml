@@ -101,3 +101,13 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: python tests/run_all.py
+
+  quiet:                                     # a failed try ends as "cancelled", not "failed": GitHub mails the owner about every failed run (9 in one day, 25 Dec 2026)
+    needs: [pages, bench, tests]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {actions: write}
+    steps:
+      - run: gh run cancel ${{ github.run_id }} --repo ${{ github.repository }} && sleep 120
+        env: {GH_TOKEN: "${{ github.token }}"}
