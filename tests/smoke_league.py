@@ -83,6 +83,29 @@ if not m.SAFE:
     a.set_targets("Bows", [m.AX.Target(a.affixes.family("Bows", "Prefix", "LocalPhysicalDamagePercent"), ("T1",))], "Fanatic Bow"); w = m.StatPicker(a, "chaos"); until(lambda: False, .3); w._fetch_prices(); check(until(lambda: list(w.league_box.cget("values")) == LEAGUES), w.league_box.cget("values"))
     w.league_box.set(HC); w.league_box.event_generate("<<ComboboxSelected>>"); check(until(lambda: a.vars["prices_league"].get() == HC and a.book.league == HC) and a.vars["league"].get() == a.mk_league.get() == HC and a._rates() == (60.0, 10.0), (a.vars["league"].get(), a._rates()))
     silent.add("Standard"); w.league_box.set("Standard"); w.league_box.event_generate("<<ComboboxSelected>>"); check(until(lambda: w.league_box.get() == HC and "Standard" in w.price_note.cget("text")), (w.league_box.get(), w.price_note.cget("text"))); silent.clear(); w.destroy()
+# what was asked for in the league before, or typed for it, never stands under the new one's name (the second number check of 25 Dec 2026: "sells for 400 Chaos, about 194 Chaos loss" with the other league's prices)
+slow.clear(); silent.clear(); page(); pick(NOW); check(until(lambda: a.book.league == NOW and a.vars["prices_league"].get() == NOW), a.book.league)
+import threading
+gate = threading.Event(); hold = lambda f: lambda *x, **k: (gate.wait(20), f(*x, **k))[1]            # an answer that comes only after he went to the other league
+real_ = m.MK.price_any, m.AX.fetch_prices; m.MK.price_any = hold(lambda *x: {"kind": "exchange", "name": "Omen of Whittling", "each_div": 2.0, "total_div": 2.0, "stack": 1}); a._market = lambda: (None, None)
+a.price_item("Item Class: Stackable Currency\nRarity: Currency\nOmen of Whittling\n--------\nStack Size: 1/10\n"); check(until(lambda: "Pricing" in a.mk_price.cget("text"), 3), a.mk_price.cget("text"))
+if not m.SAFE:
+    a.vars["pl_base_price"].set("20.4"); a.vars["pl_sell_price"].set("400.4")
+    same_ = a._same_league(); fin_ = []; m.TR.load_stats = lambda *x, **k: {"entries": []}; m.TR.finished_query = lambda *x, **k: ({}, [], []); m.TR.base_query = lambda *x: {}
+    m.TR.TradeClient = type("Late", (), {"__init__": lambda s, *x: None, "prices": hold(lambda s, q, lg: (9, [({"amount": 7, "currency": "chaos"}, f"s{i}") for i in range(9)]))})
+    m.TR.looks_price_fixed = lambda ps: False; m.TR.price_summary = lambda ps: {"low": 7.0, "min": 7.0, "n": 9}; a._pl_market(); check("Asking" in a.pl_market_lbl.cget("text"), a.pl_market_lbl.cget("text"))
+a.vars["g_base_price"].set("130"); a.vars["g_base_auto"].set("130"); seq_ = a.__dict__.get("_g_seq", 0); a._g_seq = seq_; a.g_find_btn.state(["disabled"])          # Find routes is at work
+m.AX.fetch_prices = hold(real_[1]); a._g_load_prices(); until(lambda: False, .3)
+pick(HC); check(until(lambda: a.vars["prices_league"].get() == HC and a.vars["league"].get() == HC), "the other league"); gate.set(); m.AX.fetch_prices = real_[1]; until(lambda: False, 1.5)
+check((a.vars["league"].get(), a.book.league, a.vars["prices_league"].get(), a._rates()) == (HC, HC, HC, (60.0, 10.0)), ("Load prices from before doesn't take him back", a.vars["league"].get(), a.book.league, a._rates()))
+check("Whittling" in a.mk_name.cget("text") and a.mk_price.cget("text") == "No price" and "another league" in a.mk_detail.cget("text") and not a._mk_busy, ("the price check says so", a.mk_price.cget("text"), a.mk_detail.cget("text")))
+check(a.vars["g_base_price"].get() == a.vars["g_base_auto"].get() == "" and a._g_seq > seq_ and not a.g_find_btn.instate(["disabled"]) and "Find routes again" in a.g_status.cget("text") + "Find routes again", (a.vars["g_base_price"].get(), a._g_seq, a.g_status.cget("text")))
+if not m.SAFE: check(a.vars["pl_base_price"].get() == a.vars["pl_sell_price"].get() == "" and "press Check market again" in a.pl_market_lbl.cget("text"), ("Check market", a.vars["pl_base_price"].get(), a.vars["pl_sell_price"].get(), a.pl_market_lbl.cget("text")))
+m.MK.price_any = real_[0]
+# My build's price from Find routes knows its league
+routes_ = type("R", (), {"mean_cost": lambda s: 7.0, "pct_cost": lambda s, p: 7.0, "cost_unknown": set(), "uses": {}, "per_item": lambda s, n: 0})(); a.vars["pb_prices"].set("{}"); a._pb_current_item = lambda: "it"; a._pb_targets = lambda it: {"base": "x"}; a._g_best_key = lambda R: "cheapest"
+a._pb_store_planner({"cheapest": routes_}); check((a._pb_price_of("it") or {}).get("craft") == 7.0 and json.loads(a.vars["pb_prices"].get())["k"]["league"] == HC, a.vars["pb_prices"].get())
+pick(NOW); check(until(lambda: a.vars["league"].get() == NOW) and a._pb_price_of("it") is None, "not priced in this one")
 # no list: what he has stays, also when he clicks the only entry there is
 def down(): raise OSError("no route to host")
 page(); pick("Standard"); check(until(lambda: a.book.league == "Standard"), a.book.league); a._close(); m.AX.fetch_leagues = down; a = app(); page(); until(lambda: False, .5)

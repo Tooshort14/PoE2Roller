@@ -265,6 +265,9 @@ out, said = appraise(answers=2, sell=0.5); check(out["finishes"][0]["verdict"][0
 out, said = appraise(sell=0.5, both=60, few=2); check([f["verdict"][0] for f in out["finishes"]] == ["unknown", "no"] and "Unknown" in said.split("OTHER FINISH")[0] and "Not worth it" not in said.split("OTHER FINISH")[0], ("two sellers at 60: that one is unknown, and it comes first", said))
 line = a._sc_market({"market": out})[0]; check(line.startswith("Unknown: only 2 sellers"), ("the scanner says so, too", line))
 out, said = appraise(coin="some-new-orb"); check("unknown (no price that can be read)" in said and "nobody sells" not in said, ("six for sale in an orb without a rate", said))
+turn_ = a.__dict__.get("_league_turn", 0); before_ = a.ap_last; real_book = FakeClient.book if hasattr(FakeClient, "book") else None
+job0_ = a._ap_plan(AX.analyze_item(helm, a.affixes, a.pool, a.extra), helm)[1]; same_ = a._same_league(); a._league_turn = turn_ + 1; a.ap_busy = True; a._ap_work(job0_, dict(a._g_prices()), None, None, same_)
+check(a.ap_last is before_ and not a.ap_busy and "another league" in a.ap_status.config.call_args_list[-1][1]["text"], ("he went to another league meanwhile: nothing of the one before is shown", a.ap_status.config.call_args_list[-1]))
 done_ = []; STATE["room"] = 5; job_ = a._ap_plan(AX.analyze_item(helm, a.affixes, a.pool, a.extra), helm)[1]; queries.clear(); a._ap_work(job_, dict(a._g_prices()), done_.append, lambda t: None); STATE.pop("room")
 check(len(done_) == 1 and not done_[0]["error"] and len(done_[0]["finishes"]) == 2, ("three in a row need 27 questions and 26 fit in ten minutes: the scanner's third one waits, it isn't refused", done_[0]["error"]))
 out, said = appraise(answers=1); check(not out["finishes"] and "Sell it as it is: ≈" in said, said); m.tk.Label = plain

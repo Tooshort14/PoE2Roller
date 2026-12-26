@@ -2776,9 +2776,13 @@ class App(tk.Tk):
             row["market"] = {"error": why, "finishes": []}
             return self._sc_ask_next()
 
+        same = self._same_league()
+
         def show(out):
             self.ap_busy = False
             self.ap_btn.state(["!disabled"])
+            if not same():                                  # he went to another league meanwhile (_other_league)
+                return self._sc_best_fill("Prices from another league: ask again.")
             row["market"] = out
             self._sc_ask_next(out["error"] if "busy" in (out.get("error") or "") else "")
 
@@ -6078,8 +6082,27 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if other:
             self._other_league()
 
+    def _same_league(self):
+        """For a question to a website, asked now: a function that says whether he is still in this league when the answer comes. If not, the answer is dropped."""
+        turn = self.__dict__.get("_league_turn", 0)
+        return lambda: turn == self.__dict__.get("_league_turn", 0)
+
+    AGAIN = "You went to another league meanwhile: "
+
     def _other_league(self):
-        """The prices are from another league now: what the pages worked out with those of the one before goes."""
+        """The prices are from another league now: what the pages worked out with those of the one before goes, and what is still on its way (_same_league)."""
+        self._league_turn = self.__dict__.get("_league_turn", 0) + 1
+        for k in ("pl_base_price", "pl_sell_price", "g_base_price", "g_base_auto"):          # typed or looked up: they were for the league before. Empty is unknown, not 0
+            if str(self.vars[k].get()).strip() not in ("", "0"):
+                self.vars[k].set("")
+
+        def planner():
+            if self.g_find_btn.instate(["disabled"]):       # still working out routes with the prices of the one before
+                self._g_seq += 1
+                self.g_find_btn.state(["!disabled"])
+                self.g_status.config(text=self.AGAIN + "press Find routes again.", fg=MUTED)
+            self._g_changed()
+
         def shop():
             self.shop_raw, self.shop_rows, self._shop_next_ts = [], [], 0.0
             self._shop_fill()
@@ -6098,15 +6121,22 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 w.destroy()
             self.ap_status.config(text="Prices from another league: appraise it again.", fg=MUTED)
 
+        def scanned():                                      # what the market said about the scanner's best items
+            self.sc_queue = []
+            for row in self.sc_rows:
+                row.pop("market", None)
+            self._sc_best_fill("Prices from another league: ask again.")
+
         def last_check():
             self.mk_last = None
             self.mk_name.config(text="Nothing priced yet")
             self.mk_price.config(text="—", fg=MUTED)
             self.mk_detail.config(text="")
             self._mk_bars([])
-        for has, draw in (("g_goal_box", self._g_changed), ("vl_tree", self._vaal_refresh), ("nw_tree", self._nw_refresh), ("pb_box", self._pb_show), ("mk_name", last_check),
+        for has, draw in (("g_goal_box", planner), ("vl_tree", self._vaal_refresh), ("nw_tree", self._nw_refresh), ("pb_box", self._pb_show), ("mk_name", last_check),
                           ("sh_tree", shop if self.__dict__.get("shop_rows") else None), ("pl_res", route if self.__dict__.get("pl_res") is not None and self.pl_res.winfo_children() else None),
-                          ("ap_verdict", appraised if self.__dict__.get("ap_last") else None)):
+                          ("ap_verdict", appraised if self.__dict__.get("ap_last") else None),
+                          ("sc_ask_btn", scanned if any(r.get("market") for r in self.__dict__.get("sc_rows") or ()) or self.__dict__.get("sc_queue") else None)):
             if self.__dict__.get(has) is not None and draw:                  # a page can still be missing while the app starts
                 try:
                     draw()
@@ -6126,6 +6156,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if got is None:
                 return tell(False, f"Couldn't get the prices of {name} from poe.ninja ({why}). You're still on {was or 'the one before'}.")
             self.book.turn += 1
+            self._league_turn = self.__dict__.get("_league_turn", 0) + 1
             self.vars["league"].set(name)
             self.vars["league_manual"].set(manual)
             self.book.put(name, *got)
@@ -6182,6 +6213,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.mk_text = text
         info = AX.parse_item(text)
         self._mk_show({"kind": "busy", "name": info.get("name") or "", "base": PR._base_line(text)}, popup)
+        same = self._same_league()
 
         def work():
             try:
@@ -6199,7 +6231,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 res = {"kind": "error", "error": f"{type(e).__name__}: {e}"}
             res.setdefault("name", info.get("name") or "")
             res["base"] = PR._base_line(text)
-            self.q.put(("price_result", res, popup))
+            self.q.put(("price_result", res, popup, same))
         threading.Thread(target=work, daemon=True).start()
 
     @staticmethod
@@ -8548,7 +8580,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.ap_busy = True
         self.ap_btn.state(["disabled"])
         self.ap_status.config(text="Asking the trade site what sells...", fg=MUTED)
-        threading.Thread(target=self._ap_work, args=(job, prices), daemon=True).start()
+        threading.Thread(target=self._ap_work, args=(job, prices, None, None, self._same_league()), daemon=True).start()
 
     def _ap_plan(self, info, text):
         """(the instant hint or None, what the background work needs or None, why there is nothing to ask the market)."""
@@ -8620,8 +8652,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         q["sort"] = {"price": sort}
         return q, skipped
 
-    def _ap_work(self, job, prices, show=None, tell=None):
-        """show(out), tell(text): where the result and the progress go (the Appraise page)."""
+    def _ap_work(self, job, prices, show=None, tell=None, same=lambda: True):
+        """show(out), tell(text): where the result and the progress go (the Appraise page). same: see _same_league."""
         post = lambda fn: self.after(0, fn)
         tell = tell or (lambda t: self.ap_status.config(text=t, fg=MUTED))
         say = lambda t: post(lambda: tell(t))
@@ -8739,7 +8771,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if fin["verdict"][0] == "no":
                 fin["verdict"] = "unknown", f"{fin['verdict'][1]}, but the other one wasn't checked"
         out["finishes"].sort(key=AP.finish_order)
-        post(lambda: (show or self._ap_show)(out))
+
+        def done():
+            if same():
+                return (show or self._ap_show)(out)
+            self.ap_busy = False
+            self.ap_btn.state(["!disabled"])
+            tell(self.AGAIN + "appraise it again.")
+        post(done)
 
     def _ap_show(self, out):
         self.ap_busy = False
@@ -11070,7 +11109,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         unknown = sorted(x for x in r.cost_unknown if x != GD.BASE)
         if R.get("base_unknown"):
             unknown.append(f"white {plan['base']}")
-        res.update({"t": int(time.time()), "sig": self._pb_sig(plan), "craft": r.mean_cost(),
+        res.update({"t": int(time.time()), "sig": self._pb_sig(plan), "craft": r.mean_cost(), "league": self.vars["league"].get(),
                     "bad": bad if bad != float("inf") else None, "unknown": unknown, "why_craft": "", "base_few": R.get("base_few", 0),
                     "uses": {(f"{plan['base']} (white)" if nm == GD.BASE else nm): r.per_item(nm)
                              for nm in r.uses if r.uses[nm]}})
@@ -12196,7 +12235,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _g_load_prices(self):
         self.g_status.config(text="Fetching prices from poe.ninja...", fg=MUTED)
-        league = (self.vars["league"].get() or "").strip()
+        league, same = (self.vars["league"].get() or "").strip(), self._same_league()
 
         def work():
             try:
@@ -12208,6 +12247,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     raise ValueError("Chaos, Divine or Exalted price missing.")
 
                 def done():
+                    if not same():                           # he went to another league meanwhile: its prices are there already
+                        return self.g_status.config(text=f"Prices from poe.ninja ({self.vars['league'].get()}).", fg=GREEN)
                     self._prices_in(lg, prices)
                     self.g_status.config(text=f"Prices from poe.ninja ({lg}), {time.strftime('%H:%M')}.", fg=GREEN)
                 self.after(0, done)
@@ -12331,11 +12372,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     notes.append(note)
                 base_unknown = look_base and bx is None
                 if base_unknown:                                 # not what the last base cost (never a price he typed: that one isn't looked up)
-                    self.after(0, lambda: (self.vars["g_base_price"].set(""), self.vars["g_base_auto"].set("")))
+                    self.after(0, lambda: seq == self._g_seq and (self.vars["g_base_price"].set(""), self.vars["g_base_auto"].set("")))
                 if look_base and bx is not None:
                     base_div = self._g_ex_to_div(bx)
-                    self.after(0, lambda: (self.vars["g_base_price"].set(f"{round(bx, 1):g}"),
-                                           self.vars["g_base_auto"].set(f"{round(bx, 1):g}")))
+                    self.after(0, lambda: seq == self._g_seq and (self.vars["g_base_price"].set(f"{round(bx, 1):g}"),
+                                                                  self.vars["g_base_auto"].set(f"{round(bx, 1):g}")))
                 if px is not None and hard0 is not None:
                     ids = [i for i in hard0.ids if i in pool.by_id]
                     m = pool.by_id.get(sorted(ids, key=lambda i: -pool.by_id[i][1][2])[0]) if ids else None
@@ -13744,9 +13785,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                          font=("Segoe UI", 10), anchor="w").grid(row=i + 1, column=c, sticky="w", padx=(0, 18))
         base_c = str(self.vars["pl_base_price"].get() or "").strip()
         try:
-            per_try += AX.number(base_c or 0) / cpd
-        except Exception:                                            # not a number, or no rate to go by
-            if base_c not in ("", "0"):
+            per_try += AX.number(base_c) / cpd                       # (0: he has it already)
+        except Exception:                                            # empty, not a number, or no rate to go by
+            if base_c != "0":
                 missing.add("the base")
         p = res["p"]
         if p <= 0:
@@ -13836,9 +13877,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         else:
             try:
                 cpd = AX.number(self.vars["chaos_per_div"].get())
-                per_try += AX.number(self.vars["pl_base_price"].get() or 0) / cpd if cpd else 0.0
-            except Exception:
-                pass
+                per_try += AX.number(self.vars["pl_base_price"].get()) / cpd if cpd else 0.0
+            except Exception:                                # empty: unknown, not free
+                missing.add("the base")
         p = res["p"]
         return {"p": p, "try_div": per_try, "finished_div": per_try / p if p else None, "missing": missing}
 
@@ -13936,6 +13977,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                                .values() for r in f.tiers.get("T1", [])[:1])
         cache = os.path.join(DATA_DIR, "trade_stats.json")
         self.pl_market_lbl.config(text=f"Asking the trade site about {base}...", fg=MUTED)
+        same = self._same_league()
 
         def work():
             try:
@@ -13955,7 +13997,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 fixed = TR.looks_price_fixed(fin_p)
                 self.after(0, lambda: self._pl_market_show(lg, base, base_total, TR.price_summary(conv(base_p)),
                                                            fin_total, TR.price_summary(conv(fin_p)), skipped,
-                                                           fixed=fixed))
+                                                           fixed=fixed) if same() else
+                           self.pl_market_lbl.config(text=self.AGAIN + "press Check market again.", fg=MUTED))
             except TR.RateLimited as e:
                 self.after(0, lambda e=e: self.pl_market_lbl.config(text=f"Trade site busy: {e}.", fg="#e0a050"))
             except TR.TooComplex:                    # nobody knows how much it takes from somebody who isn't logged in
@@ -14020,7 +14063,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.pl_simulate()
 
     def _pl_fetch_prices(self):
-        league = (self.vars["league"].get() or "").strip()
+        league, same = (self.vars["league"].get() or "").strip(), self._same_league()
         self.pl_note.config(text="Fetching prices from poe.ninja...")
 
         def work():
@@ -14033,6 +14076,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     raise ValueError("Chaos, Divine or Exalted price missing.")
 
                 def done():
+                    if not same():
+                        return self.pl_note.config(text=f"Prices from poe.ninja ({self.vars['league'].get()}).")
                     self._prices_in(lg, prices)
                     self.pl_note.config(text=f"Prices from poe.ninja ({lg}), {time.strftime('%H:%M')}.")
                 self.after(0, done)
@@ -17804,7 +17849,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         if self.vars["price_open_trade"].get():
                             self.price_check(ask=False)
                 elif kind == "price_result":
-                    self._mk_show(msg[1], msg[2])
+                    self._mk_show(msg[1] if msg[3]() else {"kind": "error", "name": msg[1]["name"], "base": msg[1]["base"], "error": self.AGAIN + "price it again."}, msg[2])
                 elif kind == "log_path":
                     self.log_path = msg[1]
                     if not msg[1]:
@@ -20360,7 +20405,7 @@ class StatPicker(tk.Toplevel):
         self.app._league_to(name, tell)
 
     def _fetch_prices(self):
-        league = (self.app.vars["league"].get() or "").strip()
+        league, same = (self.app.vars["league"].get() or "").strip(), self.app._same_league()
         self.price_note.config(text="Fetching...")
 
         def work():
@@ -20371,7 +20416,7 @@ class StatPicker(tk.Toplevel):
                 c, d, e = prices.get("chaos orb"), prices.get("divine orb"), prices.get("exalted orb")
                 if not (c and d and e):
                     raise ValueError("Chaos, Divine or Exalted price missing from poe.ninja's answer.")
-                self.after(0, lambda: self._got_prices(lg, leagues, d / c, c / e, None, prices))
+                self.after(0, lambda: self._got_prices(lg, leagues, d / c, c / e, None, prices) if same() else self.price_note.config(text="") if self.winfo_exists() else None)
             except Exception as err:
                 self.after(0, lambda err=err: self._got_prices(league, [], 0, 0, err))
         threading.Thread(target=work, daemon=True).start()
