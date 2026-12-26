@@ -1,7 +1,7 @@
 # The app's screens in Korean
 
-A plan for the owner's OK (26 Dec 2026). Nothing of it is built. A Korean game itself works since 0.24.0 (items, runs, search texts, Kakao's log);
-only Fast mode with picked stats still needs English.
+A plan for the owner's OK (26 Dec 2026). Nothing of it is built. A Korean game itself works since 0.24.0 (items, runs, search texts, Kakao's log).
+Fast mode with picked stats and finished trades in the log still need English.
 
 ## What the player would see
 
@@ -15,7 +15,7 @@ only Fast mode with picked stats still needs English.
 ## How the texts are kept
 
 One file for each language: the English text on the left, the Korean one on the right. The English app stays as it is, letter by letter. Other languages
-only need a file of their own. Two tests watch over it: no number or name may get lost in a translation, and every text without a Korean one is listed.
+only need a file of their own. Two tests would watch over it: no number or name may get lost in a translation, and every text without a Korean one is listed.
 
 ## How much it is, and in which order
 
