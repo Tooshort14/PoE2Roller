@@ -2,10 +2,10 @@
 
 For the `player-helper` agent: look here first, then write the reply in the player's own language. The likeliest questions come first.
 
-- Every answer is true for **0.23.0**. Line numbers are that version's (`git show v0.23.0:poe2_roller.py`; another file is named). "Notes" is `claude/project-notes.md`.
-- **Next update** stands only where the fix is built and tested. Never give a date.
-- "Played through" means: tried in 0.23.0's own code with a stand-in for the game. Nothing here was tried on the player's PC.
-- At most 30 entries, no names. When a version comes out, check the entries marked **Still in 0.23.0** first.
+- Every answer is true for **0.24.0**; what was different before says "up to 0.23.0". Look first which version is out (`releases/latest`): until 0.24.0 is, "since 0.24.0" is "in the next update". Never give a date.
+- Line numbers are 0.23.0's (`git show v0.23.0:poe2_roller.py`; another file is named). "Notes" is `claude/project-notes.md`.
+- "Played through" means: tried in the app's own code with a stand-in for the game. Nothing here was tried on the player's PC.
+- At most 30 entries, no names. When a version comes out, check the entries marked **Up to 0.23.0** first.
 
 ## Runs that don't start or can't read
 
@@ -32,7 +32,7 @@ The app gets around these by itself: another program that took Ctrl+Alt+C (since
 - **The game is on a second screen left of the main one, or above it:** positions there are below 0, and the app takes that for "not set". In Windows: Settings > System > Display, click the
   game's screen, tick **Make this my main display**, then **Pick** again.
 
-*Played through, both. **Still in 0.23.0, fixed in the next update** (it names the position that's missing, and a game on a left or upper screen works). Lines 9050 to 9064, 6220 to 6276, 14774.
+*Played through, both. **Up to 0.23.0.** Since 0.24.0 it names the position that's missing, and a game on a left or upper screen works. Lines 9050 to 9064, 6220 to 6276, 14774.
 The Windows step wasn't tried on a PC.*
 
 ### 4. "It clicks next to the orb" (new resolution, other UI scale, another screen)
@@ -58,12 +58,11 @@ It was measured on one screen (3440 x 1440) and is worked out for the others, fo
 2. Is the live helper open? F6 goes there then. Close it.
 3. In the game, use Windowed Fullscreen. Over real full screen the popup can stay hidden.
 
-It closes with a click or after 9 seconds. A game in another language: it comes up to a second later. On a mod with two lines it shows only the first one: Item check in the app has
-both, and the next update shows all of it.
+It closes with a click or after 9 seconds. A game in another language: it comes up to a second later. On a mod with two lines it showed only the first one up to 0.23.0.
 *Lines 3066, 7746, 16706 to 16714; README_FIRST.txt 32.*
 
 ### 7. "The live helper doesn't react"
-- **Full:** put the mouse on your item and press F6, or copy it and click **Read my item**. Its line "Then press Ctrl+Alt+C on the item again" is only right for Safe. **Still in 0.23.0, fixed in the next update.**
+- **Full:** put the mouse on your item and press F6, or copy it and click **Read my item**. Up to 0.23.0 its line "Then press Ctrl+Alt+C on the item again" stood there, too: that is only right for Safe.
 - **Safe:** Ctrl+Alt+C on the item is enough, with the game in front. A key press that a macro program sends doesn't count.
 - It's behind the game: Settings > WINDOW > **Always on top**, then close the helper and open it again.
 - No voice (Safe): Settings > VOICE > **Test voice**.
@@ -103,8 +102,8 @@ Up to 0.18.0 this was a bug after every missed click. Fixed in 0.19.0: older ver
 2. Full: Settings > CRAFT LOG > **Open folder**. `craft_rolls.csv` has every orb with the mods after it. In Fast mode only the items it read are in there.
 3. **Report a problem** before closing the app.
 
-For now: a larger **Wait for a roll to show** (1500 to 3000). A roll that comes more than about 4 seconds after the click can be missed.
-**Still in 0.23.0, fixed in the next update:** on a whole tab or inventory (Waystone roller, lists) a very late answer of the game could land on the next cell, so a finished waystone could be rolled again.
+Since 0.24.0 the app looks at the item for 6 seconds before it uses another orb on one that didn't change. If the game takes longer than that: a larger **Wait for a roll to show** (1500 to 3000).
+**Up to 0.23.0** it was about 4 seconds, and on a whole tab or inventory (Waystone roller, lists) a very late answer of the game could land on the next cell, so a finished waystone could be rolled again. Please update.
 *Lines 13654, 15213 to 15225; poe2_craftlog.py; notes "Missed clicks" and "A late answer on the wrong cell".*
 
 ### 12. "It stopped with only one of my stats", "with the wrong tier"
@@ -117,7 +116,7 @@ For now: a larger **Wait for a roll to show** (1500 to 3000). A roll that comes 
 ### 13. "Fast mode is off for this run"
 The log says why, and the run goes on the normal way. What it needs:
 - The item in your **stash**: a normal tab, or the big slot in the middle of the Currency tab. Not the inventory.
-- Picked stats: the game in English. **My regex** works in every language.
+- Picked stats: the game in English. **My regex** works in every language, with the words of your own game.
 - Shift free in the game: another key for a skill or the dodge there (Options > Input). The slot is empty? Tick **My skill slot on Shift is empty** (it only shows when there is a slot on Shift).
 - Leave the stash's search box alone until the run is over.
 
@@ -149,9 +148,9 @@ The exe has no paid signature, so Windows doesn't know it.
 1. Take it only from github.com/Tooshort14/RollsOfExile/releases/latest.
 2. Check it: every file has its SHA-256 number next to it there. Before the first start: `Get-FileHash .\RollsOfExile.exe` in PowerShell shows yours. In the app: **Is it safe?** > **Check my copy**.
 3. It is the real one? In the blue window: **More info**, then **Run anyway**.
-4. An antivirus blocks the exe: take **RollsOfExile-0.23.0.zip** (or RollsOfExile-Safe-0.23.0.zip), unzip it, start `Start_RollsOfExile.bat`. It sets up Python by itself, and all the code is there to read.
+4. An antivirus blocks the exe: take the zip of the newest version, **RollsOfExile-0.24.0.zip** (or RollsOfExile-Safe-0.24.0.zip), unzip it, start `Start_RollsOfExile.bat`. It sets up Python by itself, and all the code is there to read.
 
-**Never** advise pausing or switching off protection. In 0.23.0 README_FIRST.txt and the starter's own error message still do (not in the next update): don't repeat it. Virus scan: look at the release
+**Never** advise pausing or switching off protection. Up to 0.23.0 README_FIRST.txt and the starter's own error message did: don't repeat it. Virus scan: look at the release
 page before you mention it.
 *README.md 30 to 33; .github/workflows/build-exe.yml (nothing is signed); poe2_trust.py 126.*
 
@@ -160,7 +159,8 @@ page before you mention it.
 2. "Stop the current run first": do that, then **Update** again.
 3. "Permission denied": the exe is in a folder it can't write to, like Program Files. Move it to the desktop or Documents.
 4. It closed and doesn't come back within a minute: is `RollsOfExile.update.exe` beside it? That's the new one: delete the old exe, give this one its name.
-5. By hand always works: download the new file and put it in place of the old one. The exe's settings are in another folder and stay. The zip: unzip it over the old folder.
+5. A sign like ( ) & % or a letter like ü or 한 in the folder's path: up to 0.23.0 the app closed for the update and never came back. Download the new version by hand once. Since 0.24.0 it comes back from every folder.
+6. By hand always works: download the new file and put it in place of the old one. The exe's settings are in another folder and stay. The zip: unzip it over the old folder.
 
 *Lines 13366 to 13416, 13440 to 13494; poe2_update.py 230. Step 4 comes from reading the code.*
 
@@ -176,12 +176,10 @@ Every cost is an estimate: the game hides the real chances, the app goes by Craf
 
 ### 20. "Prices are old" or "from the wrong league"
 - Today's prices: **Load prices** on the Craft planner, or Prices > RATES > **Refresh prices**. That card also names the league.
-- By itself the app takes the league that poe.ninja lists first. **Another one (Hardcore, Standard), Full:** Chaos spam > **Choose stats...** > on the right under PRICES press **Get live prices**, pick yours from the list
-  beside **League**, press **Get live prices** again.
-- **Safe has no place to choose it. Still in 0.23.0, fixed in the next update** (both editions: Prices > RATES > **League**). Until then say so honestly: costs, prices and price checks are for the other league. Only for someone at home with files: close the app, open `poe2_roller_config.json`
-  (entry 28) in Notepad, set `"league": "Hardcore"` (spelled as on poe.ninja) and `"league_manual": true`.
+- By itself the app takes the league that poe.ninja lists first.
+- **Since 0.24.0, both editions: Prices > RATES > League.** The prices of the league you pick are fetched first, then everything goes by it. Up to 0.23.0 Safe had no place to choose it: please update.
 
-*Lines 19073 to 19083, 5564; poe2_affixes.py 1237. The file way was played through.*
+*Notes "The number check before 0.24.0"; poe2_affixes.py `pick_league`.*
 
 ### 21. "No price", "unknown"
 Unknown never means free. Currency, omens, essences and runes come from poe.ninja: only what is traded there has a price. Uniques and rares come from the trade site: "Not listed" means nobody sells one
@@ -195,10 +193,11 @@ Up to 0.22.0 the app didn't know that limit and could lock you out for ten minut
 
 ### 23. "Sales shows no buyers", "The Map tracker counts nothing"
 1. Sales > SETTINGS: is **Follow the game's log** ticked? Is there a green path beside **Log file**?
-2. "Client.txt not found": **Browse...**, then the game's folder > logs > Client.txt. The app only finds it on drive C. Steam on another drive: `SteamLibrary\steamapps\common\Path of Exile 2\logs`.
-3. Kakao: choose "Text" as the file type and pick `KakaoClient.txt`.
+2. "Client.txt not found": **Browse...**, then the game's folder > logs > Client.txt. Steam on another drive: `SteamLibrary\steamapps\common\Path of Exile 2\logs`. Since 0.24.0 the app looks on every drive and finds Kakao's
+   `KakaoClient.txt` by itself.
 
-It starts with the moment the app is open, and Sales only shows whispers. What Ange sells is on **My shop**. The Map tracker's own page doesn't say that the log is missing. **Still in 0.23.0.**
+It starts with the moment the app is open, and Sales only shows whispers. What Ange sells is on **My shop**. Since 0.24.0 the Map tracker's own page says when the log is missing and has a button for it. Times and maps per hour
+count the maps that are over: "-" until the first one is.
 *Lines 6364 to 6410, 7241; poe2_clientlog.py 20.*
 
 ### 24. "My shop finds nothing"
@@ -209,15 +208,16 @@ Kakao accounts: not sure, they may be on a trade site of their own.
 ## Other languages
 
 ### 25. "Does it work in my language?"
-Items: yes, all ten languages of the game, nothing to set (since 0.21.0). The app's own texts are English. Real items were only tried in Korean.
-- **Needs English:** search texts for stats (Search regex page, "Copy search text"), Fast mode with picked stats, buyers on Sales, deaths on the Map tracker. The map times work.
-- "The app doesn't know this line": a run for picked stats stops there, so that it can't roll over your stat. **My regex** with the words of your own game works in every language.
-- Safe: the log says "Nothing copied" after every F6, though the item shows. Don't mind it. **Still in 0.23.0.**
+Items: yes, all ten languages of the game, nothing to set: the app sees it from the item you copy. The app's own texts are English. Real items were only tried in Korean.
+- Since 0.24.0 the search texts for the stash, the search boxes for stats and bases, and **Paste stats** take your game's language, too, once you copied an item. Buyers on Sales are read; deaths on the Map tracker are "?".
+- **Needs English:** Fast mode with picked stats. With **My regex** and the words of your own game it works in every language.
+- "The app doesn't know this line": a run for picked stats stops there, so that it can't roll over your stat. **My regex** works then. Send the item's text (Ctrl+Alt+C): with it the line can be added.
+- Up to 0.23.0 search texts were English only, some mods weren't read, and Safe said "Nothing copied" after every F6: please update.
 
-*Lines 12852 to 12883, 7597; poe2_clientlog.py 28 to 35. The last point was played through with five real Korean items.*
+*Notes "A game that isn't in English"; poe2_lang.py, poe2_search.py. Played through with real Korean items.*
 
 ### 26. The Waystone roller stops at once with "doesn't know this line"
-**Still in 0.23.0, fixed in the next update.** The way out:
+**Up to 0.23.0.** Since 0.24.0 waystones and tablets are known by their mods in every language. The way out in an older version:
 1. GOAL > **My regex**. Type the words you want as they stand on the waystone, for example `감전 지대`. `"!..."` keeps a mod out.
 2. **Start**. It says CHECK THE REGEX, nothing is used yet.
 3. **Start** again. Now it rolls.
@@ -251,6 +251,5 @@ only the zip with `Start_RollsOfExile.command`, untested. **On hold: promise not
 2. Write what you did and what happened, paste the report under it. No GitHub account: paste it on Discord, or send `problem_report.txt` from the folder in entry 28.
 3. An item helps most as text: Ctrl+Alt+C in the game, then paste.
 
-Passwords and webhooks aren't in it. **In 0.23.0 your Windows folder's name, the account name from My shop and your last item are:** look it over before you post it in public. (The next update leaves the
-two names out.)
+Passwords and webhooks aren't in it. Your last item is: look it over before you post it in public. (Up to 0.23.0 your Windows folder's name and the account name from My shop were in it, too.)
 *Lines 13821 to 13829, 16515 to 16547; poe2_tools.py 556.*
