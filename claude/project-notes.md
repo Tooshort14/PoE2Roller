@@ -1088,14 +1088,15 @@ Tests play each of them with the stand-in games. Not tried in the real game.
   `_out_of_reach`). Enough left: it goes on, and the log names the ones that can't come. A level or base the app can't read counts as "could come". Transmute & Augment looks at every base by itself, a route
   counts what its essences bring (`_route_refused`), and tablets know which kind gets which mod (`_map_cant_come`; 62 of the 86 mods roll on one kind only).
   A wanted stat that is on the item, though no orb can bring it back (`_fleeting`): the run goes on as long as it's there, without Fast mode.
-- **A server that is slow for a moment.** An answer more than 4.5 s late (3.7 with the orb in hand) was taken for a missed click, and the next orb landed on the new roll. Now the item is looked at
-  for about 6.5 s (5.7) before the next orb; a click that really was missed costs 2 s more. Fast mode went off for the rest of the run after four late answers or four same rolls in a row of 400 orbs; now
-  only when four of them come with fewer than five good orbs in between (`_fast_true`). Nothing new on the screen: the stack is read first (`_fast_late`), its number changes together with the item (seen in
-  PoE1 3.30.0f, not checked in PoE2). When light and text don't agree the item is read once more: the server can have answered right after the first time.
+- **A server that is slow for a moment.** An answer more than 3.6 to 4.5 s late was taken for a missed click, and the next orb landed on the new roll. Now the item is looked at until 6 s after the click
+  (`_still_coming`, `LATE`), by the clock: counted in looks it was shorter with Ctrl+C, and a hit was lost on a PC where another program has Ctrl+Alt+C. The same when the stack has one orb less: whether its number
+  changes together with the item (PoE1 3.30.0f) or at the click isn't known for PoE2. If the real game shows it's together, that wait can go. A click that really was missed costs 2 s more than before.
+  Fast mode went off for the rest of the run after four late answers or four same rolls; now only when four of them come with fewer than five good orbs in between (`_fast_true`). When light and text don't
+  agree the item is read once more: the server can have answered right after the first time.
 - **Fast mode rolled over hits** (tests/smoke_fast.py; the pictures of the real cell and the real text still fit). (1) In a full tab the first search was a mod's name: the items beside it have it, too, and
   several lit cells were taken for one. Now the item's own name, and the smallest closed line around it (`frame_around`, from the PoE1 app; one side may be missing: PoE1 draws none on the left in a tab's
   first column, not looked up in PoE2). (2) A few changed points counted as a new roll: a name in Discord's voice overlay lit up, and the next orb landed on the real roll (18 of 60 hits at 6 orbs a second).
-  `next_roll` asks for the box to vanish for a moment, or for a clearly other text; a little change alone sends the run to the stack (`_fast_late`). A PoE2 Chaos Orb can change just a number (11.3 to 23.3 life
+  `next_roll` asks for the box to vanish for a moment, or for a clearly other text; after a little change alone the run reads the item and the stack (`_fast_late`). A PoE2 Chaos Orb can change just a number (11.3 to 23.3 life
   a second: 1% of the text, tests/fast_text.z), so the size alone can't tell. (3) What Alt shows can stay in the box after a copy: `steady` waits until it is as it was before. (4) The app's own window over the
   box, which counts the orbs, is left out (`own_windows`). (5) After a pause the searches are typed again: the player may have used the box.
 - **The stash search box** is empty again after a run with Fast mode (`_search_back`), and as soon as Fast mode goes off. After Stop, in the corner or with the stash closed nothing is typed: the text says "Ctrl+F".

@@ -157,6 +157,7 @@ m.KY.copy_taken, m.KY.settings_file = lambda: False, lambda: ""          # not w
 m.VO.game_in_front = lambda: True                                       # nor another window in front of the game that isn't there
 a = m.App()
 a._sleep = nap
+a._clock = lambda: GAME.ms
 real_nap, real_thread = m.time.sleep, m.threading.Thread
 m.time.sleep, m.threading.Thread = lambda s: GAME.tick(s * 1000), Now
 phys = AX.Target(a.affixes.family("Bows", "Prefix", "LocalPhysicalDamagePercent"), ("T1",))
@@ -218,7 +219,7 @@ check((end, st["chaos"], len(GAME.used), log[0][:4]) == ("DONE", 5, 5, "DONE"), 
 PAGES = ((a._launch, lambda: Bow(3), 3, {"keep_orb": False}), (a._launch, lambda: Bow(3), 3, {"keep_orb": True}),
          (a._ta_launch, lambda: Bow(white=True), 2, {"keep_orb": False}), (a._wr_launch, Stone, 3, {}))
 for start, thing, hit, sets in PAGES:
-    for wait in (1500, 2900, 3100, 3300, 3500, 4600, 5500) + (() if sets.get("keep_orb") else (3700, 3900, 4100, 6200)):          # 4.5 s at most until 0.23.0
+    for wait in (1500, 2900, 3100, 3300, 3500, 4600, 5900) + (() if sets.get("keep_orb") else (3700, 3900, 4100)):          # 4.5 s at most until 0.23.0
         for nth in range(1, hit + 1):
             end, text, log, st = run(start, Game(thing(), lag={nth: wait}), **sets)
             used = st if start == a._launch else st["trans"] + st["augs"] if start == a._ta_launch else st["chaos"]

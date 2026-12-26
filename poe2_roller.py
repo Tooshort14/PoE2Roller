@@ -15920,16 +15920,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self._in_hand, tell = False, True
         return result[:2] + (result[2] + " If an orb hangs on your mouse now, right-click its stack to put it back.",) if tell else result
 
-    def _stack_says(self, cfg):
-        """(orbs on the stack now, did the last click use one?) The number changes together with the item."""
-        left, n = self._orb_left.get(self._orb_at, 0), orb_stack(self._copy_at(*self._orb_at, cfg))[0]
-        return n, n <= left and bool(n or not left)
-
     def _same_roll(self, cfg):
         """The item is as it was. True: the orb was used and brought the same roll again (its stack has one less). False: the game missed
         the click, and the orb is off the mouse now."""
-        self._orb_left[self._orb_at], used = self._stack_says(cfg)
-        if used:
+        left = self._orb_left.get(self._orb_at, 0)
+        n = orb_stack(self._copy_at(*self._orb_at, cfg))[0]
+        self._orb_left[self._orb_at] = n
+        if n <= left and (n or not left):
             self._in_hand = False
             return True
         self._drop_orb(missed=True)
@@ -15983,8 +15980,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         text, changed = self._read_result_raw(x, y, before, cfg, limit)
         if text and not changed and not cfg.get("dry_run"):
             changed = self._same_roll(cfg)
-            # A missed click, or a server that is slow: then the next orb would land on the new roll, even on a hit. So seven more looks, about six seconds in all
-            text, late = self._read_result_raw(x, y, before, cfg, 200 if changed else 7 * (60 + cfg["copy_ms"]))
+            text, late = self._still_coming(x, y, before, cfg)
             if text and late:
                 changed, self._orb_left = True, {}
                 cfg["verify_ms"] = min(WAITS["verify_ms"][1], 2 * cfg.get("verify_ms", 1500))      # the next answer may be later still
@@ -15999,6 +15995,20 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if ctx and text and not cfg.get("dry_run"):
             self.clog.roll(ctx[0], ctx[1], before or "", text, changed)
         return text, changed
+
+    LATE = 6000                                           # ms after a click: until then a new roll can still come
+
+    def _still_coming(self, x, y, before, cfg):
+        """Nothing new on the item after an orb: a missed click, the same roll again, or a server that is slow. Then the next orb would land on the new roll, even on a hit. So the
+        item is looked at until LATE after the click, by the clock: a look takes as long as the player's waits and the copy keys do. Also when the stack has one orb less: nobody has
+        seen yet whether its number changes together with the item in PoE2 (in PoE1 it does)."""
+        for _ in range(60):
+            began = self._clock()
+            text, late = self._read_result_raw(x, y, before, cfg, 0)
+            if not text or late or began - self.__dict__.get("_clicked", 0) > self.LATE:
+                break
+            self._sleep(60)
+        return text, late
 
     def _read_result_raw(self, x, y, before, cfg, limit=None):
         """Read the item after an orb. Waits until the copied text differs from `before` and two copies in a row
@@ -16075,6 +16085,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._sleep(cfg.get("aim_ms", 30))
         if not cfg["dry_run"]:
             pyautogui.click(button="left")
+            self._clicked = self._clock()
             self._in_hand = "maybe"                   # until the item shows a new roll: the game can miss the click
         self._sleep(cfg["action_ms"])
 
@@ -16518,7 +16529,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if self.__dict__.get("_orb_held"):
                 self._hold_orb()                      # again: had the player tapped Shift, this click would pick the item up
             pyautogui.click(button="left")
-            self._orb_time = time.perf_counter()
+            self._orb_time, self._clicked = time.perf_counter(), self._clock()
             self._in_hand = "maybe"                   # until the item shows a new roll: the game can miss the click
 
     def _without_shift(self, cfg):
@@ -16831,7 +16842,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 self._orb_at, self._item_at = at, (x, y, cfg.get("aim_ms", 30), cfg["action_ms"], cfg.get("action_max", 0))
                 self._hold_orb()                      # again: had the player tapped Shift, this click would pick the item up
                 pyautogui.click(button="left")
-                self._orb_time = time.perf_counter()
+                self._orb_time, self._clicked = time.perf_counter(), self._clock()
                 self._in_hand = "maybe"
                 got = fast.next_roll(text, time.perf_counter, cfg.get("verify_ms", 1500) / 1000, alive)
                 if not got:
@@ -16845,18 +16856,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return n, "late" if self._in_hand == "maybe" else ""
 
     def _fast_late(self, cfg):
-        """Fast mode clicked, and no new roll showed on the screen for sure. (the item's text, was the orb used?, "same" or "late"). One orb less on the stack: the answer is
-        there, so the same roll came again, or nearly. Else it is still on its way, or the game missed the click: from here on as without Fast mode."""
-        x, y = cfg["item_x"], cfg["item_y"]
+        """Fast mode clicked, and no new roll showed on the screen for sure. From here on as without Fast mode: (the item's text, was the orb used?, "same" when the stack says so and the
+        item is as it was, else "late")."""
         prev = self._copy_item(cfg)
-        n, used = self._stack_says(cfg) if prev else (0, False)
-        if used:
-            self._orb_left[self._orb_at], self._in_hand = n, False
-            text, changed = self._read_result_raw(x, y, prev, cfg, 200)[0], True         # a moment more, should the item ever change after the number
-        else:
-            text, changed = self._read_result(x, y, prev, cfg, 200)                      # the usual wait for a roll is over already
+        text, changed = self._read_result(cfg["item_x"], cfg["item_y"], prev, cfg, 200)
         self.clog.unread(bool(text) and changed)
-        return text, changed, "same" if used else "late"
+        return text, changed, "same" if changed and text == prev else "late"
 
     def _fast_off(self, why, how_long="the rest of this run", then="", clear=True):
         """No Fast mode from here on. clear: its search goes out of the box at once, not only at the end of the run: his whole stash is grey meanwhile."""
