@@ -332,6 +332,15 @@ class _Looks:
         self.again = set()                                # spots that may only have looked empty
 
 
+class _Elsewhere(Exception):
+    """Another program came to the front in the middle of a run (App._in_game)."""
+    TEXT = ("Another window came to the front, so the run stopped before the next click or key: that window would have got it. Click into the game (an empty inventory cell is safe) "
+            "and start again: the app reads the item first.")
+
+    def __str__(self):
+        return self.TEXT
+
+
 class NotRead(Exception):
     """A run has to stop: it can't tell what is on the item. The text is for the player."""
 
@@ -3039,7 +3048,7 @@ class App(tk.Tk):
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: scan aborted.")
             else:
-                result = ("ERROR", RED, went_wrong(e))
+                result = self._run_error(e)
         finally:
             q.put(("sc_done",) + result)
 
@@ -7113,9 +7122,20 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             return False
 
-    def _other_window(self):
-        """Is another window than the game's in front? False also when that can't be told: not on Windows, or no window has the game's name."""
-        return IS_WIN and not VO.game_in_front() and VO.game_there()
+    def _other_window(self, own=False):
+        """Is another program in front, not the game? False also when that can't be told: not on Windows, or no window has the game's name. own: this app's window counts, too. Not in a
+        run: the player presses Pause or Stop there."""
+        return IS_WIN and not VO.game_in_front() and (own or not VO.own_in_front()) and VO.game_there()
+
+    def _in_game(self, cfg=None):
+        """Right before every click, key and copy of a run. With another program in front (Alt+Tab, a window that pops up) it would get them: the run ends here and says why. Before the first
+        item was read it waits a moment: the game may still be on its way to the front."""
+        looks, n = (cfg or {}).get("looks"), 0
+        while self._other_window():
+            if n >= 40 or not looks or looks.read:
+                raise _Elsewhere()
+            n += 1
+            self._sleep(50)
 
     GIVE_BACK = 5                                         # seconds
 
@@ -7200,7 +7220,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if not from_game and not self._game_focus():
                     self.q.put(("log", "Couldn't find the game window to send the chat command.", RED))
                     return
-                if from_game and self._other_window():     # the key works everywhere, but this is for the game: another program would get it all
+                if from_game and self._other_window(own=True):     # the key works everywhere, but this is for the game: another program would get it all
                     self.q.put(("log", "Your key types in the game, and another window is in front: nothing was typed.", MUTED))
                 elif lines is None:                    # stash search: Ctrl+F, replace, paste
                     lent = self._lend(text)
@@ -9932,7 +9952,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
-                result = ("ERROR", RED, went_wrong(e))
+                result = self._run_error(e)
         finally:
             result = self._hand_free(result)
             self._waits_note(cfg)
@@ -10382,6 +10402,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         pyautogui.moveTo(x, y)
         self._sleep(max(40, cfg.get("aim_ms", 30)))
         if not cfg["dry_run"]:
+            self._in_game()
             release_modifiers()
             ctrl_click(cfg.get("hold_ms", 50) / 1000)
 
@@ -10389,6 +10410,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         """(label, color, detail) for an exception that ended a run."""
         if pyautogui and isinstance(e, pyautogui.FailSafeException):
             return "ABORTED", RED, "Mouse moved into a screen corner: run aborted."
+        if isinstance(e, _Elsewhere):
+            return "STOPPED", ACCENT, str(e)
         return "ERROR", RED, went_wrong(e)
 
     def _bn_run(self, cfg, swaps):
@@ -15432,7 +15455,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
-                result = ("ERROR", RED, went_wrong(e))
+                result = self._run_error(e)
         finally:
             result = self._hand_free(result)
             self._waits_note(cfg)
@@ -15865,6 +15888,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         while time.time() < end:
             if self.stop_event.is_set():
                 raise _Stopped()
+            if self.__dict__.get("_orb_held"):
+                self._in_game()                       # Shift is down: another program must not get that either
             time.sleep(0.01)
 
     def _pace(self, cfg, early=0):
@@ -15903,6 +15928,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             for _ in range(2):                        # the game can miss one of these, too
                 pyautogui.moveTo(x, y)
                 nap(aim)
+                if self._other_window():
+                    return                            # the orb may still be there: _hand_free says so
                 release_modifiers()
                 pyautogui.click(button="right")
                 nap(max(wait, most) if missed else wait)
@@ -15911,10 +15938,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _hand_free(self, result):
         """At the end of every run: nothing stays on the mouse, where the player's next click would use it. result: (label, color,
         detail). When the run ended between the two clicks, or no click is possible any more, the detail says what to do."""
-        hand = self.__dict__.get("_in_hand", False)
-        tell = hand is True
+        hand, away = self.__dict__.get("_in_hand", False), self._other_window()
+        if away and self.__dict__.get("_orb_held"):
+            hand = True                               # the game may not see Shift go up
+        tell = hand is True or away and bool(hand)
         try:
-            if hand and not self.__dict__.get("_orb_held") and not game_at(*self._item_at[:2]):
+            if away:
+                self._in_hand = False                 # no click while another program is in front
+            elif hand and not self.__dict__.get("_orb_held") and not game_at(*self._item_at[:2]):
                 self._in_hand, tell = False, True     # another window lies over the item
             self._drop_orb()
         except Exception:                             # the mouse is in a screen corner (the emergency stop): it stays there
@@ -16080,6 +16111,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         pyautogui.moveTo(ox, oy)
         self._sleep(cfg.get("aim_ms", 30))
         if not cfg["dry_run"]:
+            self._in_game()
             release_modifiers()
             self._item_at = ix, iy, cfg.get("aim_ms", 30), cfg["action_ms"], cfg.get("action_max", 0)
             self._in_hand = True
@@ -16088,6 +16120,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         pyautogui.moveTo(ix, iy)
         self._sleep(cfg.get("aim_ms", 30))
         if not cfg["dry_run"]:
+            self._in_game()
             pyautogui.click(button="left")
             self._clicked = self._clock()
             self._in_hand = "maybe"                   # until the item shows a new roll: the game can miss the click
@@ -16158,6 +16191,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             return ""                                     # can't clear the clipboard: never risk reading an old item
         changes = clip_changes()
+        self._in_game(cfg)
         send_copy(cfg.get("hold_ms", 50) / 1000, plain)
         k.asked = self._clock()
         while waited < cfg["copy_ms"] + more:
@@ -16515,12 +16549,14 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             pyautogui.moveTo(cfg["orb_x"], cfg["orb_y"])
             self._sleep(cfg.get("aim_ms", 30))
             if not cfg["dry_run"]:
+                self._in_game()
                 release_modifiers()
                 self._item_at = cfg["item_x"], cfg["item_y"], cfg.get("aim_ms", 30), cfg["action_ms"], cfg.get("action_max", 0)
                 self._in_hand = True
                 pyautogui.click(button="right")
             self._sleep(cfg["action_ms"])
             if cfg.get("keep_orb") and not cfg["dry_run"]:
+                self._in_game()
                 self._hold_orb()
                 if not cfg.get("shift_works"):        # once in a run: can the item still be read?
                     if not self._copy_item(cfg):
@@ -16530,6 +16566,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._sleep(cfg.get("aim_ms", 30))
         self._pace(cfg)
         if not cfg["dry_run"]:
+            self._in_game()
             if self.__dict__.get("_orb_held"):
                 self._hold_orb()                      # again: had the player tapped Shift, this click would pick the item up
             pyautogui.click(button="left")
@@ -16703,7 +16740,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
-                result = ("ERROR", RED, went_wrong(e))
+                result = self._run_error(e)
         finally:
             result = self._search_back(cfg, self._hand_free(result))
             self._waits_note(cfg)
@@ -16716,15 +16753,18 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             raise RuntimeError("The Safe edition never clicks or presses keys.")
         self._searched = text or self.__dict__.get("_searched", "")          # the run's own words in the box: they go again, see _search_back
         pyperclip.copy(text)
+        self._in_game()
         release_modifiers()
         pyautogui.hotkey("ctrl", "f")
         self._sleep(80)
+        self._in_game()
         pyautogui.hotkey("ctrl", "a")
         if text:
             pyautogui.hotkey("ctrl", "v")
         else:
             pyautogui.press("delete")
         self._sleep(40)
+        self._in_game()
         pyautogui.press("enter")
         self._searched = text
         self._sleep(350)                              # the light follows in a frame or two; the paste can take a moment
@@ -16816,6 +16856,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         def alive():
             if self.stop_event.is_set():
                 raise _Stopped()
+            self._in_game()
         if not self.__dict__.get("_orb_held") or self._orb_left.get(at, 0) <= 0:
             return 0, ""                              # the first orb of a stack goes the normal way: it is picked up and held then
         try:
@@ -16842,6 +16883,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if self._orb_left.get(at, 0) <= 0:
                     return n, "stack"
                 self._pace(cfg)                       # the last few milliseconds
+                self._in_game()
                 self._orb_left[at] -= 1
                 self._orb_at, self._item_at = at, (x, y, cfg.get("aim_ms", 30), cfg["action_ms"], cfg.get("action_max", 0))
                 self._hold_orb()                      # again: had the player tapped Shift, this click would pick the item up
@@ -16971,6 +17013,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         pyautogui.moveTo(x, y)
         self._sleep(cfg.get("aim_ms", 30))
         if not cfg["dry_run"]:
+            self._in_game()
             release_modifiers()
             pyautogui.click(button=button)
         self._sleep(cfg["action_ms"])
@@ -17006,6 +17049,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if n == 3:
                 self._omens[name] = not on
                 return False
+            self._in_game()
             release_modifiers()
             self._omens[name] = not (self._omens.get(name, False) if now is None else now)        # known also when Stop comes right now
             self._omen_pic = name, before
@@ -17077,7 +17121,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             try:
                 x, y = cfg["pos"][name]
                 now = believed
-                if game_at(x, y):
+                if game_at(x, y) and not self._other_window():
                     pyautogui.moveTo(x, y)
                     time.sleep(0.15)                  # the border of a click just before takes 0.1 s
                     seen, part = self._omen_look(x, y)
@@ -17285,7 +17329,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if pyautogui and isinstance(e, pyautogui.FailSafeException):
                 result = ("ABORTED", RED, "Mouse moved into a screen corner: run aborted.")
             else:
-                result = ("ERROR", RED, went_wrong(e))
+                result = self._run_error(e)
         finally:
             result = self._omens_off(self._hand_free(result), cfg)
             q.put(("pl_stats", {"total": cnt["total"], "used": dict(used), "hits": cnt["hits"], "had": cnt["had"],

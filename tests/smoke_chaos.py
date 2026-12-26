@@ -50,6 +50,7 @@ class Game:
         clip["t"]=BASE+'{ Suffix Modifier "of Renown" (Tier: 2) — Speed }\n15(14-16)% increased Attack Speed (fractured)\n'+ROLLS[s.i]
 GAME=Game()
 import poe2_roller as m
+m.VO.game_in_front = lambda: True                    # not another window on this PC
 import tempfile; m.DATA_DIR = tempfile.mkdtemp(); m.CONFIG_FILE = os.path.join(m.DATA_DIR, "config.json")   # its own settings: tests run side by side
 a=m.App()
 a.clog.enabled = False   # tests never write a craft log

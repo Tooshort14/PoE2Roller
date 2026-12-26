@@ -428,6 +428,14 @@ def down(k):
     g.copied(k)
 g.down = down; run(g); check(g.search and "Ctrl+F" in run.text, ("the stash was closed", g.search, run.text))
 run(Screen(hits=(6,), inventory=True)); check("Ctrl+F" not in run.text, "it never stayed there")
+# Alt+Tab in the middle of a run: no click and no key for the other program, no search typed into it, and Shift goes up
+front_ = m.VO.game_in_front, m.VO.game_there; m.VO.game_in_front, m.VO.game_there = lambda: GAME.front, lambda: True
+for n in range(60):
+    g = Screen(hits=()); t0, got = Clock.now + .3 + n * .11, []
+    g.tick = lambda g=g, t0=t0, real=g.tick: (real(), setattr(g, "front", Clock.now < t0))
+    for what in ("click", "down", "hot", "press"): setattr(g, what, lambda *k, what=what, real=getattr(g, what), g=g, got=got: got.append((what, k)) or g.keys.update(k if what == "down" else ()) if not g.front else real(*k))
+    end = run(g, max_chaos=99); check(end[0] == "STOPPED" and "nother window" in run.text and not got, ("another window", n, end, run.text, got))
+m.VO.game_in_front, m.VO.game_there = front_
 # limits, stacks, stop, pause
 check(run(Screen(hits=()), max_chaos=17) == ("STOPPED", 17, 17), "the orb limit holds")
 check(run(Screen(hits=(), stack=8)) == ("OUT OF ORBS", 8, 8), (run.text, run.log))
