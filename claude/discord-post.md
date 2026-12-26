@@ -2,7 +2,7 @@
 
 **This is the template for every announcement** (the owner, 23 Dec 2026, after seeing it posted: "It's beautiful. This definitely needs to be the template going forward"). Keep its layout.
 
-The owner's fixed text for every announcement (23 Dec 2026; the line for Linux and Mac testers at the very top is his wish, too). Only the part between "Full" and "Download" changes: the patch notes.
+The owner's fixed text for every announcement (23 Dec 2026; the line for Linux and Mac testers at the very top is his wish, too). "Both completely free" is his wish from 26 Dec 2026: "Full" alone sounds like a paid version. Only the part between "Full" and "Download" changes: the patch notes.
 
 ```
 :penguin: :apple: **On Linux or Mac? Please DM me!** I'm looking for testers for a Linux and Mac version.
@@ -12,9 +12,9 @@ The owner's fixed text for every announcement (23 Dec 2026; the line for Linux a
 
 :speech_balloon: **Suggestions, questions or issues?** Post them below. Not comfortable posting here? PLEASE feel free to DM me!
 
-### Two editions
+### Two editions, both completely free
 - **Safe:** zero automation. It never clicks, presses keys or moves your mouse. It's the lowest-risk way to use it, but GGG never approves third-party tools, so no tool can promise you won't be banned.
-- **Full:** includes automation. Using that part always carries a ban risk.
+- **Full:** the same app plus automation. It costs nothing either. Using the automation always carries a ban risk.
 
 [PATCH NOTES]
 
