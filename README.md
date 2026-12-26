@@ -36,6 +36,8 @@ Each edition updates itself to the same edition.
 
 New here? Click **Setup wizard** on the Chaos spam tab: it walks you through every screen position.
 The app tells you when a new version is out and updates itself with one click. Your settings are kept.
+If it closes after an update and doesn't come back, start it yourself. Is it still the old version? Then download the new one here once: up to
+0.23.0 that happened in folders with signs like ( ) & % or letters like ü in their name.
 For a while each release also has the same files under the old PoE2Roller names, so older copies can update
 themselves; they are identical (same SHA-256). New downloads: take the RollsOfExile files.
 

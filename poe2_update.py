@@ -195,6 +195,17 @@ def apply_zip(zip_path, app_dir, old_version):
     return len(files), backup
 
 
+def _start_bat(bat, flags, env=None):
+    """Windows: starts a batch file of ours, whatever its folder is called. "cmd /c" drops the quotes around a path with ( ) & or ^ in it, so up to 0.23.0 the
+    app closed after an update and never came back from such a folder. Now cmd starts in the folder and is told only the file's own name. It can't start in a
+    network folder: there it gets the whole path, in the two pairs of quotes that /s asks for."""
+    folder, name = os.path.split(bat)
+    cmd = os.path.join(os.environ.get("SystemRoot") or "C:\\Windows", "System32", "cmd.exe")          # never one that lies in the download folder
+    here = not folder.startswith("\\\\")
+    subprocess.Popen(f'"{cmd}" /d /c .\\{name}' if here else f'"{cmd}" /d /s /c ""{bat}""', cwd=folder if here else None, env=env,
+                     creationflags=flags, close_fds=True)
+
+
 def restart_script(script):
     """Start the program again (run after this one has saved and is closing). The launcher is used when it is
     there, so a library a new version needs gets installed; otherwise the same Python runs the script."""
@@ -202,8 +213,7 @@ def restart_script(script):
     launcher = next((os.path.join(here, n + ".bat") for n in LAUNCHERS if os.path.exists(os.path.join(here, n + ".bat"))),
                     None)
     if os.name == "nt" and launcher:
-        subprocess.Popen(["cmd", "/c", launcher], cwd=os.path.dirname(script),
-                         creationflags=0x08000000 | 0x00000008, close_fds=True)   # no window, detached
+        _start_bat(launcher, 0x08000000 | 0x00000008)
         return
     mac = next((os.path.join(here, n + ".command") for n in LAUNCHERS
                 if os.path.exists(os.path.join(here, n + ".command"))), None)
@@ -227,25 +237,33 @@ def restart_script(script):
     subprocess.Popen([exe, script], cwd=os.path.dirname(script), creationflags=flags, close_fds=True)
 
 
-def swap_exe(new_exe, old_exe):
-    """Exe version: a helper waits for this program to exit, replaces the exe and starts it again."""
-    bat = os.path.join(os.path.dirname(new_exe), "RollsOfExile_update.bat")
-    with open(bat, "w", encoding="utf-8") as f:
-        f.write(f'''@echo off
+# The files' names come from the helper's surroundings, as !name!: a batch file can't hold every letter, and in !name! no sign means anything
+SWAP = """@echo off
+setlocal EnableExtensions EnableDelayedExpansion
 set /a n=0
 :retry
-ping 127.0.0.1 -n 2 >nul
-move /Y "{new_exe}" "{old_exe}" >nul 2>&1
+"%SystemRoot%\\System32\\ping.exe" -n 2 127.0.0.1 >nul
+move /Y "!ROE_NEW!" "!ROE_OLD!" >nul 2>&1
 if errorlevel 1 (
   set /a n+=1
-  if %n% lss 30 goto retry
-  exit /b 1
+  if !n! lss 30 goto retry
 )
-start "" "{old_exe}"
-del "%~f0"
-''')
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI"))}
-    subprocess.Popen(["cmd", "/c", bat], env=env, creationflags=0x08000000 | 0x00000008, close_fds=True)
+start "" "!ROE_OLD!"
+del "!ROE_BAT!"
+"""
+
+
+def swap_exe(new_exe, old_exe):
+    """Exe version: a helper waits for this program to exit, replaces the exe and starts it again: the new one, or after half a minute without luck
+    the old one. (Taken over from the PoE1 app.)"""
+    folder = os.path.dirname(new_exe)
+    bat = os.path.join(folder, "RollsOfExile_update.bat")
+    with open(bat, "w", encoding="ascii", newline="\r\n") as f:
+        f.write(SWAP)
+    env = fresh_env()
+    for name, path in (("ROE_NEW", new_exe), ("ROE_OLD", old_exe), ("ROE_BAT", bat)):
+        env[name] = path if folder.startswith("\\\\") else ".\\" + os.path.basename(path)       # the helper starts in this folder, see _start_bat
+    _start_bat(bat, 0x08000000, env)              # CREATE_NO_WINDOW alone: with DETACHED_PROCESS it doesn't count, and ping opened a black window
 
 
 def fresh_env():

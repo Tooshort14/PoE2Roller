@@ -13797,7 +13797,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     lbl.config(text=f"Version {info['version']} is out. Its file for {DK.words()['os']} isn't there yet.")
                 return
             self.upd_bar_lbl.config(text=f"Update available: version {info['version']}  (you have {APP_VERSION})")
-            self.upd_btn.config(state="normal", text="Update" if can else "Open download page")
+            self.upd_btn.config(state="normal", text="Update" if can else "Open download page", command=self.do_update)
             self.update_bar.pack(fill="x", padx=12, pady=(8, 0), before=self.tabs)
             if lbl:
                 lbl.config(text=f"Version {info['version']} is out (you have {APP_VERSION}).")
@@ -13815,7 +13815,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self.upd_bar_lbl.config(text=f"Downloading the update... {args[0]}%")
         elif kind == "upd_failed":
             self.upd_bar_lbl.config(text=f"Update failed: {args[0]}")
-            self.upd_btn.config(state="normal", text="Try again")
+            self.upd_btn.config(state="normal", text="Try again", command=self.do_update)
             self.upd_later.config(state="normal")
         elif kind == "upd_ready":
             n, backup = args
@@ -13890,13 +13890,21 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         threading.Thread(target=work, daemon=True).start()
 
     def _restart_after_update(self):
+        if self._running() or self._countdown_job:          # started while the update came in: a run isn't ended for it
+            self.upd_bar_lbl.config(text="The update is ready. When your run is over, press Restart now.")
+            self.upd_btn.config(state="normal", text="Restart now", command=self._restart_after_update)
+            return
+        frozen = getattr(sys, "frozen", False)
         try:
-            if getattr(sys, "frozen", False):
+            if frozen:
                 (UP.swap_exe if IS_WIN else UP.swap_app if IS_MAC else UP.swap_file)(*self._upd_exe)
             else:
                 UP.restart_script(os.path.join(APP_DIR, "poe2_roller.py"))
         except Exception as e:
-            self.upd_bar_lbl.config(text=f"Updated, but couldn't restart: {e}. Please start it again.")
+            if frozen and IS_WIN:                           # the helper that didn't start puts the new file in place: this is still the old version
+                self._update_msg("upd_failed", (str(e)[:140],))
+            else:
+                self.upd_bar_lbl.config(text=f"Updated, but couldn't restart: {e}. Please start it again.")
             return
         self._close()
 

@@ -196,6 +196,10 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   (checks `<zip>.sha256` if attached), backs up the files it replaces to `backup_v<old>/`, writes only app files
   (`poe2_*.py`, `data/*.json|csv`, launcher, readmes; never the config), and restarts through the launcher.
   Exe version: downloads `PoE2Roller.exe` and swaps it like PoE1. 404/no release = quiet.
+  The helper that swaps the exe, and the launcher, are started from their own folder by their bare names (`_start_bat`): "cmd /c" and a batch file
+  can't take every path. Up to 0.23.0 the app closed after an update and never came back from a folder with ( ) & in its path, the exe also not with
+  umlauts, Korean letters or % (found by the PoE1 scout, repaired 25 Dec 2026). The updater of the OLD version does the update: such a player has to
+  download the first repaired version by hand. `tests/window_update.py` tries it with Windows' real cmd and PowerShell.
   Release steps: bump APP_VERSION, commit, push: the workflow builds and publishes v<ver> by itself (see
   Standing rules). The repo must be public.
 
