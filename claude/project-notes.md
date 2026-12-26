@@ -1334,4 +1334,5 @@ His own copy went from 0.23.0 to 0.24.0 with the steps of 0.23.0's own updater: 
 - Two stacks side by side with exactly the same text count as one item in the Stash scanner (it takes them for one big item). Real items never have the same text.
 - Custom route starts with "Base price 0": visible, but 0 is not what a base costs. Empty would say "unknown".
 - The Stash scanner needs half a second for each cell, also for the empty ones.
-- `docs/whats-new.md` shows with its ### and ** in the app's "What's new" window.
+- Done after 0.24.0 (not released yet): "What's new" shows headings, bold words and dots instead of GitHub's ###, ** and - (`UP.notes_lines`). Players see it from the update after that one on: the
+  window belongs to the version they have.

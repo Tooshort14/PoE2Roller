@@ -14191,7 +14191,15 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         fit_window(win, 560, 420, 400, 260)
         box = tk.Text(win, wrap="word", bg=FIELD, fg=TEXT, relief="flat", padx=12, pady=10, font=("Segoe UI", 10))
         box.pack(fill="both", expand=True, padx=12, pady=12)
-        box.insert("1.0", info.get("notes") or "No notes for this release.")
+        box.tag_configure("head", font=("Segoe UI Semibold", 13), foreground=ACCENT)
+        box.tag_configure("bold", font=("Segoe UI Semibold", 10))
+        box.tag_configure("item", lmargin1=grown(4), lmargin2=grown(18), spacing1=3)
+        for kind, pieces in UP.notes_lines(info.get("notes")) or [("", [("No notes for this release.", False)])]:
+            if kind == "item":
+                box.insert("end", "•  ", ("item",))
+            for text, bold in pieces:
+                box.insert("end", text, tuple(t for t in (kind, "bold" if bold else "") if t))
+            box.insert("end", "\n", (kind,) if kind else ())
         box.config(state="disabled")
 
     @staticmethod

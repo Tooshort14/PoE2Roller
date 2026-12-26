@@ -114,6 +114,21 @@ def fetch_latest_release(repo=None, edition="full", platform=sys.platform, packe
             "notes": (data.get("body") or "").strip(), "page": data.get("html_url") or RELEASES_PAGE}
 
 
+def notes_lines(text):
+    """A release's text for the app's own "What's new" window, line by line: [("head" | "item" | "", [(piece, bold)])]. GitHub's marks (###, **, -, `, _ around a line)
+    are taken off, the words stay as they are; several empty lines in a row become one."""
+    out = []
+    for line in (text or "").strip().splitlines():
+        line = line.strip()
+        head, item = re.match(r"#{1,6}\s+(.+)", line), re.match(r"[-*]\s+(.+)", line)
+        body = (head or item).group(1) if head or item else re.sub(r"^_(.+)_$", r"\1", line)
+        if not body and out and not out[-1][1]:
+            continue
+        pieces = [(p.replace("`", ""), bool(i % 2)) for i, p in enumerate(re.split(r"\*\*(\S(?:.*?\S)?)\*\*", body)) if p]
+        out.append(("head" if head else "item" if item else "", pieces))
+    return out
+
+
 def download(url, dest, sha_url=None, progress=None, min_size=1000):
     """Download url to dest; check its SHA-256 when sha_url is given. progress(done, total)."""
     expected = None

@@ -134,5 +134,13 @@ for windows in (True, False):
         a._prof_load()
     (what, how), = begun
     check(gone == ["window"] and what == [m.DK.own_file()] and "PATH" in how["env"] and not [n for n in how["env"] if n.startswith(("_PYI", "_MEI"))], ("the new copy unpacks itself again", windows, what, how))
+# "What's new" in the app: GitHub's marks turn into headings, bold words and dots, and no word is lost
+said = UP.notes_lines("### New in 9.9\r\n\r\n**New**\r\n- **Budget plan:** say `x` what\r\n\r\n\r\n_It was called that._\r\nplain 2 * 3 ** 4\r\n")
+check(said == [("head", [("New in 9.9", False)]), ("", []), ("", [("New", True)]), ("item", [("Budget plan:", True), (" say x what", False)]), ("", []),
+               ("", [("It was called that.", False)]), ("", [("plain 2 * 3 ** 4", False)])], said)
+real_ = open(os.path.join(root, "docs", "whats-new.md"), encoding="utf-8").read(); shown = "\n".join("".join(t for t, _b in ps) for _k, ps in UP.notes_lines(real_))
+check(shown.split() == re.sub(r"^- |^#+ |\*\*|`", "", real_, flags=re.M).split() and "**" not in shown and "#" not in shown and any(k == "item" for k, _p in UP.notes_lines(real_)), shown)
+check(UP.notes_lines("") == [] and UP.notes_lines(None) == [], "a release without notes")
+a.update_info = {"version": "9.9", "notes": real_}; a._update_notes()
 shutil.rmtree(work)
 print(ok, "checks passed")
