@@ -78,6 +78,27 @@ CRY = TR.StatIndex({"entries": [{"id": "explicit.cry", "text": "Warcries Empower
 for mark_, sid in (("", "explicit.cry"), (" (fractured)", "fractured.cry")):
     q, used, skipped = TR.build_query(PLAIN.replace("+80 to maximum Life (fractured)", f"Warcries Empower an additional Attack{mark_}").replace("+30 to maximum Mana", "+30 to maximum Life") + "--------\nThe loop hums at night\n--------\nCorrupted\n", CRY, 90)
     check([f["id"] for f in q["query"]["stats"][0]["filters"]] == [sid, "explicit.life"] and "value" not in q["query"]["stats"][0]["filters"][0] and used == ["Warcries Empower an additional Attack", "+30 to maximum Life"] and not skipped, (mark_, used, skipped))
+# its base: a magic item has it in the middle of its name, a white one with quality behind "Superior", and above the name of an item your character can't use the game puts a sentence. Searched
+# without it, a ring was held against every item in the game with these stats (found by the PoE1 scout)
+RING_, CANT = "Item Class: Rings\nRarity: %s\n%s%s\n--------\nItem Level: 82\n--------\n+80 to maximum Life\n", "You cannot use this item. Its stats will be ignored\n--------\n"
+for rarity, name, base in (("Magic", "Virile Ruby Ring of the Yeti", "Ruby Ring"), ("Magic", "Ruby Ring", "Ruby Ring"), ("Rare", "Doom Loop\nRuby Ring", "Ruby Ring"), ("Rare", "Ruby Ring", "Ruby Ring"), ("Normal", "Superior Ruby Ring", "Ruby Ring"),
+                           ("Normal", "Ruby Ring", "Ruby Ring"), ("Unique", "Kalandra's Touch\nRing", "Ring"), ("Magic", "Virile Unheard-of Ring of the Yeti", None), ("Normal", "Unheard-of Ring", "Unheard-of Ring")):
+    for said in ("", CANT):
+        q = TR.build_query(RING_ % (rarity, said, name), idx, 90)[0]["query"]; check(q.get("type") == base and q.get("name") == (name.split("\n")[0] if rarity == "Unique" else None), (rarity, name, said[:10], q.get("type"), q.get("name")))
+MODS_ = '{ Prefix Modifier "Virile" (Tier: 4) — Life }\n+80(70-84) to maximum Life\n{ Suffix Modifier "of the Yeti" (Tier: 2) — Cold }\n+38(36-40)% to Cold Resistance\n'
+for name, base in (("Virile Ruby Ring of the Yeti", "Ruby Ring"), ("Virile Unheard-of Ring of the Yeti", "Unheard-of Ring")):    # copied with details: what is left without its mods' names, also a base newer than our data
+    q = TR.build_query((RING_ % ("Magic", CANT, name)).replace("+80 to maximum Life\n", MODS_), idx, 90)[0]["query"]; check(q.get("type") == base, (name, q.get("type")))
+q = TR.build_query(RING_ % ("Magic", "", "Unheard-of Ring") + "--------\nUnidentified\n", idx, 90)[0]["query"]; check(q.get("type") == "Unheard-of Ring", ("not identified: its name is the base", q.get("type")))
+import poe2_affixes as AX, poe2_lang as LN
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from other_language import other
+for lang in [x for x in LN.RARITY if x != "English"]:                  # they come in English here, a magic item with its base only (a Thai game writes that one in English)
+    words = LN.words(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data"), lang); there = other(RING_ % ("Magic", "", "Virile Ruby Ring of the Yeti"), words, lang)
+    q = TR.build_query(words.read(there)[0], idx, 90)[0]["query"]; check(q.get("type") == "Ruby Ring" and ("Ruby Ring" not in there or lang == "ไทย"), (lang, there, q.get("type")))
+POOL, TEXT, rnd = AX.ModPool(), AX.ModExtra().names, random.Random(3)
+for cls, bases in POOL.data.items():                                   # every kind of item: a prefix and a suffix of its own around any base
+    for base in rnd.sample(list(bases), min(len(bases), 12)):
+        front, back = ((rnd.choice([n for n in {(TEXT.get(x[1]) or [""])[0] for x in bases[base].get(side, [])} if n] or [""])) for side in ("prefix", "suffix")); name = f"{front} {base} {back}".strip()
+        q = TR.build_query(f"Item Class: {cls}\nRarity: Magic\n{name}\n--------\nItem Level: 82\n--------\n+80 to maximum Life\n", idx, 90)[0]["query"]; check(q.get("type") == base, (cls, name, q.get("type"), base))
 # one stat on two mods of an item: the site has one line for it, with the sum, and compares that (771 real listings, 25 Dec 2026). Asked for one by one, at least 28 and at least 68, anything
 # with 68 was "as good", and the price came out too low. A fractured one is a line of its own there. So copied with or without details it's the same question
 shown = lambda q: [(f["id"], (f.get("value") or {}).get("min")) for f in q["query"]["stats"][0]["filters"]]

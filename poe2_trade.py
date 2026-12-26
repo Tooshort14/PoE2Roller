@@ -192,13 +192,25 @@ def build_query(text, index, pct=90, category_weapon=False):
     return q, used, skipped
 
 
+_bases = {}                                       # {item type: the names of its bases}, read once
+
+
 def _base_type(info, text):
-    lines = [l.strip() for l in text.splitlines() if l.strip()]
-    if (info.get("rarity") or "").lower() in ("rare", "unique") and len(lines) >= 4 and not lines[3].startswith("--"):
+    """The item's base, or None when it isn't known. A rare or unique has it on a line of its own, any other one in its name: "Virile Ruby Ring of the Yeti", "Superior Ruby Ring"."""
+    lines = [l.strip() for l in (AX.plain_copy(text) or "").splitlines() if l.strip()]                   # (without the sentence above the name of an item your character can't use)
+    rarity, name = (info.get("rarity") or "").lower(), lines[2].removeprefix("Superior ") if len(lines) > 2 else ""
+    if rarity in ("rare", "unique") and len(lines) > 3 and not lines[3].startswith("--"):
         return lines[3]
-    if (info.get("rarity") or "").lower() == "normal" and len(lines) >= 3:
-        return lines[2]
-    return None                                  # magic names wrap the base in affixes; search by stats only
+    mods = [b["name"] for b in info["blocks"]]
+    if rarity == "normal" or "Unidentified" in lines or mods and all(m in name for m in mods):          # copied with details the game says which words are its mods': what is left is the base,
+        for m in mods:                                                                                  # also one that is newer than our data
+            name = name.removeprefix(m + " ").removesuffix(" " + m)
+        return name or None
+    if not _bases:
+        with open(AX.pool_path(), encoding="utf-8") as f:
+            _bases.update({cls: [b[0] for b in rows] for cls, rows in json.load(f)["bases"].items()})
+    base = max((b for b in _bases.get(info.get("item_class"), ()) if b in name), key=len, default="")
+    return base if " " in base or base and name.split(base)[0].count(" ") < 2 else None                 # "Ring" is one, too: not in "Virile Unheard-of Ring"
 
 
 def _mod_lines(info, known=lambda l: False):
