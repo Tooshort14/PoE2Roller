@@ -93,6 +93,11 @@ class Words:
         self.rarity = {_spaces(k).casefold(): v for k, v in data["rarity"].items()}
         self.mods, self.types, self.names = None, {}, {}             # poe2_lang_mods.load
 
+    def add(self, items):
+        """Names of things that the lists don't have, or have wrong: {here: in English}."""
+        self.items.update({_spaces(name).casefold(): english for name, english in items.items()})
+        self.longest = sorted(self.items, key=len, reverse=True)
+
     def stat(self, line, cls=""):
         """A stat line in English with this item's numbers (and their ranges), or None when the lists don't have it. cls: the item type: a few
         stats of weapons have the same words as another one elsewhere."""
@@ -254,6 +259,7 @@ def words(folder, language, learned=None):
         return None
     get = lambda name: json.loads(zlib.decompress(base64.b64decode(packed[name])).decode("utf-8"))
     w = _made[language] = Words(get(language), get("classes"), learned)
-    w.mods, types, w.names = LM.load(folder, language) or (None, {}, {})
+    w.mods, types, w.names, more = LM.load(folder, language) or (None, {}, {}, {})
+    w.add(more)
     w.types = {_spaces(k): v for k, v in types.items()}
     return w

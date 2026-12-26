@@ -1,6 +1,6 @@
 # The game in its other nine languages: real copied items are written in each of them with the game's own words (data/PoE2_game_words.json) and
 # read back. They have to come out as the same item. Run: python tests/smoke_lang.py
-import os, re, sys
+import json, os, re, sys
 __file__ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smoke_chaos.py")
 exec(open(__file__, encoding="utf-8").read().split("a=m.App()")[0])
 import poe2_lang as LN, poe2_affixes as AX
@@ -85,6 +85,20 @@ amulet = real(KOREAN[3])[0]; check("Ligurium Talisman" in amulet and "+35(30-35)
 # a white waystone: "Monster Level: 79" isn't a mod nobody knows (no roller got past it)
 for lang in OTHERS:
     white = other(next(t for t in ITEMS if "Rarity: Normal\nWaystone (Tier 15)" in t), LN.words(DATA, lang), lang); check(LN.words(DATA, lang).read(white)[1] == [], (lang, white))
+
+# ---------------------------------------------------------------- every base, unique and essence the app knows has its name in each language, but for those that share one with another there
+import poe2_vaal as VA
+V = VA.Corruption(); BASES = {b: cls for cls in P.data for b in P.data[cls]}; ESSENCES = set(json.load(open(os.path.join(DATA, "PoE2_essences.json"), encoding="utf-8"))["essences"])
+UNIQUES = {u for t in V.unique_types() for u in V.uniques[t]}
+for lang in OTHERS:
+    w = LN.words(DATA, lang); there = set(w.items.values()); shared = {"Español": 46, "Português": 22, "日本語": 21, "Deutsch": 15, "Français": 15, "한국어": 8}.get(lang, 4)
+    check(len(set(BASES) - there) <= shared and len(UNIQUES - there) <= 4 and not ESSENCES - there, (lang, len(set(BASES) - there), sorted(set(BASES) - there)[:9], sorted(UNIQUES - there), sorted(ESSENCES - there)[:5]))
+    here = {v: k for k, v in w.items.items()}
+    check(all(w.base(here[b], whole=True) == b for b in BASES if b in there), (lang, "each of them read back"))
+for name, want in (("오커 셉터", ("Ochre Sceptre", "Sceptres")), ("원숙한 오커 셉터 - 얼음", ("Ochre Sceptre", "Sceptres"))):               # a magic one, too: the base inside its name
+    got = LN.words(DATA, "한국어").read(f"아이템 종류: 셉터\n아이템 희귀도: 마법\n{name}\n--------\n아이템 레벨: 80")[0]
+    check(AX.find_base(got, AX.parse_item(got), P) == want[0] and f"Item Class: {want[1]}" in got, (name, got))
+check("The Road Warrior" in UNIQUES and [LN.words(DATA, x).base(n) for x, n in (("한국어", "도로의 전사"), ("Français", "Arbalète extravagante"))] == ["The Road Warrior", "Extravagant Crossbow"], "renamed since the lists were made")
 
 # ---------------------------------------------------------------- every stat that can roll on gear, once, at its best tier
 LISTED = set(LN.words(DATA, "Deutsch").d["items"].values())

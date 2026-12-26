@@ -1,10 +1,10 @@
-"""data/PoE2_game_mods.json: every mod the app knows as the game writes it in its nine other languages (its name and its lines), and the names of
-the item types (poe2_lang_mods.py reads it).
+"""data/PoE2_game_mods.json: every mod the app knows as the game writes it in its nine other languages (its name and its lines), the names of the item
+types, and those of the bases, uniques and essences where the word lists (tools/build_lang.py, run that first) have none (poe2_lang_mods.py reads it).
 
     python tools/build_lang_mods.py          (tools/rebuild_data.py runs it, too)
 
-From the same export of the game files as the mods themselves: mods.json and item_classes.json, in English in POE2_DATA and in the other languages in
-a folder each below it."""
+From the same export of the game files as the mods themselves: mods.json, item_classes.json, base_items.json and uniques.json, in English in POE2_DATA and
+in the other languages in a folder each below it."""
 import base64
 import json
 import os
@@ -15,6 +15,7 @@ import zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import poe2_affixes as AX
+import poe2_lang as LN
 import poe2_lang_mods as LM
 
 GAME = os.environ.get("POE2_DATA", os.path.join(ROOT, "game_data", "data", ""))
@@ -62,8 +63,28 @@ def app_ids():
     return {i: kind(i) for i in sorted(ids | own) if english[i]["text"]}, english
 
 
+def things():
+    """What else the app calls by its name: bases, uniques and essences, in English."""
+    with open(os.path.join(ROOT, "data", "PoE2_essences.json"), encoding="utf-8") as f:
+        essences = set(json.load(f)["essences"])
+    return essences | {b for types in AX.ModPool().data.values() for b in types} | {v["name"] for v in load("", "uniques.json").values()}
+
+
+def missing(lang, folder, wanted):
+    """{name in this language: in English} of the things that the word lists don't have, or have under an older name ("The Immortan"): the app's other data
+    is from the same files as these. A name that two things share is none."""
+    lists, found = LN.words(os.path.join(ROOT, "data"), lang).d["items"], {}
+    for name in ("base_items.json", "uniques.json"):
+        here = load(folder, name)
+        for i, v in load("", name).items():
+            if v.get("name") and i in here and here[i].get("name"):
+                found.setdefault(names(here[i]["name"]), set()).add(v["name"])
+    return {k: min(v) for k, v in sorted(found.items()) if len(v) == 1 and v <= wanted and lists.get(k) != min(v)}
+
+
 def main():
     ids, english = app_ids()
+    wanted = things()
     pack = lambda d: base64.b64encode(zlib.compress(json.dumps(d, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9)).decode()
     types = {k: v["name"] for k, v in load("", "item_classes.json").items()}
     out = {"about": "The names and lines of mods and the item types in the game's other languages, from the RePoE export of the game files "
@@ -74,8 +95,9 @@ def main():
         for k, v in load(folder, "item_classes.json").items():
             if v["name"] and types.get(k):
                 by.setdefault(v["name"], []).append(types[k])
-        out[lang] = pack({"types": {k: v[0] for k, v in by.items() if len(set(v)) == 1}, "mods": [[names(mods[i]["name"]) if ids[i] != "implicit" else "", lines(mods[i]["text"])] for i in ids]})
-        print(f"{lang}: {len(ids):,} mods, {len(by)} item types")
+        more = missing(lang, folder, wanted)
+        out[lang] = pack({"types": {k: v[0] for k, v in by.items() if len(set(v)) == 1}, "items": more, "mods": [[names(mods[i]["name"]) if ids[i] != "implicit" else "", lines(mods[i]["text"])] for i in ids]})
+        print(f"{lang}: {len(ids):,} mods, {len(by)} item types, {len(more)} names that the word lists don't have")
     with open(os.path.join(ROOT, "data", LM.FILE), "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f, ensure_ascii=False, indent=0)
         f.write("\n")

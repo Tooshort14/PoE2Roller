@@ -136,12 +136,12 @@ def _unpacked(folder, language):
 
 
 def load(folder, language):
-    """(Mods from this language to English, {item type here: in English}, {mod id: (name here, "line / line" here, its side, in English)}), or None
-    without the file."""
+    """(Mods from this language to English, {item type here: in English}, {mod id: (name here, "line / line" here, its side, in English)}, {name of a base,
+    unique or essence here that the word lists don't have: in English}), or None without the file."""
     if language not in _made:
         english, here = _unpacked(folder, "English"), _unpacked(folder, language)
         if not english or not here or language == "English":
             return None
         _made[language] = (Mods(here["mods"], [x[2:] for x in english], [x[1] for x in english]), here["types"],
-                           {i: (name, text, side, there) for (i, side, _name, there), (name, text) in zip(english, here["mods"])})
+                           {i: (name, text, side, there) for (i, side, _name, there), (name, text) in zip(english, here["mods"])}, here.get("items", {}))
     return _made[language]
