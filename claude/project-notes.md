@@ -1322,6 +1322,9 @@ It found one bug that every test had missed: **the game ends its lines with \r\n
 **What's new** (`docs/whats-new.md`, since 0.24.0): goes on top of the release's text, so the app shows it under "What's new" before the player updates. Its first line has to be `### New in <APP_VERSION>`, or it is left out
 (tests/smoke_release.py checks that). Until 0.23.0 that window only showed the virus scan. Write it anew for every release, for players, without names.
 
+**Released** 26 Dec 2026, 00:05 (the owner's yes from 22:43): the build took 17 minutes, 13 of them the tests. The published files were tried on the owner's PC (SHA-256 right, both exes start).
+His own copy went from 0.23.0 to 0.24.0 with the steps of 0.23.0's own updater: 58 files, the new window came up after 3 s, three new settings, none of the other 256 changed.
+
 **Open after 0.24.0** (small things seen while testing, none of them decided):
 - A run stops at Alt+Tab. Pausing and going on would be nicer; going on in the middle of an orb is the hard part.
 - Done after 0.24.0 (26 Dec 2026, not released yet): "Fill all positions" knows the Orb of Alchemy, Annulment, Chance and Fracturing too, and the Perfect column is
