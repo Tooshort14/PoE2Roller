@@ -196,6 +196,12 @@ The style guide is the look to keep: colours, fonts, buttons, layout and wording
   (checks `<zip>.sha256` if attached), backs up the files it replaces to `backup_v<old>/`, writes only app files
   (`poe2_*.py`, `data/*.json|csv`, launcher, readmes; never the config), and restarts through the launcher.
   Exe version: downloads `PoE2Roller.exe` and swaps it like PoE1. 404/no release = quiet.
+  The helper that swaps the exe, and the launcher, are started from their own folder by their bare names (`_start_bat`): "cmd /c" and a batch file
+  can't take every path. Up to 0.23.0 the app closed after an update and never came back from a folder with ( ) & in its path, the exe also not with
+  umlauts, Korean letters or % (found by the PoE1 scout, repaired 25 Dec 2026). The updater of the OLD version does the update: such a player has to
+  download the first repaired version by hand. `tests/window_update.py` tries it with Windows' real cmd and PowerShell.
+  Any restart of a packed copy needs `UP.fresh_env()`: with the closing copy's own surroundings the new one uses the folder that the old one deletes, and
+  crashes ("Load" of a profile did that in the Windows exe up to 0.23.0).
   Release steps: bump APP_VERSION, commit, push: the workflow builds and publishes v<ver> by itself (see
   Standing rules). The repo must be public.
 
@@ -282,6 +288,13 @@ Owner asleep; asked for features 1,2,3,4,5,7,8,9,10,11,12,13,14,16,17,18,19,20,2
   (`_clipboard_item`: the player copies with Ctrl+Alt+C; owner chose "the app never presses a key at all"),
   Sales replies and My shop prices go on the clipboard (`_chat_copy`, `_shop_copy_price`), the planner hides
   its RUN IN GAME card, Settings hides clicking, calibration, craft log and run alerts.
+- `tools/check_build.py` stops a build when a part is missing in one of the four downloads (25 Dec 2026; the idea is PoE1's 52eb1f7): it follows the imports from
+  poe2_roller.py and the data files the code names, so nothing has to be listed any more, also in `make_release_zip.py`. It also refuses a file that the
+  updaters out there (0.21.0 to 0.23.0) wouldn't take, and the other edition's parts; `--start` starts the app from a zip. Why: the zip after 0.23.0 lacked
+  poe2_lang_mods.py, which only poe2_lang imports, and wouldn't have started; the old test only looked at what poe2_roller.py itself imports.
+- The loot filter in Safe (owner, 25 Dec 2026, as in PoE1 cebcd70): "Save filter..." asks where to save the copy and never suggests the game's folder;
+  nothing goes there unless the player picks it. Full writes it there itself, as always. Why: GGG is against programs that touch the game's files, and it
+  isn't clear whether a loot filter counts. "Is it safe?", the readmes and the note in Settings say so.
 - Any NEW feature that clicks, types or moves the mouse must be guarded the same way and added to
   tests/smoke_safe.py (it plants a recording pyautogui and fails on any input in Safe).
 - Releases: PoE2Roller.exe + PoE2Roller-<v>.zip (full), PoE2Roller-Safe.exe (built with --exclude-module
@@ -403,6 +416,9 @@ supported endpoint, public tools must show "This product isn't affiliated with o
   player copied); "Read my item" button = one read per click.
 - Removed: Profit finder, Craft queue, Stash tools (+ poe2_automation.py), Quick sell, the two-command Thanks & kick (Thanks
   is one whisper). Their DEFAULTS keys stay so saved settings are untouched. Loot filter card moved to the Craft planner.
+- Loot filter (`poe2_filter`, 25 Dec 2026, from PoE1 e52c404 and 1090acf): Windows is asked where Documents is (`DK.documents`: another drive, OneDrive, a
+  name in another language), like the key check and the Upgrades page do. The player's filter goes into the copy byte for byte; only UTF-16 becomes UTF-8. A
+  file of the copy's name that the app didn't make is never written over (both editions). Tests: tests/smoke_filter.py.
 - Safe hides Net worth (needs the Stash scanner) and Custom route (SAFE_HIDDEN). Craft odds window aims at the Craft
   planner's stats (App.odds_targets) when Chaos spam stats are for another item type.
 - What can still roll (Item check, OV.still_roll): open slots, each add-currency with hit chance toward the planner's stats
@@ -877,6 +893,9 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   list shows up red. tests/smoke_trust.py fails when the code has a new address. **A new website goes into SITES** (and needs the owner's
   yes). Full says that it clicks and shows no count (owner's pick). "Check my copy": the exe by its .sha256, the script
   version file by file against the release's zip.
+- `watch()` runs before the window is there, so it must never raise. One damaged certificate in Windows' own list makes Python (3.12 and older) refuse
+  every secure connection: up to 0.23.0 the app didn't open then. `_skip_damaged` takes them one by one and leaves the damaged ones out; the check of
+  every website stays on (25 Dec 2026, from PoE1 e52c404, which only opened again). The same for SSLKEYLOGFILE with a place Python can't write.
 - Tried on the owner's PC, 23 Dec 2026 (claude_test\\ears_pc.py, game 1.0.1): the voice starts in 6 ms (169 ms the first time), Ctrl+Alt+C
   on a ring and on orbs is heard, read once and answered in about 0.1 s, nothing under the mouse reads nothing; the stash light follows
   the rolls. The test pressed the keys itself with the "sent by a program" check off. Not tried: a real finger on the keys, the

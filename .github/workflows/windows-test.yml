@@ -97,6 +97,14 @@ jobs:
       - name: Windows on small screens and with larger text
         shell: bash
         run: timeout 600 python tests/smoke_window.py
+      - name: Every part is in both zips, and the app starts from them
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python tools/make_release_zip.py && python tools/check_build.py --start dist/RollsOfExile-*.zip
+      - name: After an update the app comes back, whatever its folder is called
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: timeout 600 python tests/window_update.py
       - name: Every test
         if: ${{ !cancelled() }}
         shell: bash

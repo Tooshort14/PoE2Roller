@@ -39,7 +39,7 @@ for n in ("Mine.filter", "Mine + PoE2Roller.filter", "Mine + RollsOfExile.filter
     open(os.path.join(d, n), "w").write("Show\n")
 check(FL.list_filters(d) == ["Mine"], ("old and new copies are not offered as a base", FL.list_filters(d)))
 old_block = FL.OLD_MARKS[0] + "\nShow\n    BaseType == \"X\"\n" + FL.OLD_MARKS[1] + "\n"
-check(FL.strip_block(old_block + "Show\n    Rarity Unique\n") == "Show\n    Rarity Unique\n", "an old block is replaced")
+check(FL.strip_block((old_block + "Show\n    Rarity Unique\n").encode()) == b"Show\n    Rarity Unique\n", "an old block is replaced")
 src_fl = src[src.index("    def _fl_write(self):"):src.index("    def _log_start(self")]
 check("FL.OLD_SUFFIX" in src_fl and "delete it" in src_fl and "os.remove" not in src_fl,
       "the old filter copy is pointed out, never deleted")
@@ -73,13 +73,13 @@ with mock.patch.object(UP.os.path, "exists", lambda p: p.endswith(("Start_RollsO
         mock.patch.object(UP.subprocess, "Popen", lambda args, **k: started.append(args)), \
         mock.patch.object(UP.os, "name", "nt"):
     UP.restart_script(os.path.join(tempfile.gettempdir(), "x", "poe2_roller.py"))
-check(started and started[0][-1].endswith("Start_RollsOfExile.bat"), ("restart uses the new launcher", started))
+check(started and started[0].endswith("\\Start_RollsOfExile.bat"), ("restart uses the new launcher", started))
 started.clear()
 with mock.patch.object(UP.os.path, "exists", lambda p: p.endswith("Start_PoE2Roller.bat")), \
         mock.patch.object(UP.subprocess, "Popen", lambda args, **k: started.append(args)), \
         mock.patch.object(UP.os, "name", "nt"):
     UP.restart_script(os.path.join(tempfile.gettempdir(), "x", "poe2_roller.py"))
-check(started and started[0][-1].endswith("Start_PoE2Roller.bat"), ("an old install's launcher still works", started))
+check(started and started[0].endswith("\\Start_PoE2Roller.bat"), ("an old install's launcher still works", started))
 
 # ---- updater: new repository first, the old one when the new one isn't there; new file names first
 check(UP.GITHUB_REPO == "Tooshort14/RollsOfExile" and UP.OLD_REPO == "Tooshort14/PoE2Roller", UP.GITHUB_REPO)

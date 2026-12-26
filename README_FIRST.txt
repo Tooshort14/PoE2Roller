@@ -69,7 +69,7 @@ Craft planner
   time you press F6 and says the next orb. Safe edition: Ctrl+Alt+C on the item is enough, the
   result is said out loud, an orb or omen you copy is checked before you use it, and "Copy search
   text" lets the item light up in your stash when a stat you need lands. A finished craft shows a luck card you can copy to Discord. "Loot filter" makes a
-  copy of your filter that shows the base you craft on in big text.
+  copy of your filter that shows the base you craft on in big text (the Safe edition asks where to save it).
 
 Custom route (full edition)
   Build your own route (Transmute, Augment, Regal, Exalt, Chaos, Annul, Essence, Desecrate, with
