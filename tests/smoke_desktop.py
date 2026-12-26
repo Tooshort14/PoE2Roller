@@ -64,6 +64,12 @@ check(DK.game_settings("linux", home) == [cfg], ("the game's settings and filter
 flat = os.path.join(tmp, "flat")
 log3 = put(flat, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam", "steamapps", "common", "Path of Exile 2", "logs", "Client.txt")
 check(DK.game_logs("linux", flat) == [log3], "Steam from Flatpak")
+# Windows: the launchers know where the game is, on any drive
+entries = {(r"Software\Valve\Steam", "SteamPath"): steam}
+check(set(DK.game_folders("win32", lambda *at: entries.get(at, ""))) == {os.path.join(x, "steamapps", "common", "Path of Exile 2") for x in (steam, disk)}, "Steam's list")
+entries[(r"Software\DaumGames\POE2", "InstallPath")] = "D:\\Games\\Path of Exile2"; entries[(r"Software\Kakaogames\POE2", "InstallPath")] = "E:\\Kakaogames\\Path of Exile2"
+check(DK.game_folders("win32", lambda *at: entries.get(at, ""))[:2] == ["E:\\Kakaogames\\Path of Exile2", "D:\\Games\\Path of Exile2"], "Kakao's launcher, now and before June 2026")
+check(DK.game_folders("win32", lambda *at: "") == [] == DK.game_folders("linux") == DK.game_folders("darwin") and DK._registry("Software\\Nobody\\Has\\This", "x") == "", "no launcher")
 mac = os.path.join(tmp, "mac")
 put(mac, "Library", "Caches", "com.GGG.PathOfExile", "Logs", "Client.txt")
 check(DK.game_logs("darwin", mac) == [], "Path of Exile 1's log isn't this game's")
@@ -71,7 +77,7 @@ log4 = put(mac, "Library", "Caches", "com.GGG.PathOfExile2", "Logs", "Client.txt
 check(DK.game_logs("darwin", mac) == [log4], ("Mac", DK.game_logs("darwin", mac)))
 real = DK.game_logs
 DK.game_logs = lambda *a: [log2]
-check(LG.find_log("") == log2 or os.path.isfile(LG.LOG_PATHS[0]), "the app finds it")
+check(LG.find_log("", folders=[]) == log2, "the app finds it")
 check(LG.find_log(log1) == log1, "the player's own choice first")
 DK.game_logs = real
 

@@ -55,16 +55,40 @@ def steam_libraries(home):
     """Linux: every folder Steam installs games in. It lists the ones on other drives in a file."""
     found = {}
     for root in (os.path.join(home, *s.split("/")) for s in STEAM):
-        folders = [root]
-        try:
-            with open(os.path.join(root, "steamapps", "libraryfolders.vdf"), encoding="utf-8", errors="replace") as f:
-                folders += [p.replace("\\\\", "\\") for p in re.findall(r'"path"\s+"([^"]+)"', f.read())]
-        except OSError:
-            pass
-        for p in folders:
+        for p in _libraries(root):
             if os.path.isdir(os.path.join(p, "steamapps")):
                 found.setdefault(os.path.realpath(p), p)
     return list(found.values())
+
+
+def _libraries(steam):
+    """Steam's own folder and the ones on other drives."""
+    try:
+        with open(os.path.join(steam, "steamapps", "libraryfolders.vdf"), encoding="utf-8", errors="replace") as f:
+            return [steam] + [p.replace("\\\\", "\\") for p in re.findall(r'"path"\s+"([^"]+)"', f.read())]
+    except OSError:
+        return [steam]
+
+
+def _registry(path, name):
+    """A text the programs of this player keep in Windows' registry, or "". Only read."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+            return str(winreg.QueryValueEx(key, name)[0])
+    except (ImportError, OSError):
+        return ""
+
+
+def game_folders(platform=sys.platform, registry=_registry):
+    """Windows: where the launchers put the game, on any drive. Kakao's (Korea) keeps the folder in the registry, as DaumGames until June 2026
+    (https://m.blog.naver.com/numseal/223721274444, https://www.inven.co.kr/board/poe/6317/13749). Steam has a list of its libraries. Linux and Mac: none, see
+    game_logs."""
+    if not platform.startswith("win"):
+        return []
+    steam = registry(r"Software\Valve\Steam", "SteamPath")
+    return [p for p in (registry(rf"Software\{shop}\POE2", "InstallPath") for shop in ("Kakaogames", "DaumGames")) if p] + [
+        os.path.join(p, "steamapps", "common", GAME) for p in (_libraries(steam) if steam else [])]
 
 
 def _newest(paths):

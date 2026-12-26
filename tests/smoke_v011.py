@@ -112,6 +112,36 @@ a._log_event(area("MapEpitaph", "11"))
 check(a.maps.cur and a.maps.cur["name"] == "Epitaph", "map started")
 a._log_event(LG.parse_line(I + ": Me has been slain."))
 check(a.maps.cur["deaths"] == 1, "death counted")
+# the game's log: looked for off the window's thread, both names of the file (Client.txt, Kakao's KakaoClient.txt) in what the page says and in its dialog
+import tempfile, time
+def told(seconds=5, want=lambda: True):
+    end = time.time() + seconds
+    while time.time() < end:
+        a._poll()
+        if want(): return a.sl_path.config.call_args.kwargs["text"]
+        time.sleep(.02)
+    return a.sl_path.config.call_args.kwargs["text"]
+a.sl_path, a.after = mock.MagicMock(), lambda *x: None
+folder = tempfile.mkdtemp(); log = os.path.join(folder, "logs", "KakaoClient.txt"); os.makedirs(os.path.dirname(log)); open(log, "w").close()
+here, asked = [None], []
+def find(own):
+    asked.append((own, threading.current_thread() is threading.main_thread())); return here[0] or ""
+import threading
+LG.find_log, real_find = find, LG.find_log
+a._log_thread = None; a.vars["log_watch"].set(True); a.vars["client_log"].set("")
+a._log_start(); text = told(want=lambda: a.sl_path.config.called and a._log_thread is None)
+check(asked == [("", False)] and "Client.txt" in text and "KakaoClient.txt" in text and "Browse" in text and a._log_thread is None, ("not found: which file to choose, and it can be tried again", asked, text))
+here[0] = log
+a._log_start(); check(told(want=lambda: a.sl_path.config.call_args.kwargs["text"] == log) == log, "found: its place is shown")
+a.maps.cur = None
+with open(log, "a", encoding="utf-8") as f: f.write('2026/12/26 11:08:12 1 x [DEBUG Client 1] Generating level 79 area "MapWillow" with seed 7\n')
+told(want=lambda: a.maps.cur); check(a.maps.cur and a.maps.cur["name"] == "Willow", "and it is followed")
+a._log_stop = True; LG.find_log = real_find
+picked = {}
+fd = types.ModuleType("tkinter.filedialog"); fd.askopenfilename = lambda **k: (picked.update(k), "")[1]
+tk.filedialog = sys.modules["tkinter.filedialog"] = fd
+a._log_browse()
+check(set(picked["filetypes"][0][1]) == {"Client.txt", "KakaoClient.txt"} and "KakaoClient.txt" in picked["title"], ("the dialog shows both without another file type", picked))
 # best route on real data
 cls = "Boots"
 fams = a.affixes.families(cls)

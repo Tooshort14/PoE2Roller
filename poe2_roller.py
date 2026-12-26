@@ -447,7 +447,7 @@ DEFAULTS = {
     "st_rar": "Magic,Rare", "st_cls": "", "st_text": "", "st_keepers": False, "st_min_t1": 1,
     "st_junk_min_t1": 1,
     "log_watch": True,               # follow the game's Client.txt (sales, map tracker)
-    "client_log": "",                # its path when it isn't found by itself
+    "client_log": "",                # its path when it isn't found by itself (Kakao's version: KakaoClient.txt)
     "shop_account": "",              # My shop: account name with #number (trade site)
     "shop_watch": False,             # check my listings every shop_every minutes
     "shop_every": 30,
@@ -6671,19 +6671,17 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     # ---------- Trade & maps: the game's log ----------
     def _log_start(self):
-        """Follow Client.txt in the background; events go to the queue."""
+        """Follow the game's log (Client.txt, or KakaoClient.txt) in the background; events go to the queue."""
         if getattr(self, "_log_thread", None) or not self.vars["log_watch"].get():
             return
-        path = LG.find_log((self.vars["client_log"].get() or "").strip())
-        self.log_path = path
-        self._log_status()
-        if not path:
-            return
+        own = (self.vars["client_log"].get() or "").strip()
         self._log_stop = False
 
         def work():
-            tail = LG.LogTail(path)
-            while not getattr(self, "_log_stop", False):
+            path = LG.find_log(own)                   # not in the window's thread: the game can be on a disk that has to wake up first
+            self.q.put(("log_path", path))
+            tail = LG.LogTail(path) if path else None
+            while tail and not getattr(self, "_log_stop", False):
                 for line in tail.poll():
                     ev = LG.parse_line(line)
                     if ev:
@@ -6702,12 +6700,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         elif p:
             lbl.config(text=p, foreground=GREEN)
         else:
-            lbl.config(text="Client.txt not found: choose it with Browse.", foreground="#e0a050")
+            lbl.config(text="Not found. Browse to the game's logs folder: Client.txt, or KakaoClient.txt in Kakao's version.", foreground="#e0a050")
 
     def _log_browse(self):
         from tkinter import filedialog
-        p = filedialog.askopenfilename(title="Path of Exile 2 Client.txt (in the game's logs folder)",
-                                       filetypes=(("Client.txt", "Client.txt"), ("Text", "*.txt")))
+        p = filedialog.askopenfilename(title="Client.txt or KakaoClient.txt, in the game's logs folder",
+                                       filetypes=(("The game's log", LG.NAMES), ("Text", "*.txt")))
         if p:
             self.vars["client_log"].set(p)
             self._save_config(quiet=True)
@@ -6775,8 +6773,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                     "a buyer can reach you on your phone.", text="Alert me when someone wants to buy",
                variable=self.vars["sale_alert"], command=lambda: self._save_config(quiet=True)
                ).grid(row=1, column=0, columnspan=3, sticky="w")
-        tipped(f2, ttk.Checkbutton, "Reads the game's log file (logs/Client.txt) for whispers and areas. Only "
-                                    "reads; nothing is sent anywhere.", text="Follow the game's log",
+        tipped(f2, ttk.Checkbutton, "Reads the game's log file (logs/Client.txt, in Kakao's version logs/KakaoClient.txt) for whispers "
+                                    "and areas. Only reads; nothing is sent anywhere.", text="Follow the game's log",
                variable=self.vars["log_watch"],
                command=lambda: (self._save_config(quiet=True), self._log_start(), self._log_status())
                ).grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
@@ -17169,6 +17167,11 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                             self.price_check(ask=False)
                 elif kind == "price_result":
                     self._mk_show(msg[1], msg[2])
+                elif kind == "log_path":
+                    self.log_path = msg[1]
+                    if not msg[1]:
+                        self._log_thread = None       # it can be looked for again
+                    self._log_status()
                 elif kind == "log_event":
                     self._log_event(msg[1])
                 elif kind == "chat_key":

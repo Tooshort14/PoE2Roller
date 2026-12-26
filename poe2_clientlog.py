@@ -1,6 +1,6 @@
 """
-Reads Path of Exile 2's log file (logs/Client.txt) as the game writes it: area changes, map runs, deaths,
-level-ups, whispers (buy requests), trades. Reading the log is read-only and never touches the game.
+Reads Path of Exile 2's log file (logs/Client.txt; Kakao's version: logs/KakaoClient.txt) as the game writes it: area
+changes, map runs, deaths, level-ups, whispers (buy requests), trades. Reading the log is read-only and never touches the game.
 
 Line formats, checked against a real PoE2 1.0 Client.txt (2026-12-17):
   ... [DEBUG Client 2448] Generating level 79 area "MapEpitaph" with seed 2612942605
@@ -9,6 +9,8 @@ Line formats, checked against a real PoE2 1.0 Client.txt (2026-12-17):
   ... [INFO Client 2448] : Name (Ritualist) is now level 94
   ... [INFO Client 2448] @From <GUILD> Name: Hi, I would like to buy your X, Base listed for 1 divine in ...
   ... [INFO Client 2448] : Trade accepted.   /  : Trade cancelled.  /  : AFK mode is now ON. ...
+In a game in another language only the areas are the same (a player's Korean log, 25 Dec 2026): "Generating level 79 area" and
+"[SCENE] Set Source [버드나무]". What starts with ": " and the whispers are in the game's language.
 """
 import csv
 import os
@@ -17,10 +19,12 @@ import time
 
 import poe2_desktop as DK
 
-LOG_PATHS = (r"C:\Program Files (x86)\Steam\steamapps\common\Path of Exile 2\logs\Client.txt",
-             r"C:\Program Files (x86)\Grinding Gear Games\Path of Exile 2\logs\Client.txt",
-             r"C:\Program Files\Steam\steamapps\common\Path of Exile 2\logs\Client.txt",
-             r"C:\Program Files\Grinding Gear Games\Path of Exile 2\logs\Client.txt")
+# Where the game is when nobody chose another folder. Kakao's version (Korea) has a launcher and names of its own: C:\Kakaogames\Path of Exile2 on a player's PC
+# (25 Dec 2026) and in Kakao's notices, without a space before the 2; C:\Daum Games until June 2026
+FOLDERS = (r"C:\Program Files (x86)\Steam\steamapps\common\Path of Exile 2", r"C:\Program Files (x86)\Grinding Gear Games\Path of Exile 2",
+           r"C:\Program Files\Steam\steamapps\common\Path of Exile 2", r"C:\Program Files\Grinding Gear Games\Path of Exile 2",
+           r"C:\Kakaogames\Path of Exile2", r"C:\Kakaogames\Path of Exile 2", r"C:\Daum Games\Path of Exile2", r"C:\Daum Games\Path of Exile 2")
+NAMES = ("Client.txt", "KakaoClient.txt")
 
 _STAMP = re.compile(r"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d)\s+\d+\s+\S+\s+\[\w+ Client \d+\]\s?(.*)$")
 _AREA = re.compile(r'^Generating level (\d+) area "([^"]+)" with seed (\d+)')
@@ -34,11 +38,13 @@ _BUY = re.compile(r"(?:Hi, )?I would like to buy your (.+?)(?: listed for ([\d.,
 _BULK = re.compile(r"(?:Hi, )?I'd like to buy your ([\d.,]+) (.+?) for my ([\d.,]+) (.+?) in (.+?)\.?$", re.I)
 
 
-def find_log(custom=""):
-    for p in ((custom,) if custom else ()) + LOG_PATHS + tuple(DK.game_logs()):
-        if p and os.path.isfile(p):
-            return p
-    return ""
+def find_log(custom="", folders=None):
+    """The game's log file, or "". custom: the player's own choice, always first. Of several the one written last: that's the game played now (Steam's version and
+    Kakao's can both be there). folders: where the game can be, else where the launchers put it and the usual places."""
+    if custom and os.path.isfile(custom):
+        return custom
+    logs = (os.path.join(f, "logs", name) for f in (DK.game_folders() + list(FOLDERS) if folders is None else folders) for name in NAMES)
+    return max([p for p in logs if os.path.isfile(p)] + list(DK.game_logs()), key=os.path.getmtime, default="")
 
 
 def parse_line(line):
