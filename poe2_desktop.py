@@ -81,9 +81,8 @@ def _registry(path, name):
 
 
 def game_folders(platform=sys.platform, registry=_registry):
-    """Windows: where the launchers put the game, on any drive. Kakao's (Korea) keeps the folder in the registry, as DaumGames until June 2026
-    (https://m.blog.naver.com/numseal/223721274444, https://www.inven.co.kr/board/poe/6317/13749). Steam has a list of its libraries. Linux and Mac: none, see
-    game_logs."""
+    """Windows: where the launchers put the game, on any drive. Kakao's (Korea) keeps the folder in the registry, as DaumGames until June 2026 (the sources are
+    in claude/project-notes.md, "The game in other languages"). Steam has a list of its libraries. Linux and Mac: none, see game_logs."""
     if not platform.startswith("win"):
         return []
     steam = registry(r"Software\Valve\Steam", "SteamPath")
