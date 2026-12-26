@@ -9505,7 +9505,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _wr_run(self, cfg):
         q = self.q
-        self._orb_left = {}
+        self._orb_left, self._told_out = {}, set()
         st = {"items": 0, "good": 0, "had": 0, "chaos": 0, "alch": 0, "exalt": 0}      # had: good before the first orb
         result = ("IDLE", MUTED, "Stopped.")
         W = self.mapmods[cfg["table"]]
@@ -9582,6 +9582,17 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 return "normal (turn on \"Alchemy normal ones first\")"
             return None
 
+        def out_of_reach(text, rd):
+            """Why no orb can bring this item to the goal, or "": the wanted mods don't roll on it. One that is on it counts as long as it's there."""
+            if rx:
+                return self._rx_skips(rx, text)
+            out = self._map_cant_come(cfg["table"], want, text)
+            can = [k for k in want if k not in out or k in rd["have"]]
+            if out and (len(can) < len(want) if want_all else not can):
+                return "Can't come on this item: " + "; ".join(x.words for x in out.values()) + "."
+            self._say_out(out)
+            return ""
+
         try:
             for r, c, x, y in self._each(cfg, cfg["cells"]):
                 if st["items"] >= limit_items or st["chaos"] >= cfg["wr_max_total"]:
@@ -9616,6 +9627,16 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         q.put(("wcell", r, c, "skip"))
                         result = refused
                         return
+                why = "" if good(text, rd) else out_of_reach(text, rd)
+                if why:
+                    q.put(("wcell", r, c, "skip"))
+                    if why not in warned:
+                        warned.add(why)
+                        q.put(("log", f"Skipping: {why}", MUTED))
+                    if single:
+                        result = ("SKIPPED", RED, why + " Nothing was used.")
+                        return
+                    continue
                 st["items"] += 1
                 spent = st["chaos"] + st["alch"] + st["exalt"]
                 where = "the item" if single else f"row {r + 1}, column {c + 1}"
@@ -9626,7 +9647,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         return
                     st["alch"] += not cfg["dry_run"]
                     text, info, rd = got
-                ok = False
+                ok, gone = False, ""
                 here = 0
                 exalts = 0
                 while True:
@@ -9653,6 +9674,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         continue
                     if here >= cfg["wr_max_chaos"] or st["chaos"] >= cfg["wr_max_total"]:
                         break
+                    gone = "" if rx else out_of_reach(text, rd)
+                    if gone:                          # the mod you wanted was on it, and an orb took it off
+                        break
                     got = use("chaos", x, y, text)
                     if got is None:
                         result = ("STOPPED", ACCENT, "Out of Chaos Orbs. Check the Chaos position(s).")
@@ -9669,7 +9693,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     st["had"] += st["chaos"] + st["alch"] + st["exalt"] == spent
                     q.put(("log", f"DONE at {where} after {here} Chaos.", GREEN))
                 elif not cfg["dry_run"]:
-                    q.put(("log", f"Gave up on {where} after {here} Chaos.", MUTED))
+                    q.put(("log", f"Gave up on {where} after {here} Chaos." + (" " + gone) * bool(gone), MUTED))
                 if not single:
                     q.put(("wcell", r, c, "hit" if ok else "miss"))
                 push()
@@ -9677,7 +9701,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     result = ("DONE", ACCENT, f"{where.capitalize()} has your mods after {here} Chaos.")
                     return
                 if single and not cfg["dry_run"]:
-                    result = ("GAVE UP", ACCENT, f"No match after {here} Chaos Orbs.")
+                    result = ("GAVE UP", ACCENT, f"No match after {here} Chaos Orbs." + (" " + gone) * bool(gone))
                     return
             if cfg["dry_run"]:
                 result = ("DRY RUN DONE", ACCENT, "Positions and reading work. Nothing was clicked.")
@@ -14875,6 +14899,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         elif not self.ta_targets:
             self._set_status("NO STATS", RED, "Choose 1 to 10 stats first: \"Choose stats...\".", kind="ta")
             return False
+        elif self._num("ta_need", 1, self.need_max("ta")) > 1 and not self.vars["ta_use_aug"].get():
+            self._set_status("NO AUGMENTATION", RED, "You want 2 stats on one base, and a Transmutation brings one. Tick \"Use Augmentation when it can "
+                                                     "help\", or set Stop at to 1.", kind="ta")
+            return False
         mode = self.vars["ta_mode"].get()
         orbs = [(name, 0, 0) for k, name in (("trans", "Transmutation"), ("aug", "Augmentation")) if not self._ta_stacks(k) and (k == "trans" or self.vars["ta_use_aug"].get())]
         if self._not_picked(orbs + self._item_spots("ta"), "ta"):
@@ -14931,7 +14959,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _ta_run(self, cfg, targets):
         q = self.q
-        self._orb_left = {}
+        self._orb_left, self._told_out = {}, set()
         st = {"bases": 0, "hits": 0, "trans": 0, "augs": 0}
         result = ("IDLE", MUTED, "Stopped.")
         goal = targets[0] if isinstance(targets[0], RX.Goal) else None
@@ -14943,6 +14971,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         stacks = {"trans": list(cfg["trans_stacks"]), "aug": list(cfg["aug_stacks"])}
         idx = {"trans": 0, "aug": 0}
         names = {"trans": "Transmutation", "aug": "Augmentation"}
+        cant, low, why_low = {}, 0, None              # picked stats that can't come on this base; the bases left out for that, and the first one's reason
 
         def use(kind, x, y, before, check):
             """Apply an orb from the current stack, or the next one that isn't empty. A missed click is tried again, _Stuck after 3.
@@ -14975,6 +15004,22 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         def push():
             q.put(("ta_stats", dict(st)))
 
+        def refused_for(text, info, hits):
+            """The result when no orb can bring this base to the goal (its item level is too low, for example), or None. Every base is looked at by itself."""
+            nonlocal cant
+            if goal:
+                why = self._rx_skips(goal, text)
+                return ("LEVEL TOO LOW" if goal.on(text).too_low() else "CAN'T MATCH", RED, why + " Nothing was used.") if why else None
+            cant = self._cant_come(targets, text)
+            sides = [b["affix"].lower() for b in info["blocks"]]                  # a magic base: one more mod, on the open side
+            can = lambda also=(): most_at_once(
+                [t for t in targets if (t not in cant or t in also) and t not in hits and t.family.affix.lower() not in sides], 1, self.pool)
+            most = lambda also=(): len(hits) + min(can(also), 1 if sides or not cfg["use_aug"] else 2)
+            if cant and most() < need:
+                return self._out_of_reach(need, cant, most(), lambda also: most(also) >= need)
+            self._say_out(cant)
+            return None
+
         def read(x, y, quick=False, before=None, sure=False):
             text = (self._read_result(x, y, before, cfg)[0] if before is not None
                     else self._copy_at(x, y, cfg, quick, sure))
@@ -15001,7 +15046,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         return
                     continue
                 rarity = (info["rarity"] or "").lower()
-                if goal and not want_cls and rarity in ("normal", "magic"):
+                if goal and not want_cls and rarity in ("normal", "magic") and (single or not goal.on(text).too_low()):
                     want_cls = info["item_class"]
                     q.put(("rx_item", "ta", text))
                     refused = self._rx_refused(goal, text)
@@ -15021,6 +15066,18 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     if single:
                         result = ("WRONG ITEM", RED, f"The base is {info['item_class']}, your stats are for {want_cls}.")
                         return
+                    continue
+                refused = refused_for(text, info, hits) if len(hits) < need and not (goal and single) and (
+                    rarity == "normal" or rarity == "magic" and single and len(info["blocks"]) <= 1) else None
+                if refused:
+                    q.put(("cell", r, c, "skip"))
+                    if single:
+                        result = refused
+                        return
+                    low, why_low = low + 1, why_low or refused
+                    if refused[2] not in self._told_out:
+                        self._told_out.add(refused[2])
+                        q.put(("log", "Skipping: " + refused[2].split(" Nothing was used.")[0], MUTED))
                     continue
                 augment_only = False
                 if rarity == "normal":
@@ -15052,7 +15109,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         helps = goal.can_finish(self._raw(text), open_kind) if open_kind else True
                     else:
                         helps = len(hits) + 1 >= need and any(
-                            id(t) not in hit_set and (open_kind is None or t.family.affix.lower() == open_kind)
+                            id(t) not in hit_set and t not in cant and (open_kind is None or t.family.affix.lower() == open_kind)
                             for t in targets)
                     if helps or augment_only:
                         before = text
@@ -15078,12 +15135,16 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if single and not cfg["dry_run"]:
                     result = ("MISS", ACCENT, "No hit on this base. PoE2 can't reroll a magic item: try the next base.")
                     return
-            if cfg["dry_run"]:
-                result = ("DRY RUN DONE", ACCENT, "Positions and reading work. Nothing was clicked.")
+            too = "their item level is too low for" if why_low and why_low[0] == "LEVEL TOO LOW" else "they can't have"
+            left_out = f" {low} more {'was' if low == 1 else 'were'} skipped: {too} {'your regex' if goal else 'your stats'} (the log says why)." if low else ""
+            if low and not st["bases"]:
+                result = why_low[:2] + (f"None of your {low} base{'s' if low != 1 else ''} can have {'your regex' if goal else 'your stats'}. " + why_low[2],)
+            elif cfg["dry_run"]:
+                result = ("DRY RUN DONE", ACCENT, "Positions and reading work. Nothing was clicked." + left_out)
             elif st["hits"]:
-                result = ("DONE", ACCENT, f"{st['hits']} hit(s) in {st['bases']} base(s): see the green cells.")
+                result = ("DONE", ACCENT, f"{st['hits']} hit(s) in {st['bases']} base(s): see the green cells." + left_out)
             else:
-                result = ("DONE", ACCENT, f"No hit in {st['bases']} base(s).")
+                result = ("DONE", ACCENT, f"No hit in {st['bases']} base(s)." + left_out)
         except _Stopped:
             result = ("STOPPED", ACCENT, f"Stopped by you after {st['bases']} base(s).")
         except _Stuck as e:
@@ -15971,30 +16032,121 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def _cant_reach(self, goal, targets, need, text):
         """The result that ends a Chaos spam run before its first orb because no Chaos Orb can bring this item to the goal,
-        or None. goal: the run's poe2_regex.Goal, or None for picked stats."""
+        or None. goal: the run's poe2_regex.Goal, or None for picked stats. When only some of them can't come, the log says so."""
+        self._fleeting = False
         if re.search(r"^\s*(?:Twice )?Corrupted\s*$", text, re.M | re.I):
             return "CORRUPTED", RED, "The item is corrupted: Chaos Orbs can't change it. Nothing was used."
         if goal:
             return self._rx_refused(goal, text)
+        refused, out, still = self._picks_refused(targets, need, text)
+        if refused:
+            return refused
         mods = RX.item_mods(text)
-        cls = targets[0].family.cls
-        stays = "\n".join([f"Item Class: {cls}"] + [l for m in mods if m[2] for l in m[3]])
-        there = [t.describe() for t in self._check(targets, stays)[1]]
-        swaps, still = sum(1 for m in mods if not m[2]), need - len(there)
-        left = [t for t in targets if t.describe() not in there]
-        shut = self._shut_out(cls, left, text) if still > 0 else {}
-        if shut:
-            free = tuple(n - sum(1 for m in mods if m[2] and m[0] == side)
-                         for n, side in zip(AX.mod_slots(cls, text), ("prefix", "suffix")))
-            if most_at_once([t for t in left if t.describe() not in shut], free, self.pool) < still:
-                t, line = next((t, shut[t.describe()]) for t in left if t.describe() in shut)
-                return "BLOCKED", RED, (f"\"{line}\" is fractured on this item, so it stays, and {' or '.join(t.tiers)} "
-                                        f"{t.family.label()} can't roll beside it. This item can't reach your goal. Nothing was used.")
+        swaps = sum(1 for m in mods if not m[2])
         if mods and still > swaps:
             return "TOO FEW MODS", RED, (
                 f"This item has {swaps} mod{'s' if swaps != 1 else ''} a Chaos Orb can change, and you want {still} more of your "
                 "stats on it. An orb swaps one mod for another, so add mods first (Exalted Orb). Nothing was used.")
+        self._say_out(out)
         return None
+
+    def _picks_refused(self, targets, need, text, sure=()):
+        """(result, out, still): the result that ends a run because no orb can bring `need` of the picked stats to this item, or None; the ones that
+        can't come (_cant_come); how many more it takes than its fractured mods give. sure: stats that something else than an orb brings."""
+        mods, cls = RX.item_mods(text), targets[0].family.cls
+        stays = "\n".join([f"Item Class: {cls}"] + [l for m in mods if m[2] for l in m[3]])
+        there, now = self._check(targets, stays)[1], self._check(targets, text)[1]
+        still, left = need - len(there), [t for t in targets if t not in there]
+        out = {t: x for t, x in self._cant_come(left, text).items() if t not in sure} if still > 0 else {}
+        if not out:
+            return None, out, still
+        free = tuple(n - sum(1 for m in mods if m[2] and m[0] == side)
+                     for n, side in zip(AX.mod_slots(cls, text), ("prefix", "suffix")))
+        shut = [t for t in out if out[t].line]
+        if shut and most_at_once([t for t in left if t not in shut], free, self.pool) < still:
+            t = shut[0]
+            return ("BLOCKED", RED, f"\"{out[t].line}\" is fractured on this item, so it stays, and {' or '.join(t.tiers)} {t.family.label()} can't roll "
+                                    "beside it. This item can't reach your goal. Nothing was used."), out, still
+        can = lambda also=(): most_at_once([t for t in left if t not in out or t in now or t in also], free, self.pool)
+        if can() < still:
+            return self._out_of_reach(need, out, len(there) + can(), lambda also: can(also) >= still), out, still
+        self._fleeting = any(t in out for t in now)              # one of them is on the item: once an orb takes it off, it can't come back
+        return None, out, still
+
+    def _cant_come(self, targets, text):
+        """{picked stat: a _CantCome} for those that no orb can bring to this item: its item level is too low, its base can't have the stat, or a
+        fractured mod keeps it out. Nothing about a base or a level the app can't read: then a run goes on as if they all could come."""
+        cls, out = targets[0].family.cls, {}
+        base, rune = AX.find_base(text, AX.parse_item(text), self.pool) if cls in self.pool.data else "", AX.rune_kind_of(text)
+        pool = self.pool.with_rune(cls, base, self.pool.rune_named(rune)) if base else None
+        if not pool:
+            return out
+        needs = {m[1]: m[2] for side in ("prefix", "suffix") for m in pool.get(side, []) if m[3] > 0}
+        level = re.search(r"^Item Level: (\d+)", text, re.M)
+        level = int(level.group(1)) if level else 100
+        shut = self._shut_out(cls, targets, text) if "fractured" in text.lower() else {}
+        lowest = lambda t: min((needs[i] for i in AX.target_ids(t) if i in needs), default=None)
+        for t in targets:
+            low, name = lowest(t), f"{' or '.join(t.tiers)} {t.family.label()}"
+            if t.describe() in shut:
+                out[t] = _CantCome(f"{name} (the fractured \"{shut[t.describe()]}\" keeps it out)", line=shut[t.describe()])
+            elif low is not None and low > level:
+                t2 = lowest(AX.Target(t.family, AX.TIERS))
+                out[t] = _CantCome(f"{name} (needs item level {low}, this one is level {level})", low, t2 <= level)
+            elif low is None and not t.family.rune:
+                out[t] = _CantCome(f"{name} (can't roll on {base})")
+            elif low is None and (rune or self._raw(text) == text):          # in another language the rune's line may not have been read
+                out[t] = _CantCome(f"{name} (only with {t.family.rune} in the item)")
+        return out
+
+    def _out_of_reach(self, need, out, most, enough):
+        """The result for an item that can't get enough of the picked stats. out: see _cant_come. most: how many of them it can have. enough(stats):
+        would it do if these could come, too?"""
+        low, what = {t: x for t, x in out.items() if x.level}, "; ".join(x.words for x in out.values())
+        level = next((n for n in sorted({x.level for x in low.values()}) if enough([t for t, x in low.items() if x.level <= n])), 0)
+        ways = [f"use an item of level {level} or higher"] * bool(level) + ["allow T2 as well"] * (any(x.t2 for x in low.values()) and enough([t for t, x in low.items() if x.t2]))
+        return ("LEVEL TOO LOW" if low else "CAN'T ROLL"), RED, (
+            (f"You want {need} of your stats, and only {most} can be on this item. Can't come: {what}." if most else f"Can't come on this item: {what}.")
+            + " Nothing was used." + (" To go on, " + " or ".join(ways) + "." if ways else ""))
+
+    def _say_out(self, out):
+        """The run goes on, but these picked stats can't come. Said once in a run for each kind of item."""
+        words, told = "; ".join(x.words for x in out.values()), self.__dict__.setdefault("_told_out", set())
+        if words and words not in told:
+            told.add(words)
+            self.q.put(("log", f"Can't come on this item: {words}. The run goes on for the rest of your stats.", ACCENT))
+
+    def _route_refused(self, steps, targets, need, text):
+        """The result for an item that no step of a route can bring to the goal, or None. An essence brings its own stat, whatever the item's level is;
+        what is done by hand, and a Vaal Orb, can bring anything."""
+        if any(st.get("kind") in TL.RUN_BY_HAND + ("Vaal",) for st in steps):
+            return None
+        sure = [targets[i] for i in (st.get("essence", 0) or 0 for st in steps if st.get("kind") == "Essence") if i < len(targets)]
+        refused, out, _still = self._picks_refused(targets, need, text, sure)
+        if not refused:
+            self._say_out(out)
+        return refused
+
+    def _map_cant_come(self, table, want, text):
+        """{wanted mod: a _CantCome} for a waystone or tablet: most mods of a tablet roll on one kind of tablet only, and Abyssal ones come from the Well
+        of Souls. By the words of a mod, as an item is read (MapMods.read). Nothing when the app doesn't know the item."""
+        base, W = AX.find_base(text, AX.parse_item(text), self.pool), self.mapmods[table]
+        pool, level = self.pool.data.get(table, {}).get(base), re.search(r"^Item Level: (\d+)", text, re.M)
+        if not pool:
+            return {}
+        level = int(level.group(1)) if level else 100
+        ids = {x[1] for side in ("prefix", "suffix") for x in pool.get(side, []) if x[3] > 0 and x[2] <= level}
+        rolls = set().union(*(f["templates"] for f in W.fams if any(t["id"] in ids for t in f["tiers"])))
+        return {k: _CantCome(f"{W.by_key[k]['text']} (" + ("only the Well of Souls brings it" if W.by_key[k]["desecrated"] else f"can't roll on {base}") + ")")
+                for k in want if not W.by_key[k]["templates"] & rolls}
+
+    def _rx_skips(self, goal, text):
+        """My regex on one of a run's many items: why no orb can bring this one to a match, or "". What the player was asked about and started again for
+        (_rx_refused) doesn't count."""
+        found = goal.blocked(text)
+        if not found or found[0] != "never" and not goal.on(text).too_low() and (goal.search.text, goal.on(text).cls) in self.__dict__.get("_rx_ok", ()):
+            return ""
+        return found[1]
 
     def _shut_out(self, cls, targets, text):
         """{picked stat: the fractured line of this item that keeps it out}: the same stat in a tier that isn't wanted, or
@@ -16086,7 +16238,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         q = self.q
         used = 0
         result = ("IDLE", MUTED, "Stopped.")
-        self._orb_left = {}
+        self._orb_left, self._told_out, self._fleeting = {}, set(), False
         try:
             text = self._copy_item(cfg)
             if not text:
@@ -16120,7 +16272,17 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             prev = text
             stalls = 0
             limit = 5 if cfg["dry_run"] else cfg["max_chaos"]
-            fast = self._fast_ready(cfg, targets, goal, text, hits) if cfg.get("fast") and cfg.get("keep_orb") else None
+            fast = None
+            if cfg.get("fast") and cfg.get("keep_orb"):
+                if self._fleeting:
+                    q.put(("log", "Fast mode is off for this run: one of your stats is on the item, and no orb can bring it back once it's gone. So the app "
+                                  "reads the item after every orb.", ACCENT))
+                else:
+                    fast = self._fast_ready(cfg, targets, goal, text, hits)
+            def over():
+                """The item isn't the one from the start any more: can it still get there? The run's result when not."""
+                now = self._cant_reach(goal, targets, cfg["need"], text)
+                return now and now[:2] + (re.sub("Nothing was used( yet)?", "Nothing more was used", now[2]),)
             while used < limit:
                 if self._wait_if_paused():
                     text = self._copy_item(cfg)           # paused: look again before clicking
@@ -16134,6 +16296,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         if len(hits) >= cfg["need"]:
                             result = ("MATCH FOUND", ACCENT, f"Hit after {used} Chaos Orb(s): "
                                       + "; ".join(h.describe() for h in hits))
+                            return
+                        refused = over()                  # another item can lie there now
+                        if refused:
+                            result = refused
                             return
                         prev = text
                 n, why = self._fast_orbs(cfg, fast, limit - used, used) if fast else (0, "")
@@ -16170,6 +16336,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if len(hits) >= cfg["need"]:
                     result = ("MATCH FOUND", ACCENT, f"Hit after {used} Chaos Orb(s): "
                               + "; ".join(h.describe() for h in hits))
+                    return
+                refused = over() if self._fleeting and changed else None
+                if refused:
+                    result = refused
                     return
                 if not changed and not cfg["dry_run"]:
                     used -= 1                         # the stack still has it
@@ -16601,6 +16771,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if len(hits) >= need:
             cnt["had"] = cnt.get("had", 0) + 1
             return ("hit", "MATCH FOUND", ACCENT, "The item already has your stats. Nothing was used.")
+        refused = self._route_refused(steps, targets, need, text)
+        if refused:
+            return ("wrong",) + refused
         for i, st in enumerate(steps):
             k = st.get("kind")
             label = f"Step {i + 1} ({k})"
@@ -16722,6 +16895,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         stash tab: each base gets the whole route; empty cells and other item types are skipped."""
         q = self.q
         self._orb_left, self._omens, self._omen_left, self._omen_blind, self._omen_red, self._omen_pic = {}, {}, {}, False, False, (None, None)
+        self._told_out = set()
         used = {}
         cnt = {"total": 0, "item": 0, "items": len(cells or []), "hits": 0, "had": 0}      # had: finished before the first orb
         result = ("STOPPED", ACCENT, "Stopped.")
@@ -17849,8 +18023,8 @@ class RegexGoal(SearchBox):
     def known_for(self, cls, base, item=None):
         """poe2_regex.Known for a base (base "": every base of the type), with the mods a rune in the item adds."""
         table = {"Waystones": "Waystones", "Tablet": "Tablet"}.get(cls)
-        if self.kind == "wr" or table == "Waystones":
-            key = ("maps", table or "Waystones", "")
+        if self.kind == "wr" or table == "Waystones":                # most mods of a tablet roll on one kind of tablet only
+            key = ("maps", table or "Waystones", base if table == "Tablet" and base in self.app.pool.data.get(cls, {}) else "")
         else:
             rune = self.app.pool.rune_named(AX.rune_kind_of(item)) if item else ""
             key = (cls, base, rune if rune in self.app.pool.runes_for(cls) else "")
@@ -17858,7 +18032,9 @@ class RegexGoal(SearchBox):
             if len(self._known) > 80:
                 self._known.clear()
             if key[0] == "maps":
-                self._known[key] = RX.known_maps(self.app.extra.maps.get(key[1], []), key[1] == "Waystones")
+                can = self.app.pool.data[cls][key[2]] if key[2] else None
+                self._known[key] = RX.known_maps(self.app.extra.maps.get(key[1], []), key[1] == "Waystones",
+                                                 can and {x[1] for side in ("prefix", "suffix") for x in can.get(side, []) if x[3] > 0})
             else:
                 A, pools = self.app, self.app.pool.data.get(cls, {})
                 pools = [A.pool.with_rune(cls, base, key[2])] if base in pools else \
@@ -18209,6 +18385,14 @@ class _Stuck(Exception):
 class _ShiftSkill(Exception):
     """The item can't be read any more since Shift went down, also not after letting go of it: a skill or the dodge closed the stash.
     Only when the game's settings file didn't tell (KY.in_the_way): else the run doesn't press Shift."""
+
+
+class _CantCome:
+    """Why no orb can bring a picked stat to an item (App._cant_come). words: the stat and the reason. level: the item level it needs, when that is the
+    reason. t2: T2 of it could come. line: the fractured mod that keeps it out."""
+
+    def __init__(self, words, level=0, t2=False, line=""):
+        self.words, self.level, self.t2, self.line = words, level, t2, line
 
 
 class _NoOrb(Exception):

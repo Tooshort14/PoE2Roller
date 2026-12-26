@@ -647,13 +647,15 @@ def known_union(pools, names, **more):
     return Known({side: list(rows.values()) for side, rows in out.items()}, names, **more)
 
 
-def known_maps(rows, waystones=False):
+def known_maps(rows, waystones=False, can=None):
     """The waystone or tablet mod table (poe2_affixes.ModExtra.maps) as a Known. Desecrated mods get weight 0: a
-    Chaos Orb can't add them. Each mod is a family of its own: a waystone's tier decides which version of a mod it can get,
-    so the game calls every one of them Tier 1."""
+    Chaos Orb can't add them. can: the ids that roll on this kind of tablet (None: not known), the others get 0, too.
+    Each mod is a family of its own: a waystone's tier decides which version of a mod it can get, so the game calls
+    every one of them Tier 1."""
     pool, names = {"prefix": [], "suffix": []}, {}
     for r in rows:
-        pool[r["kind"]].append([r["id"], r["id"], r["level"], 0.0 if r["desecrated"] else 1.0, [r["family"]]])
+        never = r["desecrated"] or can is not None and r["id"] not in can
+        pool[r["kind"]].append([r["id"], r["id"], r["level"], 0.0 if never else 1.0, [r["family"]]])
         names[r["id"]] = (r["name"], r["text"], "", r.get("shown", ""))
     known = Known(pool, names, odds=False, own=tuple(f"{l}: #" for l in _RANGE) if waystones else ())
     for m in known.mods:
@@ -1269,6 +1271,11 @@ class Recognized:
         return ("These parts can't all be on one item: " + ", ".join(f'"{r.term.text}"' for r in rows) + ". They need "
                 f"mods of the same group, more than {self.slots[0]} prefixes or {self.slots[1]} suffixes, or a higher "
                 "item level." + stays)
+
+    def too_low(self):
+        """Is only this item's level in the way? The same item at a higher level could match."""
+        return (not self.dead and all(r.kind != "never" for r in self.rows) and bool(self._wanted())
+                and not self.fits() and self.fits(100))
 
     def blocked(self):
         """Why a run on this item can't end, or None. ("never", reason): something on the item itself, that no orb
