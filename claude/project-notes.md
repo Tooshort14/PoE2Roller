@@ -1318,3 +1318,6 @@ normal tab (219 orbs in 11 runs, every run used exactly what it said; 6 hits in 
 Waystone roller on five waystones, the bench's list, Check market and the budget plan with the real trade site. Not tried there: a real three-to-one at the bench, Transmute & Augment, the Alchemy and Exalted step.
 It found one bug that every test had missed: **the game ends its lines with \r\n**, and `MapMods.read` looked for `^Corrupted$`, so no corrupted waystone was known as one and a run stopped there (since the first version of the page).
 `AX.is_corrupted` answers that for every page now. All tests were run once with a fake game that ends its lines like the real one: nothing else trips over it (three tests compare whole texts themselves).
+
+**What's new** (`docs/whats-new.md`, since 0.24.0): goes on top of the release's text, so the app shows it under "What's new" before the player updates. Its first line has to be `### New in <APP_VERSION>`, or it is left out
+(tests/smoke_release.py checks that). Until 0.23.0 that window only showed the virus scan. Write it anew for every release, for players, without names.

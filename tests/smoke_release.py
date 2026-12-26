@@ -108,5 +108,9 @@ check(all(f"dist/{f}" in steps[look] for f in ("RollsOfExile.exe", "RollsOfExile
 check(max(at("pyinstaller --noconfirm")) < look < at("action-gh-release")[0] and "continue-on-error" not in steps[look] and "steps.ver.outputs.new == 'true'" in steps[look], "after they are built, before they are published, and a bad one stops it")
 check(re.search(r"^python tools\\check_build\.py dist\\RollsOfExile\.exe dist\\RollsOfExile-Safe\.exe \|\| goto :fail", read("build_exe.bat"), re.M), "a build by hand")
 check("tools/check_build.py --start" in read(".github", "workflows", "windows-test.yml"), "and the try-out on GitHub's Windows machine")
+# what players read before they click Update ("What's new" in the app, the release's page): the notes of this very version, on top of the virus scan
+version = re.search(r'^APP_VERSION = "([\d.]+)"', read("poe2_roller.py"), re.M).group(1); notes = read("docs", "whats-new.md"); put = next(i for i, x in enumerate(steps) if "docs/whats-new.md" in x)
+check(notes.startswith(f"### New in {version}\n") and len(notes) < 3000, ("docs/whats-new.md is about this version, and short", version, notes[:40], len(notes)))
+check(at("virus_scan.ps1")[0] < put < at("action-gh-release")[0] and "continue-on-error: true" in steps[put] and "body_path: dist/scan.md" in steps[at("action-gh-release")[0]], "it goes in before the release is published, and can't stop it")
 shutil.rmtree(out)
 print(ok, "checks passed")
