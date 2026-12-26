@@ -159,7 +159,7 @@ check(len(made) == 1 and made[0]["type"] == "count" and made[0]["value"] == {"mi
 # of the three give together. Until 25 Dec 2026 only the first line of a two-line stat was asked for: one mod counted as two of three, and the finished item looked cheaper than it is
 def found(q, item):                                                    # what the site says about an item ({id: number}): every group and every filter by itself, no stat twice in a group
     for g in q["query"]["stats"]: assert len({f["id"] for f in g["filters"]}) == len(g["filters"]), ("twice in one group", g)
-    hits = lambda g: sum(f["id"] in item and item[f["id"]] >= f.get("value", {}).get("min", item[f["id"]]) for f in g["filters"])
+    hits = lambda g: sum(f["id"] in item and item[f["id"]] >= f.get("value", {}).get("min", item[f["id"]]) - 1e-9 for f in g["filters"])
     return all(hits(g) >= (g["value"]["min"] if g["type"] == "count" else len(g["filters"])) for g in q["query"]["stats"])
 PHYS, LIFE, ES_, FIRE = (f"explicit.stat_{n}" for n in (1509134228, 3299347043, 4015621042, 3372524247))
 three = [["155% increased Physical Damage"], ["65% increased Physical Damage", "+150 to Accuracy Rating"], ["+451 to Accuracy Rating"]]
@@ -371,7 +371,7 @@ TR.WINDOW = 300; bad = [hours(phase, seed)[0] for seed, phase in enumerate(range
 # "any N of M" by force. The truth comes from trying every way to have N of the stats: an item is as good when its numbers reach what they give together. First made-up stats with small numbers and
 # every item there can be: with room for it, it is found if and only if it is as good. In a search of the usual size or a smaller one it can be missed, but only when a way was given up
 def together(some): return {l: sum(x.get(l, 0) for x in some) for y in some for l in y}
-def as_good(ways, item): return any(all(l in item and (v <= 0 or item[l] >= v - 1e-9) for l, v in way.items()) for way in ways)
+def as_good(ways, item): return any(all(l in item and (v <= 0 or item[l] >= math.floor(v * 100 + 1e-6) / 100 - 1e-9) for l, v in way.items()) for way in ways)         # (two decimals)
 rnd, seen = random.Random(4), dict.fromkeys(("sets", "gave up", "items", "good", "missed"), 0)
 for _i in range(300):
     stats = [{l: rnd.randint(1, 2) for l in rnd.sample("abc", rnd.choice((1, 1, 2, 2, 3)))} for _s in range(rnd.randint(1, 4))] + [{x: rnd.randint(1, 3)} for x in "wxyz"[:rnd.choice((0, 1, 2, 3, 4))]]

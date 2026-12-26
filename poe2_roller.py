@@ -13956,7 +13956,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if fixed:
             parts.append("⚠ The cheapest finished items look price-fixed (odd currencies): check the trade site.")
         if skipped:
-            parts.append("Not searchable: " + "; ".join(skipped[:3]))
+            parts.append("Not searchable: " + "; ".join(skipped[:3]) + ".")
         filled, held = [], []                      # a price from 1-2 sellers or a price-fixed page never sets the profit
         if base_s:
             if few(base_s):
