@@ -238,6 +238,31 @@ def send_copy(hold=COPY_HOLD, plain=False):
             time.sleep(0.01)                  # about 0.08 s in all: a stash scan stays quick
 
 
+def clip_changes():
+    """How often the clipboard has changed so far: Windows counts that, and nothing is opened for it. 0 elsewhere."""
+    try:
+        import ctypes
+        return ctypes.windll.user32.GetClipboardSequenceNumber()
+    except Exception:
+        return 0
+
+
+class _Looks:
+    """How the game answered so far when a run copied items, see App._copy_at. before: the same of the run that read these cells just now."""
+
+    def __init__(self, before=None):
+        self.read, self.keys = before is not None, before is not None        # an item was read; the usual copy keys work
+        self.late, self.rest = (before.late, before.rest) if before else (0, False)      # ms a look waits longer; the mouse rests longer first
+        self.doubt = 0                                    # how many empty cells got a second look, before the first item was read
+        self.open = []                                    # questions without an answer: (when, spot, None, or what is there if one more answer can come)
+        self.asked = self.clean = -10.0 ** 9              # when the last question was asked, and the one whose answer was good
+        self.took = self.came = 0                         # the last answer: after how many ms, and how often the clipboard changed
+        self.usual = self.one = 0                         # the same for an answer without any doubt
+        self.mixed = self.told = False                    # two different answers to one question; the player knows that the game is slow
+        self.odd = self.prompt = 0                        # odd changes of the clipboard; quick answers in a row
+        self.again = set()                                # spots that may only have looked empty
+
+
 class NotRead(Exception):
     """A run has to stop: it can't tell what is on the item. The text is for the player."""
 
@@ -2901,12 +2926,12 @@ class App(tk.Tk):
         lang = ""
         result = ("STOPPED", ACCENT, "Stopped.")
         try:
-            for r, c, x, y in cells:
+            for r, c, x, y in self._each(cfg, cells):
                 self._wait_if_paused()
                 q.put(("wcell_sc", r, c, "work"))
                 text = self._copy_at(x, y, cfg, quick=True)
                 lang = lang or self._item_lang
-                n += 1
+                n = min(n + 1, len(cells))
                 if not text:
                     q.put(("wcell_sc", r, c, "skip"))
                 elif TL.same_item((r, c), text, seen):
@@ -9396,10 +9421,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         limit_items = 3 if cfg["dry_run"] else 10 ** 6
         took = True                                       # the last orb was used, not missed by the game
 
-        def read(x, y, quick=False, before=None):
+        def read(x, y, quick=False, before=None, sure=False):
             nonlocal took
             if before is None:
-                text = self._copy_at(x, y, cfg, quick)
+                text = self._copy_at(x, y, cfg, quick, sure)
             else:
                 text, took = self._read_result(x, y, before, cfg)
             if not text:
@@ -9457,13 +9482,15 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return None
 
         try:
-            for r, c, x, y in cfg["cells"]:
+            for r, c, x, y in self._each(cfg, cfg["cells"]):
                 if st["items"] >= limit_items or st["chaos"] >= cfg["wr_max_total"]:
                     break
                 self._wait_if_paused()
                 if not single:
                     q.put(("wcell", r, c, "work"))
                 text, info, rd = read(x, y, quick=not single)
+                if text and not refused_for(info, rd) and not good(text, rd) and self._unsure(cfg, (x, y), text):
+                    text, info, rd = read(x, y, sure=True)            # it would get orbs: then it has to be this one
                 if not text:
                     q.put(("wcell", r, c, "empty"))
                     if single:
@@ -9946,7 +9973,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         """Hovers every marked cell and copies what's in it (no clicks)."""
         q, things, result, lang = self.q, [], None, ""
         try:
-            for n, cell in enumerate(cfg["marked"], 1):
+            for n, cell in enumerate(self._each(cfg, cfg["marked"], cfg["cells"].get), 1):
                 self._wait_if_paused()
                 q.put(("wcell_bn",) + cell + ("work",))
                 text = self._copy_at(*cfg["cells"][cell], cfg, quick=True)
@@ -9954,9 +9981,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if text:
                     things.append(BN.look(text, cell, self._raw(text)))
                 q.put(("wcell_bn",) + cell + ("sel" if text else "empty",))
-                q.put(("bn_stats", {"read": n}))
-            self._bn_late = cfg.get("late")
-            q.put(("bn_list", things, lang))
+                q.put(("bn_stats", {"read": min(n, len(cfg["marked"]))}))
+            self._bn_looks = cfg["looks"]
+            q.put(("bn_list", sorted(things, key=lambda t: cfg["marked"].index(t.cell)), lang))
         except _Stopped:
             result = ("STOPPED", ACCENT, "Stopped by you. Nothing was clicked.")
         except Exception as e:
@@ -10029,7 +10056,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _bn_run(self, cfg, swaps):
         """Works off the ticked rows (poe2_bench.Run decides, _BenchHands clicks)."""
         q, colors = self.q, {"good": GREEN, "warn": ORANGE, "row": BLUE}
-        cfg.update(read=True, late=self.__dict__.get("_bn_late"))        # the list was read: an empty slot is empty, and the game as slow as then
+        cfg["looks"] = _Looks(self.__dict__.get("_bn_looks") or _Looks())           # the list was read: an empty slot is empty, and the game as slow as then
         names = {"row": "bn_row", "more": "bn_more", "stats": "bn_stats"}
 
         def tell(kind, *what):
@@ -14843,9 +14870,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         def push():
             q.put(("ta_stats", dict(st)))
 
-        def read(x, y, quick=False, before=None):
+        def read(x, y, quick=False, before=None, sure=False):
             text = (self._read_result(x, y, before, cfg)[0] if before is not None
-                    else self._copy_at(x, y, cfg, quick))
+                    else self._copy_at(x, y, cfg, quick, sure))
             if not text:
                 return text, None, []
             info, hits = self._check(targets, text)
@@ -14853,13 +14880,15 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return text, info, hits
 
         try:
-            for r, c, x, y in cfg["cells"]:
+            for r, c, x, y in self._each(cfg, cfg["cells"]):
                 if st["bases"] >= limit:
                     break
                 self._wait_if_paused()
                 if not single:
                     q.put(("cell", r, c, "work"))
                 text, info, hits = read(x, y, quick=not single)
+                if text and (info["rarity"] or "").lower() == "normal" and self._unsure(cfg, (x, y), text):
+                    text, info, hits = read(x, y, sure=True)          # it would get an orb: then it has to be this one
                 if not text:
                     q.put(("cell", r, c, "empty"))
                     if single:
@@ -15596,67 +15625,178 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         return True
 
     DOUBT = 10                                            # how many empty cells get a second look before a run has read its first item
+    LATEST = 2000                                         # ms: what the game hasn't answered by then, it doesn't answer any more
 
-    def _copy_at(self, x, y, cfg, quick=False):
+    @staticmethod
+    def _clock():
+        return time.monotonic() * 1000
+
+    def _copy_at(self, x, y, cfg, quick=False, sure=False):
         """Hover a spot and copy the item there with Ctrl+Alt+C, or with Ctrl+C (_plain). Returns '' if nothing came.
         quick: one try with a short wait, for scanning cells that may be empty. Else three: the second one with the other keys.
         A run that hasn't read any item yet can't tell an empty cell from keys that don't get through or a slow game (a player's full inventory
-        "looked empty", 25 Dec 2026), so its first quick looks get a second, longer try with the other keys, too."""
+        "looked empty", 25 Dec 2026), so its first quick looks get a second, longer try with the other keys, too.
+        A game that hangs for a moment answers late, when the mouse may be at another cell already. So cfg["looks"] knows every question without an
+        answer. A text that can be from another spot is asked for again (_settled), what only looked empty gets another look at the end of the run (_each),
+        and before an orb is used on an item that follows an empty cell (_unsure) the app looks with sure: when nothing old can come any more."""
         if SAFE:
             raise RuntimeError("The Safe edition never clicks or presses keys.")
-        tries, late = 1 if quick else 3, cfg.get("late")
-        if quick and not cfg.get("read") and cfg.get("doubt", 0) < self.DOUBT and (VO.game_in_front() or not IS_WIN):   # Ctrl+C is something else elsewhere
-            tries, cfg["doubt"] = 2, cfg.get("doubt", 0) + 1
+        k, spot, tries = cfg.setdefault("looks", _Looks()), (x, y), 1 if quick else 3
+        if quick and not k.read and k.doubt < self.DOUBT and (VO.game_in_front() or not IS_WIN):       # Ctrl+C is something else elsewhere
+            tries, k.doubt = 2, k.doubt + 1
         pyautogui.moveTo(x, y)
-        self._sleep(max(150 if late else 40, cfg.get("aim_ms", 30)))
-        self._item_lang, first = "", self._plain()
-        for attempt in range(tries):
-            plain = first != (attempt == 1)
-            text = self._copied(cfg, plain, 150 if quick and not attempt and not late else 400)
-            if not text:
-                continue
-            cfg["read"] = True
-            if attempt == 1:                              # only the other keys brought it: was it the keys, or was the game late?
-                self._sleep(400)                          # an answer still on its way must not be taken for the next cell's
-                if self._copied(cfg, first, 400):
-                    cfg["late"] = late or quick           # from here on every cell gets the longer wait
-                else:                                     # something is in the way that Windows doesn't know of
-                    self._plain_copy = plain
-                    self._plain()
-            elif quick and cfg.get("blank"):              # the spot before looked empty: this can be its item, come late. Looked at until it says the same twice
-                for _ in range(4):
-                    again = self._copied(cfg, plain, 400)
-                    if again == text:
-                        break
-                    cfg["late"], text = True, again or text
-            cfg["blank"] = False
-            english = self._tr(text)
-            if "Rarity:" in english:
-                return english
-            self._item_lang = LN.item_language(text)      # copied fine, but there is no word list to read it with: see cant_read
+        self._sleep(max(150 if k.late or k.rest else 40, cfg.get("aim_ms", 30)))
+        self._item_lang, first, begin, text = "", self._plain(), self._clock(), self._ask_sure(spot, cfg) if sure else ""
+        for n in range(0 if sure else tries):
+            text = self._copied(spot, cfg, first != (n == 1), max(k.late, 150 if quick and not n else 400))
+            if text:
+                k.rest = k.rest or quick and n > 0        # the game may just see late what's under the mouse: from here on it rests longer on every cell
+                text = self._settled(spot, cfg, text, first, n, begin)
+                break
+        if not text:
             return ""
-        cfg["blank"] = quick
+        k.read = True
+        k.again.discard(spot)
+        k.open = [(t, at, text if at == spot else known) for t, at, known in k.open]        # what is still to come from here is this text
+        english = self._tr(text)
+        if "Rarity:" in english:
+            return english
+        self._item_lang = LN.item_language(text)          # copied fine, but there is no word list to read it with: see cant_read
         return ""
 
-    def _copied(self, cfg, plain, more):
+    def _copied(self, spot, cfg, plain, more):
         """Presses the copy keys once where the mouse is. Returns the item as the game wrote it, or "". more: ms to wait on top of the player's Wait
         for item text."""
-        marker, waited = f"poe2roller-wait-{time.time_ns()}", 0
+        k, marker, waited, text = cfg["looks"], f"poe2roller-wait-{time.time_ns()}", 0, ""
+        if self._came_late(k):
+            self._hung(k, self._missed(k, spot))
+            if not k.read:                                # nothing was read so far: maybe the game is always that slow
+                self._wait_longer(k, (k.late or 400) + 400)
         try:
             pyperclip.copy(marker)
         except Exception:
             return ""                                     # can't clear the clipboard: never risk reading an old item
+        changes = clip_changes()
         send_copy(cfg.get("hold_ms", 50) / 1000, plain)
+        k.asked = self._clock()
         while waited < cfg["copy_ms"] + more:
             self._sleep(25)
             waited += 25
-            try:
-                text = pyperclip.paste() or ""
-            except Exception:
-                text = ""
-            if waited >= cfg["copy_ms"] and text != marker and ("Rarity:" in text or LN.item_language(text)):
+            now = self._on_clipboard()
+            if now not in ("", marker, text):
+                k.mixed, k.took, text = k.mixed or bool(text), waited, now
+            if text and waited >= cfg["copy_ms"]:
+                k.came = clip_changes() - changes
                 return text
+        k.open = [o for o in k.open if k.asked - o[0] < 2 * self.LATEST] + [(k.asked, spot, None)]
         return ""
+
+    @staticmethod
+    def _on_clipboard():
+        """The item text on the clipboard, or ""."""
+        try:
+            text = pyperclip.paste() or ""
+        except Exception:
+            return ""
+        return text if "Rarity:" in text or LN.item_language(text) else ""
+
+    def _others(self, k, spot, text=None, since=None):
+        """The questions at other spots that a text can be the answer to: no answer came in the last two seconds, or the same text can come once more.
+        since: only those asked after that. The game answers one after the other, so what was asked before the last good answer is over."""
+        since = k.clean if since is None else since
+        return [o for o in k.open if o[1] != spot and o[0] > since and self._clock() - o[0] < self.LATEST and o[2] in (None, text)]
+
+    def _missed(self, k, spot, since=None):
+        """The spots that looked empty since the last good answer (or since), but maybe because the game was hanging. That can take longer than LATEST."""
+        since = k.clean if since is None else since
+        return {o[1] for o in k.open if o[1] != spot and o[0] > since and self._clock() - o[0] < 2 * self.LATEST and o[2] is None}
+
+    def _unsure(self, cfg, spot, text=None):
+        """Before something is used that counts: can this text be from another spot after all? Here not even the order of the answers is trusted."""
+        return bool(self._others(cfg["looks"], spot, text, -self.LATEST))
+
+    def _came_late(self, k):
+        """The last look brought nothing, but something came since."""
+        return bool(k.open) and k.open[-1][0] == k.asked and k.open[-1][2] is None and bool(self._on_clipboard())
+
+    def _hung(self, k, spots):
+        """The game was late: what looked empty just before may not have been."""
+        k.again |= spots
+        if spots and not k.told:
+            k.told = True
+            self.q.put(("log", "The game took longer to answer for a moment. The app looks again where it can't be sure which item it read.", MUTED))
+
+    def _wait_longer(self, k, ms):
+        """The game is slow: from here on every look gets that much time, until it answers at once again three times in a row."""
+        k.late, k.prompt = min(self.LATEST, max(k.late, ms)), 0
+
+    def _settled(self, spot, cfg, text, first, n, begin):
+        """What is in this spot, now that `text` came: that can be the answer to an earlier question. n: how many looks here brought nothing before.
+        begin: when the first one started."""
+        k = cfg["looks"]
+        slow, more, mixed = k.took > 2 * (k.usual or 50) + 50, bool(k.one) and k.came > k.one and k.odd < 3, k.mixed             # more than one answer came
+        order = -self.LATEST if slow or more or mixed else None                  # then not even the order of the answers is trusted
+        others, empty, missed = self._others(k, spot, text, order), self._others(k, spot, None, order), self._missed(k, spot, order)
+        again, late, since, k.mixed = text, True, self._clock() - max([o[0] for o in empty], default=self._clock()), False
+        if n or mixed:
+            again = self._ask_sure(spot, cfg)
+        elif others or more:                              # asked once more: when two texts differ, or nothing comes now, one of them isn't from here
+            came, often = k.came, Counter(o[1] for o in empty)                   # a spot that was asked twice can bring the same text twice, too
+            for _ in range(max(often.values(), default=1)):
+                if self._copied(spot, cfg, first, max(k.late, 400)) != text:
+                    again = self._ask_sure(spot, cfg)
+                    break
+            else:
+                late = slow or more or came > k.came      # the right one, but the game had just come back: other answers came with it
+                k.odd += more and not others              # something else changes the clipboard, too: then the count says nothing
+                k.one = min(k.came, k.one or k.came)
+        else:
+            k.keys, k.usual, k.one, late = True, min(k.took, k.usual or k.took), min(k.came, k.one or k.came), False
+        if late:
+            self._hung(k, missed)
+        if not again:                                     # this spot is empty, so the time can't be taken here: the answer was at least that late
+            self._wait_longer(k, 3 * since // 2)
+            return ""
+        k.prompt = 0 if 3 * k.took // 2 > cfg["copy_ms"] + 150 else k.prompt + 1
+        if k.prompt == 3:
+            k.late = 0                                    # it was only for a moment
+        k.clean = begin
+        if others and k.open:                             # one of those answers can still come, and then the same text comes once more
+            k.open = [o for o in k.open if o[1] != spot] + [(k.asked, spot, again)]
+        return again
+
+    def _ask_sure(self, spot, cfg):
+        """What is in this spot, whatever is still on its way: everything that was asked before gets its time to come (also after a question with an answer:
+        that can have been an old one), then one question with all the time a game may need. When that's long, the next cells get it, too."""
+        k, plain = cfg["looks"], self._plain()
+        self._sleep(max(0, k.asked + self.LATEST - self._clock()))
+        text = self._copied(spot, cfg, plain, self.LATEST)
+        if not text and not k.keys:                       # nothing yet with the usual keys in this run: is something in the way that Windows doesn't know of?
+            text = self._copied(spot, cfg, not plain, self.LATEST)
+            if text:
+                self._plain_copy = not plain
+                self._plain()
+        k.mixed, k.open = False, []
+        if text:
+            k.clean, k.keys = k.asked, True
+            if 3 * k.took // 2 > cfg["copy_ms"] + 150:
+                self._wait_longer(k, 3 * k.took // 2)
+        return text
+
+    def _each(self, cfg, cells, spot=lambda cell: tuple(cell[-2:])):
+        """The cells of a run, one after the other. The ones that looked empty while the game was late come once more at the end."""
+        k, now = cfg.setdefault("looks", _Looks()), cells
+        for _ in range(3):
+            yield from now
+            left = self._others(k, None)                  # the last ones looked empty: a late answer gets its time to come
+            while left and not self._came_late(k) and self._clock() - left[-1][0] < self.LATEST:
+                self._sleep(50)
+            if left and self._came_late(k):
+                self._hung(k, self._missed(k, None))
+            now, k.again = [cell for cell in cells if spot(cell) in k.again], set()
+            if not now:
+                return
+            self._sleep(max(0, k.asked + self.LATEST - self._clock()))         # the game may still be hanging
 
     def _cant_read(self):
         return cant_read(self.__dict__.get("_item_lang", ""))
@@ -16345,6 +16485,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return "; ".join(h.describe() for h in hits)
 
         text = self._copy_at(ix, iy, cfg, quick=bool(cnt.get("items")))
+        if text and self._unsure(cfg, (ix, iy), text):
+            text = self._copy_at(ix, iy, cfg, sure=True)     # it gets orbs: then it has to be this one
         if not text:
             return ("empty", "ERROR", RED, self._cant_read())
         info, hits = look(text)
@@ -16507,14 +16649,15 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         """The route on every chosen cell; returns (label, colour, detail). Raises _Stopped."""
         q = self.q
         done = 0
-        for n, (r, c, x, y) in enumerate(cells):
+        for n, (r, c, x, y) in enumerate(self._each(cfg, cells)):
             self._pl_paused(steps, cfg)
+            n = min(n, len(cells) - 1)
             cnt["item"] = n + 1
             where = f"Cell {c + 1},{r + 1}"
             q.put(("wcell_pl", r, c, "work"))
             before = cnt["total"]
             kind, label, color, detail = self._pl_one(cfg, steps, targets, x, y, used, cnt)
-            done += 1
+            done = n + 1
             if kind == "fatal":
                 q.put(("wcell_pl", r, c, "miss"))
                 return (label, color, f"{where}: {detail}")
@@ -17378,7 +17521,7 @@ class _BenchHands:
         self.app, self.cfg = app, cfg
 
     def copy(self, spot, sure=False):
-        return self.app._copy_at(*spot, self.cfg, quick=not sure)
+        return self.app._copy_at(*spot, self.cfg, quick=not sure, sure=sure and self.app._unsure(self.cfg, tuple(spot)))
 
     def raw(self, text):
         return self.app._raw(text)

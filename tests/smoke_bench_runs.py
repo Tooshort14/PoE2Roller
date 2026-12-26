@@ -218,6 +218,7 @@ m.send_copy = lambda hold=0, plain=False: GAME.copy(plain)
 a = m.App()
 a.clog.enabled = False
 a._sleep = lambda ms: GAME.wait(ms)                          # its clock: nobody really waits
+a._clock = lambda: GAME.now
 m.time.sleep = lambda s: None                                # ... and Ctrl+click needs no real time either
 
 
@@ -319,10 +320,10 @@ for first in (1, 5, 9):
         check(got() == late, (first, game, sorted(got()), status()))
 # a game that answers at once: as before, one short look at every cell once an item was read
 fresh(); read(FULL, cells=DOWN)
-check(got() == FULL and GAME.looks == 60 == GAME.alts and GAME.now <= 60 * 240, ("no second look", GAME.looks, GAME.now))
+check(got() == FULL and GAME.looks == 60 == GAME.alts and GAME.now <= 60 * 240 + 2000, ("no second look, and once two seconds for an answer that comes late", GAME.looks, GAME.now))
 # really empty: a second look at the first ten, seconds and not minutes. The text says what else it can be
 fresh(); read({}, cells=DOWN)
-check(status()[0] == "NO ITEMS" and GAME.looks == 70 and GAME.now <= 60 * 240 + 10 * 450, (status(), GAME.looks, GAME.now))
+check(status()[0] == "NO ITEMS" and GAME.looks == 70 and GAME.now <= 60 * 240 + 10 * 450 + 2000, (status(), GAME.looks, GAME.now))
 check(all(w in status()[1] for w in ("inventory open", "in front", "Test positions")) and "Options > Input" not in status()[1], status())
 way_ = m.KY.in_the_way; m.KY.in_the_way = lambda shift, text=None: [] if shift else [("Dodge/Sprint", "Control")]
 read({}, cells=DOWN[:3])

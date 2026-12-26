@@ -634,10 +634,10 @@ def craft_picks(rows, most=5):
 
 
 def same_item(cell, text, seen):
-    """True if the item at cell (row, col) is the one already read in the cell to its left or above: an item
-    bigger than one cell is read once. seen: {(row, col): text}."""
+    """True if the item at cell (row, col) is the one already read in a cell beside it: an item bigger than one cell is read once. (To the right and below only
+    when this cell comes once more at the end.) seen: {(row, col): text}."""
     r, c = cell
-    return bool(text) and (seen.get((r, c - 1)) == text or seen.get((r - 1, c)) == text)
+    return bool(text) and text in (seen.get((r, c - 1)), seen.get((r - 1, c)), seen.get((r, c + 1)), seen.get((r + 1, c)))
 
 
 def side_of(omen):
