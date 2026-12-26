@@ -211,7 +211,7 @@ class Words:
     def _mod(self, out, missed, block):
         """A whole mod is through: when its name and its lines together say which one it is, its English text takes the place of what the lists made of
         each line."""
-        side, name, mine = re.search(r"(Prefix|Suffix) Modifier|Corruption Enhancement", out[block["at"]]), _NAME.search(block["head"]), block["lines"]
+        side, name, mine = re.search(r"(Prefix|Suffix|Implicit) Modifier|Corruption Enhancement", out[block["at"]]), _NAME.search(block["head"]), block["lines"]
         got = self.mods.find(name.group(1) if name else "", [body for _at, body, _tail in mine], (side.group(1) or "").lower()) if side and self.mods and mine else None
         if got:
             if got[0]:

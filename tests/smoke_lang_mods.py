@@ -60,10 +60,10 @@ for lang in OTHERS:
         cls = home.get(i, ("Rings", ""))[0]
         for form in here.split("|"):
             for at in (0, .4, 1):
-                kind = f"{side.capitalize()} Modifier" if side else "Corruption Enhancement"
+                kind = f"{side.capitalize()} Modifier" if side else "Corruption Enhancement"        # Vaal's, and "implicit": what the base brings itself
                 item = (f"{next(k for k, v in w.d['top'].items() if v == 'Item Class:')} {word[cls]}\n{LN.RARITY[lang]} {next(k for k, v in w.d['rarity'].items() if v == 'Rare')}\n"
                         f"Xyz\nXyz\n--------\n{next(k for k, v in w.d['labels'].items() if v == 'Item Level:')} 80\n--------\n{{ {head[kind]}" +
-                        (f" {quote[0]}{form}{quote[1]} ({w.d['tier']}1)" if side else "") + " — Xyz }\n" + "\n".join(rolled(x, at) for x in lines_here.split(" / ")))
+                        (f" {quote[0]}{form}{quote[1]} ({w.d['tier']}1)" if side in ("prefix", "suffix") else "") + " — Xyz }\n" + "\n".join(rolled(x, at) for x in lines_here.split(" / ")))
                 got, missed = w.read(item)
                 tried += 1
                 want = [rolled(x, at) for x in lines.split(" / ")]

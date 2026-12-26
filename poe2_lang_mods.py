@@ -24,14 +24,17 @@ def _fold(s):
 
 
 class _Line:
-    """One line of a mod: its words with a # for each number, and the numbers."""
+    """One line of a mod: its words with a # for each number, and the numbers: (as written, without signs, in front of a %?). rolls: what the numbers can
+    be, to compare two lines of one language."""
 
     def __init__(self, text):
-        self.text, self.nums, at, words = text, [], 0, ""
+        self.text, self.nums, self.rolls, at, words = text, [], [], 0, ""
         for m in _NUM.finditer(text):
             words += text[at:m.start()] + "#"
             at = m.end()
-            self.nums.append((m.group(0), tuple(x.lstrip("+-").replace(",", ".") for x in _parts(m.group(0))[1:]), text[at:].lstrip()[:1] == "%"))
+            span = [x.lstrip("+").replace(",", ".") for x in _parts(m.group(0))[1:]]
+            self.nums.append((m.group(0), [x.lstrip("-") for x in span], text[at:].lstrip()[:1] == "%"))
+            self.rolls.append(span)
         self.key = _fold(words + text[at:]).replace("+#", "#").replace("-#", "#")
 
 
@@ -53,7 +56,7 @@ def _parts(text):
 
 class Mods:
     """The mods of one language (here) and the same ones in another (there): [(name, "line / line")] with the same places. A name can have several
-    forms: "Gesunder|Gesunde". sides: "prefix", "suffix" or "" for each."""
+    forms: "Gesunder|Gesunde". sides: "prefix", "suffix", "implicit" (it comes with the base) or "" for each."""
 
     def __init__(self, here, there, sides):
         self.here = [(name, [_Line(x) for x in text.split(" / ")]) for name, text in here]
@@ -71,7 +74,7 @@ class Mods:
             places = self._places(mine, self.here[i][1]) if self.sides[i] == side else None
             if places is None:
                 continue
-            same = sum([n[1] for n in a.nums] == [n[1] for n in self.here[i][1][k].nums] for a, k in zip(mine, places))
+            same = sum(a.rolls == self.here[i][1][k].rolls for a, k in zip(mine, places))
             score = (1 + same, -len(self.here[i][1]))
             if score >= best:
                 found = found if score == best else {}
@@ -92,7 +95,7 @@ class Mods:
             here = [k for k in left if known[k].key == a.key]
             if not here:
                 return None
-            out.append(next((k for k in here if [n[1] for n in known[k].nums] == [n[1] for n in a.nums]), here[0]))
+            out.append(next((k for k in here if known[k].rolls == a.rolls), here[0]))
             left.remove(out[-1])
         return out
 
