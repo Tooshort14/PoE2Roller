@@ -189,6 +189,19 @@ def game_rect():
         return None
 
 
+def game_open():
+    """Is the game's window there, in front or not? True when that can't be told (only Windows says it)."""
+    if not IS_WIN:
+        return True
+    try:
+        import ctypes
+        u = ctypes.WinDLL("user32")
+        u.FindWindowW.argtypes, u.FindWindowW.restype = [ctypes.c_wchar_p, ctypes.c_wchar_p], ctypes.c_void_p
+        return bool(u.FindWindowW(None, "Path of Exile 2"))
+    except Exception:
+        return True
+
+
 def screen_part(x, y, half):
     """The screen from half a side left of and above a spot to half a side right of and below it: 4 bytes a point (blue, green, red,
     nothing), row by row. None where it can't be read (only Windows does it without more software)."""
@@ -1961,7 +1974,7 @@ class App(tk.Tk):
             self.vaal_targets = []
         self.shop_rows, self.shop_raw, self._shop_busy, self._shop_next_ts, self._shop_done = [], [], False, 0.0, set()
         self._mk_busy, self._mk_fetching = False, False
-        self._log_thread, self._log_stop = None, False
+        self._log_thread = None                      # the one that reads the game's log; another one here, or none: it ends
         self.voice = VO.Voice() if SAFE else None
         TU.watch()                                   # before anything asks a website
         self._build_ui()
@@ -6707,18 +6720,28 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self.fl_note.config(text=msg, foreground=GREEN)
 
     # ---------- Trade & maps: the game's log ----------
-    def _log_start(self):
-        """Follow the game's log (Client.txt, or KakaoClient.txt) in the background; events go to the queue."""
-        if getattr(self, "_log_thread", None) or not self.vars["log_watch"].get():
+    def _log_start(self, again=False):
+        """Follow the game's log (Client.txt, or KakaoClient.txt) in the background; events go to the queue. Switched off: nothing is read any more and the
+        clock of a map stops. again: another file was chosen."""
+        on = bool(self.vars["log_watch"].get())
+        if self.__dict__.get("_log_thread") and (again or not on):
+            self._log_thread = None
+            self.maps.feed({"type": "gone"})
+        if self.__dict__.get("_log_thread") or not on:
             return
         own = (self.vars["client_log"].get() or "").strip()
-        self._log_stop = False
 
         def work():
+            me = threading.current_thread()
             path = LG.find_log(own)                   # not in the window's thread: the game can be on a disk that has to wake up first
-            self.q.put(("log_path", path))
-            tail = LG.LogTail(path) if path else None
-            while tail and not getattr(self, "_log_stop", False):
+            if self._log_thread is me:
+                self.q.put(("log_path", path))
+            tail, was, seen = LG.LogTail(path) if path else None, False, time.time()
+            while tail and self._log_thread is me:
+                now = game_open()
+                if was and not now or time.time() - seen > 300:       # the log doesn't say that the game was closed, or that the PC slept
+                    self.q.put(("log_event", {"type": "gone", "at": seen}))
+                was, seen = now, time.time()
                 for line in tail.poll():
                     ev = LG.parse_line(line)
                     if ev:
@@ -6746,9 +6769,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if p:
             self.vars["client_log"].set(p)
             self._save_config(quiet=True)
-            self._log_stop = True
-            self._log_thread = None
-            self.after(1200, self._log_start)
+            self._log_start(again=True)
 
     def _log_event(self, ev):
         t = ev["type"]
@@ -17331,7 +17352,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             box.config(state="disabled")
 
     def _close(self):
-        self._log_stop = True
+        self._log_thread = None
+        if self.__dict__.get("maps") is not None:
+            self.maps.close()                        # the map you are in is written, too
         self.stop_event.set()
         self._save_config(quiet=True)
         if getattr(self, "en", None) is not None:

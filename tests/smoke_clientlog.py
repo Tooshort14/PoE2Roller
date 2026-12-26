@@ -57,6 +57,41 @@ check(len(m.done) == 1 and abs(m.done[0]["secs"] - 210) < 1e-6 and m.done[0]["de
 check(LG.history(d)[0]["area"] == "MapEpitaph", "saved to maps.csv")
 st = m.stats(); check(st["maps"] == 2 and st["deaths"] == 1, "stats")
 
+# ---------------------------------------------------------------- what until 0.23.0 made the times wrong. The last map was never written, and a night with the game closed counted as map time
+def run(folder=None, at=0.0):
+    now = [at]; return LG.MapTracker(folder, clock=lambda: now[0]), now
+d3 = tempfile.mkdtemp(); m, now = run(d3)
+m.feed(area("MapEpitaph", "1")); now[0] += 240; m.close(); m.close()
+check([(r["area"], r["minutes"]) for r in LG.history(d3)] == [("MapEpitaph", "4.0")] and m.cur is None, ("the app is closed: the map is written, once", LG.history(d3)))
+m, now = run(); m.feed(area("MapEpitaph", "1")); now[0] += 240; m.feed({"type": "gone"}); now[0] += 9 * 3600
+check(m.current_secs() == 240 and not m.inside, ("the game is closed in the map: its clock stops", m.current_secs()))
+m.feed({"type": "gone"}); m.feed(area("MapEpitaph", "1")); now[0] += 60; check(m.current_secs() == 300 and m.cur["entries"] == 2, "back in the same map: it goes on")
+now[0] += 8 * 3600; m.feed({"type": "gone", "at": now[0] - 8 * 3600 + 30}); check(m.current_secs() == 330, ("the PC slept: up to when it was last awake", m.current_secs()))
+m.feed({"type": "gone", "at": 0}); check(m.current_secs() == 330, "never less")
+# areas inside a map belong to it, with their time and their deaths; a hideout, a town and a league's hub don't
+for side in ("Abyss_Depths1", "Abyss_Boss1", "ExpeditionSubArea_Cavern", "IncursionTemplePresent", "ChayulaLeague_Tower"):
+    m, now = run(); m.feed(area("MapEpitaph", "1")); now[0] += 240; m.feed(area(side, "5")); now[0] += 180; m.feed({"type": "slain", "who": "Me"}); m.feed(area("MapEpitaph", "1")); now[0] += 60
+    check((m.current_secs(), m.cur["deaths"], m.cur["entries"]) == (480, 1, 1), (side, m.current_secs(), m.cur))
+for hub in ("HideoutFelled", "G_Endgame_Town", "G1_town", "Abyss_Hub", "IncursionHubEndgame", "ChayulaLeague", "MapLeaguePortal", "PlayerAtlasHideout", "Conquerors_Endgame_Recruit"):
+    m, now = run(); m.feed(area("MapEpitaph", "1")); now[0] += 240; m.feed(area(hub, "5")); now[0] += 600; check(m.current_secs() == 240 and m.cur["area"] == "MapEpitaph", (hub, m.current_secs(), m.cur))
+    m.feed({"type": "slain", "who": "Me"}); check(m.cur["deaths"] == 0, hub)
+m, now = run(); m.feed(area("MapEpitaph", "1")); now[0] += 60; m.feed(dict(area("G1_4", "5"), level=9)); now[0] += 600; check(m.current_secs() == 60, "an area of a lower level is no part of the map")
+m.feed(area("Abyss_Depths1", "5")); now[0] += 60; check(m.current_secs() == 60, "and from outside nothing is")
+# the app was started again in the middle of a map: two lines, one map
+d4 = tempfile.mkdtemp()
+for part, dead in ((120, 1), (180, 2)):
+    m, now = run(d4); m.feed(area("MapEpitaph", "1")); now[0] += part; [m.feed({"type": "slain", "who": "Me"}) for _ in range(dead)]; m.close()
+m, now = run(d4); m.feed(area("MapEpitaph", "2")); now[0] += 60; m.close()
+got = [(r["area"], r["minutes"], r["deaths"], r["entries"]) for r in LG.history(d4)]; check(got == [("MapEpitaph", "5", "3", "2"), ("MapEpitaph", "1.0", "0", "1")], got)
+open(os.path.join(d4, "maps.csv"), "a").write("t,MapCrypt,79,9,1.5,,1\nt,MapCrypt,79,9,1.5,2,1\nt,MapMire,79,,2,0,1\nt,MapMire,79,,3,0,1\nt,MapSump,79,4,x,0,1\nt,MapSump,79,4,1,0,1\n")
+got = [(r["area"], r["minutes"], r["deaths"], r["entries"]) for r in LG.history(d4)][2:]
+check(got[0] == ("MapCrypt", "3", "", "2") and [g[1] for g in got[1:3]] == ["2", "3"] and got[3][0] == "MapSump" and len(got) == 4, ("unknown deaths stay unknown; without a seed nothing is put together; a damaged number is no crash", got))
+check(len(LG.history(d4, 2)) == 2 and LG.history(d4, 2)[-1]["area"] == "MapSump", "the last ones")
+m, now = run(); [m.feed(area(*x)) for x in (("MapEpitaph", "1"), ("MapCrypt", "2"), ("MapEpitaph", "1"))]; now[0] += 600; check(m.stats()["maps"] == 2 and m.stats()["avg_min"] == 5, ("yours, a friend's, yours again: two maps", m.stats()))
+# the names: the game's own, not the code
+check([LG.nice_area(c) for c in ("MapWillow", "MapVaalFoundry", "MapUberBoss_JadeCitadel", "MapHideoutFelled_Claimable", "MapGhetto", "MapPrecursorTowerSwamp", "MapSpring_", "MapNewLeague_Thing")]
+      == ["Willow", "Molten Vault", "The Jade Isles", "Felled Hideout", "Blooming Field", "Precursor Tower", "Spring", "New League Thing"], "names")
+
 # ---------------------------------------------------------------- where the game's log is: Kakao's version (Korea) has its own folder and calls the file KakaoClient.txt
 import time
 import poe2_desktop as DK

@@ -145,7 +145,7 @@ a.maps.cur = None
 with open(log, "a", encoding="utf-8") as f: f.write('2026/12/26 11:08:12 1 x [DEBUG Client 1] Generating level 79 area "MapWillow" with seed 7\n')
 told(want=lambda: a.maps.cur); check(a.maps.cur and a.maps.cur["name"] == "Willow", "and it is followed")
 a.maps.cur = None; check(says() == ("Not in a map", "Open a map and it starts by itself.", "grid_remove"), ("a log and no map: as before", says()))
-a._log_stop = True; LG.find_log = real_find
+a._log_thread = None; LG.find_log = real_find
 picked = {}
 fd = types.ModuleType("tkinter.filedialog"); fd.askopenfilename = lambda **k: (picked.update(k), "")[1]
 tk.filedialog = sys.modules["tkinter.filedialog"] = fd
