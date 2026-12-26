@@ -17,26 +17,24 @@ _STEP_Q = (QUAD[1][0] - QUAD[0][0]) / 23
 STASH = ((QUAD[0][0] + _STEP_Q / 2, QUAD[0][1] + _STEP_Q / 2),     # 12 x 12 in the same panel
          (QUAD[1][0] - _STEP_Q / 2, QUAD[1][1] - _STEP_Q / 2))
 
-# Currency tab slots (lowercase name -> centre at the reference size). Measured 2026-12-17 by hovering the
-# owner's Currency tab; only slots holding something could be read. The Perfect column (x 247) is inferred from
-# the Normal (87) / Greater (167) columns' spacing: INFERRED lists those.
+# Currency tab slots (lowercase name -> centre at the reference size). Measured on the owner's Currency tab: what holds something by reading it
+# (17 and 26 Dec 2026), the empty slots from the faint picture of their orb in a full-size screenshot (26 Dec 2026). Only slots that belong to one
+# currency: the two rows at the bottom take anything, so what lies there is somewhere else for every player.
 _ORB_ROWS = {"orb of transmutation": 243, "orb of augmentation": 334, "regal orb": 422, "exalted orb": 510,
              "chaos orb": 598}
 CURRENCY = {}
-INFERRED = set()
 for _n, _y in _ORB_ROWS.items():
     CURRENCY[_n] = (87, _y)
     CURRENCY["greater " + _n] = (167, _y)
     CURRENCY["perfect " + _n] = (247, _y)
-    INFERRED.add("perfect " + _n)
 CURRENCY.update({
-    "vaal orb": (431, 240), "divine orb": (527, 334), "lesser jeweller's orb": (640, 240),
+    "orb of alchemy": (356, 240), "vaal orb": (446, 240), "orb of annulment": (536, 240), "orb of chance": (356, 330),
+    "fracturing orb": (446, 330), "divine orb": (527, 334), "mirror of kalandra": (400, 420), "hinekora's lock": (490, 420),
+    "lesser jeweller's orb": (640, 240), "greater jeweller's orb": (723, 240), "perfect jeweller's orb": (804, 240),
     "artificer's orb": (801, 335), "arcanist's etcher": (618, 452), "armourer's scrap": (704, 456),
     "blacksmith's whetstone": (802, 457), "glassblower's bauble": (704, 544), "gemcutter's prism": (802, 545),
     "scroll of wisdom": (805, 658), "transmutation shard": (307, 774), "regal shard": (395, 774),
-    "chance shard": (483, 774), "artificer's shard": (571, 774), "sanguar resin": (200, 878),
-    "sanguar thread": (288, 878), "verisium": (530, 878), "breach splinter": (197, 950),
-    "omen of the sovereign": (527, 950)})
+    "chance shard": (483, 774), "artificer's shard": (571, 774)})
 
 
 # The Forgemaster's Bench: distances from the middle of what the inventory panel (INVENTORY_W wide) leaves free. Measured at

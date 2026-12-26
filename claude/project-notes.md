@@ -1324,7 +1324,10 @@ It found one bug that every test had missed: **the game ends its lines with \r\n
 
 **Open after 0.24.0** (small things seen while testing, none of them decided):
 - A run stops at Alt+Tab. Pausing and going on would be nicer; going on in the middle of an orb is the hard part.
-- "Fill all positions" doesn't know where the Orb of Alchemy lies in the Currency tab, so the Waystone roller asks for it by hand.
+- Done after 0.24.0 (26 Dec 2026, not released yet): "Fill all positions" knows the Orb of Alchemy, Annulment, Chance and Fracturing too, and the Perfect column is
+  measured. It read the owner's whole Currency tab in the game (0.35 s a slot, no click); the names of the empty slots come from the faint picture of their orb.
+  Five entries went out (Omen of the Sovereign, Verisium, Breach Splinter, Sanguar): they only lay in the free slots at the bottom on the day it was first
+  measured, and it put them over a player's own pick. Not tried with a real Orb of Alchemy, he has none.
 - Two stacks side by side with exactly the same text count as one item in the Stash scanner (it takes them for one big item). Real items never have the same text.
 - Custom route starts with "Base price 0": visible, but 0 is not what a base costs. Empty would say "unknown".
 - The Stash scanner needs half a second for each cell, also for the empty ones.

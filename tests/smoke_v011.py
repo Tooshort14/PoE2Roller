@@ -224,6 +224,20 @@ check((a._num("orb_x"), a._num("orb_y")) == (87, 598) and (a._num("ta_trans_x"),
 a.cal_screen = (1920, 1080)
 a.calibrate_all()
 check((a._num("inventory_x1"), a._num("inventory_y1")) == (1300, 614), "1080p inventory")
+# the Orb of Alchemy lies in a slot of its own, too (measured 26 Dec 2026), so nothing is left to pick for the Waystone roller
+check((a._num("wr_alch_x"), a._num("wr_alch_y")) == (267, 180) and "Alchemy" not in a.cal_note.config.call_args.kwargs["text"], (a._num("wr_alch_x"), a.cal_note.config.call_args))
+a.cal_screen = (3440, 1440); a.vars["est_chaos_tier"].set("Perfect"); a.calibrate_all()
+check((a._num("wr_alch_x"), a._num("wr_alch_y")) == (356, 240) and (a._num("orb_x"), a._num("orb_y")) == (247, 598), "the Perfect column is measured")
+check("Show positions" not in a.cal_note.config.call_args.kwargs["text"] and "Not known" not in a.cal_note.config.call_args.kwargs["text"], a.cal_note.config.call_args)
+a.vars["est_chaos_tier"].set("Orb")
+# the slots at the bottom of the tab take anything: what lay there on the PC it was measured on lies somewhere else for everybody else. A player's own pick stays
+import json, poe2_calib as CB
+check(not [n for n in ("omen of the sovereign", "verisium", "breach splinter", "sanguar resin", "sanguar thread") if CB.currency_slot(n, 3440, 1440)], "only slots that belong to one currency")
+old_steps = getattr(a, "pl_steps", []); a.pl_steps = [{"kind": "Annulment", "tier": "Orb"}, {"kind": "Exalted", "tier": "Greater", "omen": "Omen of the Sovereign"}]
+omen_ = [n for n, what in __import__("poe2_tools").run_slots(a.pl_steps) if "omen" in what]
+a.vars["pl_pos"].set(json.dumps({n: [2700, 900] for n in omen_})); a.calibrate_all(); pos_ = json.loads(a.vars["pl_pos"].get())
+check(omen_ and pos_[omen_[0]] == [2700, 900] and pos_["Orb of Annulment"] == [536, 240] and pos_["Greater Exalted Orb"] == [167, 510], pos_)
+a.pl_steps = old_steps; a.vars["pl_pos"].set("{}")
 # fracturing
 import poe2_tools as TL
 check(TL.can_use({"kind": "Fracturing"}, {"rarity": "rare", "prefix": 2, "suffix": 2, "free_prefix": 2, "free_suffix": 2})[0], "fracture ok")

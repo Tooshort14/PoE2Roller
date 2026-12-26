@@ -6806,8 +6806,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         done.append("Transmute & Augment orbs")
         put("wr_chaos_x", "wr_chaos_y", "chaos orb")
         put("wr_exalt_x", "wr_exalt_y", "exalted orb")
-        if self.vars["wr_use_alch"].get() and not is_set(self._num("wr_alch_x"), self._num("wr_alch_y")):
-            unknown.append("Alchemy on the Waystone roller")
+        put("wr_alch_x", "wr_alch_y", "orb of alchemy")
+        done.append("Waystone roller orbs")
         pos = self._pl_positions()
         n = 0
         for name, what in TL.run_slots(getattr(self, "pl_steps", [])):
@@ -6825,16 +6825,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             except Exception:
                 pass
         self._save_config(quiet=True)
-        unknown = sorted(set(unknown))
-        inferred = [n for n in unknown if n in CB.INFERRED]
         msg = "Filled: " + ", ".join(done) + "."
         if unknown:
-            msg += " Not known yet (Pick these): " + ", ".join(u if " on the " in u else u.title() for u in unknown) + "."
-        used_inferred = [n for n in (CB.orb_name("Chaos", self.vars["est_chaos_tier"].get()),
-                                     CB.orb_name("Transmutation", self.vars["ta_trans_tier"].get()),
-                                     CB.orb_name("Augmentation", self.vars["ta_aug_tier"].get())) if n in CB.INFERRED]
-        if used_inferred:
-            msg += " Check with Show positions: the Perfect orb column is worked out, not measured."
+            msg += " Not known yet (Pick these): " + ", ".join(u.title() for u in sorted(set(unknown))) + "."
         self.cal_note.config(text=msg, foreground=GREEN if not unknown else "#e0a050")
         self._log("Positions filled from the screen size.", MUTED)
 
@@ -6849,7 +6842,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     for c in range(cols):
                         pts.append((x1 + (x2 - x1) * c / (cols - 1), y1 + (y2 - y1) * r / (rows - 1), "", BLUE))
         for xk, yk, label in (("orb_x", "orb_y", "Chaos"), ("ta_trans_x", "ta_trans_y", "Transmute"),
-                              ("ta_aug_x", "ta_aug_y", "Augment"), ("wr_exalt_x", "wr_exalt_y", "Exalt"),
+                              ("ta_aug_x", "ta_aug_y", "Augment"), ("wr_exalt_x", "wr_exalt_y", "Exalt"), ("wr_alch_x", "wr_alch_y", "Alchemy"),
                               *((f"bn_{key}_x", f"bn_{key}_y", f"Bench: {label.lower()}") for key, label, _t in self.BN_SPOTS)):
             x, y = self._num(xk), self._num(yk)
             if x or y:

@@ -28,7 +28,7 @@ The app gets around these by itself: another program that took Ctrl+Alt+C (since
 *Lines 262, 2926, 6528, 9701; notes "Full cells that look empty". Not tried in the game.*
 
 ### 3. "NO POSITIONS, but I did set them"
-- **Waystone roller:** "Alchemy normal ones first" is on from the start and needs a position of its own. **Fill all positions** leaves that one out and doesn't say so. **Pick** it (Alchemy, or Alchemy 1), or take the tick off.
+- **Waystone roller:** "Alchemy normal ones first" is on from the start and needs a position of its own. **Fill all positions** leaves that one out up to 0.24.0 (the next version fills it, too). **Pick** it (Alchemy, or Alchemy 1), or take the tick off.
 - **The game is on a second screen left of the main one, or above it:** positions there are below 0, and the app takes that for "not set". In Windows: Settings > System > Display, click the
   game's screen, tick **Make this my main display**, then **Pick** again.
 
@@ -39,7 +39,7 @@ The Windows step wasn't tried on a PC.*
 1. Close the app and start it again: it reads the screen's size at the start.
 2. Settings > SCREEN CALIBRATION: **Game UI scale %** as in the game, then **Fill all positions**. (Forgemaster's Bench has its own: **Fill from screen size**.)
 3. Inventory and Currency tab open in the game, then **Show positions**: dots for 5 seconds.
-4. **Pick** what is off. The Item on Chaos spam, Alchemy and the Scrolls of Wisdom always have to be picked. Or **Setup wizard** on Chaos spam: it asks for one after the other.
+4. **Pick** what is off. The Item on Chaos spam and the bench's Scrolls of Wisdom always have to be picked, up to 0.24.0 Alchemy, too. Or **Setup wizard** on Chaos spam: it asks for one after the other.
 
 It was measured on one screen (3440 x 1440) and is worked out for the others, for a game that fills the main screen. In a window: pick by hand.
 *Lines 13680 to 13705, 6216 to 6276; poe2_calib.py, top.*
