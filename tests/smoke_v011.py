@@ -1,5 +1,5 @@
 # v0.11 pages with stubbed tkinter: sidebar, prices, sales, chat keys, map tracker, best route, profit finder.
-import os
+import re, os
 __file__ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smoke_chaos.py")
 exec(open(__file__).read().split("a=m.App()")[0])
 import poe2_affixes as AX, poe2_clientlog as LG
@@ -108,12 +108,24 @@ check(asked == ["base"] and sell == "" and "Finished item: unknown" in txt and "
 check(a.pl_market_lbl.config.call_args_list[-1][1]["fg"] == m.ORANGE, "and it doesn't look like a good answer")
 asked, txt, sell = market(2, PURE, HYBRID, FLAT_)
 check(len(asked) == 2 and sell == "50" and "Not searchable: +" in txt and "Finished item: 50" in txt, ("two of them are: those two, and what it left out", asked, txt, sell))
+# and of a two-line stat it knows only the life now: with that alone, anything with some life would be "the finished item", and cheap
+known[0] = "# to something else"; asked, txt, sell = market(1, HYBRID); known[0] = "#% increased Energy Shield"
+check(asked == ["base"] and sell == "" and "Finished item: unknown" in txt and "increased Energy Shield" in txt, ("half of the stat isn't known there", asked, txt, sell))
 known[1] = "# to maximum Energy Shield (Local)"
 # too large for somebody without a login: said, and the next click asks a smaller question
 Shop.answers["no"] = TR.TooComplex("Query is too complex."); most = TR.MOST
 asked, txt, sell = market(2, PURE, HYBRID, FLAT_); check("too complex" in txt and "again" in txt and TR.MOST == TR.SMALLER < most, (txt, TR.MOST))
 asked, txt, sell = market(2, PURE, HYBRID, FLAT_); check("too complex" in txt and "fewer stats" in txt and "again" not in txt and TR.MOST == TR.SMALLER, (txt, TR.MOST))
-Shop.answers.clear(); m.threading.Thread, m.TR.TradeClient, m.TR.load_stats, a.after, a.pl_simulate, a.targets, TR.MOST = before
+Shop.answers.clear()
+# a Time-Lost jewel has the same stats with other numbers: 1-2% Accuracy where the ordinary one has 5-10%. It was asked for with the ordinary one's: "nobody sells it. You'd set the price."
+known.append("#% increased Accuracy Rating"); jewel, f_ = next((b, f) for b in a.pool.data["Jewels"] if b.startswith("Time-Lost") for f in a.affixes.classes["Jewels"].values() if f.family in ("IncreasedAccuracyPercent", "AccuracyPercent", "IncreasedAccuracy") and a._g_fam("Jewels", b, f.affix, f.family))
+a.vars["item_class"].set("Jewels"); own_ = a._g_fam("Jewels", jewel, f_.affix, f_.family)
+for base_ in (jewel, next(b for b in a.pool.data["Jewels"] if not b.startswith("Time-Lost"))):
+    a.vars["est_variant"].set(base_); a.targets = [AX.Target(f_, ("T1",))]; a.vars["need"].set(1); Shop.asked.clear(); a._pl_market(); least = Shop.asked[1]["query"]["stats"][0]["filters"][0]["value"]["min"]
+    rolls = [tuple(map(int, re.search(r"\((\d+)-(\d+)\)", a.extra.names[t[0]][1]).groups())) for t in a._g_fam("Jewels", base_, f_.affix, f_.family).tiers]
+    check(any(lo <= least <= hi for lo, hi in rolls), ("a number this jewel can have", base_, least, rolls))
+a.vars["item_class"].set("Body Armours"); a.vars["est_variant"].set("Vile Robe")
+m.threading.Thread, m.TR.TradeClient, m.TR.load_stats, a.after, a.pl_simulate, a.targets, TR.MOST = before
 # 3 sellers, every stat matching: rough because of few sellers, not "several stats differ"
 t, h, c, l = a._mk_lines({"kind": "rare", "need": 3, "of": 3, "total": 3, "confidence": "rough",
                            "summary": {"min": 25, "low": 30, "median": 30, "n": 3}})

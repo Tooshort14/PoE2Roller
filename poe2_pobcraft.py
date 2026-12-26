@@ -5,6 +5,7 @@ an item like it. A pobb.in link is read on the player's click only (one request)
 
 Tiers count from the best: T1 is the best tier of a stat on that base, as Item check shows them.
 """
+import collections
 import itertools
 import json
 import math
@@ -915,12 +916,14 @@ def warnings(item, matches, leftovers, implicit_corrupted=False, slots=(3, 3)):
 
 def open_tiers(matches):
     """What the numbers on the item leave open, in words: "" when every tier is clear. Two mods can add up to one line, and the game shows only the sum."""
-    out = []
+    out, on = [], collections.Counter(l for m in matches for l in m.lines)
     for m in matches:
         if m.other:
+            own, shared = [l for l in m.lines if on[l] == 1], [l for l in m.lines if on[l] > 1]
+            name = " and ".join([f'"{l}"' for l in own] + [f'a part of "{l}"' for l in shared])
             tiers = [f"T{t}" for t in m.other if t]
             fit = " or ".join(filter(None, [", ".join(tiers[:-1]), "".join(tiers[-1:])])) + (" fits too" if len(tiers) == 1 else " fit too") if tiers else ""
-            out.append(f"\"{' + '.join(m.lines)}\" T{m.tier} ({', '.join(filter(None, [fit, 'it can also come from other stats' if 0 in m.other else '']))})")
+            out.append(f"{name}: T{m.tier} ({', '.join(filter(None, [fit, 'it can also come from other stats' if 0 in m.other else '']))})")
     return "The numbers don't say for sure which tiers these are, so the likeliest are taken: " + "; ".join(out) + "." if out else ""
 
 

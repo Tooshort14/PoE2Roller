@@ -3182,7 +3182,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         pb = ttk.Button(bar, text="Price check", command=self.price_check)
         pb.pack(side="right", padx=(0, 8))
         Tooltip(pb, "Opens a search for items like this one on the official trade site in your browser: same base, "
-                    "each stat at least the % below of this item's roll, cheapest first. Nothing is bought or "
+                    "each stat at least the % below of this item's roll (whole numbers under 10, like +3 to skill levels, as they are), cheapest first. Nothing is bought or "
                     "listed. Uses the league from the Craft planner prices (poe.ninja's current league).")
         sp = ttk.Spinbox(bar, textvariable=self.vars["trade_pct"], from_=50, to=100, increment=5, width=4)
         sp.pack(side="right", padx=(0, 4))
@@ -12487,7 +12487,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     else:
                         q["query"]["filters"]["type_filters"]["filters"]["rarity"] = {"option": "magic"}
                         # the rest of the stats still need the item level for their tiers
-                        q["query"]["filters"]["misc_filters"] = {"filters": {"ilvl": {"min": low or ilvl}}}
+                        q["query"]["filters"]["misc_filters"] = {"filters": {"ilvl": {"min": low or ilvl}, **TR.CLEAN}}
                         _n, ps = client.prices(q, league)
                         s_ = TR.price_summary(to_ex(ps))
                         if s_:
@@ -13958,7 +13958,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         groups = []
         for t in self.targets:
             rows = t.family.tiers.get(t.tiers[-1]) or t.family.tiers.get("T1") or []
-            if rows:
+            own = self._g_fam(cls, base, t.family.affix, t.family.family) if base.startswith("Time-Lost") else None       # the same stats, with other numbers
+            if own is not None:
+                groups.append(PC.tier_lines(own, min(len(t.tiers), len(own.tiers)), 100, self.extra.names, "low"))
+            elif rows:
                 groups.append(TR.tier_line(rows[0]["Mod"]))
         league = (self.vars["league"].get() or "").strip()
         manual = bool(self.vars["league_manual"].get())

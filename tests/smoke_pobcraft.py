@@ -187,9 +187,9 @@ check(n_ok >= 114, ("the sums fit the tiers that are shown", n_ok, 120))
 # showed a wrong tier as if it was sure, 7% of them one that can't roll the number at all)
 got, left_ = alone("Body Armours", "Hermit Garb", "25% increased Evasion and Energy Shield", "+46 to maximum Life", "+74 to Evasion Rating", "+23 to maximum Energy Shield", "+12 to Intelligence")
 check(not left_ and {(m_.family, m_.tier) for m_ in got} == {("LocalIncreasedEvasionAndEnergyShieldAndLife", 4), ("IncreasedLife", 12), ("LocalBaseEvasionRatingAndEnergyShield", 5), ("Intelligence", 7)}, [(m_.family, m_.tier) for m_ in got])
-note_ = PC.open_tiers(got); check("+46 to maximum Life" in note_ and "T12 (T10 fits too)" in note_ and "Intelligence" not in note_ and "Evasion Rating" not in note_, note_)
+note_ = PC.open_tiers(got); check("+46 to maximum Life" in note_ and 'a part of "+46 to maximum Life": T12 (T10 fits too)' in note_ and '"25% increased Evasion and Energy Shield" and a part of "+46 to maximum Life": T4' in note_ and "Intelligence" not in note_ and "Evasion Rating" not in note_, note_)
 check(note_ in PC.warnings(Thing(corrupted=False, sanctified=False), got, []) and PC.open_tiers(alone("Rings", "Gold Ring", "+80 to maximum Life")[0]) == "", "said on the item; nothing to say when it's clear")
-two_ = [PC.Match(got[0].fam, 3, ["+9 to Dexterity"], other=[0]), PC.Match(got[0].fam, 3, ["+8 to Dexterity"], other=[2, 4, 5])]; check('"+9 to Dexterity" T3 (it can also come from other stats)' in PC.open_tiers(two_) and '"+8 to Dexterity" T3 (T2, T4 or T5 fit too)' in PC.open_tiers(two_), PC.open_tiers(two_))
+two_ = [PC.Match(got[0].fam, 3, ["+9 to Dexterity"], other=[0]), PC.Match(got[0].fam, 3, ["+8 to Dexterity"], other=[2, 4, 5])]; check('"+9 to Dexterity": T3 (it can also come from other stats)' in PC.open_tiers(two_) and '"+8 to Dexterity": T3 (T2, T4 or T5 fit too)' in PC.open_tiers(two_), PC.open_tiers(two_))
 def whole_rare(cls, base):
     """[(side, family, mod id)] of a made-up rare with every slot full, as the game rolls them."""
     one, cap, got_, groups = pool.data[cls][base], dict(zip(("prefix", "suffix"), pool.slots(cls, base))), [], set()

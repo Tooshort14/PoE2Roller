@@ -192,7 +192,8 @@ def build_query(text, index, pct=90, category_weapon=False):
     asked, skipped = _asked(lines, index, local)
     for (ids, _kind), same in asked.items():
         v, digits = _total(same)
-        group = _filters(ids, v * pct / 100, digits if pct < 100 else 2)
+        share = 100 if not digits and v < 10 else pct         # "+3 to Level of all Spell Skills": 2 would be the tier below
+        group = _filters(ids, v * share / 100, digits if share < 100 else 2)
         if len(group) == 1:
             filters += group
         else:                                     # same text, several ids: any one of them (trade "count" group)
@@ -389,8 +390,8 @@ def finished_query(cls, base, ilvl, target_lines, need, index, local, most=None)
     knows fewer than `need` of the stats: without one of them it would find worse items, so nobody can say what a finished one costs."""
     kind = own_lines(cls) or ("weapon" if local else "")
     q, used, skipped = build_query(finished_item_text(cls, base, ilvl, [l for g in target_lines for l in g]), index, 100, local)
-    stats = [_asked([(l, "explicit") for l in g], index, kind)[0] for g in target_lines]
-    stats = [{ids: _total(same)[0] for (ids, _kind), same in s.items()} for s in stats if s]
+    stats = [_asked([(l, "explicit") for l in g], index, kind) for g in target_lines]
+    stats = [{ids: _total(same)[0] for (ids, _kind), same in s.items()} for s, unknown in stats if s and not unknown]          # (with half of it unknown it would find anything with the other half)
     if len(stats) < need:
         return None, used, skipped
     if need < len(target_lines):
@@ -400,6 +401,7 @@ def finished_query(cls, base, ilvl, target_lines, need, index, local, most=None)
         if lost:
             skipped.insert(0, f"{lost} of the {len(ways)} ways to have {need} of these stats (too much for one search), so there may be a cheaper one")
     q["query"].setdefault("filters", {})["type_filters"] = {"filters": {"rarity": {"option": "nonunique"}}}
+    q["query"]["filters"].setdefault("misc_filters", {"filters": {}})["filters"].update(CLEAN)
     q["query"]["status"] = {"option": MARKET_STATUS}
     return q, used, skipped
 
@@ -441,11 +443,14 @@ def looks_price_fixed(prices, full=8):
     return common * 3 < len(prices)
 
 
+CLEAN = {"corrupted": {"option": "false"}}        # nothing can be crafted on a corrupted item, and it sells for less than one like it
+
+
 def base_query(base, ilvl):
     """Trade query for a plain (normal) base of at least this item level."""
     return {"query": {"status": {"option": MARKET_STATUS}, "type": base,
                       "filters": {"type_filters": {"filters": {"rarity": {"option": "normal"}}},
-                                  "misc_filters": {"filters": {"ilvl": {"min": int(ilvl)}}}}},
+                                  "misc_filters": {"filters": {"ilvl": {"min": int(ilvl)}, **CLEAN}}}},
             "sort": {"price": "asc"}}
 
 

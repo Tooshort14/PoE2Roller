@@ -177,13 +177,24 @@ check(len(used) == 4 and not skip, (used, skip))
 # the third one out: "Finished item: 5 Chaos" was the price of one with two of them)
 unknown = "Nobody knows 5 of this"
 q, used, skip = TR.finished_query("Gloves", "Some Base", 82, [[unknown, "+33 to maximum Life"]] + two_[1:], 2, idx, False); made = q["query"]["stats"]
-check("+33 to maximum Life" in used and skip == [unknown] and len(made) == 1 and made[0]["value"] == {"min": 2} and len(made[0]["filters"]) == 3, ("the line the site knows: one plain group", used, skip, made))
+check(skip == [unknown] and len(made) == 1 and made[0]["value"] == {"min": 2} and [f["id"] for f in made[0]["filters"]] == [FIRE, ACC[0]], ("half of a stat isn't the stat: with the half it knows, anything with some life would count for it", skip, made))
+check(TR.finished_query("Gloves", "Some Base", 82, [[unknown, "+33 to maximum Life"]] + two_[1:], 3, idx, False)[0] is None and TR.finished_query("Gloves", "Some Base", 82, [["+33 to maximum Life", unknown]], 1, idx, False)[0] is None, "needed, and only half known: no question, the price stays unknown")
 for need in (1, 2):
     q, used, skip = TR.finished_query("Gloves", "Some Base", 82, [[unknown]] + two_[1:], need, idx, False)
     check(skip == [unknown] and found(q, {FIRE: 40, ACC[0]: 100}) and found(q, {FIRE: 400}) == (need == 1), ("the ones it knows, never fewer than needed", need, skip, q["query"]["stats"]))
 for need, picked in ((3, [[unknown]] + two_[1:]), (2, [[unknown], ["Nor 6 of that"], two_[1]]), (1, [[unknown]])):
     q, used, skip = TR.finished_query("Gloves", "Some Base", 82, picked, need, idx, False); check(q is None and unknown in skip, ("too few that it knows: no question", need, q, skip))
 check(len(TR.finished_query("Gloves", "Some Base", 82, two_, 3, idx, False)[1]) == 4, "all of them: both lines, as before")
+# nothing can be crafted on a corrupted item, and it sells for less: neither the white base nor the finished item is one
+for q in (TR.base_query("Some Base", 82), TR.finished_query("Gloves", "Some Base", 82, two_, 2, idx, False)[0], TR.finished_query("Gloves", "Some Base", 82, two_, 3, idx, False)[0]):
+    check(q["query"]["filters"]["misc_filters"]["filters"]["corrupted"] == {"option": "false"}, q["query"]["filters"])
+check(TR.base_query("Some Base", 82)["query"]["filters"]["misc_filters"]["filters"]["ilvl"] == {"min": 82}, "and the item level is still asked for")
+# "at least 90% of the item's number": of +3 to skill levels that is 2.7, so 2, which is the tier below and cheaper. Whole numbers under 10 are asked for as they are
+lv_ = TR.StatIndex({"entries": [{"id": "explicit.lv", "text": "# to Level of all Spell Skills", "type": "explicit"}, {"id": "explicit.reg", "text": "# Life Regeneration per second", "type": "explicit"}, {"id": "explicit.life", "text": "# to maximum Life", "type": "explicit"}]})
+STAFF = "Item Class: Staves\nRarity: Rare\nDoom Branch\nAshen Staff\n--------\nItem Level: 82\n--------\n{}"
+least_ = lambda line, pct=90: TR.build_query(STAFF.format(line), lv_, pct)[0]["query"]["stats"][0]["filters"][0]["value"]["min"]
+check([least_(f"+{n} to Level of all Spell Skills") for n in (1, 2, 3, 5)] == [1, 2, 3, 5] and least_("+9 to maximum Life") == 9 and least_("+10 to maximum Life") == 9 and least_("+100 to maximum Life") == 90 and least_("+100 to maximum Life", 70) == 70 and least_("5.2 Life Regeneration per second") < 4.8,
+      ("small whole numbers", [least_(f"+{n} to Level of all Spell Skills") for n in (1, 2, 3, 5)], least_("+9 to maximum Life"), least_("+10 to maximum Life"), least_("5.2 Life Regeneration per second")))
 # two kinds of increased energy shield and two more: any two of them. Those two together were the one way it couldn't ask for, however large the search: every group had all of the other stats or none
 pair = [["92% increased Energy Shield"], ["33% increased Energy Shield", "+33 to maximum Life"], ["+40% to Fire Resistance"], ["+100 to Accuracy Rating"]]
 q, used, skip = TR.finished_query("Gloves", "Some Base", 82, pair, 2, idx, False)
