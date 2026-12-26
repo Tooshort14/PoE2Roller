@@ -258,7 +258,14 @@ class Alt:
     def __init__(self, text, body=None):
         self.text, self.rx = text, _compile(body or text)
 
+    def part(self, body):
+        """One side of a ( | ) in it, as a regex of its own."""
+        return Alt(body)
 
+
+# "Item Level:" in the game's ten languages, as poe2_lang's lists have it (tests/smoke_myregex.py compares them); French has a narrow space before its colon
+_LEVEL = (r"(?:Item Level|Уровень предмета|Niveau de l'objet|Gegenstandsstufe|Nivel de objeto|Nível do Item|アイテムレベル|아이템 레벨|物品等級|"
+          r"เลเวลไอเทม)\s?: ")
 # A whole part like these isn't text to the game: ilvl: is the exact item level, tier: finds no mods and no waystones
 _ILVL = re.compile(r"ilvl: ?(\d+)", re.I)
 _TIER = re.compile(r"tier: ?(\d+)", re.I)
@@ -271,7 +278,7 @@ class Term:
         self.text, self.neg = body, neg
         level = None if neg else _ILVL.fullmatch(body)
         if level:
-            self.alts = [Alt(body, f"^Item Level: {int(level.group(1))}$")]
+            self.alts = [Alt(body, f"^{_LEVEL}{int(level.group(1))}$")]
             self.rx = self.alts[0].rx
             return
         self.rx = _compile(body)
@@ -312,6 +319,11 @@ class Search:
         if not self.terms:
             raise SearchError("Paste a regex first.")
 
+    @staticmethod
+    def part(words, neg):
+        """A part of the app's own, by what a mod says in English."""
+        return Term(words, neg)
+
     def matches(self, item_text):
         lines = seen_lines(item_text)
         return all((t.find(lines) is None) == t.neg for t in self.terms)
@@ -330,8 +342,8 @@ class Search:
 # ---------------------------------------------------------------------------------------------------------------
 # the item the way the search box sees it
 # ---------------------------------------------------------------------------------------------------------------
-_N = r"[+-]?\d+(?:\.\d+)?"
-_ROLLED = re.compile(r"(\d+(?:\.\d+)?)\(%s-%s\)" % (_N, _N))                     # 168(160-179)
+_N = r"[+-]?\d+(?:[.,]\d+)?"                                                    # 1.5; German, French and others write 1,5
+_ROLLED = re.compile(r"(\d+(?:[.,]\d+)?)\(%s-%s\)" % (_N, _N))                 # 168(160-179)
 _TAG = re.compile(r"\s*\((?:fractured|crafted|desecrated|enchant|implicit|rune|augmented|unrevealed)\)\s*$", re.I)
 _AUGMENTED = re.compile(r"\s*\(augmented\).*$", re.I)       # the box ends a line there: "Requires: Level 33, 40 (augmented) Dex"
 _HELP = re.compile(r"(?:Place (?:into an|this item)|Right click |Used automatically |Can (?:only )?be (?:used|equipped)) ?\b")
@@ -347,11 +359,25 @@ def _num(v):
     return f"{v:.2f}".rstrip("0").rstrip(".")
 
 
+def _below_heads(text):
+    """The lines of each prefix and suffix on an item from a game that isn't in English, by the { line } above them: only those two have a name there."""
+    out, cur = [], None
+    for l in (text or "").replace("\r", "").split("\n") if "Rarity: " not in (text or "") else ():
+        if l.startswith("{"):
+            cur = [] if re.search('["\u00ab]', l) else None
+            out += [cur] if cur is not None else []
+        elif not l.strip() or set(l) == {"-"}:
+            cur = None
+        elif cur is not None:
+            cur.append(l)
+    return out
+
+
 def _added_up(text):
     """A stat that two or more of the item's mods share, as one line with the numbers added up."""
     by = {}
-    for b in AX.parse_item(text)["blocks"]:
-        for l in b["lines"]:
+    for lines in [b["lines"] for b in AX.parse_item(text)["blocks"]] or _below_heads(text):
+        for l in lines:
             by.setdefault(AX.template(l), []).append(l)
     out = []
     for temp, lines in by.items():
@@ -374,7 +400,7 @@ def _searched(item_text):
         if l and set(l) == {"-"}:
             free = level and not any(_MOD_HEAD.match(x) for x in part)         # below the item level, and not a mod
             out += [x for x in part if not (free and (_HELP.match(x) or heads and x.endswith((".", "\u3002"))))] + [l]
-            level, part = level or any(re.match(r"Item Level: ", x) for x in part), []
+            level, part = level or any(re.match(_LEVEL, x) for x in part), []
         else:
             part.append(l)
     return out[:-1]
@@ -581,6 +607,30 @@ def _head(side, name, tier, tags=""):
     return f'{{ {side.title()} Modifier "{name}" (Tier: {tier})' + (f" — {tags} }}" if tags else " }")
 
 
+class _English:
+    """The mods the app knows, as the search box sees them. The app has them in English; poe2_search.Native has the same three for a game in another
+    language. mod: its id."""
+    language = ""
+
+    @staticmethod
+    def rolls(_mod, line, most=_MAX_ROLLS):
+        """(the line with a # for each number, [(its numbers, as copied, short form)]) for every roll of a mod's line."""
+        return _rolls(line, most)
+
+    @staticmethod
+    def head(_mod, side, name, tier, tags=""):
+        """The line above it."""
+        return _head(side, name, tier, tags)
+
+    @staticmethod
+    def named(_mod, name, tags):
+        """The same without the words that every mod has there."""
+        return _head("prefix", name, 1, tags)[len("{ Prefix "):]
+
+
+Alt.say = Search.say = _English
+
+
 class _Mod:
     __slots__ = ("side", "family", "id", "level", "weight", "groups", "name", "tier", "tiers", "lines", "tags", "maybe")
 
@@ -721,18 +771,18 @@ _ELSEWHERE = {}
 
 def _elsewhere(alt, names):
     """The stat this matches somewhere in the game ('+# to maximum Energy Shield'), or ''."""
-    key = (id(names), alt.text)
+    key = (id(names), alt.say.language, alt.text)
     if key not in _ELSEWHERE:
         found = ""
-        for name, text, tags in ((list(v) + [""])[:3] for v in names.values()):
+        for mod, (name, text, tags) in ((i, (list(v) + [""])[:3]) for i, v in names.items()):
             for line in text.split(" / "):
-                temp, rolls = _rolls(line, 12)
+                temp, rolls = alt.say.rolls(mod, line, 12)
                 if any(alt.rx.search(a) or alt.rx.search(b) for _c, a, b in rolls):
                     found = temp
                     break
             if found:
                 break
-            if name and alt.rx.search(_head("prefix", name, 1, _tag_text(tags))[len("{ Prefix "):]):
+            if name and alt.rx.search(alt.say.named(mod, name, _tag_text(tags))):
                 found = text
                 break
         if len(_ELSEWHERE) > 2000:
@@ -847,7 +897,7 @@ class Recognized:
         self.low_row = len(self.rows)
         for these, neg in ((self.lowered, False), (self.kept, True)):
             if these:
-                self.rows.append(Row(Term("reduced attribute requirements", neg), len(self.rows), next(iter(these.values()))))
+                self.rows.append(Row(search.part("reduced attribute requirements", neg), len(self.rows), next(iter(these.values()))))
         # the item's own mods: (side, the mod or None, fractured, its header and lines). A run starts from these
         on = [(side, self._mod(side, name, lines), frac, lines) for side, name, frac, lines in item_mods(item)]
         self.fracs = [m for m in on if m[2]]
@@ -875,18 +925,18 @@ class Recognized:
 
     def _read(self, names):
         """Matches every roll of every mod with every part."""
-        terms = [r.term for r in self.rows]
+        terms, say = [r.term for r in self.rows], self.search.say
         self.hits = [[{} for _a in t.alts] for t in terms]           # [part][side of |] -> {template: _Hits}
         for m in self.known.mods:
-            head = _head(m.side, m.name, m.tier, m.tags)
-            maybe = _head(m.side, m.name, m.tier, m.maybe) if m.maybe != m.tags else ""
+            head = say.head(m.id, m.side, m.name, m.tier, m.tags)
+            maybe = say.head(m.id, m.side, m.name, m.tier, m.maybe) if m.maybe != m.tags else ""
             named = 0
             for i, t in enumerate(terms):
                 if t.rx.search(head):
                     named |= 1 << i
             dist, matched = {named: 1.0}, set()
             for line in m.lines:
-                temp, rolls = _rolls(line)
+                temp, rolls = say.rolls(m.id, line)
                 bits = [0] * len(rolls)
                 for i, t in enumerate(terms):
                     got = [k for k, (_c, a, b) in enumerate(rolls) if t.rx.search(a) or t.rx.search(b)]
@@ -1030,13 +1080,13 @@ class Recognized:
 
     def _lost_sides(self, alt, names):
         """The sides of an either/or inside ( ) that match nothing the app knows in the game."""
-        out = []
+        out, say = [], self.search.say
         for side, body in _narrowed(alt.text):
             if not re.search(r"[a-z]{3}", re.sub(r"\\.", " ", side), re.I):
                 continue                                         # digits and bits of words: 1(5[5-9]|[67]\\d)
-            one = Alt(body)
-            seen = any(one.rx.search(x) for m in self.known.mods for l in m.lines for _c, *forms in _rolls(l)[1] for x in forms) \
-                or any(one.rx.search(_head(m.side, m.name, m.tier, m.maybe)) for m in self.known.mods)
+            one = alt.part(body)
+            seen = any(one.rx.search(x) for m in self.known.mods for l in m.lines for _c, *forms in say.rolls(m.id, l)[1] for x in forms) \
+                or any(one.rx.search(say.head(m.id, m.side, m.name, m.tier, m.maybe)) for m in self.known.mods)
             if not seen and not _elsewhere(one, names) and not _about_item(one, [self.base]) and not self._total(one):
                 out.append(Piece(body.replace("(?:", "(", 1) if body != f"(?:{side})" else side, known=False))
         return out
@@ -1309,10 +1359,11 @@ class _Line:
 
 class Goal:
     """A search as the goal of a run. known_for(item class, base, item text) gives the Known of that base (base "" =
-    every base of the type), base_of(item class, item text) names the base."""
+    every base of the type), base_of(item class, item text) names the base. The item texts are in English, but for hits and missing: those look at the
+    item as the game wrote it. asked: gives the search to ask about an item in English, when the game isn't (poe2_search.Asked)."""
 
-    def __init__(self, search, known_for, names, base_of, mode="chaos", min_level=0):
-        self.search, self.known_for, self.names, self.base_of = search, known_for, names, base_of
+    def __init__(self, search, known_for, names, base_of, mode="chaos", min_level=0, asked=None):
+        self.search, self.known_for, self.names, self.base_of, self.asked = search, known_for, names, base_of, asked
         self.mode, self.min_level, self._seen = mode, min_level, {}
 
     def describe(self):
@@ -1340,8 +1391,8 @@ class Goal:
         if key not in self._seen:
             if len(self._seen) > 50:
                 self._seen.clear()
-            self._seen[key] = recognize(self.search, self.known_for(cls, base, item_text), self.names, cls, base, self.mode,
-                                        item_text, min_level=self.min_level)
+            self._seen[key] = recognize(self.asked(item_text) if self.asked else self.search, self.known_for(cls, base, item_text), self.names, cls, base,
+                                        self.mode, item_text, min_level=self.min_level)
         return self._seen[key]
 
     def blocked(self, item_text):

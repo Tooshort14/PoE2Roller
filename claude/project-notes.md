@@ -1012,11 +1012,24 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
   it again after a patch that adds stats or items) has every stat line, item name and label for all nine other languages. `poe2_lang.Words.read` gives the item in
   English and the lines it doesn't know; `AX.english_names` finds each mod's English name by the ranges on its lines.
 - A run for picked stats stops at an unknown line (`App._known`): it could be the stat. My regex goes by the game's own words, so it works anyway.
-- Of 311 gear stats 0 to 2 per language aren't in the lists. Seven waystone lines aren't in any ("15% more Effectiveness"): pick My regex there. Some languages
-  have one name for two bases (22 in Spanish): the item type is read, the base is asked once.
-- Tests: tests/smoke_lang.py writes 28 real items and every gear stat in each language and reads them back; a whole run in a "German game".
-  In a real game: rare boots in Kakao's Korean version (a player's screenshot, 25 Dec 2026), all of it right. Other languages, waystones and runs: not tried there.
-- Still English only: the stash search texts for stats (live helper's light, Search regex page).
+- **Mods by their name and all their lines** (`poe2_lang_mods`, `data/PoE2_game_mods.json`, since 0.24.0): every mod that can roll, with the same number in every language, from the game's own files
+  (`tools/build_lang_mods.py`). The word lists are for the rest. 92 to 156 names per language that the lists lacked or had wrong are in it, too. Some languages have one name for two bases (8 in Korean): the
+  item type is read, the base is asked once.
+- **Search texts in the game's language** (`poe2_search`, since 0.24.0): `Native` makes them for gear, waystones, tablets, Vaal and Safe's live helper. The shortest piece of the line wins that nothing else on such an
+  item has: no other stat, no desecrated, essence, Vaal or base line, no mod's name, no word behind it ("— Life, Attack"). If there is none, the page says what else lights up. No `$`: the game can write something
+  behind a line. English has its own in poe2_tools and is what it was, letter by letter.
+- **The language is known before an item was copied** when the log's last place has Korean, Russian, Japanese or Thai letters (`LG.last_scene`).
+- **After 0.24.0:** two flask stats of two lines ("... Recovered / Removes 15% ...") found every tier, not only the wanted one, in all other languages but Spanish; 91 Vaal texts (none in Korean) also lit up for a mod's name or
+  a word behind it. A roll was only ever compared with its own line before: smoke_search.py compares every tier with what the English text finds now.
+- **My regex** (after 0.24.0): his own text is in his game's language, and `poe2_regex` knows the game in English. `Native.asked(search, item)` gives a search that can be asked about English lines: each part looks at what
+  the game writes there (`Asked`; the item's own lines word for word, the rest from the lists). So stats, tiers, odds and cost are those of the English twin, and an Augmentation is only used when it can still
+  help. Up to 0.24.0 a Korean text was "not recognized" (a second Start), while an English text in a Korean game looked right and would have used every orb without a hit. The bench's "never reforge" box says so, too.
+  The words behind a mod's name: 15 per language from Exiled Exchange 2's files, three more in Korean from a player's items; "Damage", "Elemental", "Resistance" and four more aren't known elsewhere.
+- **Still English only:** Fast mode with picked stats (`FM`: it goes the normal way and says so; with My regex it works), the app's own screens (claude/korean-update.md), a finished trade in the log.
+- Tests: smoke_lang (are items read right, 28 real ones and every gear stat in each language), smoke_lang_mods, smoke_search (is each text exact), smoke_myregex (is his own text understood), smoke_languages (every page
+  that takes or hands out something). In a real game: five Korean items of a player and his stash search "생명력|저항". Not tried in one: the app's own search texts, a run, any other language.
+- **What a player could tell us:** a copied flask and a charm (their own lines, "Currently has 75 Charges", aren't in any list, so a search text for charges could light up every flask), how many letters fit in the search box, the window's title, the names of the .ini files in Documents\My Games\Path of Exile 2, whether /hideout works, whether BaseType names in his filter
+  are English, the last log lines after a buy whisper, a finished trade, a death and a level-up, and whether his items are on both trade sites (poe.kakaogames.com would be a new website: ask first).
 
 ## Larger Windows text (24 Dec 2026; local)
 

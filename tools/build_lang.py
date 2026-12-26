@@ -27,6 +27,9 @@ LINES = ("CORRUPTED", "DOUBLE_CORRUPTED", "MIRRORED", "SANCTIFIED", "UNMODIFIABL
 RARITIES = ("NORMAL", "MAGIC", "RARE", "UNIQUE", "CURRENCY", "GEM")
 KINDS = ("PREFIX", "SUFFIX", "IMPLICIT", "ENCHANT", "CORRUPTED", "UNIQUE", "VAAL_UNIQUE")
 FLAGS = ("FRACTURED", "DESECRATED", "CRAFTED")
+# the words behind a mod's name, "{ ... — Life, Attack }", and three more in Korean from a player's items (25 Dec 2026)
+TAGS = ("LIFE", "MANA", "ARMOUR", "EVASION", "ENERGY_SHIELD", "PHYSICAL", "FIRE", "COLD", "LIGHTNING", "CHAOS", "ATTACK", "CASTER", "SPEED", "ATTRIBUTE", "MINION")
+MORE_TAGS = {"ko": {"피해": "Damage", "원소": "Elemental", "상태 이상": "Ailment"}}
 CLASS = {"Currency": "Stackable Currency", "SoulCore": "Augment", "Omen": "Omen", "Map": "Waystones", "TowerAugment": "Tablet",
          "Flask": "Life Flasks", "Charm": "Charms", "Relic": "Relics"}
 
@@ -111,6 +114,7 @@ def main(folder):
                      "rarity": {w["RARITY_" + r]: {"CURRENCY": "Currency", "GEM": "Gem"}.get(r, r.capitalize()) for r in RARITIES},
                      "kinds": {k: en_words[f"{v}_MODIFIER"] for k, v in kinds.items()},
                      "flags": {w[f"{k}_MODIFIER"].rstrip(":").strip(): en_words[f"{k}_MODIFIER"] for k in FLAGS if w.get(f"{k}_MODIFIER")},
+                     "tags": {**{w[k + "_TAG"]: en_words[k + "_TAG"] for k in TAGS if w.get(k + "_TAG")}, **MORE_TAGS.get(code, {})},
                      "fixed": w["UNSCALABLE_VALUE"].strip()}
         print(f"{name}: {len(words):,} lines, {len(items):,} items; {len(ours - seen)} of the app's {len(ours)} stat lines aren't in it")
     about = ("The words come from Exiled Exchange 2 (https://github.com/Kvan7/Exiled-Exchange-2), MIT License, Copyright (c) 2020 Alexander Drozdov.")
