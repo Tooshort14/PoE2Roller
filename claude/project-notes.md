@@ -1270,7 +1270,8 @@ The list of all 15 is in claude/poe1-watch.md. What is worth knowing about the l
 - **Map tracker** (poe2_clientlog.py): the last map of an evening was never written (`close()` does it when the app closes), and the clock ran on when the game was closed in a map
   (4 minutes became 544). The log says neither, so the thread that reads it looks for the game's window (`game_open`) and sends `{"type": "gone", "at": last seen}`; the same when the PC
   slept for more than 5 minutes. Areas inside a map belong to it, by their level (at least the map's) and not by a list; hubs pause it (`is_safe`). Two lines with the same seed in maps.csv
-  are one map (`history`), the file stays as it is. The names of 79 maps weren't the game's ("Ghetto" is Blooming Field): `_NAMES`, from world_areas.json. The Realmgate was counted
+  are one map (`history`), the file stays as it is. The names of 81 maps aren't their code: `_NAMES`, from world_areas.json; six of those were wrong in the owner's real log (Ghetto is Ghetto,
+  Overlook is Vaal City), so what the game writes in the [SCENE] line counts first, and maps.csv keeps it (`name`). The Realmgate was counted
   as a map. Missions of the Conquerors league are battles on the Atlas and aren't maps. Not seen in the game yet: the level of an area inside a map in the log.
 - "Follow the game's log" switched off only said so: the thread read on (found while testing). `_log_thread` is the one reader now; another one there, or none, and it ends.
 - **A mod with one tier is no T1** (`TL.scan_row`): the game writes "Tier: 1" on every mod of a jewel, a tablet and a waystone.
@@ -1280,3 +1281,22 @@ The list of all 15 is in claude/poe1-watch.md. What is worth knowing about the l
   `DK.use_fonts` first. It found two more: the stat window's search and rune rows beside a long item type, and a status text wider than its card (`_fit_wrap` stops at the narrower one).
 - **Copy keys**: `copy_name()` for a text that is written when it's needed; texts that are always there keep `COPY_NAME`, and `_name_copy_keys` puts the right keys in when a page comes up, a
   Tooltip when it opens. tests/smoke_copykeys.py goes over every page of both editions.
+
+## The number check before 0.24.0 (25 Dec 2026)
+
+Its five findings, all in tests now:
+
+- **Another league from the list** (Prices page, the stat window): the name changed at once and the prices of the league before stood under it. `_league_to` fetches first (`PriceBook.fetch`), then name and
+  prices change together (`put`); no answer: he stays where he is. `PriceBook.turn` drops an answer that was asked for before the switch. What was worked out goes (`_other_league`); searches and plans keep the
+  league they were asked in; the shop no longer reports the other league's items as sold.
+- **Budget plan**: after "Bought it" the box holds what is left (`_up_left`), and the plan after "Keep it" goes by that.
+- **My build's tiers** (`match_item`): one made-up rare in five showed a wrong tier as if it was sure. Now: lines that share no mod are worked out apart (`_apart`), `_sets` lists every set of mods and tiers that
+  gives exactly these numbers with its chance (weights and the ways its rolls add up), `_likeliest` takes the best one that fits on the item, and what isn't sure to 90% is said on the tile (`Match.other`,
+  `open_tiers`). A tier without that note is right in 999 of 1000 made-up rares. Lines that nothing gives exactly (an older patch, typed by hand, sanctified) go the old way (`_nearest`).
+- **Map tracker**: average and maps per hour go by the maps that are over, from the start of the first to the start of the one in progress, without the time the game was closed. "-" until one is over. The
+  language comes from the places, too: hideouts end with "Hideout" in English (every one in the owner's log), a map's name is compared with `nice_area`; `words` counts for and against, an item or a level-up decides.
+- A drop-down named a number that never rolls: "(16-20)% chance to fire 2 additional Projectiles" is "16+".
+
+**Tests on the owner's PC**: work/pc24/t24run.py runs them there hidden and with low priority (32 cores: all in 2 minutes, 15 here), started once by hand; a new `t24run_go.json` starts the next round. It found
+what Linux can't: Fast mode rolling over a hit when another program has Ctrl+Alt+C (his PC has that), Python 3.14 and an empty certificate, and seven tests that asked the real PC for the player's keys, the
+window in front or Ctrl+Alt+C. Tests of runs set `KY.copy_taken`, `KY.settings_file` and `VO.game_in_front` themselves now.
