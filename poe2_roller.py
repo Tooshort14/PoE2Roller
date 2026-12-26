@@ -2547,7 +2547,8 @@ class App(tk.Tk):
         cb.grid(row=1, column=2, columnspan=5, sticky="e", padx=(20, 0))
         Tooltip(cb, "Only items of this type can be keepers. Every item is still listed.")
         self._spin_row(f1, 2, "At least T1 mods", "sc_min_t1", 0, 6, 1,
-                       "A rare or magic item with this many tier 1 mods (or more) is marked as a keeper.")
+                       "A rare or magic item with this many tier 1 mods (or more) is marked as a keeper. A mod that has only one tier doesn't count: "
+                       "all of them on jewels, tablets and waystones.")
         tipped(f1, ttk.Checkbutton, "Also marks items with two or more top-tier stats that players want on that item type, and room to add more "
                                     "(the built-in lists of the Appraise page).", text="And what's worth crafting on",
                variable=self.vars["sc_craft"]).grid(row=3, column=0, columnspan=6, sticky="w", pady=(6, 0))
