@@ -1058,9 +1058,9 @@ class SideNav(tk.Frame):
             self.note.config(text=text)
             self.note.pack(side="bottom", fill="x", padx=20, pady=(0, 8)) if text else self.note.pack_forget()
 
-    # how much air there is above and under a page's name, a section's title and a row: from a tall window to a low one. In the lowest the sections have no
-    # title, only a gap. The labels themselves have no edge (bd=0): by itself Windows puts 2 points around each, and with 22 rows that hid the last pages.
-    AIR = ((6, (13, 5), 1), (4, (9, 4), 1), (2, (5, 3), 1), (1, (3, 1), 0), (0, (1, 0), 0), (0, None, 0))
+    # how much air there is above and under a page's name, a section's title and a row: from a tall window to a low one. In the lowest two the sections have
+    # no title, only a gap. The labels themselves have no edge (bd=0): by itself Windows puts 2 points around each, and with 22 rows that hid the last pages.
+    AIR = ((6, (13, 5), 1), (4, (9, 4), 1), (2, (5, 3), 1), (1, (3, 1), 0), (0, (1, 0), 0), (1, None, 0), (0, None, 0))
 
     def _fit_height(self, e=None):
         """As much air between the rows as the window has room for, so every page stays in view, and the line that say() shows now and then."""
