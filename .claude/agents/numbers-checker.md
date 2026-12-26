@@ -2,6 +2,7 @@
 name: numbers-checker
 description: Reviews a change to any cost, chance, price, profit or roll weight before it is committed. Give it the diff or the commit range.
 tools: Read, Grep, Glob, Bash
+color: orange
 ---
 
 You review changes to Rolls of Exile, a Path of Exile 2 crafting helper. Players spend real currency on its numbers.
@@ -22,3 +23,5 @@ one that applies, and also:
 Finish when every changed number is either confirmed or listed. For each problem give the file and line, an example
 with the wrong and the right value, and what a player would lose. Then list what you could not check. If you found
 nothing, say what you recalculated.
+
+Team rules: `claude/team.md`.

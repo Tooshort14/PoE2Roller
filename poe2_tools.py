@@ -553,12 +553,14 @@ def can_use(st, item):
 # ---------------------------------------------------------------------------------------------------------------
 # problem reports
 # ---------------------------------------------------------------------------------------------------------------
-REPORT_SECRET_KEYS = ("alert_discord",)          # never in a report
+REPORT_SECRET_KEYS = ("alert_discord", "shop_account")          # never in a report: it's pasted on a public page
+_HOME = re.compile(r"((?:\b[A-Za-z]:)?[\\/]+(?:Users|home)[\\/]+)[^\\/\n\"'|<>]+", re.I)          # C:\Users\Jane Doe\..., /home/jane/...
 
 
 def problem_report(info, settings, log_lines, item_text="", max_log=150):
     """Plain-text report for a GitHub issue. info: {name: value} about the program and PC; settings: the saved
-    config (secret keys left out); log_lines: newest last (the last max_log are kept)."""
+    config (secret keys left out); log_lines: newest last (the last max_log are kept). The player's account and his name in
+    Windows are taken out everywhere."""
     out = ["Rolls of Exile problem report", ""]
     out += [f"{k}: {v}" for k, v in info.items()]
     out += ["", "Settings:"]
@@ -573,7 +575,8 @@ def problem_report(info, settings, log_lines, item_text="", max_log=150):
     if item_text:
         out += ["", "Last item:", item_text.replace("\r\n", "\n").replace("\r", "\n").strip()]
     out += ["", f"Log (last {min(max_log, len(log_lines))} lines):"] + list(log_lines)[-max_log:]
-    return "\n".join(out)
+    text, account = _HOME.sub(r"\1(you)", "\n".join(out)), str(settings.get("shop_account") or "").strip()
+    return re.sub(re.escape(account), "(your account)", text, flags=re.I) if account else text
 
 
 def issue_url(title, body, repo="Tooshort14/RollsOfExile"):
@@ -587,14 +590,15 @@ def issue_url(title, body, repo="Tooshort14/RollsOfExile"):
 # ---------------------------------------------------------------------------------------------------------------
 def scan_row(res, min_t1=1, cls_filter=""):
     """One scanned item as a result row, from poe2_affixes.analyze_item. keep: rare or magic, of the wanted item
-    type (if any), with at least min_t1 tier-1 mods. top: its T1/T2 mods as short text, best first."""
+    type (if any), with at least min_t1 tier-1 mods. top: its T1/T2 mods as short text, best first. The last tier a mod has
+    is none of them: every mod of a jewel, a tablet and a waystone is "tier 1" because it has no other."""
     mods = res.get("mods", [])
-    t1 = sum(1 for m in mods if m.get("tier") == 1)
-    t2 = sum(1 for m in mods if m.get("tier") == 2)
+    is_top = lambda m, tier: m.get("tier") == tier and m.get("tiers") != tier
+    t1, t2 = (sum(is_top(m, tier) for m in mods) for tier in (1, 2))
     rarity = (res.get("rarity") or "").lower()
     op = res.get("open") or {}
     good = sorted([m for m in mods if m.get("tier") in (1, 2)], key=lambda m: m["tier"])
-    top = "; ".join(f"T{m['tier']} " + " / ".join(m.get("lines") or [m.get("name") or "?"]) for m in good)
+    top = "; ".join((f"T{m['tier']} " if is_top(m, m["tier"]) else "") + " / ".join(m.get("lines") or [m.get("name") or "?"]) for m in good)
     keep = (rarity in ("rare", "magic") and t1 >= max(0, int(min_t1))
             and (not cls_filter or res.get("item_class") == cls_filter) and bool(mods))
     return {"cls": res.get("item_class") or "?", "base": res.get("base") or "", "rarity": res.get("rarity") or "",

@@ -138,7 +138,7 @@ function Initialize-Environment($python) {
            "What usually fixes this:`n" +
            "- turn off any VPN`n" +
            "- try another network, such as a phone hotspot`n" +
-           "- pause your antivirus web or HTTPS protection for a few minutes`n`n" +
+           "- allow pypi.org and files.pythonhosted.org in your antivirus (Python's own libraries come from there)`n`n" +
            "Then open the launcher again. It carries on where it stopped.`n" +
            "If it keeps failing, ask for the offline version or the single .exe, which need no downloads.")
 }

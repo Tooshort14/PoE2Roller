@@ -129,14 +129,15 @@ def parse_buy(msg):
 
 
 def is_map(area):
+    """A map of its own, opened from the Atlas. The Realmgate (MapLeaguePortal) is only a way to the bosses."""
     a = area or ""
-    return a.startswith("Map") and not a.startswith("MapDevice")
+    return a.startswith("Map") and not a.startswith(("MapDevice", "MapLeaguePortal"))
 
 
 def is_safe(area):
-    """Hideouts and towns: where a map run pauses or ends."""
+    """Hideouts, towns and the leagues' hubs: the clock of a map stands still there."""
     a = (area or "").lower()
-    return a.startswith("hideout") or a.endswith("_town") or "town" in a or a.startswith("kingsmarch")
+    return not is_map(area) and (a == "chayulaleague" or any(x in a for x in ("hideout", "town", "hub", "kingsmarch", "leagueportal", "recruit")))
 
 
 class LogTail:
@@ -169,9 +170,38 @@ class LogTail:
         return [l.rstrip("\r") for l in lines]     # Windows ends lines with \r\n
 
 
+# The maps whose code isn't their name, by the game's own list of areas (world_areas.json, game 1.0)
+_NAMES = dict(x.split("=") for x in """
+HideoutFarmlands_Claimable=Farmlands Hideout|HideoutPrison_Claimable=Prison Hideout|HideoutShoreline_Claimable=Shoreline Hideout|
+HideoutFelled_Claimable=Felled Hideout|HideoutLimestone_Claimable=Limestone Hideout|HideoutShrine_Claimable=Shrine Hideout|
+HideoutCanal_Claimable=Canal Hideout|HideoutEstate_Claimable=Estate Hideout|HideoutGardens_Claimable=Gardens Hideout|
+HideoutRooftop_Claimable=Rooftop Hideout|HideoutJungle_Claimable=Jungle Hideout|VoidReliquary=The Reliquary Vault|
+KingdomsEdge=Kingdom's Edge|Savanna=Savannah|VaalFoundry=Molten Vault|VaalFactory=The Assembly|PrecursorTowerDesert=Precursor Tower|
+PrecursorTowerForest=Precursor Tower|PrecursorTowerGrass=Precursor Tower|PrecursorTowerMountain=Precursor Tower|
+PrecursorTowerSwamp=Precursor Tower|SwampTower=Sinking Spire|Ghetto=Blooming Field|SevenWaters=Confluence|CavernCity=Sacred Reservoir|
+OrbalasCrossing=Orbala's Crossing|Monument=The Monument|Mezzanine=Decay|VaalVault=Sealed Vault|Septic=Epitaph|Excavation=Digsite|
+BirdColony=Colony|Cabaret=Seepage|Cloister=Hidden Grotto|Domicile=Bastille|Mausoleum=Steaming Springs|Wharf=Port|Plaza=Decay|
+UniqueUntaintedParadise=Untainted Paradise|UniqueVault=Vaults of Kamasa|UniqueCastaway=Castaway|UniqueMegalith=The Ezomyte Megaliths|
+UniqueLake=The Fractured Lake|UniqueSelenite=The Silent Cave|UniqueMerchant01_Chimeral=Merchant's Campsite|
+UniqueMerchant01_Oasis=Jado's Campsite|UniqueMerchant01_Sandswept=Merchant's Campsite|UniqueMerchant02_Crimson=Merchant's Campsite|
+UniqueMerchant02_Farmland=Merchant's Campsite|HildaCampsite=Hilda's Campsite|UniqueMerchant03_Beach=Moment of Zen|
+UniqueMerchant03_Tropical=Moment of Zen|UniqueMerchant03_Raft=Moment of Zen|UniqueMerchant04_PirateShip=The Voyage|
+UniqueMerchant05=Guidance on the Peaks|UniqueMerchant06=Hushed Sanctuary|UniqueWildwood=The Viridian Wildwood|UniqueFreight=Freight|
+UberBoss_IronCitadel=The Iron Citadel|UberBoss_CopperCitadel=The Copper Citadel|UberBoss_StoneCitadel=The Stone Citadel|
+UberBoss_JadeCitadel=The Jade Isles|UberBoss_Monolith=The Burning Monolith|UberBoss_FallenStar=Ruins of Kingsmarch|
+UberBoss_Delirium=The Withered Willow|UberBoss_Ritual=Caer Tarth|UberBoss_Divinity=The Origin Tower|
+UberBoss_IronCitadel_Quest=Western Enigma Chamber|UberBoss_CopperCitadel_Quest=The Copper Citadel|
+UberBoss_StoneCitadel_Quest=Eastern Enigma Chamber|Mothersoul_Male=The Patriarch Halls|Mothersoul_Female=The Matriarch Halls|
+Mothersoul_Male_Quest=The Patriarch Halls|Mothersoul_Female_Quest=The Matriarch Halls|UniqueReactor_01=Western Gateway|
+UniqueReactor_02=Ancient Gateway|UniqueReactor_03=Eastern Gateway|UniqueReactor_04=Site of the Chosen|
+UniqueInitialTower=Precursor Tower""".replace("\n", "").split("|"))
+
+
 def nice_area(code):
-    """'MapEpitaph' -> 'Epitaph', 'MapCrypt_NoBoss' -> 'Crypt No Boss'."""
+    """The map's name: 'MapEpitaph' -> 'Epitaph', 'MapGhetto' -> 'Blooming Field'. One that isn't in the list by its code: 'MapCrypt_NoBoss' -> 'Crypt No Boss'."""
     s = re.sub(r"^Map", "", code or "")
+    if s.strip("_") in _NAMES:
+        return _NAMES[s.strip("_")]
     s = s.replace("_", " ")
     return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", s).strip() or code
 
@@ -180,8 +210,8 @@ MAP_FIELDS = ("start", "area", "level", "seed", "minutes", "deaths", "entries")
 
 
 class MapTracker:
-    """Map runs from area events. A run starts on entering a map area with a new seed, time counts while in
-    it (portals back in continue it), and it ends when a different map starts. Deaths while in the map count."""
+    """Map runs from area events. A run starts on entering a map area with a new seed, time counts while in it (portals back in continue it) and
+    in the areas entered from it (Abyssal Depths, Lost Temple), and it ends when a different map starts or the app is closed. Deaths in there count."""
 
     def __init__(self, folder=None, clock=None):
         self.folder = folder
@@ -202,12 +232,17 @@ class MapTracker:
         """The game's language, when the app knows it from an item."""
         self.foreign = name != "English"
 
-    def _close(self):
+    def _pause(self, at=None):
+        """The clock of the map stops, now or at an earlier moment."""
+        if self.cur and self.inside:
+            self.cur["secs"] += max(0.0, (self.clock() if at is None else at) - self.entered)
+        self.inside = False
+
+    def close(self):
+        """Ends the run in progress and writes it: a different map started, or the app is being closed."""
         if not self.cur:
             return None
-        if self.inside:
-            self.cur["secs"] += self.clock() - self.entered
-            self.inside = False
+        self._pause()
         run, self.cur = self.cur, None
         run["minutes"] = round(run["secs"] / 60, 2)
         self.done.append(run)
@@ -215,8 +250,11 @@ class MapTracker:
         return run
 
     def feed(self, ev):
-        """Returns ("start"|"end"|"death", run) or None."""
+        """Returns ("start"|"death", run) or None."""
         t = ev.get("type")
+        if t == "gone":                                      # the game was closed (at: when it was last seen), or the log is switched off
+            self._pause(ev.get("at"))
+            return None
         if t == "scene" and any(c.isalpha() and ord(c) > 0x24F for c in ev["name"]):       # no Latin letters: the game isn't in English
             self.foreign = True
         if t == "area":
@@ -227,15 +265,14 @@ class MapTracker:
                         self.inside, self.entered = True, self.clock()
                         self.cur["entries"] += 1
                     return None
-                ended = self._close()
+                self.close()
                 self.cur = {"start": ev.get("time") or time.strftime("%Y/%m/%d %H:%M:%S"), "area": area,
                             "name": nice_area(area), "level": ev["level"], "seed": seed, "secs": 0.0,
                             "deaths": 0, "entries": 1}
                 self.inside, self.entered = True, self.clock()
                 return ("start", self.cur)
-            if self.cur and self.inside:
-                self.cur["secs"] += self.clock() - self.entered
-                self.inside = False
+            if is_safe(area) or self.cur and ev["level"] < self.cur["level"]:         # an area inside a map has at least the level of the map
+                self._pause()
             return None
         self.seen_death = self.seen_death or t == "slain"
         if t == "slain" and self.cur and self.inside:
@@ -254,8 +291,9 @@ class MapTracker:
         if not runs:
             return {"maps": 0, "avg_min": 0, "deaths": 0 if self.deaths_known else None, "per_hour": 0}
         hours = max((self.clock() - self.session_start) / 3600, 1e-6)
-        return {"maps": len(runs), "avg_min": sum(r["secs"] for r in runs) / 60 / len(runs),
-                "deaths": sum(r["deaths"] for r in runs) if self.deaths_known else None, "per_hour": len(self.done) / hours}
+        maps = lambda rs: len({(r["area"], r["seed"]) for r in rs})                   # yours, a friend's and yours again are two maps
+        return {"maps": maps(runs), "avg_min": sum(r["secs"] for r in runs) / 60 / maps(runs),
+                "deaths": sum(r["deaths"] for r in runs) if self.deaths_known else None, "per_hour": maps(self.done) / hours}
 
     def _save(self, run):
         if not self.folder:
@@ -273,9 +311,22 @@ class MapTracker:
 
 
 def history(folder, limit=500):
+    """The last map runs, the newest at the end. A map that went on after the app was started again has two lines with the same seed: they are one map. What one
+    of the lines doesn't know (deaths) isn't known for the map."""
     path = os.path.join(folder, "maps.csv")
     if not os.path.exists(path):
         return []
     with open(path, newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
-    return rows[-limit:]
+    out, by = [], {}
+    for r in rows:
+        first = by.setdefault((r.get("area"), r.get("seed")), r) if r.get("seed") else r
+        if first is r:
+            out.append(r)
+            continue
+        for k in ("minutes", "deaths", "entries"):
+            try:
+                first[k] = f"{float(first[k]) + float(r[k]):.2f}".rstrip("0").rstrip(".") if first[k] and r[k] else ""
+            except (KeyError, TypeError, ValueError):
+                pass
+    return out[-limit:]

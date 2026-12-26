@@ -7,6 +7,7 @@ Tiers count from the best: T1 is the best tier of a stat on that base, as Item c
 """
 import itertools
 import json
+import math
 import os
 import re
 import urllib.request
@@ -347,7 +348,7 @@ def load_build_file(path):
 
 # ------------------------------------------------------------------------------------------------- mods -> tiers
 class Fam:
-    """One stat family on one base: its tiers best first, each (mod id, item level, weight, [(template, lo, hi)])."""
+    """One stat family on one base: its tiers best first, each (mod id, item level, weight, [(template, [(lowest, highest) of each number])])."""
 
     def __init__(self, side, family, rows, names, desecrated=False):
         self.side, self.family, self.desecrated = side, family, desecrated
@@ -356,26 +357,27 @@ class Fam:
             text = (names.get(mid) or ["", ""])[1]
             parts = []
             for p in text.split(" / "):
-                sl = data_slots(p)
-                lo, hi = (sl[0] if sl else (0, 0))
-                parts.append((template(p), lo, hi))
+                parts.append((template(p), data_slots(p)))
             self.tiers.append((mid, lvl, w, parts))
         self.groups = set(itertools.chain.from_iterable(r[4] for r in rows))
-        self.temps = frozenset(t for t, _lo, _hi in (self.tiers[0][3] if self.tiers else []))
+        self.temps = frozenset(t for t, _sl in (self.tiers[0][3] if self.tiers else []))
+
+    def ranges(self, temp, tier):
+        """[(lowest, highest)] of each number of one of its lines at a tier (T1 = 1)."""
+        return next((sl for t, sl in self.tiers[tier - 1][3] if t == temp), [])
 
     def span(self, temp):
-        """(lowest, highest) value any tier gives this line."""
-        vals = [(lo, hi) for _m, _l, _w, parts in self.tiers for t, lo, hi in parts if t == temp]
-        return (min(v[0] for v in vals), max(v[1] for v in vals)) if vals else (0, 0)
+        """The same over all its tiers."""
+        rows = [r for r in (self.ranges(temp, i) for i in range(1, len(self.tiers) + 1)) if r]
+        return [(min(r[j][0] for r in rows), max(r[j][1] for r in rows)) for j in range(min(map(len, rows)))] if rows else []
 
-    def tier_of(self, temp, value):
-        """(tier number, above the best tier's highest roll) for a value of one of its lines."""
-        for i, (_m, _l, _w, parts) in enumerate(self.tiers):
-            lo = next((p[1] for p in parts if p[0] == temp), None)
-            if lo is not None and value >= lo - 1e-6:
-                top = next(p[2] for p in self.tiers[0][3] if p[0] == temp)
-                return i + 1, i == 0 and value > top + 1e-6
-        return len(self.tiers), False
+    def tier_of(self, temp, vals):
+        """(tier number, above the best tier's highest roll) for the numbers of one of its lines. Each number gives the best tier whose lowest roll it reaches, and the
+        line takes the worst of them: "Adds 1 to 94" is the tier that starts at 94 or less, though 1 would do for the best one."""
+        tier = 1
+        for j, v in enumerate(vals):
+            tier = max(tier, next((i for i in range(1, len(self.tiers) + 1) for r in [self.ranges(temp, i)] if j < len(r) and v >= r[j][0] - 1e-6), len(self.tiers)))
+        return tier, tier == 1 and any(v > hi + 1e-6 for v, (_lo, hi) in zip(vals, self.ranges(temp, 1)))
 
     def level(self, tier):
         return self.tiers[tier - 1][1] if 0 < tier <= len(self.tiers) else 0
@@ -421,8 +423,7 @@ def match_item(item, pool_one, names, des_one=None, slots=(3, 3)):
     for text, flags in item.mods:
         if "rune" in flags:
             continue
-        vals = [float(x) for x in _NUM.findall(text)]
-        lines.append((template(text), vals[0] if vals else 0.0, text, flags))
+        lines.append((template(text), tuple(float(x) for x in _NUM.findall(text)), text, flags))
     if item.mod_ids:
         by_id = {}
         for f in fams:
@@ -447,82 +448,105 @@ def match_item(item, pool_one, names, des_one=None, slots=(3, 3)):
             got = _assign(combo, temps, slots)
             if got is None:
                 continue
-            score = (got[0], n, got[2])
+            score = (got[0], got[3], n, got[2])         # every line explained, none over what it can roll, with the fewest mods
             if best is None or score < best[0]:
                 best = (score, combo, got[1])
-        if best and best[0][0] == 0:
+        if best and best[0][:2] == (0, 0) or best and best[0][0] == 0 and n >= best[0][2] + best[0][1]:          # one more mod for each line that's over may explain it
             break
     out, used = [], set()
     if best:
         combo, assign = best[1], best[2]
+        tiers = _tiers(combo, assign)
         for f in combo:
-            mine = assign[f]                       # template -> (value, text, flags, shared with)
-            own = [t for t in f.temps if not mine[t][3]] or sorted(f.temps)
-            t0 = own[0]
-            v, _text, _fl, others = mine[t0]
-            tier, above = f.tier_of(t0, v)
-            if others:                             # the line adds up several stats: take off what the others give
-                lo_o = hi_o = 0.0
-                for g in others:
-                    gt = [t for t in g.temps if not assign[g][t][3]]
-                    gtier = g.tier_of(gt[0], assign[g][gt[0]][0])[0] if gt else len(g.tiers)
-                    lo, hi = _tier_range(g, t0, gtier)
-                    lo_o, hi_o = lo_o + lo, hi_o + hi
-                tier, _a = f.tier_of(t0, v - (lo_o + hi_o) / 2)
-                top = _tier_range(f, t0, 1)[1]
-                above = v - hi_o > top + 1e-6
+            mine = assign[f]                       # template -> (numbers, text, flags, shared with)
             ls = [mine[t][1] for t in f.temps]
             used |= set(ls)
-            fl = set().union(*[mine[t][2] for t in f.temps])
-            out.append(Match(f, tier, ls, above, fl))
+            out.append(Match(f, tiers[f][0], ls, tiers[f][1], set().union(*[mine[t][2] for t in f.temps])))
     out.sort(key=lambda m: (m.side != "prefix", min(item_index(item, l) for l in m.lines) if m.lines else 99))
     return out, [l[2] for l in lines if l[2] not in used]
 
 
-def _tier_range(f, temp, tier):
-    parts = f.tiers[max(0, min(tier, len(f.tiers)) - 1)][3]
-    return next(((lo, hi) for t, lo, hi in parts if t == temp), (0, 0))
+def _ways(ranges, x):
+    """In how many ways whole numbers in these ranges add up to x."""
+    (a, b), rest = ranges[0], ranges[1:]
+    if not rest:
+        return int(a <= x <= b)
+    if len(rest) == 1:
+        c, d = rest[0]
+        return max(0, min(b, x - c) - max(a, x - d) + 1)
+    return sum(_ways(rest, x - v) for v in range(a, b + 1))
+
+
+def _odds(ranges, x):
+    """The chance that mods which roll a number in each of these ranges add up to exactly x."""
+    k = 1 if all(float(v).is_integer() for r in ranges for v in (*r, x)) else 100
+    whole = [(round(a * k), round(b * k)) for a, b in ranges]
+    return _ways(whole, round(x * k)) / math.prod(b - a + 1 for a, b in whole)
+
+
+def _tiers(combo, assign):
+    """{family: (tier, above its best tier's top)}. Of all its tiers the likeliest one, by weight and roll, that can roll every number: the ranges of two tiers often
+    overlap. Stats that add up in one line (the game shows the sum) are worked out together. When nothing fits, a stat of its own takes the worst tier that its numbers
+    reach, stats that add up the closest ones."""
+    group = {f: {f} for f in combo}
+    for f in combo:
+        for _v, _x, _fl, others in assign[f].values():
+            joined = group[f].union(*[group[g] for g in others])
+            for h in joined:
+                group[h] = joined
+    out = {}
+    for f in combo:
+        if f in out:
+            continue
+        fams, lines, best = [g for g in combo if g in group[f]], {}, None
+        for g in fams:
+            for t, (v, _x, _fl, _o) in assign[g].items():
+                lines.setdefault(t, (v, []))[1].append(g)
+        for pick in itertools.product(*[range(1, len(g.tiers) + 1) for g in fams]):
+            tier, off, odds = dict(zip(fams, pick)), 0.0, math.prod(g.tiers[i - 1][2] or 1 for g, i in zip(fams, pick))
+            for t, (v, on) in lines.items():
+                for x, *rs in zip(v, *[g.ranges(t, tier[g]) for g in on]):
+                    off += max(sum(a for a, _b in rs) - x, x - sum(b for _a, b in rs), 0.0) / max(1.0, x)
+                    odds *= 0 if off else _odds(rs, x)
+            if best is None or (round(off, 9), -odds) < best[0]:
+                best = (round(off, 9), -odds), tier
+        if best[0][0] and len(fams) == 1:
+            got = [f.tier_of(t, v) for t, (v, _x, _fl, _o) in assign[f].items()]
+            tier = max(t for t, _above in got)
+            out[f] = tier, tier == 1 and any(above for _t, above in got)
+            continue
+        for g in fams:
+            out[g] = best[1][g], best[1][g] == 1 and any(x > sum(b for _a, b in rs) + 1e-6 for t, (v, on) in lines.items() if g in on for x, *rs in zip(v, *[h.ranges(t, best[1][h]) for h in on]))
+    return out
 
 
 def _assign(combo, temps, slots):
-    """None if these families can't all be on one item (each family once, at most `slots` prefixes and suffixes,
-    every value within what they can roll), else (lines left unexplained, {family: {template: (value, text, flags,
-    [other families adding to the same line])}}, values under the lowest roll). Several lines with one pattern go one
-    family each, biggest value to the family that rolls highest; one line with several families is their sum. A
-    little over the top is allowed (a sanctified item: x1.22); a value under the lowest tier (a guide written for an
-    older patch, or typed by hand) counts as that stat's lowest tier."""
+    """None if these families can't all be on one item (each family once, at most `slots` prefixes and suffixes, every number within what they can roll), else (lines left
+    unexplained, {family: {template: (numbers, text, flags, [other families adding to the same line])}}, lines under the lowest roll, lines over the highest). Several lines
+    with one pattern go one family each, the biggest numbers to the family that rolls highest; one line with several families is their sum. A little over the top is allowed
+    (a sanctified item: x1.22); a number under the lowest tier (a guide written for an older patch, or typed by hand) counts as that stat's lowest tier."""
     if any(sum(1 for f in combo if f.side == side) > n for side, n in zip(("prefix", "suffix"), slots)):
         return None
     if len({(f.side, f.family) for f in combo}) < len(combo):
         return None
-    miss, below, out = 0, 0, {f: {} for f in combo}
+    miss, below, above, out = 0, 0, 0, {f: {} for f in combo}
     for t, vals in temps.items():
         on = [f for f in combo if t in f.temps]
-        if not on:
-            miss += len(vals)
-            continue
-        if len(vals) == 1:
-            v, text, fl = vals[0]
-            lo = sum(f.span(t)[0] for f in on)
-            hi = sum(f.span(t)[1] for f in on)
-            if v > hi * 1.25 + 1e-6:
-                return None
-            below += v < lo - 1e-6
-            for f in on:
-                out[f][t] = (v, text, fl, [g for g in on if g is not f])
-            continue
-        if len(on) > len(vals):
+        if len(vals) > 1 and len(on) > len(vals):
             return None
-        fs = sorted(on, key=lambda f: -f.span(t)[1])
-        vs = sorted(vals, key=lambda x: -x[0])
-        for f, (v, text, fl) in zip(fs, vs):
-            lo, hi = f.span(t)
-            if v > hi * 1.25 + 1e-6:
+        vals = sorted(vals, key=lambda x: -sum(x[0]))
+        each = [(sorted(on, key=lambda f: -sum(hi for _lo, hi in f.span(t))), vals[0])] if len(vals) == 1 and on else \
+            [([f], x) for f, x in zip(sorted(on, key=lambda f: -sum(hi for _lo, hi in f.span(t))), vals)]
+        miss += len(vals) - len(each)
+        for fs, (v, text, fl) in each:
+            spans = list(zip(v, *[f.span(t) for f in fs]))
+            if any(x > sum(hi for _lo, hi in rs) * 1.25 + 1e-6 for x, *rs in spans):
                 return None
-            below += v < lo - 1e-6
-            out[f][t] = (v, text, fl, [])
-        miss += len(vals) - len(on)
-    return miss, out, below
+            below += any(x < sum(lo for lo, _hi in rs) - 1e-6 for x, *rs in spans)
+            above += any(x > sum(hi for _lo, hi in rs) + 1e-6 for x, *rs in spans)
+            for f in fs:
+                out[f][t] = (v, text, fl, [g for g in fs if g is not f])
+    return miss, out, below, above
 
 
 def item_index(item, text):

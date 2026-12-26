@@ -24,8 +24,9 @@ The first time, it may download Python (about 26 MB) and a few small libraries. 
 internet connection and takes a minute or two. After that it opens straight away.
 
 If it says the libraries could not be downloaded, your network or antivirus is blocking the
-download. Turn off any VPN, try a phone hotspot, or pause the antivirus web protection for a few
-minutes, then run it again. It carries on where it stopped.
+download. Turn off any VPN or try a phone hotspot, then run it again: it carries on where it
+stopped. Or allow pypi.org and files.pythonhosted.org in your antivirus: that's where Python's
+libraries come from. RollsOfExile.exe from the release page needs no downloads at all.
 
 If Windows says "Windows protected your PC", click "More info" and then "Run anyway".
 
