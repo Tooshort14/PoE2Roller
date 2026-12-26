@@ -17,11 +17,11 @@ import unicodedata
 
 import poe2_affixes as AX
 import poe2_lang as LN
-import poe2_lang_mods as LM
 import poe2_regex as RX
 import poe2_tools as TL
 import poe2_voice as VO
 
+LM = LN.LM                                                     # poe2_lang_mods
 _NUM = re.compile(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)|(-?\d+(?:\.\d+)?)")
 NO_SPACES = ("日本語", "繁體中文", "ไทย")                         # words aren't kept apart there: a piece can start anywhere
 FULL = 60                                                      # letters: longer lines are only tried in pieces of up to PIECE

@@ -27,12 +27,14 @@ for lang in OTHERS:
     space = "\u202f:" if lang == "Français" else ":"
     level = top["Item Level:"].replace(":", space)
     item = f"{top['Item Class:']} x\n{top['Rarity:']} y\nz\n--------\n{level} 82\n--------\n{{ a \"b\" }}\nstat 1,5(1,2-1,8)% c\n{{ a \"b\" }}\nstat 2,5(1,2-1,8)% c\n--------\nHelp for this jewel."
-    find = lambda text: RX.Search(text).matches(item)
+    def find(text):
+        a, b = RX.Search(text).matches(item), RX.Search(text).matches(item.replace("\n", "\r\n"))              # the real game ends its lines with \r\n
+        check(a == b, (lang, text, "the line ends make a difference")); return a
     check(not find('"help for"') and find('"!help for"'), (lang, "the help text at the bottom isn't searched"))
     check(find('"ilvl: 82"') and find("ilvl:82") and not find('"ilvl: 8"') and not find('"ilvl: 81"'), (lang, "the short way to ask for an item level"))
     check(find('"stat 1,5%"') and find('"5\\(1,2"') and not find('"stat 1,6%"'), (lang, "a roll with a comma, with and without its range"))
 two = "아이템 종류: 반지\n아이템 희귀도: 희귀\nx\n--------\n아이템 레벨: 82\n--------\n{ 접두어 속성 부여 \"a\" }\n생명력 최대치 +30(20-40)\n{ 접미어 속성 부여 \"b\" }\n생명력 최대치 +50(40-60)\n"
-check(RX.Search('"생명력 최대치 \\+80"').matches(two), "two mods with one stat count added up, too, as in English")
+check(RX.Search('"생명력 최대치 \\+80"').matches(two) and not RX.Search('"생명력 최대치 \\+80"').matches(two.replace('{ 접두어 속성 부여 "a" }', "{ 고정 속성 부여 }")), "two mods with one stat count added up, too, as in English; a base's own line doesn't")
 
 ASKED = [x for x in OTHERS if x in sys.argv[1:]] or OTHERS
 GEAR = [c for c in D.class_names() if c in P.data]
@@ -49,14 +51,17 @@ for lang in ASKED:
                 if not here or any(f in fams for f in S.also_finds(here, fam, fams)) or TL.also_finds(there, fam, fams):
                     continue
                 a, b = means(S.asked(RX.Search(f'"{here}"')), cls, k), means(RX.Search(f'"{there}"'), cls, k)
+                if b.rows[0].kind == "have":                               # a flask's own "Currently has 75 Charges" in English: nobody has a flask in another language yet
+                    continue
                 if b.rows[0].kind in ("never", "unknown"):                 # only a rune brings it to this type
                     check(a.rows[0].kind in ("never", "unknown") and a.dist == b.dist, (lang, cls, fam.label(), here, said(a)))
                     continue
                 check(a.dist == b.dist and (said(a) == said(b) or " / " in fam.label()) and a.status() == b.status(),       # a mod of two lines: it can go by the other one
                       (lang, cls, fam.label(), here, said(a), said(b), a.status(), b.status()))
                 check([a.per_orb(r) for r in a.rows] == [b.per_orb(r) for r in b.rows], (lang, cls, here, "the odds"))
-                c = means(S.asked(RX.Search(f'"{there}"')), cls, k)          # the English text in this game: it finds nothing, and the app says so
-                check(any(re.search(there, l) for l in S.lines(fam.rows(tiers)[0]["Mod ID"])) or [r.kind for r in c.rows] == ["unknown"] and c.blocked()[0] == "doubt", (lang, there, said(c)))
+                c = means(S.asked(RX.Search(f'"{there}"')), cls, k)          # the English text in this game: it finds nothing (or a line that looks like it), and the app says so
+                like = {m.id for m in k.mods for line, _words in S._shown(m.id) if m.weight and re.search(there, line.replace(".", ","), re.I)}
+                check(c.rows[0].kind == "stat" if like else c.rows[0].kind in ("unknown", "never") and c.blocked()[0] == "doubt", (lang, there, said(c), like))
                 same += 1
     # ------------------------------------------------------------ words of his own: found in every mod that has them, in its lines or in its name
     for cls in ("Rings", "Gloves"):
@@ -70,7 +75,8 @@ for lang in ASKED:
             hits = {m for m, dist in rec.dist.items() if any(bits & 1 for bits in dist)}
             low = word.casefold()
             tags = {m.id for m in k.mods if any(low in S.tags.get(t, "").casefold() for t in m.tags.split(", "))}
-            check(hits == {m for m in ids if any(low in x.casefold() for x in [*S.lines(m), S.names[m][0]])} | tags, (lang, cls, word, len(hits)))
+            every = {m.id for m in k.mods if low in (S.kinds[m.side.title() + " Modifier"] + w.d["tier"]).casefold()}           # "Modificador de Prefixo": in the line above each
+            check(hits == {m for m in ids if any(low in x.casefold() for x in [*S.lines(m), S.names[m][0]])} | tags | every, (lang, cls, word, len(hits)))
     # ------------------------------------------------------------ about the item itself
     base = next(iter(P.data["Rings"])); k, own = known("Rings"), {v: n for n, v in w.d["items"].items()}
     top = {v: n for d in (w.d["top"], w.d["labels"]) for n, v in d.items()}
@@ -97,7 +103,7 @@ check([(r.kind, r.pieces[0].text) for r in rec.rows] == [("total", "Item Rarity 
 
 # ---------------------------------------------------------------- with an item of a real Korean game: what stays on it is known word for word
 def on(text, n, search=True):
-    raw = AX.plain_copy(KOREAN[n]); english = AX.english_names(ko.read(raw)[0], P, X)[0]; cls = AX.parse_item(english)["item_class"]
+    raw = AX.plain_copy(KOREAN[n].replace("\n", "\r\n")); english = AX.english_names(ko.read(raw)[0], P, X)[0]; cls = AX.parse_item(english)["item_class"]
     k = RX.known_maps(X.maps[cls], cls == "Waystones") if cls in X.maps else known(cls)
     s = S.asked(RX.Search(text), english, {english: raw}.get) if search else RX.Search(text)
     return RX.recognize(s, k, X.names, cls, AX.find_base(english, AX.parse_item(english), P), "wr" if cls in X.maps else "chaos", english)

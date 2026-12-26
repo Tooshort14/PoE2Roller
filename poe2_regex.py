@@ -360,12 +360,12 @@ def _num(v):
 
 
 def _below_heads(text):
-    """The lines of each mod of a copied item, by the { header } lines above them: those are there in every language."""
+    """The lines of each prefix and suffix on an item from a game that isn't in English, by the { line } above them: only those two have a name there."""
     out, cur = [], None
-    for l in (text or "").replace("\r", "").split("\n"):
+    for l in (text or "").replace("\r", "").split("\n") if "Rarity: " not in (text or "") else ():
         if l.startswith("{"):
-            cur = []
-            out.append(cur)
+            cur = [] if re.search('["\u00ab]', l) else None
+            out += [cur] if cur is not None else []
         elif not l.strip() or set(l) == {"-"}:
             cur = None
         elif cur is not None:

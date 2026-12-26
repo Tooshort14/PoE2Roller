@@ -92,12 +92,15 @@ check(LG.last_scene(path) == "버드나무", "only its end is read, from anywher
 
 # ---------------------------------------------------------------- search texts: in the language of the game, on every page that hands one out (is each text right? tests/smoke_search.py)
 import poe2_regex as RX, poe2_tools as TL, poe2_voice as VO, poe2_guide as GD
+ko_name = lambda english: next(k for k, v in LN.words(os.path.join(ROOT, "data"), "한국어").d["items"].items() if v == english)
 KOREAN = open(os.path.join(ROOT, "tests", "real_korean.txt"), encoding="utf-8").read().strip("\n").split("\n=====\n")
 class Lbl:
     def __init__(s, text=""): s.kw = {"text": text}
     def config(s, **k): s.kw.update(k)
     configure = config
     def cget(s, k): return s.kw.get(k, "")
+    def grid(s): pass
+    grid_remove = grid
 class Box:
     """A text box or an entry: only what is in it."""
     def __init__(s): s.v = ""
@@ -179,6 +182,27 @@ check("냉기 피해 10(8-12)% 증가" in put[-1] and "game_lang = 한국어" in
 check(RX.Search(a._rx_entry_text(way)[0]).matches(KOREAN[1]) and not RX.Search(a._rx_entry_text(way)[0]).matches(KOREAN[0]), "감전")
 a.rxg["wr"].pick_saved("nothing"); a.vars["wr_goal"].set("regex"); a.vars["wr_rx"].set(a._rx_entry_text(way)[0]); goal = a.rxg["wr"].goal()
 check(goal.hits(KOREAN[1]) and not goal.hits(KOREAN[0]), "My regex with the page's text")
+# My regex: the player's own text in his game's language is recognized, with the odds and the cost its English twin has in an English game
+card, WIDE = a.rxg["chaos"], '"냉기 피해 (1[0-2]|\\d{3,})\\(" "^시전 속도"'
+def reads(text, cls="Jewels"):
+    a.vars["chaos_goal"].set("regex"); a.vars["chaos_rx_cls"].set(cls); a.vars["chaos_rx_base"].set(""); card.item = None; card.set_text(text); card.refresh(now=True)
+    return card.status, [(x["mark"], x["tiers"], x["side"], x["chance"]) for x in card.shown]
+game("English"); twin = reads('"(1[0-2]|\\d{3,})\\(.*increased cold damage" "increased cast speed"'); lost = reads(WIDE)
+check(twin[0] == "exact" and [x[0] for x in twin[1]] == ["ok", "ok"] and all(x[3].startswith("1 in ") for x in twin[1]) and lost[0] == "none" and card.shown[0]["text"].endswith("isn't recognized"), (twin, lost))
+game("한국어"); check(reads(WIDE) == twin and "Chaos" in card.cost and "increased Cold Damage" in card.shown[0]["text"], ("the Korean text in a Korean game", twin, reads(WIDE), card.cost, [x["text"] for x in card.shown]))
+back = reads('"increased cold damage"'); check(back[0] == "none" and "isn't recognized in 한국어" in card.shown[0]["text"], ("an English text there finds nothing, and the card says so", back, card.shown))
+again = []; real_refresh, card.refresh = card.refresh, lambda *x, **k: again.append(1); game("Deutsch"); game("한국어"); card.refresh = real_refresh; check(len(again) == 2, "another language: the card is worked out again")
+JEWEL = a._tr(KOREAN[4].replace("\n", "\r\n")); a._poll()
+def refused(text): card.set_text(text); a.__dict__.pop("_rx_ok", None); return a._rx_refused(card.goal(), JEWEL)
+check(refused(WIDE) is None and refused('"카오스 피해"') is None, ("nothing to ask about before a run", refused('"카오스 피해"')))
+no = refused('"increased chaos damage"'); check(no[0] == "CHECK THE REGEX" and "Your game is in 한국어" in no[2], no)
+no = refused('"화염 피해"'); check(no[0] == "CHECK THE REGEX" and "can't roll on Sapphire" in no[2] and "Your game" not in no[2], ("a stat of another jewel", no))
+check(refused('"!사파이어" "카오스 피해"')[0] == "CAN'T MATCH" and refused('"없는 말"')[0] == "CHECK THE REGEX", "what stays on the item, and words nothing has")
+check(card.goal().hits(KOREAN[4]) == [] and refused('"냉기 피해"') is None and card.goal().hits(KOREAN[4]), "a run looks at the game's own text")
+a.after = lambda ms, go=None, *x: go() if ms == 400 else None; keep = a.bn_keep; keep.note = Lbl()
+keep.set_text('"iron rune$"'); check("doesn't know \"iron rune$\" in 한국어" in keep.note.cget("text"), ("the bench would keep nothing back", keep.note.kw))
+keep.set_text('"%s"' % ko_name("Iron Rune")); check(keep.note.cget("text") == "", keep.note.kw)
+game("English"); keep.set_text('"iron rune$"'); check(keep.note.cget("text") == "", keep.note.kw); keep.set_text(""); game("한국어"); a.after = lambda *x, **k: None
 # the scanner's and the sweep's keepers: by the names the game has there, letter by letter
 rows = [{"keep": True, "name": n, "t1": 1, "t2": 0} for n in ("찬란한 지혜", "Mächtiger Topasring", "Doom Loop")]
 check(TL.keeper_searches(rows, 250) == [('"찬란한 지혜|Mächtiger Topasring|doom loop"', 3)], TL.keeper_searches(rows, 250))

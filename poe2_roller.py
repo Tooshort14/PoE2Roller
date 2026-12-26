@@ -13597,9 +13597,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                           "are rolling for, so it stopped. My regex works in every language, or choose English on the game's login screen.")
 
     # ---------- search texts in the language of the game ----------
-    def _native(self):
-        """What makes the search texts for a game that isn't in English (poe2_search.Native), or None: it is in English, or _no_words."""
-        lang, made = self.vars["game_lang"].get(), self.__dict__.setdefault("_natives", {})
+    def _native(self, lang=""):
+        """What makes the search texts for a game that isn't in English (poe2_search.Native), or None: it is in English, or _no_words. lang: another thread
+        than the window's has to say it."""
+        lang, made = lang or self.vars["game_lang"].get(), self.__dict__.setdefault("_natives", {})
         if lang != "English" and lang not in made:
             try:
                 made[lang] = SE.native(os.path.join(APP_DIR, "data"), lang, self.extra, self.pool, self.vaal, self._g_essences(),
@@ -15453,7 +15454,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                     have_kind = info["blocks"][0]["affix"].lower() if info["blocks"] else None
                     open_kind = {"prefix": "suffix", "suffix": "prefix"}.get(have_kind)
                     if goal:                   # only when one more mod on the open side can make it match
-                        helps = goal.can_finish(self._raw(text), open_kind) if open_kind else True
+                        helps = goal.can_finish(text, open_kind) if open_kind else True
                     else:
                         helps = len(hits) + 1 >= need and any(
                             id(t) not in hit_set and t not in cant and (open_kind is None or t.family.affix.lower() == open_kind)
@@ -16578,6 +16579,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self.q.put(("log", "Rolling anyway: " + why, ACCENT))
             return None
         ok.add(key)
+        lang = LN.item_language(self._raw(text))
+        if lang not in ("", "English") and any(r.kind == "unknown" for r in goal.on(text).rows):
+            why += f" Your game is in {lang}: the text has to be, too."
         return "CHECK THE REGEX", ACCENT, (why + " A run could use every orb. Nothing was used yet: press Start again to "
                                                  "roll anyway.")
 
@@ -17893,6 +17897,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                         self._rx_update()
                     if self.vaal_targets:
                         self._vaal_refresh()
+                    for card in (*self.rxg.values(), self.bn_keep):  # is his own text known in this language?
+                        card.refresh()
                 elif kind == "copied":
                     if self.__dict__.get("sw_on"):
                         self._sw_read(msg[1])
@@ -18330,9 +18336,20 @@ class KeepSearch(SearchBox):
     def refresh(self):
         broken = bool(self.text()) and self.search() is None
         self._say(f"This search can't be used: {self.error}" if broken else "", RED)
+        text = self.text()
+        if text and not broken and self.app._game_lang != "English":       # a moment after the last letter: it goes through all the game's words
+            self.app.after(400, lambda: text == self.text() and self._heard())
         self.app.bn_stale = self.app._running()          # a run keeps its own list: this one follows when it's over
         if self.app.bn_things and not self.app.bn_stale:
             self.app._bn_replan()
+
+    def _heard(self):
+        """Says so when nothing in the game's language has these words: a search in another one would keep nothing back."""
+        say, search = self.app._native(), self.search()
+        lost = say.unheard(search) if say and search else []
+        if lost:
+            self._say("The app doesn't know " + " or ".join(f'"{x}"' for x in lost) + f" in {say.language}, your game's language. Try it in your stash's search: "
+                      "what you want to keep has to light up.", ORANGE)
 
 
 class RegexGoal(SearchBox):
@@ -18518,13 +18535,20 @@ class RegexGoal(SearchBox):
     def _base_of(self, cls, text):
         return AX.find_base(text, AX.parse_item(text), self.app.pool) if cls in self.app.pool.data else ""
 
+    def asked(self, search, item=""):
+        """The search as the app's lists can be asked about it: they are in English, and the player's text is in his game's language. item: a copied item, in
+        English. Any thread."""
+        lang = LN.item_language(self.app._raw(item)) if item else ""
+        say = self.app._native(lang if lang not in ("", "English") else self.app._game_lang)
+        return say.asked(search, item or "", self.app._raw) if say else search
+
     def goal(self):
         """The goal of a run: a poe2_regex.Goal, or None when picked stats are the goal or the regex is broken."""
         search = self.search() if self.on() else None
         if search is None:
             return None
         return RX.Goal(search, self.known_for, self.app.extra.names, self._base_of, mode=self.kind,
-                       min_level=self.app.chaos_min_level() if self.kind == "chaos" else 0)
+                       min_level=self.app.chaos_min_level() if self.kind == "chaos" else 0, asked=lambda text: self.asked(search, text))
 
     # ---------- odds and cost ----------
     def refresh(self, now=False):
@@ -18549,6 +18573,7 @@ class RegexGoal(SearchBox):
         if search is None:
             self._show(seq, None, None, {})
             return
+        search = self.asked(search, self.item)
         opt = {"cls": "Waystones" if k == "wr" else V[f"{k}_rx_cls"].get(), "base": "", "item": self.item,
                "ilvl": A._num("est_ilvl", 1, 100), "min": A.chaos_min_level() if k == "chaos" else 0}
         if k == "wr":
@@ -18740,6 +18765,7 @@ class RegexGoal(SearchBox):
                "unknown": "", "note": "", "text": ""}
         lost = [f'"{p.text}"' for p in r.pieces if not p.known]
         can = [p for p in r.pieces if p.known and not p.note.startswith("can't")]
+        here = f" in {self.app._game_lang}, your game's language" if self.app._game_lang != "English" else ""
 
         def names(pieces, joint):
             texts = [(f"{p.tiers} " if len(pieces) > 1 and p.tiers not in ("", "any tier") else "") + p.text for p in pieces]
@@ -18747,7 +18773,7 @@ class RegexGoal(SearchBox):
             return joint.join(texts[:self.SHOW]) + (f" and {more} more" if more > 0 else "")
         if r.kind == "unknown":
             note = next((p.note for p in r.pieces if p.note), "")
-            out["text"] = " or ".join(lost) + (f" isn't recognized ({note})" if note else " isn't recognized")
+            out["text"] = " or ".join(lost) + (f" isn't recognized ({note})" if note else " isn't recognized" + here)
         elif r.kind == "never":
             out["text"] = r.why
         elif r.kind == "keep out":
@@ -18772,7 +18798,7 @@ class RegexGoal(SearchBox):
             if can and len({p.side for p in can}) == 1:
                 out["side"] = can[0].side
             if lost:
-                out["unknown"] = " or ".join(lost) + (" isn't recognized" if len(lost) == 1 else " aren't recognized")
+                out["unknown"] = " or ".join(lost) + (" isn't recognized" if len(lost) == 1 else " aren't recognized") + here
         if r.implied:
             out["note"] = f'Needed too: only this mod changes the item\'s "{r.implied}", which your regex keeps out.' \
                 if not r.term.neg else f'Not in your regex, but with this mod the game\'s search no longer finds the end of "{r.implied}".'
