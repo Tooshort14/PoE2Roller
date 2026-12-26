@@ -103,7 +103,7 @@ import poe2_roller as m
 import tempfile; m.DATA_DIR = tempfile.mkdtemp(); m.CONFIG_FILE = os.path.join(m.DATA_DIR, "config.json")   # its own settings: tests run side by side
 TL=m.TL
 m.time.sleep=lambda s: None
-m.game_at=lambda x,y: True; m.screen_part=lambda x,y,half: None     # on Windows these look at the real screen
+m.game_at=lambda x,y: True; m.screen_part=lambda x,y,half: None; m.VO.game_in_front=lambda: True     # on Windows these look at the real screen
 m.KY.copy_taken, m.KY.settings_file = lambda: False, lambda: ""          # not what this PC really has: another program with Ctrl+Alt+C, the player's own keys
 a=m.App(); a._sleep=lambda ms: None
 import tempfile, poe2_craftlog as CL
