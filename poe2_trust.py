@@ -64,7 +64,7 @@ def _skip_damaged():
     def load(self, store, purpose):
         try:
             return usual(self, store, purpose)
-        except ssl.SSLError:
+        except (ssl.SSLError, ValueError):                         # (ValueError: Python 3.14 and an empty one)
             pass
         for certificate, kind, trust in ssl.enum_certificates(store):
             if kind == "x509_asn" and (trust is True or purpose.oid in trust):

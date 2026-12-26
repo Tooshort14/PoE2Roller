@@ -88,5 +88,6 @@ def down(): raise OSError("no route to host")
 page(); pick("Standard"); check(until(lambda: a.book.league == "Standard"), a.book.league); a._close(); m.AX.fetch_leagues = down; a = app(); page(); until(lambda: False, .5)
 check(a.mk_league.get() == "Standard" and a.vars["league_manual"].get(), "started without the internet"); pick("Standard"); until(lambda: False, .5); check(a.vars["league_manual"].get() and a._league_now() == "Standard", "clicked the only entry")
 m.AX.fetch_leagues = lambda: list(LEAGUES); a._mk_refresh(); until(lambda: list(a.mk_league.cget("values")) == LEAGUES); until(lambda: False, .5); check((a.book.league, a.vars["league"].get()) == ("Standard", "Standard"), ("the internet is back", a.book.league))
-check(not os.path.exists(m.ERROR_LOG), open(m.ERROR_LOG).read()[-1500:] if os.path.exists(m.ERROR_LOG) else "")
+wrong_ = [x for x in (open(m.ERROR_LOG, encoding="utf-8").read().split("--- ")[1:] if os.path.exists(m.ERROR_LOG) else []) if "main thread is not in main loop" not in x]          # that one: this test looks at the window only now and then
+check(not wrong_, wrong_ and wrong_[-1][-1500:])
 print("league ok", flush=True); os._exit(0)

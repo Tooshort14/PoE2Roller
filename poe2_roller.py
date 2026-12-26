@@ -6834,7 +6834,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     FL_NONE = "None (only this base)"
 
     def _fl_list(self):
-        return FL.list_filters() + ([self.FL_NONE] if SAFE else [])
+        return FL.list_filters() + [self.FL_NONE]
 
     def _fl_write(self):
         """The Craft planner's base and the Custom route's base, at the lower of their item levels. Full writes the copy into the game's folder. Safe asks where to
@@ -6853,7 +6853,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self.fl_note.config(text="No base yet: choose one in the Craft planner.", foreground=RED)
             return
         ilvl, mine = min(levels), self.fl_var.get()
-        if SAFE and not mine:
+        if not mine:                             # (until 0.23.0 Full then made one that shows only the base and hides nothing)
             self.fl_note.config(text="Pick your filter first.", foreground=RED)
             return
         mine = "" if mine == self.FL_NONE else mine
@@ -6903,9 +6903,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         def work():
             me = threading.current_thread()
             path = LG.find_log(own)                   # not in the window's thread: the game can be on a disk that has to wake up first
+            tail, was, seen = LG.LogTail(path) if path else None, False, time.time()             # it's read from here on, then the page says so
             if self._log_thread is me:
                 self.q.put(("log_path", path))
-            tail, was, seen = LG.LogTail(path) if path else None, False, time.time()
             while tail and self._log_thread is me:
                 now = game_open()
                 if was and not now or time.time() - seen > 300:       # the log doesn't say that the game was closed, or that the PC slept
