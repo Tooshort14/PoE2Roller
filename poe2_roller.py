@@ -406,7 +406,7 @@ DEFAULTS = {
     "up_skip": "[]",                 # places he doesn't want to change (JSON)
     "up_budget": "5",                # the highest price
     "up_money": "10",                # the budget plan: what he has to spend
-    "up_coin": "Divine",             # ... and which orb both are in: Divine, Chaos or Exalted
+    "up_budget_in": "Divine", "up_money_in": "Divine",      # ... in which orb he typed each of them: Divine, Chaos or Exalted
     "up_log": "[]",                  # his damage and survivability over time (JSON)
     "pb_stage": "",                  # My build: the stage (PoB item set) last shown
     "pb_extra": "[]",                # My build: stages added from more codes, [{"title", "code"}] (JSON)
@@ -4332,7 +4332,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         e = ttk.Entry(b, textvariable=self.vars["up_money"], width=6)
         e.pack(side="left", padx=(8, 6))
         e.bind("<Return>", lambda ev: None if self.up_buy_busy else self._up_buy())
-        self._up_coin_box(b)
+        self._up_coin_box(b, "up_money_in", self._up_buy_show)
         ttk.Label(b, text="to spend").pack(side="left", padx=(6, 0))
         self.up_buy_btn = ttk.Button(b, text="Make a plan", style="Accent.TButton", command=self._up_buy)
         self.up_buy_btn.pack(side="left", padx=(12, 0))
@@ -4359,7 +4359,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         b.grid(row=1, column=0, sticky="w")
         ttk.Label(b, text="Up to").pack(side="left")
         ttk.Entry(b, textvariable=self.vars["up_budget"], width=6).pack(side="left", padx=(8, 6))
-        self._up_coin_box(b)
+        self._up_coin_box(b, "up_budget_in", self._up_show_found)
         self.up_find_btn = ttk.Button(b, text="Find it on trade", style="Hero.TButton", command=self._up_find)
         self.up_find_btn.pack(side="left", padx=(12, 0))
         self.up_find_unique = ttk.Button(b, text="", command=lambda: self._up_find("unique"))
@@ -5171,7 +5171,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self._up_say(self.up_sale_note, "Type the most you want to pay.", RED)
             return
         self._save_config(quiet=True)
-        slot, seq, now, coin = row["slot"], self.up_seq, self.up_all["now"], self.vars["up_coin"].get()
+        slot, seq, now, coin = row["slot"], self.up_seq, self.up_all["now"], self.vars["up_budget_in"].get()
         if self.up_trading:
             self.up_line.append((slot, kind, seq))
             self.up_found[(slot, kind)] = {"busy": "In line.", "was": was}
@@ -5386,7 +5386,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 who.note(f"Your {r_['hand']} has to go for it, that's counted.")
             if r_["lost"]:
                 who.note(f"You'd lose: {'; '.join(r_['lost'])}.")
-            tk.Label(box, text=UG.asking(r_["asks"], r_["price"], *self._up_worth(out)), bg=CARD, fg=TEXT, font=("Segoe UI", 10)).grid(row=at + 1, column=1, sticky="e", padx=(0, 10))
+            tk.Label(box, text=UG.asking(r_["asks"], r_["price"], *self._up_worth(out, "up_budget_in")), bg=CARD, fg=TEXT, font=("Segoe UI", 10)).grid(row=at + 1, column=1, sticky="e", padx=(0, 10))
             for j, x in enumerate((r_["damage"], r_["survivability"])):
                 tk.Label(box, text=EN.percent(x), bg=CARD, fg=self._en_color(x), font=("Segoe UI Semibold", 11)).grid(row=at + 1, column=2 + j, sticky="e", padx=(0, 10))
             b = tk.Frame(box, bg=CARD)
@@ -5414,20 +5414,19 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             ("Path of Building doesn't count: ", r_["unread"]), ("You would lose this, and that isn't counted either: " if r_["unread"] else "You would lose this, and it isn't counted: ", r_["lost"])) if x]
         return "\n\n".join(x for x in tip if x)
 
-    def _up_coin_box(self, master):
-        """The orb his money is in. The same one at the plan and at the items for sale; what he typed stays."""
+    def _up_coin_box(self, master, key, show):
+        """The orb a number of his is in. The prices under it go along (show); the number itself stays as he typed it."""
         def picked(_e):
             box.selection_clear()
             self._save_config(quiet=True)
-            self._up_buy_show()
-            self._up_show_found()
-        box = ttk.Combobox(master, textvariable=self.vars["up_coin"], values=tuple(UG.COINS), state="readonly", width=8)
+            show()
+        box = ttk.Combobox(master, textvariable=self.vars[key], values=tuple(UG.COINS), state="readonly", width=8)
         box.bind("<<ComboboxSelected>>", picked)
         box.pack(side="left")
 
-    def _up_worth(self, got):
-        """(the orb he counts in, how many of them a Divine Orb was worth when these were found)"""
-        coin = self.vars["up_coin"].get()
+    def _up_worth(self, got, key):
+        """(the orb he counts in there, how many of them a Divine Orb was worth when these were found)"""
+        coin = self.vars[key].get()
         return coin, UG.per_divine(coin, *got["rates"])
 
     def _up_got(self, place, raw):
@@ -5456,7 +5455,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return
         self._save_config(quiet=True)
         self.up_buy_run += 1
-        run, seq, now, level, places, coin = self.up_buy_run, self.up_seq, self.up_all["now"], self.en_level, dict(self.up_rows), self.vars["up_coin"].get()
+        run, seq, now, level, places, coin = self.up_buy_run, self.up_seq, self.up_all["now"], self.en_level, dict(self.up_rows), self.vars["up_money_in"].get()
         todo, goals, weight, keep = UG.order(list(places.values()))[0], self._up_goals(), self.vars["up_weight"].get(), self._up_json("up_keep", {})
         plan = {"now": now, "guide": (self.up_guide or {}).get("now"), "what": self._up_buy_key(), "had": dict(self._own_got())}
         before = {}                                                  # what "Find it on trade" found a moment ago
@@ -5585,7 +5584,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self._up_say(self.up_buy_note, self.up_buy_busy or said or self.UP_BUY_NOTE, col if said and not self.up_buy_busy else MUTED)
             return
         names = lambda slots: ", ".join(slots[:-1]) + (" and " if slots[1:] else "") + slots[-1]
-        worth = self._up_worth(p)
+        worth = self._up_worth(p, "up_money_in")
         div = lambda n: "≈ {}".format(UG.amount(n, *worth)).replace("≈ <", "<")
         rows, changed, old = p["rows"], self._up_buy_changed(), self._up_old(p)
         note = f"Found at {time.strftime('%H:%M', time.localtime(p['clock']))}: " + (

@@ -345,18 +345,24 @@ check(buy("8") and len(site.asked) == n and sorted(got()) == ["Good Loop", "Life
 said = buy("3"); check(len(site.asked) > n and sorted(got()) == ["Cheap Loop", "Life Cord"] and "≈ 2.5 div" in said, (got(), said))
 said = buy("0.6"); check(got() in (["Cheap Loop", "Thin Cord"], ["Thin Cord", "Cheap Loop"]) and "≈ 0.5 div" in said and ("≈ 0.1 div" in said or "≈ 0.6 div" in said), ("all of it in Divine Orbs, not the first ones in Exalted", said))
 said = buy("0.02"); check("Nothing for sale for that money." in said and "I got it" not in said and "Nobody sells one" in said, said)
-# his money in another orb: picked in one place, picked in both, and every price on the page goes along
+buy("8"); bad_ = own_screen.restless(a, wide_[::2], 940); check(not bad_, ("with a plan, too, the page comes to rest at every width", bad_)); size(a, 1300, 940)
+# his money in another orb: each number has its own drop-down, and the prices under it go along
 coins = [w for w in every(a) if w.winfo_class() == "TCombobox" and tuple(w.cget("values")) == ("Divine", "Chaos", "Exalted")]
 check(len(coins) == 2 and [w.get() for w in coins] == ["Divine"] * 2, ("at the plan and at the items for sale", len(coins)))
 def coin(name, box=0): coins[box].set(name); coins[box].event_generate("<<ComboboxSelected>>"); a.update()
 cpd, epc = a._rates(); said = buy("8"); plan_, n = a.up_buy_plan, len(site.asked); coin("Chaos")
 whole = lambda x: f"{x:,.0f}" if x >= 10 else f"{x:g}"
-check(coins[1].get() == "Chaos" == v["up_coin"].get() and v["up_money"].get() == "8" and a.up_buy_plan is plan_ and len(site.asked) == n, "nothing is asked for that, and what he typed stays")
+check([v[k].get() for k in ("up_money_in", "up_money", "up_budget_in", "up_budget")] == ["Chaos", "8", "Divine", "5"] and a.up_buy_plan is plan_ and len(site.asked) == n, "nothing is asked for that, and what he typed stays")
 check(f"2 items for ≈ {whole(7 * cpd)} chaos" in plan_says() and f"5 div (≈ {whole(5 * cpd)} chaos)" in plan_says() and "Something changed" not in plan_says(), plan_says())
 said = buy(str(round(8 * cpd))); check(sorted(got()) == ["Good Loop", "Life Cord"] and len(site.asked) == n, ("the same money in Chaos: the same plan, and nothing is asked twice", got(), len(site.asked) - n))
 said = buy(str(round(2.6 * cpd))); check(sorted(got()) == ["Cheap Loop", "Life Cord"], ("Chaos, not Divine", got()))
-coin("Exalted", 1); said = buy(str(round(2.6 * cpd * epc))); check(sorted(got()) == ["Cheap Loop", "Life Cord"] and "100 ex" in words(a.up_buy_box) and "100 ex (" not in words(a.up_buy_box) and " ex)" in words(a.up_buy_box), (got(), said))
+coin("Exalted"); said = buy(str(round(2.6 * cpd * epc))); check(sorted(got()) == ["Cheap Loop", "Life Cord"] and "100 ex" in words(a.up_buy_box) and "100 ex (" not in words(a.up_buy_box) and " ex)" in words(a.up_buy_box), (got(), said))
 check("Type how much you want to spend." in buy("x"), plan_says()); coin("Divine"); check("≈ 2.5 div" in plan_says() or "≈ 2.5 div" in buy("3"), plan_says())
+a.trade_client = site; site.answer = None; a._up_pick("Ring 1"); most = lambda: site.asked[-1]["query"]["filters"]["trade_filters"]["filters"]["price"]["max"]
+one = find(); n, was_ = len(site.asked), [q["query"]["filters"]["trade_filters"]["filters"]["price"]["max"] for q in site.asked[-1:]]; check("for up to 5 Divine" in one and "100 ex (≈ 0.5 div)" in one and "5 div " in one, one)
+coin("Chaos", 1); two = words(a.up_sale_box); check(f"5 div (≈ {whole(5 * cpd)} chaos)" in two and f"100 ex (≈ {whole(100 / epc)} chaos)" in two and "for up to 5 Divine" in a.up_sale_note.cget("text") and len(site.asked) == n and v["up_money_in"].get() == "Divine", (two, a.up_sale_note.cget("text")))
+v["up_budget"].set(f"{5 * cpd:g}"); three = find(); check(f"for up to {5 * cpd:g} Chaos" in three and most() == was_[0] and [w for w in ("Good Loop", "Cheap Loop", "Dumb Loop") if w in three] == [w for w in ("Good Loop", "Cheap Loop", "Dumb Loop") if w in one], ("the same money, the same question", three, most(), was_))
+v["up_budget"].set("5"); coin("Divine", 1); a.up_found.clear(); a._up_show_found(); a.trade_client = Bazaar()
 # the arrow in the plan: with the ones above it on
 said = buy("8"); rows = a.up_buy_plan["rows"]; check(shut(a.up_buy_box) == "▸▸" and "NEW" not in said and "The arrow shows which stats do it." in said, said)
 for i in (1, 0): click(arrows(a.up_buy_box)[i]); check(until(lambda: words(a.up_buy_box).count("YOUR NUMBERS") == 2 - i), words(a.up_buy_box))

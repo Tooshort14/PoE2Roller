@@ -1094,6 +1094,8 @@ How it works: `poe2_upgrades.py` is the logic, `_up_*` in poe2_roller.py the pag
   answer: the saved ones, with their age beside the result, or the league they are from (`prices_league`, on every page with costs); none at all: no search and no price.
 
 The budget plan (25 Dec 2026): so many Divine Orbs, what to buy with them and in which order. Card BUDGET PLAN (`_up_buy*`), logic at the end of poe2_upgrades.py.
+His money can be in Divine, Chaos or Exalted Orbs (owner, 25 Dec 2026): a drop-down beside "I have" and one beside "Up to" (`up_money_in`, `up_budget_in`; `UG.per_divine`, `amount`,
+`asking`). Each belongs to its own number: with one for both, picking Chaos at the plan turned "up to 5 Divine" into 5 Chaos. Inside everything stays in Divine; the rates are those of the search.
 - `jobs()`: the question for every place of the list, the guide's unique where that one is better than a good rare. `stock()`: one question and ten items for each place, the
   five cheapest and five from all over the rest of the 50 the site shows. 18 to 20 requests for nine places. Not more, because each "Open" afterwards takes two of the 30.
 - Two maces ask the same question: asked once (`question()` ignores the order of the stats: the second best stat of the one can be the third best of the other).
