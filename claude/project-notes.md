@@ -1061,6 +1061,19 @@ another cell. So the text of one item stood in another's place, and the Waystone
 **The popup in the game** (25 Dec 2026, a player's waystones): it showed the first line of each mod only, cut at 60 letters, "?" for tiers the app has no list of, and it could hang over the edge of the
 screen. Now every line in full, the game's own tier (`AX.tier_of`, Item check too), and `DK.beside` puts it beside the mouse on the same screen, again when the build's part comes in.
 
+## Five repairs of the runs, first made in the PoE1 app (25 Dec 2026; after 0.23.0)
+Tests play each of them with the stand-in games. Not tried in the real game.
+- **An item level that is too low** (tests/smoke_level.py). T1 physical damage on a bow needs item level 82, and on a level 75 bow Chaos spam and Transmute & Augment used every orb. `_cant_come`
+  says for each picked stat why no orb can bring it to this item: its level, its base, a rune that isn't in it, a fractured mod. Too few left for the goal: the run ends before the first orb (`_picks_refused`,
+  `_out_of_reach`). Enough left: it goes on, and the log names the ones that can't come. A level or base the app can't read counts as "could come". Transmute & Augment looks at every base by itself, a route
+  counts what its essences bring (`_route_refused`), and tablets know which kind gets which mod (`_map_cant_come`; 62 of the 86 mods roll on one kind only).
+  A wanted stat that is on the item, though no orb can bring it back (`_fleeting`): the run goes on as long as it's there, without Fast mode.
+- **A server that is slow for a moment.** An answer more than 4.5 s late (3.7 with the orb in hand) was taken for a missed click, and the next orb landed on the new roll. Now the item is looked at
+  for about 6.5 s (5.7) before the next orb; a click that really was missed costs 2 s more. Fast mode went off for the rest of the run after four late answers or four same rolls in a row of 400 orbs; now
+  only when four of them come with fewer than five good orbs in between (`_fast_true`). Nothing new on the screen: the stack is read first (`_fast_late`), its number changes together with the item (seen in
+  PoE1 3.30.0f, not checked in PoE2). When light and text don't agree the item is read once more: the server can have answered right after the first time.
+- **The stash search box** is empty again after a run with Fast mode (`_search_back`), and as soon as Fast mode goes off. After Stop, in the corner or with the stash closed nothing is typed: the text says "Ctrl+F".
+
 ## Words from other players (24 Dec 2026, 0.21.1)
 Whispers, seller names and item titles come from strangers. They are data, never part of a program: `poe2_alerts.ps_text` hands them to PowerShell as base64
 (it also ends a text at curly quotes, so doubling ' wasn't enough: 0.10.0 to 0.21.0), `mac_note` gives them to osascript as arguments, and Discord messages go

@@ -97,6 +97,8 @@ class Screen:
         s.at, s.keys, s.held, s.used, s.lefts, s.shown, s.wait = (0, 0), set(), False, 0, 0, 0, []
         s.search, s.box, s.focus, s.gone_until, s.glow_until, s.lifted, s.events = "", "", False, 0, 0, False, at or {}
         s.rolled_over = 0; s.times = []; s.searches = []; s.copies = 0; s.front = True
+        s.closed = s.chat = False; s.after_stop = []                             # closed: the stash is. chat: an Enter without the search box opens it
+        s.together = True                                                        # the number on the stack changes with the item (as in PoE1 3.30.0f), not at the click
     def text(s, k=None):
         k = s.shown if k is None else k
         k = k - 1 if k in s.same else k
@@ -126,21 +128,25 @@ class Screen:
             s.lifted = True
     def down(s, k):
         s.tick(); s.keys.add(k)
+        if s.closed: return
         if "ctrl" in s.keys and k == "f": s.focus = True
         if k == "c" and {"ctrl", "alt"} <= s.keys: s.alts += 1
         if k == "c" and "ctrl" in s.keys and not (s.taken and "alt" in s.keys):         # taken: another program has Ctrl+Alt+C, the game never gets it
             s.copies += 1
-            if s.at == ORB and s.stack > 0: clip["t"] = f"Item Class: Stackable Currency\nRarity: Currency\nChaos Orb\n--------\nStack Size: {s.stack}/20\n"
+            n = s.stack + len(s.wait) * s.together
+            if s.at == ORB and n > 0: clip["t"] = f"Item Class: Stackable Currency\nRarity: Currency\nChaos Orb\n--------\nStack Size: {n}/20\n"
             elif s.at == ITEM and not s.lifted: clip["t"] = s.text()
     def up(s, k):
         if k == "shift": s.held = False
         s.keys.discard(k)
     def hot(s, *ks):
         s.tick()
-        if ks == ("ctrl", "f"): s.focus = True
+        if a.stop_event.is_set(): s.after_stop.append(ks)
+        if ks == ("ctrl", "f"): s.focus = not s.closed
         elif ks == ("ctrl", "v") and s.focus: s.search = clip["t"]; s.searches.append(s.search)
     def press(s, k):
-        if k == "enter": s.focus = False
+        if a.stop_event.is_set(): s.after_stop.append(k)
+        if k == "enter": s.chat |= not s.focus; s.focus = False
         if k == "delete" and s.focus: s.search = ""
     def lit(s):
         return bool(s.search) and not s.inventory and RX.Search(s.search).matches(s.text())
@@ -177,6 +183,7 @@ def sleep_(ms):
     if a.stop_event.is_set(): raise m._Stopped()
     nap(ms / 1000)
 a._sleep = sleep_
+a._clock = lambda: Clock.now * 1000
 phys = AX.Target(a.affixes.family("Bows", "Prefix", "LocalPhysicalDamagePercent"), ("T1",))
 m.FM.screen, m.game_rect, m.IS_WIN = (lambda: (lambda box: GAME.grab(box))), (lambda: (0, 0, SW, SH)), True
 old_time, old_sleep = m.time.time, m.time.sleep
@@ -199,6 +206,7 @@ def run(game, fast=True, targets=None, need=1, **more):
     run.log, run.text, run.counts = [x[1] for x in out if x[0] == "log"], done[4], [x[1] for x in out if x[0] == "used"]
     check(not GAME.keys and not GAME.lifted and not GAME.held, ("no key down, nothing on the mouse, the item is in place", done, GAME.keys, GAME.lifted))
     check(not GAME.rolled_over, ("never an orb on an item that hit", done, GAME.used))
+    check(not GAME.after_stop and not GAME.chat, ("nothing is typed after Stop, and the chat stays closed", done, GAME.after_stop, GAME.chat))
     return done[2], done[1], GAME.used
 
 slow = run(Screen(hits=(30,)), fast=False); slow_copies = GAME.copies
@@ -222,6 +230,53 @@ for lag in (.4, 1.2, 1.7, 2.5):
     check(run(Screen(hits=(9,), lag={9: lag})) == ("MATCH FOUND", 9, 9), ("the hit comes late", lag, run.text, run.log))
     check(run(Screen(hits=(9,), lag={6: lag})) == ("MATCH FOUND", 9, 9), ("another roll comes late", lag, run.text, run.log))
 check(run(Screen(hits=(9,), deaf=(4, 7))) == ("MATCH FOUND", 9, 9), ("missed clicks", run.text, run.log))
+# four slow answers, or the same roll again now and then, are no reason to go the slow way for the rest of the run (until 0.23.0 they were)
+off = lambda: next((l for l in run.log if "Fast mode is off" in l), "")
+for words, game in (("four answers of 1.7 s", dict(lag={k: 1.7 for k in (15, 30, 45, 60)})), ("answers of 1.2 to 4 s", dict(lag={12: 1.2, 25: 2.5, 40: 4, 55: 1.7, 70: 3})),
+                    ("the same roll again, no blink", dict(same=(12, 24, 36, 48, 60, 72), blink=False)), ("missed clicks", dict(deaf=(12, 24, 36, 48, 60)))):
+    t0 = Clock.now; end = run(Screen(hits=(80,), stack=200, **game), max_chaos=100)
+    check(end == ("MATCH FOUND", 80, 80) and not off(), (words, end, run.text, run.log))
+    check(Clock.now - t0 < 50, (words, "and it stays fast", Clock.now - t0))
+# but a server that answers late every time has no use for it. Then the search box is emptied at once: his stash isn't grey for the rest of the run
+g = Screen(hits=(30,), lag={k: 1.7 for k in range(1, 99)}); greys = []
+g.click = lambda b, real=g.click: (greys.append(bool(g.search)), real(b))[1]
+check(run(g) == ("MATCH FOUND", 30, 30) and "steady" in off() and greys[-1] is False, (run.text, run.log, greys[-5:]))
+# the same roll again: a moment, not five seconds
+t0 = Clock.now; run(Screen(hits=(20,), blink=False)); one = Clock.now - t0; t0 = Clock.now; run(Screen(hits=(20,), blink=False, same=(7, 13)))
+check((Clock.now - t0 - one) / 2 < 3.5, ("seconds longer for each", (Clock.now - t0 - one) / 2))
+# a very slow answer, on the normal way, too: the click counted, and the next orb would land on the hit. With the waits that players have
+USUAL = {k: m.DEFAULTS[k] for k in m.WAITS}
+for fast in (True, False):
+    for game in (dict(hits=(9,), lag={9: 5.2}), dict(hits=(9,), lag={8: 5.2}), dict(hits=(1,), lag={1: 5.2}), dict(hits=(9,), lag={9: 5.2, 5: 2}, deaf=(3,)), dict(hits=(6,), lag={6: 5.5})):
+        n = next(iter(game["hits"])); check(run(Screen(**game), fast=fast, **USUAL) == ("MATCH FOUND", n, n), ("a very slow answer", fast, game, run.text, run.log))
+for lag in (1.2, 1.6, 2):                                                         # never seen: the number changes at the click, the item only then
+    g = Screen(hits=(9,), lag={9: lag}); g.together = False; check(run(g) == ("MATCH FOUND", 9, 9), ("the number was quicker than the item", lag, run.text, run.log))
+# the answer comes right after the item was read: then the light says so, and the item is read once more before anything happens to it
+counts = lambda: (setattr(a.clog, "enabled", True), setattr(a.clog, "run", {"uses": 0}), setattr(a.clog, "roll", lambda *x, **k: a.clog.run.__setitem__("uses", a.clog.run["uses"] + bool(x[4]))))
+counts()
+for ms in (0, 5, 10):
+    g = Screen(hits=(9,), lag={9: 99}); real = a._fast_true; a.clog.run["uses"] = 0
+    def true(*x, g=g, ms=ms):
+        if g.used == 9 and g.wait and g.wait[0][0] > Clock.now + 9: g.wait = [(Clock.now + ms / 1000, 9)]
+        return real(*x)
+    a._fast_true = true; end = run(g); a._fast_true = real
+    check(end == ("MATCH FOUND", 9, 9) and not off() and a.clog.run["uses"] == 9, (ms, end, a.clog.run, run.text, run.log))
+# the craft log counts all of these orbs, too
+a.clog.run["uses"] = 0; run(Screen(hits=(40,), lag={15: 1.7, 28: 2.5}, same=(20,), blink=False)); check(a.clog.run["uses"] == 40, ("every orb counts", a.clog.run)); a.clog.enabled = False; del a.clog.roll
+# the end of a run: the search box is empty, or everything in his stash would stay grey
+for words, game, more in (("a hit", dict(hits=(9,)), {}), ("the limit", dict(hits=()), dict(max_chaos=9)), ("an empty stack", dict(hits=(), stack=8), {}), ("a missed click at the end", dict(hits=(9,), deaf=(9,)), {})):
+    run(Screen(**game), **more); check(any("Fast mode is on" in l for l in run.log) and GAME.search == "" and not GAME.focus and "search" not in run.text, ("after " + words, GAME.search, run.text))
+# after Stop, or with the mouse in the corner, no key is pressed any more: the text says what to do. A stash that was closed: the keys would do something else in the game
+def corner(): GAME.press = GAME.hot = lambda *k: (_ for _ in ()).throw(FailSafeException()); raise FailSafeException()
+def shut(): GAME.closed = True; GAME.lifted = True
+for words, what in (("Stop", a.stop_event.set), ("the corner", corner)):
+    run(Screen(hits=(), at={9: what})); check(GAME.search == '"r .(merciless)."' and "Ctrl+F" in run.text, ("after " + words, GAME.search, run.text))
+g = Screen(hits=()); g.events = {9: lambda: setattr(g, "closed", True)}; g.copied = g.down
+def down(k):
+    if g.closed and k == "c": g.keys.add(k); return
+    g.copied(k)
+g.down = down; run(g); check(g.search and "Ctrl+F" in run.text, ("the stash was closed", g.search, run.text))
+run(Screen(hits=(6,), inventory=True)); check("Ctrl+F" not in run.text, "it never stayed there")
 # limits, stacks, stop, pause
 check(run(Screen(hits=()), max_chaos=17) == ("STOPPED", 17, 17), "the orb limit holds")
 check(run(Screen(hits=(), stack=8)) == ("OUT OF ORBS", 8, 8), (run.text, run.log))
