@@ -18552,9 +18552,8 @@ class LuckCard(tk.Toplevel):
         tk.Label(inner, text=c.get("title") or "", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
         tk.Label(inner, text=c["headline"], bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 20)).pack(anchor="w")
         if c.get("luck"):
-            good = (c.get("share") or 0) >= 0.5
             tk.Label(inner, text=c["luck"][0].upper() + c["luck"][1:] + " (estimate)", bg=CARD,
-                     fg=GREEN if good else ORANGE, font=("Segoe UI Semibold", 12)).pack(anchor="w", pady=(4, 0))
+                     fg=GREEN if c.get("good") else ORANGE, font=("Segoe UI Semibold", 12)).pack(anchor="w", pady=(4, 0))
         if c.get("sub"):
             tk.Label(inner, text=c["sub"], bg=CARD, fg=MUTED, font=("Segoe UI", 9), wraplength=grown(420),
                      justify="left").pack(anchor="w", pady=(4, 0))
@@ -18565,6 +18564,14 @@ class LuckCard(tk.Toplevel):
         ttk.Button(bar, text="Copy for Discord", style="Accent.TButton", command=self.copy).pack(side="left")
         ttk.Button(bar, text="Close", command=self.destroy).pack(side="right")
         self.note.pack(side="left", padx=(10, 0))
+        for old in [w for w in app.winfo_children() if isinstance(w, LuckCard) and w is not self]:       # one at a time
+            old.destroy()
+        # over the app's own window: where Windows puts it by itself, it could lie over the stash and its orbs
+        self.update_idletasks()
+        wide = self.winfo_reqwidth()
+        x, y = ((app.winfo_rootx() + (app.winfo_width() - wide) // 2, app.winfo_rooty() + grown(70)) if app.winfo_viewable() else
+                ((self.winfo_screenwidth() - wide) // 2, self.winfo_screenheight() // 4))
+        self.geometry(f"+{x}+{y}")
 
     def copy(self):
         try:

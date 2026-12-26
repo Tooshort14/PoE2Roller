@@ -446,12 +446,12 @@ assert abs(sum(shown50) / 12 / real50 - 1) < 0.15, ("half of them", sum(shown50)
 full = m.AX.summarize(m.AX.simulate(bow, both, 2, 82, trials=2000, max_rolls=10**8, seed=12, start=half))
 import poe2_luck as LK
 n, real = truth[600], sum(1 for x in truth if x > truth[600]) / len(truth)
-assert abs(LK.run_share(full, n) - real) < 0.04, ("luck from the tries", LK.run_share(full, n), real)
-assert LK.geometric_share(1 / full["mean"], n) - real > 0.08, ("a fixed chance per orb says something else", n, real,
+assert abs(LK.run_share(full, n)[0] - real) < 0.04, ("luck from the tries", LK.run_share(full, n), real)
+assert LK.geometric_share(1 / full["mean"], n)[0] - real > 0.08, ("a fixed chance per orb says something else", n, real,
                                                                LK.geometric_share(1 / full["mean"], n))
 assert LK.run_share(None, 5) is None and LK.run_share({"mean": None}, 5) is None
 flat = m.AX.summarize({"rolls": sorted([100] * 9 + [900] * 10), "capped": 0, "p_first": 0})
-assert LK.run_share(flat, 100) == 10 / 19 and LK.run_share(flat, 1000) == 0, LK.run_share(flat, 100)
+assert LK.run_share(flat, 100) == (10 / 19, 0) and LK.run_share(flat, 1000) == (0, 1) and LK.run_share(flat, 900) == (0, 9 / 19), LK.run_share(flat, 100)
 print("cost from the item's own mods OK")
 
 # numbers are shown with no more digits than the simulation is good for
@@ -522,7 +522,7 @@ b._est_weighted = True
 b._show_estimate({"mean": 44776.0, "median": 9000, "p90": 90000, "floor": None, "hits": 57, "capped": 0, "runs": [100] * 9 + [900] * 10,
                   "cut": [], "own": False})
 b._luck_after_chaos(100, "MATCH FOUND")
-assert abs(cards[-1]["share"] - 10 / 19) < 1e-9 and "45,000 Chaos" in cards[-1]["sub"], cards[-1]
+assert abs(cards[-1]["share"][0] - 10 / 19) < 1e-9 and "45,000 Chaos" in cards[-1]["sub"], cards[-1]
 b._run_had = 1
 b._luck_after_chaos(100, "MATCH FOUND")
 assert cards[-1]["share"] is None and "had 1 of your stats" in cards[-1]["sub"], cards[-1]

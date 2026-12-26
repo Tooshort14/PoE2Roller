@@ -573,7 +573,7 @@ for change in (False, True):
     a.targets, a._est_res = [phys], tries(80)
     end, text, log, used = run(a._launch, Game(Bow(5), events=[(4000, pick_another)] if change else ()))
     a._luck_after_chaos(used, end)
-    check("Average: 80 " in cards[-1]["sub"] and cards[-1]["share"] == 1.0, ("the run's own goal", change, cards[-1]))
+    check("Average: 80 " in cards[-1]["sub"] and cards[-1]["share"] == (1.0, 0.0), ("the run's own goal", change, cards[-1]))
 a.targets, a._est_res = [phys], None                    # not worked out yet at the start: the result for the same stats counts
 end, text, log, used = run(a._launch, Game(Bow(5), events=[(4000, lambda: setattr(a, "_est_res", tries(80)))]))
 a._luck_after_chaos(used, end)
