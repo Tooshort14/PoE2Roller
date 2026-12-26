@@ -976,7 +976,7 @@ PoE2_base_stats.json). One gap is left on purpose: Pick stats on Chaos spam know
 - Of 311 gear stats 0 to 2 per language aren't in the lists. Seven waystone lines aren't in any ("15% more Effectiveness"): pick My regex there. Some languages
   have one name for two bases (22 in Spanish): the item type is read, the base is asked once.
 - Tests: tests/smoke_lang.py writes 28 real items and every gear stat in each language and reads them back; a whole run in a "German game".
-  **Not tried with a real game in another language** (the lists' own program does the same with real ones).
+  In a real game: rare boots in Kakao's Korean version (a player's screenshot, 25 Dec 2026), all of it right. Other languages, waystones and runs: not tried there.
 - Still English only: the stash search texts for stats (live helper's light, Search regex page).
 
 ## Larger Windows text (24 Dec 2026; local)
