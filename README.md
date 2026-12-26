@@ -11,7 +11,7 @@ settings.*
 
 [Pictures of both editions](SCREENSHOTS.md)
 
-There are two editions. Pick one:
+There are two editions, both completely free. Pick one:
 
 - **RollsOfExile** has everything, including the pages that click in the game for you (Chaos spam, Transmute &
   Augment, Waystone roller, Forgemaster's Bench, Stash scanner, chat keys, reprice key).
