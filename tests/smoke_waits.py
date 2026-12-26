@@ -640,6 +640,41 @@ check(saved(action_ms=2000) == (2000, 5000), "never more than the box takes")
 check(saved(action_ms=3000) == (3000, 5000), "a number the log can advise")
 check(saved(action_ms=300, action_max=300) == (300, 300), "chosen by the player: kept")
 
+# ---- Alt+Tab in the middle of a run: until 0.23.0 the app went on clicking and pressing keys in the other program. Now it stops before the next click, key or copy, and says why
+class Away(Game):
+    """Another program is in front from `at` ms on: what it gets is counted. back: ms until the game is in front again."""
+    at_, back, clicks, typed = 0, 10 ** 9, 0, []
+    def away(s): return s.at_ <= s.ms < s.at_ + s.back
+    def click(s, b):
+        if s.away(): s.clicks += 1
+        else: super().click(b)
+    def down(s, k):
+        if s.away(): s.typed = s.typed + [k]
+        super().down(k) if not s.away() else s.keys.add(k)
+win_, there_, own_ = m.IS_WIN, m.VO.game_there, m.VO.own_in_front; OWN = [False]
+m.IS_WIN, m.VO.game_in_front, m.VO.game_there, m.VO.own_in_front = True, lambda: not (hasattr(GAME, "away") and GAME.away()), lambda: True, lambda: OWN[0]
+a.vars["ta_mode"].set("single"); a.vars["wr_mode"].set("single")
+def scan(): a._sc_run(dict(a._waits(), dry_run=False, **a._sc_rules()), [(0, i, 300 + 70 * i, 400) for i in range(6)])
+def go_away(start, item, at, keep=False, back=10 ** 9):
+    global GAME
+    GAME = Away(item()); GAME.at_, GAME.back = at, back; a.vars["keep_orb"].set(keep); a.vars["max_chaos"].set(100); a.q.queue.clear(); a.stop_event.clear(); start()
+    done = [x for x in list(a.q.queue) if x[0] in ("done", "ta_done", "wr_done", "pl_done", "sc_done")][-1]; a.q.queue.clear()
+    return done[2:5:2] if done[0] == "done" else (done[1], done[3])
+steps = [{"kind": "Chaos", "tier": "Orb", "omen": "None", "repeat": "Until a stat lands", "max": 30}]
+for name, start, item, keep in (("Chaos spam", a._launch, lambda: Bow(99), False), ("the orb kept in hand", a._launch, lambda: Bow(99), True), ("Transmute & Augment", a._ta_launch, lambda: Bow(white=True), False),
+                                ("Waystone roller", a._wr_launch, lambda: Stone(same=99), False), ("a route", route, lambda: Bow(99), False), ("Stash scanner", scan, lambda: Bow(99), False)):
+    for at in range(400, 1500 if name in ("Transmute & Augment", "Stash scanner") else 3000, 30):
+        end, text = go_away(start, item, at, keep)
+        check(not GAME.clicks and not GAME.typed, ("nothing for the other program", name, at, end, text, GAME.clicks, GAME.typed))
+        if end in ("MISS", "HIT", "SCAN DONE") and GAME.ms < at + 400: continue                              # it had nothing left to click or copy
+        check(end == "STOPPED" and "nother window" in text and not GAME.keys, ("and it says why", name, at, end, text, GAME.keys))
+        check(GAME.hand is None or "hangs on your mouse" in text, ("an orb that is still in hand there", name, at, text))
+end, text = go_away(a._launch, lambda: Bow(3), 0, back=1200); check(end == "MATCH FOUND", ("the game may need a moment to come to the front at the start", end, text))
+end, text = go_away(a._launch, lambda: Bow(3), 0); check(end == "STOPPED" and not GAME.typed and not GAME.used, ("it never came", end, text))
+OWN[0] = True; end, text = go_away(a._launch, lambda: Bow(3), 900, back=100); check(end != "STOPPED" or "nother window" not in text, ("the app's own window, to press Pause or Stop there: as before", end, text)); OWN[0] = False
+m.VO.game_there = lambda: False; end, text = go_away(a._launch, lambda: Bow(3), 900, back=100); check("nother window" not in text, ("a game whose window has another name: as before", end, text))
+m.IS_WIN, m.VO.game_in_front, m.VO.game_there, m.VO.own_in_front = win_, lambda: True, there_, own_; a.vars["keep_orb"].set(False)
+
 # ---- a chat key and the stash search key: the game can hang for a moment and paste later. Then it pasted what was in the clipboard before, and sent it as a message (until 0.23.0)
 class Chat:
     """The game does the keys once it is back, in their order, and pastes what the clipboard holds then."""
@@ -676,7 +711,7 @@ m.time.sleep = nested; first(); m.time.sleep = real_sleep_
 check(GAME.sent() == ["/hideout", '"life"'] and GAME.board[-1][1] == "a password", ("two keys in a row: his own text comes back, not the first command", GAME.sent(), GAME.board))
 m.threading.Thread = Now
 # pressed in another program: nothing is typed there
-win_, there_ = m.IS_WIN, m.VO.game_there; m.IS_WIN, m.VO.game_in_front, m.VO.game_there = True, lambda: False, lambda: True
+win_ = m.IS_WIN; m.IS_WIN, m.VO.game_in_front, m.VO.game_there = True, lambda: False, lambda: True
 for action in ("hideout", "search"):
     GAME = Chat(0); a._chat_action(action, from_game=True); check(not GAME.keys and len(GAME.board) == 1, ("another window is in front", action, GAME.keys))
 m.VO.game_there = lambda: False; GAME = Chat(0); a._chat_action("hideout", from_game=True); check(GAME.sent() == ["/hideout"], "a game whose window has another name: as before")

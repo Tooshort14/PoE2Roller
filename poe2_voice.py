@@ -348,6 +348,22 @@ def game_there():
         return False
 
 
+def own_in_front():
+    """Is one of this app's own windows the one the player is in? False also when that can't be told."""
+    if not IS_WIN:
+        return False
+    try:
+        import ctypes
+        import os
+        from ctypes import wintypes as T
+        u, pid = ctypes.WinDLL("user32"), T.DWORD()
+        u.GetForegroundWindow.restype, u.GetWindowThreadProcessId.argtypes = T.HWND, [T.HWND, ctypes.POINTER(T.DWORD)]
+        u.GetWindowThreadProcessId(u.GetForegroundWindow(), ctypes.byref(pid))
+        return pid.value == os.getpid()
+    except Exception:
+        return False
+
+
 def game_in_front():
     """Is Path of Exile 2 the window the player is in?"""
     if not IS_WIN:

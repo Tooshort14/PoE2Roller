@@ -1099,6 +1099,9 @@ Tests play each of them with the stand-in games. Not tried in the real game.
   `next_roll` asks for the box to vanish for a moment, or for a clearly other text; after a little change alone the run reads the item and the stack (`_fast_late`). A PoE2 Chaos Orb can change just a number (11.3 to 23.3 life
   a second: 1% of the text, tests/fast_text.z), so the size alone can't tell. (3) What Alt shows can stay in the box after a copy: `steady` waits until it is as it was before. (4) The app's own window over the
   box, which counts the orbs, is left out (`own_windows`). (5) After a pause the searches are typed again: the player may have used the box.
+- **Alt+Tab in the middle of a run:** the app went on clicking and pressing keys in the other program. `_in_game` asks right before every click, key and copy; with another program in front the run ends, lets go
+  of Shift and says why (label STOPPED). It ends and doesn't pause: a pause between the two clicks of an orb would have to check item, stack and hand again (the PoE1 app does that). The app's own window doesn't
+  count, or its Pause and Stop buttons would end the run, and neither does a game whose window has another name. Windows' answers (`VO.game_there`, `own_in_front`) weren't tried on a real Windows.
 - **Chat keys and the stash search key** gave the clipboard back after 0.2 s: a game that hung for 0.4 s pasted the player's own text and sent it as a chat message. Now after 5 s (`_lend`, `_give_back`), only if
   the line is still there. A key pressed while another window is in front types nothing (`_other_window`); a browser's "Path of Exile 2 ..." tab no longer counts as the game (`VO.is_game`).
 - **The stash search box** is empty again after a run with Fast mode (`_search_back`), and as soon as Fast mode goes off. After Stop, in the corner or with the stash closed nothing is typed: the text says "Ctrl+F".
