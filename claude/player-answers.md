@@ -32,7 +32,8 @@ The app gets around these by itself: another program that took Ctrl+Alt+C (since
 - **The game is on a second screen left of the main one, or above it:** positions there are below 0, and the app takes that for "not set". In Windows: Settings > System > Display, click the
   game's screen, tick **Make this my main display**, then **Pick** again.
 
-*Played through, both. Still in 0.23.0. Lines 9050 to 9064, 6220 to 6276, 14774. The Windows step wasn't tried on a PC.*
+*Played through, both. **Still in 0.23.0, fixed in the next update** (it names the position that's missing, and a game on a left or upper screen works). Lines 9050 to 9064, 6220 to 6276, 14774.
+The Windows step wasn't tried on a PC.*
 
 ### 4. "It clicks next to the orb" (new resolution, other UI scale, another screen)
 1. Close the app and start it again: it reads the screen's size at the start.
@@ -62,7 +63,7 @@ both, and the next update shows all of it.
 *Lines 3066, 7746, 16706 to 16714; README_FIRST.txt 32.*
 
 ### 7. "The live helper doesn't react"
-- **Full:** put the mouse on your item and press F6, or copy it and click **Read my item**. Its line "Then press Ctrl+Alt+C on the item again" is only right for Safe. **Still in 0.23.0.**
+- **Full:** put the mouse on your item and press F6, or copy it and click **Read my item**. Its line "Then press Ctrl+Alt+C on the item again" is only right for Safe. **Still in 0.23.0, fixed in the next update.**
 - **Safe:** Ctrl+Alt+C on the item is enough, with the game in front. A key press that a macro program sends doesn't count.
 - It's behind the game: Settings > WINDOW > **Always on top**, then close the helper and open it again.
 - No voice (Safe): Settings > VOICE > **Test voice**.
@@ -150,7 +151,8 @@ The exe has no paid signature, so Windows doesn't know it.
 3. It is the real one? In the blue window: **More info**, then **Run anyway**.
 4. An antivirus blocks the exe: take **RollsOfExile-0.23.0.zip** (or RollsOfExile-Safe-0.23.0.zip), unzip it, start `Start_RollsOfExile.bat`. It sets up Python by itself, and all the code is there to read.
 
-**Never** advise pausing or switching off protection. README_FIRST.txt and the starter's own error message do: don't repeat it. Virus scan: look at the release page before you mention it.
+**Never** advise pausing or switching off protection. In 0.23.0 README_FIRST.txt and the starter's own error message still do (not in the next update): don't repeat it. Virus scan: look at the release
+page before you mention it.
 *README.md 30 to 33; .github/workflows/build-exe.yml (nothing is signed); poe2_trust.py 126.*
 
 ### 18. "The update doesn't come", "Update failed"
@@ -176,7 +178,7 @@ Every cost is an estimate: the game hides the real chances, the app goes by Craf
 - Today's prices: **Load prices** on the Craft planner, or Prices > RATES > **Refresh prices**. That card also names the league.
 - By itself the app takes the league that poe.ninja lists first. **Another one (Hardcore, Standard), Full:** Chaos spam > **Choose stats...** > on the right under PRICES press **Get live prices**, pick yours from the list
   beside **League**, press **Get live prices** again.
-- **Safe has no place to choose it. Still in 0.23.0, no good answer.** Say so honestly: costs, prices and price checks are for the other league. Only for someone at home with files: close the app, open `poe2_roller_config.json`
+- **Safe has no place to choose it. Still in 0.23.0, fixed in the next update** (both editions: Prices > RATES > **League**). Until then say so honestly: costs, prices and price checks are for the other league. Only for someone at home with files: close the app, open `poe2_roller_config.json`
   (entry 28) in Notepad, set `"league": "Hardcore"` (spelled as on poe.ninja) and `"league_manual": true`.
 
 *Lines 19073 to 19083, 5564; poe2_affixes.py 1237. The file way was played through.*
@@ -249,5 +251,6 @@ only the zip with `Start_RollsOfExile.command`, untested. **On hold: promise not
 2. Write what you did and what happened, paste the report under it. No GitHub account: paste it on Discord, or send `problem_report.txt` from the folder in entry 28.
 3. An item helps most as text: Ctrl+Alt+C in the game, then paste.
 
-Passwords and webhooks aren't in it. **Your Windows folder's name, the account name from My shop and your last item are:** look it over before you post it in public.
+Passwords and webhooks aren't in it. **In 0.23.0 your Windows folder's name, the account name from My shop and your last item are:** look it over before you post it in public. (The next update leaves the
+two names out.)
 *Lines 13821 to 13829, 16515 to 16547; poe2_tools.py 556.*
