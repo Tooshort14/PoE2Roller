@@ -7113,28 +7113,46 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             return False
 
-    def _send_chat(self, lines):
-        """Type chat lines into the game (worker thread; the game must be in front)."""
-        if SAFE:
-            raise RuntimeError("The Safe edition never clicks or presses keys.")
+    def _other_window(self):
+        """Is another window than the game's in front? False also when that can't be told: not on Windows, or no window has the game's name."""
+        return IS_WIN and not VO.game_in_front() and VO.game_there()
+
+    GIVE_BACK = 5                                         # seconds
+
+    def _lend(self, text):
+        """A line for the game on the clipboard. Returns what _give_back needs. What the player had there is kept: with two keys in a row that isn't the line of the first one."""
+        lent = self.__dict__.get("_lent")
         try:
             old = pyperclip.paste()
         except Exception:
             old = None
+        self._lent = {"text": text, "old": lent["old"] if lent and old == lent["text"] else old}
+        pyperclip.copy(text)
+        return self._lent
+
+    def _give_back(self, lent):
+        """The player's own text goes back on the clipboard. Not at once: a game that hangs for a moment pastes only afterwards, and then it sent his text, a password perhaps, as a chat message.
+        Not when he copied something else meanwhile, and not when another key is on its way: that one gives it back."""
+        time.sleep(self.GIVE_BACK)
+        try:
+            if self.__dict__.get("_lent") is lent and lent["old"] is not None and pyperclip.paste() == lent["text"]:
+                pyperclip.copy(lent["old"])
+        except Exception:
+            pass
+
+    def _send_chat(self, lines):
+        """Type chat lines into the game (worker thread; the game must be in front)."""
+        if SAFE:
+            raise RuntimeError("The Safe edition never clicks or presses keys.")
         for line in lines:
-            pyperclip.copy(line)
+            lent = self._lend(line)
             pyautogui.press("enter")
             time.sleep(0.06)
             pyautogui.hotkey("ctrl", "a")
             pyautogui.hotkey("ctrl", "v")
             pyautogui.press("enter")
-            time.sleep(0.12)
-        time.sleep(0.15)
-        if old is not None:
-            try:
-                pyperclip.copy(old)
-            except Exception:
-                pass
+        if lines:
+            self._give_back(lent)
 
     def _chat_copy(self, action):
         """Safe edition: put the chat command on the clipboard for the player to paste. Nothing is typed."""
@@ -7182,32 +7200,18 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 if not from_game and not self._game_focus():
                     self.q.put(("log", "Couldn't find the game window to send the chat command.", RED))
                     return
-                try:
-                    old = pyperclip.paste()
-                except Exception:
-                    old = None
-                if lines is None:                      # stash search: Ctrl+F, replace, paste
-                    pyperclip.copy(text)
+                if from_game and self._other_window():     # the key works everywhere, but this is for the game: another program would get it all
+                    self.q.put(("log", "Your key types in the game, and another window is in front: nothing was typed.", MUTED))
+                elif lines is None:                    # stash search: Ctrl+F, replace, paste
+                    lent = self._lend(text)
                     pyautogui.hotkey("ctrl", "f")
                     time.sleep(0.08)
                     pyautogui.hotkey("ctrl", "a")
                     pyautogui.hotkey("ctrl", "v")
                     pyautogui.press("enter")
+                    self._give_back(lent)
                 else:
-                    for line in lines:
-                        pyperclip.copy(line)
-                        pyautogui.press("enter")
-                        time.sleep(0.06)
-                        pyautogui.hotkey("ctrl", "a")
-                        pyautogui.hotkey("ctrl", "v")
-                        pyautogui.press("enter")
-                        time.sleep(0.12)
-                time.sleep(0.2)
-                if old is not None:
-                    try:
-                        pyperclip.copy(old)
-                    except Exception:
-                        pass
+                    self._send_chat(lines)
             except Exception as e:
                 self.q.put(("log", f"Chat command failed: {e}", RED))
         threading.Thread(target=work, daemon=True).start()

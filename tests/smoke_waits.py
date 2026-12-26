@@ -639,5 +639,51 @@ check(saved(action_ms=120) == (120, 360) and saved(action_ms=60) == (60, 360), "
 check(saved(action_ms=2000) == (2000, 5000), "never more than the box takes")
 check(saved(action_ms=3000) == (3000, 5000), "a number the log can advise")
 check(saved(action_ms=300, action_max=300) == (300, 300), "chosen by the player: kept")
+
+# ---- a chat key and the stash search key: the game can hang for a moment and paste later. Then it pasted what was in the clipboard before, and sent it as a message (until 0.23.0)
+class Chat:
+    """The game does the keys once it is back, in their order, and pastes what the clipboard holds then."""
+    def __init__(s, hang): s.now, s.back, s.board, s.keys = 0.0, hang, [(0.0, "a password")], []
+    def tick(s, ms): s.now += ms / 1000
+    def sent(s):
+        text, out = "", []
+        for t, k in s.keys:
+            if k == ("ctrl", "v"): text = [x for at, x in s.board if at <= max(t, s.back)][-1]
+            if k == ("enter",) and text: out.append(text); text = ""
+        return out
+old_ = getattr(pg, "press", None), getattr(pg, "hotkey", None), pc.copy, pc.paste, a._game_focus, a.rx_saved_text; a._game_focus = lambda: True; a.rx_saved_text = lambda name: '"life"'
+pg.press, pg.hotkey = lambda k: GAME.keys.append((GAME.now, (k,))), lambda *k: GAME.keys.append((GAME.now, k))
+pc.copy, pc.paste = lambda t: GAME.board.append((GAME.now, t)), lambda: GAME.board[-1][1]
+for hang in (0, .3, .5, 1, 2):
+    for action, text in (("hideout", "/hideout"), ("search", '"life"')):
+        GAME = Chat(hang); a._chat_action(action, from_game=True)
+        check(GAME.sent() == [text], ("never what was in the clipboard before", action, hang, GAME.sent()))
+        check(GAME.board[-1][1] == "a password", ("and the player has it back", action, hang, GAME.board))
+GAME = Chat(0); tick_ = GAME.tick; GAME.tick = lambda ms: (tick_(ms), GAME.now > 1 and GAME.board[-1][1] == "/hideout" and pc.copy("something new"))
+a._chat_action("hideout", from_game=True); check(GAME.board[-1][1] == "something new", ("what he copied meanwhile stays", GAME.board))
+del GAME.tick
+class Later:
+    """The clipboard is given back by a thread of its own: a second key can come before that."""
+    todo = []
+    def __init__(s, target=None, args=(), daemon=None): s.go = lambda: target(*args)
+    def start(s): Later.todo.append(s.go)
+m.threading.Thread = Later; GAME = Chat(0); a._chat_action("hideout", from_game=True); a._chat_action("search", from_game=True)
+first, second = Later.todo; real_sleep_ = m.time.sleep; busy_ = []
+def nested(s):                                          # the second key is pressed while the first one still waits
+    real_sleep_(s)
+    if not busy_ and GAME.board[-1][1] == "/hideout" and s >= .5: busy_.append(1); second()
+m.time.sleep = nested; first(); m.time.sleep = real_sleep_
+check(GAME.sent() == ["/hideout", '"life"'] and GAME.board[-1][1] == "a password", ("two keys in a row: his own text comes back, not the first command", GAME.sent(), GAME.board))
+m.threading.Thread = Now
+# pressed in another program: nothing is typed there
+win_, there_ = m.IS_WIN, m.VO.game_there; m.IS_WIN, m.VO.game_in_front, m.VO.game_there = True, lambda: False, lambda: True
+for action in ("hideout", "search"):
+    GAME = Chat(0); a._chat_action(action, from_game=True); check(not GAME.keys and len(GAME.board) == 1, ("another window is in front", action, GAME.keys))
+m.VO.game_there = lambda: False; GAME = Chat(0); a._chat_action("hideout", from_game=True); check(GAME.sent() == ["/hideout"], "a game whose window has another name: as before")
+m.IS_WIN, m.VO.game_in_front, m.VO.game_there = win_, lambda: True, there_
+for title, kind, yes in (("Path of Exile 2", "POEWindowClass", True), ("Path of Exile 2 KAKAO", "POEWindowClass", True), ("Path of Exile 2", "TkTopLevel", True), ("Path of Exile 2", "CabinetWClass", False), ("Trade - Path of Exile", "Chrome_WidgetWin_1", False),
+                          ("Path of Exile 2 on Steam - Google Chrome", "Chrome_WidgetWin_1", False), ("Path of Exile 2 Wiki \u2014 Mozilla Firefox", "MozillaWindowClass", False), ("Path of Exile 2 notes.txt - Notepad", "Notepad", False), ("", "", False)):
+    check(m.VO.is_game(title, kind) is yes, ("the game's own window", title, kind))
+pg.press, pg.hotkey, pc.copy, pc.paste, a._game_focus, a.rx_saved_text = old_
 m.time.sleep, m.threading.Thread = real_nap, real_thread
 print(ok, "checks passed")
