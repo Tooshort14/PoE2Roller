@@ -103,6 +103,7 @@ IS_WIN = sys.platform.startswith("win")
 COPY_KEYS = ("command", "alt", "c") if IS_MAC else ("ctrl", "alt", "c")   # PoE2's advanced item copy
 PLAIN_KEYS = ("command", "c") if IS_MAC else ("ctrl", "c")                # gives the same text (1.0.1): for when another program has the other one
 COPY_NAME = "Cmd+Option+C" if IS_MAC else "Ctrl+Alt+C"
+PLAIN_NAME = "Cmd+C" if IS_MAC else "Ctrl+C"
 # How long the copy keys stay down. Pressed and let go with no gap, PoE2 misses the Alt going up and keeps the
 # hovered item's box pinned on screen until Alt is pressed again (seen in the game 2026-12-21; Exiled Exchange 2
 # issue #124 found the same and fixed it with a short hold).
@@ -137,6 +138,19 @@ def shift_down(corner=False):
         pyautogui.keyDown("shift")
     finally:
         pyautogui.FAILSAFE = old
+
+
+def copy_name():
+    """The keys that copy an item in the game on this PC now: Ctrl+C when another program has taken Ctrl+Alt+C, because the game never gets that one then."""
+    return PLAIN_NAME if KY.copy_taken() else COPY_NAME
+
+
+def with_copy_keys(text):
+    """A text that tells the player to copy an item, with the keys that work on this PC now."""
+    if "Ctrl+Alt+C" not in text and COPY_NAME not in text:
+        return text
+    name = copy_name()
+    return text.replace("Ctrl+Alt+C", name).replace(COPY_NAME, name)
 
 
 def let_go(key):
@@ -794,7 +808,7 @@ class Tooltip:
 
     def show(self, event=None):
         self._cancel()
-        text = self.text() if callable(self.text) else self.text
+        text = with_copy_keys((self.text() if callable(self.text) else self.text) or "")
         if self.tip is not None or not text:
             return
         try:
@@ -2780,8 +2794,8 @@ class App(tk.Tk):
         self._helper_look()
         self.sw_btn.config(text="■ Done" if self.sw_on else "▶ Start", style="Stop.TButton" if self.sw_on else "Start.TButton")
         if self.sw_on:
-            self.sw_note.config(text=f"Listening. Copy the items with {COPY_NAME}.", fg=GREEN)
-            self._set_status("LISTENING", GREEN, f"Point at an item in the game and press {COPY_NAME}.", kind="sc")
+            self.sw_note.config(text=f"Listening. Copy the items with {copy_name()}.", fg=GREEN)
+            self._set_status("LISTENING", GREEN, f"Point at an item in the game and press {copy_name()}.", kind="sc")
             return
         if not self.sc_rows:
             self.sw_note.config(text="No items were read.", fg=MUTED)
@@ -3245,7 +3259,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if not res.get("advanced", True) and rarity != "normal":    # plain Ctrl+C: prefix or suffix is unknown
             self.cr_last = None
             card.grid()
-            tk.Label(box, text=f"Copy the item with {COPY_NAME} (the advanced copy) to see what can still roll: "
+            tk.Label(box, text=f"Copy the item with {copy_name()} (the advanced copy) to see what can still roll: "
                                "a plain copy doesn't say which mods are prefixes.", bg=CARD, fg=MUTED,
                      font=("Segoe UI", 9), anchor="w").pack(anchor="w")
             return
@@ -3928,7 +3942,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         if "Rarity:" not in text:
             for w in self.en_box.winfo_children():
                 w.destroy()
-            self._en_line(self.en_box, f"That isn't an item. Copy one in the game first ({COPY_NAME}).", ORANGE)
+            self._en_line(self.en_box, f"That isn't an item. Copy one in the game first ({copy_name()}).", ORANGE)
             return
         self._en_compare(text, self.en_box)
 
@@ -7578,7 +7592,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             text = ""
         if "Rarity:" not in text:
-            self.vl_note.config(text="No item in the clipboard. Copy one in game with Ctrl+Alt+C first.")
+            self.vl_note.config(text=f"No item in the clipboard. Copy one in game with {copy_name()} first.")
             return
         res = AX.analyze_item(text, self.affixes, self.pool, self.extra)
         cls, base = res.get("item_class"), res.get("base")
@@ -7802,7 +7816,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         self._lang_ask(text, res)
         if not res["item_class"]:
             self.chk_title.config(text="That isn't item text")
-            self.chk_sub.config(text=f"Hover an item in the game and press {COPY_NAME} first.")
+            self.chk_sub.config(text=f"Hover an item in the game and press {copy_name()} first.")
             self.chk_sum.config(text="")
             return res
         title = res["base"] or res["item_class"]
@@ -7837,7 +7851,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                          + (f", {top} of {len(rolls)} at the top." if top else "."))
         waystone = res["item_class"] in ("Waystones", "Tablet", "Tablets")   # checked below, no tiers needed
         if not res.get("described", res["advanced"]) and not waystone:
-            lines.append(f"No tier names in the text: copy the item with {COPY_NAME} for tiers.")
+            lines.append(f"No tier names in the text: copy the item with {copy_name()} for tiers.")
         if not res["known_class"] and not other and not waystone:
             lines.append(f"No tier data for {res['item_class']}.")
         self.chk_sum.config(text="   ".join(lines))
@@ -7989,7 +8003,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             text = ""
         if not LN.is_item(text):
-            self._log(f"Nothing copied: hover the item in the game and press {COPY_NAME} first, then this key.",
+            self._log(f"Nothing copied: hover the item in the game and press {copy_name()} first, then this key.",
                       "#e0a050")
         return text
 
@@ -8115,7 +8129,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
     def open_odds(self, text):
         if "Rarity:" not in (text or ""):
-            self._log((f"Craft odds: no item. Copy an item in game with {COPY_NAME}, then press the Craft odds key."
+            self._log((f"Craft odds: no item. Copy an item in game with {copy_name()}, then press the Craft odds key."
                        if SAFE else "Craft odds: no item. Hover an item in game and press the Craft odds key, or use "
                        "Item check first."), "#e0a050")
             return
@@ -8335,7 +8349,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return
         info = AX.analyze_item(text, self.affixes, self.pool, self.extra) if (text or "").strip() else None
         if not info or not info.get("item_class"):
-            self.ap_status.config(text=f"No item on the clipboard: copy one in the game ({COPY_NAME}), then click "
+            self.ap_status.config(text=f"No item on the clipboard: copy one in the game ({copy_name()}), then click "
                                        "again.", fg=RED)
             return
         self._ap_draw_item(info, text)
@@ -11875,7 +11889,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         info = AX.analyze_item(text, self.affixes, self.pool, self.extra) if "Item Class:" in text else None
         cls = (info or {}).get("item_class") or self.vars["g_class"].get()
         if cls not in self.pool.data or cls not in self.affixes.classes:
-            self.g_status.config(text="Copy a whole item (Ctrl+Alt+C), or choose an item type first and then paste "
+            self.g_status.config(text=f"Copy a whole item ({copy_name()}), or choose an item type first and then paste "
                                       "its stat lines.", fg=RED)
             return
         rows, skipped, seen = [], 0, set()
@@ -11936,7 +11950,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         text = self._clip_get()
         info = AX.analyze_item(text, self.affixes, self.pool, self.extra) if text else None
         if not info or not info.get("item_class"):
-            self.g_start_lbl.config(text="No item on the clipboard. Copy it in the game (Ctrl+Alt+C), then "
+            self.g_start_lbl.config(text=f"No item on the clipboard. Copy it in the game ({copy_name()}), then "
                                          "click again.", fg=RED)
             return
         self.vars["g_item_text"].set(text)
@@ -15180,9 +15194,31 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return False
         return not self._not_picked((("Chaos Orb", self._num("orb_x"), self._num("orb_y")), ("Item", self._num("item_x"), self._num("item_y"))), "chaos")
 
+    def _name_copy_keys(self):
+        """The page on the screen names the keys that copy an item on this PC: Ctrl+C while another program has Ctrl+Alt+C, which can change at any time."""
+        name, was = copy_name(), self.__dict__.setdefault("_other_keys", {})          # {label: (its own text, what it says instead)}
+        if name == COPY_NAME and not was:
+            return
+        todo = [self.tabs._cur["widget"]]
+        while todo:
+            w = todo.pop()
+            todo += w.winfo_children()
+            if w.winfo_class() not in ("Label", "TLabel"):
+                continue
+            text = str(w.cget("text"))
+            own = was[w][0] if w in was and was[w][1] == text else text
+            new = own if name == COPY_NAME else with_copy_keys(own)
+            if new != text:
+                w.config(text=new)
+            if new != own:
+                was[w] = own, new
+            else:
+                was.pop(w, None)
+
     def _tab_changed(self):
         try:
             page = self.tabs.tab(self.tabs.select(), "text")
+            self._name_copy_keys()
         except Exception:
             page = ""
         if page == "Prices" and not getattr(self, "_mk_fetching", False):
@@ -18642,7 +18678,7 @@ class GuideHelper(tk.Toplevel):
     def how_to():
         key = HOTKEYS["check"].upper()
         if SAFE:
-            return (f"Press {COPY_NAME} on your item in the game. On an orb or omen, it tells you if that's the right one."
+            return (f"Press {copy_name()} on your item in the game. On an orb or omen, it tells you if that's the right one."
                     + (f" Nothing happens? Copy your item, then press {key} or click Read my item." if IS_MAC else ""))
         return f"Hover your item in the game and press {key} (or copy it and click Read my item)."
 
@@ -18822,7 +18858,7 @@ class GuideHelper(tk.Toplevel):
                 tk.Label(self.next_box, text=f"Chance it {what}: {GD.one_in(adv['chance'])}", bg=CARD, fg=GREEN,
                          font=("Segoe UI", 10)).pack(anchor="w")
             if cur not in ("done",):
-                tk.Label(self.next_box, text=f"Then press {COPY_NAME if SAFE else HOTKEYS['check'].upper()} on the item again.", bg=CARD, fg=MUTED,
+                tk.Label(self.next_box, text=f"Then press {copy_name() if SAFE else HOTKEYS['check'].upper()} on the item again.", bg=CARD, fg=MUTED,
                          font=("Segoe UI", 9)).pack(anchor="w", pady=(6, 0))
         if SAFE and cur != "done":
             tipped(self.next_box, ttk.Button, "Copies a search text for the stats your item still needs. Paste it in your stash's search box "
