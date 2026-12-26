@@ -692,6 +692,11 @@ check(any(q_["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"] 
 check(all(q_["query"]["status"]["option"] == "securable" for q_ in a._g_trade.q), "instant-buyout listings")
 check(all(q_["query"]["filters"]["misc_filters"]["filters"]["ilvl"]["min"] == il8 for q_ in a._g_trade.q),
       "both lookups need the item level")
+# a stat with a line the site can't search for: a magic base without that line is another one, so there is no price for it, and no question
+class Hard8: ids, label = {"LocalArmourAndStunThreshold6"}, "armour and stun threshold"
+_raw_stats["result"][0]["entries"].append({"id": "explicit.stat_armour", "text": "#% increased Armour", "type": "explicit"})
+a._g_trade = FakeTrade(); bx8, px8, note8 = a._g_trade_bases(c8, b8, il8, gp8, Hard8); _raw_stats["result"][0]["entries"].pop()
+check(bx8 == 2 and px8 is None and len(a._g_trade.q) == 1 and "can't search for" in note8 and "Stun Threshold" in note8, (bx8, px8, len(a._g_trade.q), note8))
 # a lower item level that still rolls every accepted tier: its whites are checked too, the cheaper one wins
 class FakeTrade2(FakeTrade):
     def prices(self, query, league, n=10):

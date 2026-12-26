@@ -4,8 +4,11 @@ The trade site's own stat list (api/trade2/data/stats) maps each mod line ("+# t
 id. It is downloaded once and cached for a week next to the config. A search opens in the browser as
 https://www.pathofexile.com/trade2/search/poe2/<league>?q=<query>. Nothing is bought or listed; it only
 opens a search page."""
+import collections
 import copy
+import itertools
 import json
+import math
 import os
 import re
 import threading
@@ -112,24 +115,57 @@ class StatIndex:
         return ids[0] if ids else None
 
 
+_ROLLS = re.compile(r"\(-?[\d.]+-[\d.]+\)")       # what it could have rolled: 175(170-179)%
+
+
 def line_value(line):
     """The rolled number of a line: '175(170-179)% ...' -> 175; 'Adds 10(8-12) to 20(18-22) ...' -> 15 (the trade
     site compares the average for two-number lines). None if the line has no number."""
-    t = re.sub(r"\(-?[\d.]+-[\d.]+\)", "", line)
+    t = _ROLLS.sub("", line)
     nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", t)]
     if not nums:
         return None
     return sum(nums[:2]) / len(nums[:2]) if len(nums) >= 2 and " to " in t else nums[0]
 
 
+def _asked(lines, index, local):
+    """({(ids, kind): the lines that are this stat there}, the ones the site doesn't know) for [(line, kind)]. A stat on two mods is one line there, with the sum, and that is what it compares;
+    a fractured, desecrated or crafted one is a line of its own (771 real listings, 25 Dec 2026)."""
+    asked, unknown = {}, []
+    for line, kind in lines:
+        kind = "fractured" if "(fractured)" in line.lower() else kind
+        ids = tuple(index.find_all(line, kind, local))
+        if ids:
+            asked.setdefault((ids, kind), []).append(line)
+        else:
+            unknown.append(line)
+    return asked, unknown
+
+
+def _total(lines):
+    """(what these lines of one stat give together, the decimals they show), never more than the item has. The game counts some stats per minute and shows them per second, rounded: "0.52" is 31
+    a minute, 0.5167 (its tiers of 0.3-0.35, 0.37-0.42, 0.43-0.48 and 0.5-0.55 are 18-21, 22-25, 26-29 and 30-33). So a number with decimals counts as half of its last digit less."""
+    total, most = 0, 0
+    for line in lines:
+        shown = _ROLLS.sub("", line)
+        digits = 2 if re.search(r"\d\.\d\d|\b0\.\d", shown) else 1 if re.search(r"\d\.\d|per second", shown, re.I) else 0
+        total, most = total + (line_value(line) or 0) - (0.5 / 10 ** digits if digits else 0), max(most, digits)
+    return total, most
+
+
+def _filters(ids, v, digits=2):
+    """One stat as filters, one for each of its ids: at least v, rounded down to so many decimals. Nothing or less: it only has to be there."""
+    least = math.floor(v * 10 ** digits + 1e-6) / 10 ** digits
+    return [{"id": sid, "disabled": False, **({"value": {"min": int(least) if least == int(least) else least}} if v > 0 else {})} for sid in ids]
+
+
 def build_query(text, index, pct=90, category_weapon=False):
-    """(query dict, used lines, skipped lines) for the copied item text. Each explicit mod becomes an "and"
-    filter with min = pct% of the rolled value (rounded down; for negative values no minimum). category_weapon:
-    it's a weapon, also when its kind isn't in WEAPON_CLASSES yet."""
+    """(query dict, used lines, skipped lines) for the copied item text. Each stat becomes an "and" filter with
+    min = pct% of what the item's mods give of it together (rounded down, a stat with decimals to its decimals; nothing
+    or less: no minimum). used: one line for each stat. category_weapon: it's a weapon, also when its kind isn't in WEAPON_CLASSES yet."""
     info = AX.parse_item(text)
     local = own_lines(info.get("item_class")) or ("weapon" if category_weapon else "")
-    filters, either, used, skipped = [], [], [], []
-    lines = []
+    filters, either, used, lines = [], [], [], []
     unique = (info.get("rarity") or "").lower() == "unique"
     if info.get("advanced") and info.get("blocks"):
         for b in info["blocks"]:
@@ -153,28 +189,15 @@ def build_query(text, index, pct=90, category_weapon=False):
             s = re.sub(r"\s*\(enchant\)\s*$", "", s, flags=re.I)
             if s not in have:
                 lines.append((s, "enchant"))
-    for line, kind in lines:
-        if "(fractured)" in line.lower():
-            kind = "fractured"
-        ids = index.find_all(line, kind, local)
-        if not ids:
-            skipped.append(line)
-            continue
-        v = line_value(line)
-        value = None
-        if v is not None and v > 0:
-            value = {"min": int(v * pct / 100) if v >= 1 else round(v * pct / 100, 2)}
-        group = []
-        for sid in ids:
-            f = {"id": sid, "disabled": False}
-            if value:
-                f["value"] = dict(value)
-            group.append(f)
+    asked, skipped = _asked(lines, index, local)
+    for (ids, _kind), same in asked.items():
+        v, digits = _total(same)
+        group = _filters(ids, v * pct / 100, digits if pct < 100 else 2)
         if len(group) == 1:
-            filters.append(group[0])
+            filters += group
         else:                                     # same text, several ids: any one of them (trade "count" group)
             either.append({"type": "count", "value": {"min": 1}, "filters": group})
-        used.append(line)
+        used.append(same[0])
     q = {"query": {"status": {"option": "online"}, "stats": [{"type": "and", "filters": filters}] + either},
          "sort": {"price": "asc"}}
     base = _base_type(info, text)
@@ -185,13 +208,25 @@ def build_query(text, index, pct=90, category_weapon=False):
     return q, used, skipped
 
 
+_bases = {}                                       # {item type: the names of its bases}, read once
+
+
 def _base_type(info, text):
-    lines = [l.strip() for l in text.splitlines() if l.strip()]
-    if (info.get("rarity") or "").lower() in ("rare", "unique") and len(lines) >= 4 and not lines[3].startswith("--"):
+    """The item's base, or None when it isn't known. A rare or unique has it on a line of its own, any other one in its name: "Virile Ruby Ring of the Yeti", "Superior Ruby Ring"."""
+    lines = [l.strip() for l in (AX.plain_copy(text) or "").splitlines() if l.strip()]                   # (without the sentence above the name of an item your character can't use)
+    rarity, name = (info.get("rarity") or "").lower(), lines[2].removeprefix("Superior ") if len(lines) > 2 else ""
+    if rarity in ("rare", "unique") and len(lines) > 3 and not lines[3].startswith("--"):
         return lines[3]
-    if (info.get("rarity") or "").lower() == "normal" and len(lines) >= 3:
-        return lines[2]
-    return None                                  # magic names wrap the base in affixes; search by stats only
+    mods = [b["name"] for b in info["blocks"]]
+    if rarity == "normal" or "Unidentified" in lines or mods and all(m in name for m in mods):          # copied with details the game says which words are its mods': what is left is the base,
+        for m in mods:                                                                                  # also one that is newer than our data
+            name = name.removeprefix(m + " ").removesuffix(" " + m)
+        return name or None
+    if not _bases:
+        with open(AX.pool_path(), encoding="utf-8") as f:
+            _bases.update({cls: [b[0] for b in rows] for cls, rows in json.load(f)["bases"].items()})
+    base = max((b for b in _bases.get(info.get("item_class"), ()) if b in name), key=len, default="")
+    return base if " " in base or base and name.split(base)[0].count(" ") < 2 else None                 # "Ring" is one, too: not in "Virile Unheard-of Ring"
 
 
 def _mod_lines(info, known=lambda l: False):
@@ -240,20 +275,130 @@ def finished_item_text(cls, base, ilvl, lines):
             + "\n".join(lines) + "\n")
 
 
-def finished_query(cls, base, ilvl, target_lines, need, index, local):
-    """Trade query for the finished item: the base, and each chosen stat at the lowest accepted tier's lowest
-    roll. need < number of stats: any `need` of them (a "count" group). A stat with two lines counts once there:
-    only one of them is asked for."""
+# How large "any 3 of these" may get, groups and filters together. Without a login the site refuses what is too complex for it, and nobody knows where that begins: 9 filters in two groups
+# beside 8 of its other ones went through (25 Dec 2026). SMALLER: with the search's own filters fewer parts than that one had. From the first refusal on the app stays there (_pl_market)
+MOST, SMALLER = 20, 14
+WORK = 5000               # any_of() looks at so many (ways to have enough) x (sums there can be on the lines); above that it leaves out a stat, which keeps as many ways as the long way round
+_ones = getattr(int, "bit_count", None) or (lambda n: bin(n).count("1"))                # (Python 3.9 has no bit_count)
+
+
+def _sums(stats):
+    """What some stats give together: {line: number}."""
+    out = {}
+    for s in stats:
+        for line, v in s.items():
+            out[line] = out.get(line, 0) + v
+    return {line: max(0, v) for line, v in out.items()}                 # less than nothing: it only has to be there
+
+
+def holds(groups, item):
+    """Whether the groups of any_of() find an item with these numbers: {line: number}."""
+    return all(sum(line in item and (v <= 0 or item[line] >= v) for line, v in filters) >= least for least, filters in groups)
+
+
+def _over(a, b):
+    return all(x >= y for x, y in zip(a, b))
+
+
+def _misses(good, top):
+    """The largest items, up to top, that aren't over any of the good ones: whatever isn't as good is one of these or less."""
+    near = {top}
+    for g in good:
+        hit = {m for m in near if _over(m, g)}
+        new = {m[:i] + (x - 1,) + m[i + 1:] for m in hit for i, x in enumerate(g) if x}
+        near -= hit
+        near |= {m for m in new if not any(_over(o, m) for o in near) and not any(o != m and _over(o, m) for o in new)}
+    return sorted(near)
+
+
+def any_of(stats, need, most=MOST):
+    """How to ask the site for an item as good as one with any `need` of these stats ([{line: number}]): [(at least so many, [(line, number)])], groups that all have to hold.
+    As good: on every line its number reaches what some `need` of the stats give together. One group can't say that when a line belongs to two stats or a stat has two lines: 155% increased
+    Physical Damage would count for that stat and for the one with 65% and accuracy. So it takes several groups: each lets every way to have `need` stats through (`good`), and together they
+    stop every item that just misses all of them (`near`). No group has a stat twice (nobody knows whether the site would count it twice). Is that larger than `most`, it gives up ways, those
+    that stand for the fewest choices first: then an item as good can be missed, but one that isn't is never found."""
+    if need == len(stats):                        # all of them: one group
+        return [(len(_sums(stats)), list(_sums(stats).items()))]
+    plain = _sums(s for s in stats if len(s) == 1 and sum(min(s) in o for o in stats) == 1)              # one line, and nobody else's: only how many of these it has matters
+    rest = [s for s in stats if not s.keys() <= plain.keys()]
+    ways = [(need - n, _sums(some)) for n in range(max(0, need - len(plain)), min(need, len(rest)) + 1) for some in itertools.combinations(rest, n)]
+    lines = sorted({l for _n, way in ways for l in way})
+    steps = [sorted({way[l] for _n, way in ways if l in way}) for l in lines]
+    # an item from here on: how many of the plain ones it has, then the step it reaches on each line
+    good = {(n, *(step.index(way[l]) + 1 if l in way else 0 for l, step in zip(lines, steps))) for n, way in ways}
+    good = sorted(g for g in good if not any(g != o and _over(g, o) for o in good))
+    if len(good) * math.prod(len(step) + 1 for step in steps) > WORK:    # ten stats that nearly all share lines: without the one that has the most
+        out = max(rest, key=len)
+        return any_of([s for s in stats if s is not out], need, most)
+    items = good + _misses(good, (len(plain), *map(len, steps)))
+    # a set of items from here on: a number with a bit for each, those of the good ones first
+    everyone, fine = (1 << len(items)) - 1, (1 << len(good)) - 1
+    bad = everyone ^ fine
+    who = lambda i, least: sum(1 << k for k, x in enumerate(items) if x[i] >= least)
+    # every group there can be: (who has one of its filters, who has two ..., the filters on lines, the size, the plain stats in it). Of those it has all, or all but k, once for each choice
+    made = []
+    for k in range(len(plain) + 1):
+        picks = list(itertools.combinations(plain.items(), len(plain) - k))
+        size = sum(1 + sum(len(l) for l, _v in pick) for pick in picks)
+        if k in (0, len(plain)) or size + len(picks) <= most:            # all or none of them, always: with those one way at least can be asked for, however small `most` is
+            made.append(([who(0, k + n) for n in range(1, len(plain) - k + 1)], (), size, picks))
+    for i, (line, step) in enumerate(zip(lines, steps), 1):
+        filters = [((line, v), who(i, n)) for n, v in enumerate(step, 1)]
+        made += [([a | b & has for a, b in zip(met + [0], [everyone] + met)], more + (f,), size + len(line) * len(picks), picks)
+                 for met, more, size, picks in made if size + len(line) * len(picks) <= max(most, 1 + len(line)) for f, has in filters]
+    groups = {}                                   # the smallest one of those that stop the same items
+    for met, more, size, picks in made:
+        for least, has in enumerate(met, 1):
+            stops = everyone & ~has
+            if stops & bad and size < groups.get(stops, (math.inf,))[0]:
+                groups[stops] = size, least, more, picks
+    groups = dict(sorted(groups.items(), key=lambda g: g[1][0]))         # the small ones first
+
+    def cover(free):
+        """(how many of the near ones none of these [(what it stops, size)] stops, the size, which): enough of them to stop all others, one after the other. The one that stops the most, or the
+        most for its size: now this, now that comes out smaller."""
+        can, found = 0, []
+        for stops, _size in free:
+            can |= stops
+        for by_size in (0, 1):
+            left, got, total = can & bad, [], 0
+            while left:
+                top = 0
+                for stops, size in free:
+                    n = _ones(stops & left) / size ** by_size
+                    if n > top:
+                        top, one = n, (stops, size)
+                left, got, total = left & ~one[0], got + [one[0]], total + one[1]
+            found.append((total, got))
+        return (_ones(bad & ~can), *min(found))
+    lost = 0                                      # the ways it gives up
+    while True:
+        costs = collections.defaultdict(list)     # {the ways that a group would cost on top: such groups}
+        for stops, (size, *_what) in groups.items():
+            costs[stops & fine & ~lost].append((stops, size))
+        left, (missing, size, got) = [k for k in range(len(good)) if not lost >> k & 1], cover(costs[0])
+        if len(left) == 1 or not missing and size <= most:
+            return [(least, list(pick) + list(more)) for stops in got for _size, least, more, picks in [groups[stops]] for pick in picks]
+        choices = [math.comb(len(plain), good[k][0]) for k in left]
+        lost |= 1 << min((cover(costs[0] + costs[1 << k])[:2], k) for k, n in zip(left, choices) if n == min(choices))[1]
+
+
+def finished_query(cls, base, ilvl, target_lines, need, index, local, most=None):
+    """(query, used lines, what it leaves out) for the finished item: the base, and the chosen stats at the lowest accepted tier's lowest roll, what they give together on each line.
+    need < number of stats: as good as with any `need` of them (any_of). Left out: lines the site doesn't know, and ways that were too much for one search. The query is None when the site
+    knows fewer than `need` of the stats: without one of them it would find worse items, so nobody can say what a finished one costs."""
+    kind = own_lines(cls) or ("weapon" if local else "")
+    q, used, skipped = build_query(finished_item_text(cls, base, ilvl, [l for g in target_lines for l in g]), index, 100, local)
+    stats = [_asked([(l, "explicit") for l in g], index, kind)[0] for g in target_lines]
+    stats = [{ids: _total(same)[0] for (ids, _kind), same in s.items()} for s in stats if s]
+    if len(stats) < need:
+        return None, used, skipped
     if need < len(target_lines):
-        own = own_lines(cls) or ("weapon" if local else "")
-        target_lines = [[next((l for l in g if index.find_all(l, "explicit", own)), g[0])] for g in target_lines]
-    lines = [l for group in target_lines for l in group]
-    q, used, skipped = build_query(finished_item_text(cls, base, ilvl, lines), index, 100, local)
-    if need < len(target_lines):
-        flat = list(q["query"]["stats"][0]["filters"])
-        for g in q["query"]["stats"][1:]:         # a stat the site has twice with the same words: an item has one of the two
-            flat += g["filters"]
-        q["query"]["stats"] = [{"type": "count", "value": {"min": need}, "filters": flat}]
+        groups, ways = any_of(stats, need, most or MOST), list(itertools.combinations(stats, need))
+        q["query"]["stats"] = [{"type": "count", "value": {"min": least}, "filters": [f for ids, v in filters for f in _filters(ids, v)]} for least, filters in groups]
+        lost = sum(not holds(groups, _sums(way)) for way in ways)
+        if lost:
+            skipped.insert(0, f"{lost} of the {len(ways)} ways to have {need} of these stats (too much for one search), so there may be a cheaper one")
     q["query"].setdefault("filters", {})["type_filters"] = {"filters": {"rarity": {"option": "nonunique"}}}
     q["query"]["status"] = {"option": MARKET_STATUS}
     return q, used, skipped
