@@ -1321,3 +1321,11 @@ It found one bug that every test had missed: **the game ends its lines with \r\n
 
 **What's new** (`docs/whats-new.md`, since 0.24.0): goes on top of the release's text, so the app shows it under "What's new" before the player updates. Its first line has to be `### New in <APP_VERSION>`, or it is left out
 (tests/smoke_release.py checks that). Until 0.23.0 that window only showed the virus scan. Write it anew for every release, for players, without names.
+
+**Open after 0.24.0** (small things seen while testing, none of them decided):
+- A run stops at Alt+Tab. Pausing and going on would be nicer; going on in the middle of an orb is the hard part.
+- "Fill all positions" doesn't know where the Orb of Alchemy lies in the Currency tab, so the Waystone roller asks for it by hand.
+- Two stacks side by side with exactly the same text count as one item in the Stash scanner (it takes them for one big item). Real items never have the same text.
+- Custom route starts with "Base price 0": visible, but 0 is not what a base costs. Empty would say "unknown".
+- The Stash scanner needs half a second for each cell, also for the empty ones.
+- `docs/whats-new.md` shows with its ### and ** in the app's "What's new" window.
