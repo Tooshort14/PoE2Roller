@@ -90,7 +90,7 @@ themselves; they are identical (same SHA-256). New downloads: take the RollsOfEx
   resistances, Spirit. Want 82% fire resistance? Set your own goals. One click tries items from the trade site on your build (the site only allows 30 questions
   in ten minutes, your browser included: the app waits and goes on by itself), another prices the craft, and two bars show how far it still is to the guide (all estimates).
   The arrow beside an item shows which stats bring the plus or the minus. One you don't want to lose? Click **Keep it**, and it only looks for items that have it, too.
-  **Budget plan**: type how many Divine Orbs you want to spend, and it says what to buy and in which order, one item for sale right now for each place, tried on your
+  **Budget plan**: type how much you want to spend, in Divine, Chaos or Exalted Orbs, and it says what to buy and in which order, one item for sale right now for each place, tried on your
   build together.
 - **Prices**: what anything is worth: currency, omens, essences and runes from poe.ninja, uniques and rares from
   the trade site (with how many different sellers the price comes from, rough under 3, and a warning when the
