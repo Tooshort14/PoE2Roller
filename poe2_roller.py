@@ -5272,7 +5272,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             try:
                 index, client = self._market()
                 client = client.patient(lambda: seq != self.up_seq)
-                league, cpd, epc, prices, _stamp, out["other"] = self._up_prices(lambda: seq == self.up_seq)
+                league, cpd, epc, prices, stamp, out["other"] = self._up_prices(lambda: seq == self.up_seq)
+                out["at"] = stamp[0]                                  # he can go to another league while this runs: then it doesn't count (_up_still_true)
                 limit = budget / UG.per_divine(coin, cpd, epc)
                 out["league"], out["rates"], most = league, (cpd, epc), limit * cpd * epc
 
@@ -5373,7 +5374,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             if out is None:
                 self.up_found.pop(key, None)
             else:
-                out.update(at=self.vars["league"].get(), when=time.strftime("%H:%M"), clock=time.time(), priced=self._price_age())
+                out.update(when=time.strftime("%H:%M"), clock=time.time(), priced=self._price_age())
                 self.up_found[key] = out
                 self.up_found[key[0]] = key[1]                       # which of the two searches is shown
         elif (self.up_found.get(key) or {}).get("busy") and (*key, self.up_seq) not in self.up_line:      # he changed something meanwhile, and doesn't look for it again
@@ -5565,8 +5566,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             try:
                 index, client = self._market()
                 client = client.patient(lambda: not wanted())
-                league, cpd, epc, prices, _stamp, plan["other"] = self._up_prices(wanted)
-                plan["league"], plan["rates"] = league, (cpd, epc)
+                league, cpd, epc, prices, stamp, plan["other"] = self._up_prices(wanted)
+                plan["league"], plan["rates"], plan["at"] = league, (cpd, epc), stamp[0]
                 divine = money / UG.per_divine(coin, cpd, epc)
 
                 def to_div(p):
@@ -5628,7 +5629,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             def done():
                 self.up_buy_busy, self.up_buy_said = "", (error, RED)
                 if not error:
-                    plan.update(priced=self._price_age(), at=self.vars["league"].get())
+                    plan["priced"] = self._price_age()
                     self.up_buy_plan = plan
                 self._up_buy_show()
             post(done)
@@ -5838,7 +5839,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
                 def store():
                     res.update(priced=self._price_age(*(x for x in res["uses"] if not x.endswith(" (white)"))), other=other, lack=lack)
-                    one.update(busy="", white=white, at=self.vars["league"].get(), res={**(one["res"] if same else {}), k: res}, **{"for": (stamp, all_omens)})
+                    one.update(busy="", white=white, at=stamp[0], res={**(one["res"] if same else {}), k: res}, **{"for": (stamp, all_omens)})
                     self._up_show_craft()
                 self.q.put(("engine", lambda: store() if wanted() else None))
             except UG.Stopped:
@@ -6004,12 +6005,15 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         a rate he typed. cpd, epc: Chaos per Divine and Exalted per Chaos, when they are worked out already."""
         cpd = cpd or prices["divine orb"] / prices["chaos orb"]
         epc = epc or prices["chaos orb"] / prices["exalted orb"]
+        other = self.vars["prices_league"].get() not in ("", league)
         for k, v in (("league", league), ("prices_league", league), ("chaos_per_div", f"{cpd:.2f}"), ("ex_per_chaos", f"{epc:.2f}"),
                      ("orb_prices", json.dumps(prices)), ("prices_when", str(time.time())), ("price_times", "{}")):
             self.vars[k].set(v)
         self._rates_seen = {k: str(self.vars[k].get()) for k in RATES}
         self._save_config(quiet=True)
         self.refresh_cost()
+        if other:
+            self._other_league()
 
     def _sync_prices(self):
         """The Prices page and price checks fetch into the price book. When that is newer than the prices the costs use,
@@ -6027,6 +6031,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         league = (self.vars["league"].get() or "").strip()
         if self.vars["league_manual"].get() and book.league != league:
             return
+        other = (self.vars["prices_league"].get() or league or book.league) != book.league
+        if other:                                        # what isn't traded in this league is unknown, and a rate he typed was for the other one
+            orbs = {}
+            self.vars["price_times"].set("{}")
         own = self._price_times()
         own.update({k: own.get(k, when) for k in orbs if k not in book.prices})
         own = {k: t for k, t in own.items() if k not in book.prices}
@@ -6038,6 +6046,71 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 self.vars[k].set(v)
         self._rates_seen = {k: str(self.vars[k].get()) for k in RATES}
         self.refresh_cost()
+        if other:
+            self._other_league()
+
+    def _other_league(self):
+        """The prices are from another league now: what the pages worked out with those of the one before goes."""
+        def shop():
+            self.shop_raw, self.shop_rows, self._shop_next_ts = [], [], 0.0
+            self._shop_fill()
+            self.sh_note.config(text="Another league: press Check now.", foreground=MUTED)
+            self.tabs.badge("My shop", "")
+
+        def route():
+            self.pl_sum.config(text="Prices from another league: press Simulate.", fg=MUTED)
+            self.pl_market_lbl.config(text="")
+            for w in self.pl_res.winfo_children():
+                w.destroy()
+
+        def appraised():
+            self.ap_last = None
+            for w in [*self.ap_extras.winfo_children(), *self.ap_verdict.winfo_children()]:
+                w.destroy()
+            self.ap_status.config(text="Prices from another league: appraise it again.", fg=MUTED)
+
+        def last_check():
+            self.mk_last = None
+            self.mk_name.config(text="Nothing priced yet")
+            self.mk_price.config(text="—", fg=MUTED)
+            self.mk_detail.config(text="")
+            self._mk_bars([])
+        for has, draw in (("g_goal_box", self._g_changed), ("vl_tree", self._vaal_refresh), ("nw_tree", self._nw_refresh), ("pb_box", self._pb_show), ("mk_name", last_check),
+                          ("sh_tree", shop if self.__dict__.get("shop_rows") else None), ("pl_res", route if self.__dict__.get("pl_res") is not None and self.pl_res.winfo_children() else None),
+                          ("ap_verdict", appraised if self.__dict__.get("ap_last") else None)):
+            if self.__dict__.get(has) is not None and draw:                  # a page can still be missing while the app starts
+                try:
+                    draw()
+                except Exception as e:
+                    log_error("another league", type(e), e, e.__traceback__)
+
+    def _league_to(self, name, tell):
+        """He plays in another league. Its prices are fetched first, then everything goes by it at once: the prices of one league never stand beside the name of
+        another. No answer: he stays where he was. tell(True or False, words): what to say when it's over."""
+        want, was = object(), self.vars["league"].get()
+        self._league_want = want
+        manual = name != (self.__dict__.get("_leagues") or [""])[0]            # the first one is the current league: new ones are followed by themselves then
+
+        def over(got, why):
+            if self._league_want is not want:                                  # he clicked on yet another one
+                return
+            if got is None:
+                return tell(False, f"Couldn't get the prices of {name} from poe.ninja ({why}). You're still on {was or 'the one before'}.")
+            self.book.turn += 1
+            self.vars["league"].set(name)
+            self.vars["league_manual"].set(manual)
+            self.book.put(name, *got)
+            self._sync_prices()
+            self._save_config(quiet=True)
+            tell(True, f"poe.ninja, {name}")
+
+        def work():
+            try:
+                got, why = self.book.fetch(name), ""
+            except Exception as e:
+                got, why = None, str(e)[:120] or type(e).__name__
+            self.after(0, lambda: over(got, why))
+        threading.Thread(target=work, daemon=True).start()
 
     def _rate_typed(self, key):
         """The player typed in a rate: it is as new as that, and no price check changes it until he asks for live prices.
@@ -6275,15 +6348,16 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         lg = ttk.Frame(f2, style="Card.TFrame")
         lg.grid(row=1, column=0, sticky="w", pady=(0, 10))
         ttk.Label(lg, text="League").pack(side="left", padx=(0, 8))
-        self.mk_league = ttk.Combobox(lg, textvariable=self.vars["league"], width=28, state="readonly",
-                                      values=[self.vars["league"].get()] if self.vars["league"].get() else [])
+        shown = tk.StringVar(value=self.vars["league"].get())             # what he clicked stands here while its prices are fetched
+        self.vars["league"].trace_add("write", lambda *a: shown.set(self.vars["league"].get()))
+        self.mk_league = ttk.Combobox(lg, textvariable=shown, width=28, state="readonly", values=[shown.get()] if shown.get() else [])
         self.mk_league.pack(side="left")
         self.mk_league.bind("<<ComboboxSelected>>", self._league_picked)
         InfoIcon(lg, "Every price and every trade search in the app goes by this league. New leagues are followed by themselves: "
                      "only pick another one if you play there, Hardcore or Standard for example.").pack(side="left", padx=(8, 0))
         self.mk_rates = ttk.Label(f2, text="", style="TLabel")
         self.mk_rates.grid(row=2, column=0, sticky="w")
-        self.mk_age = ttk.Label(f2, text="", style="Muted.TLabel")
+        self.mk_age = ttk.Label(f2, text="", style="Muted.TLabel", wraplength=grown(380), justify="left")
         self.mk_age.grid(row=3, column=0, sticky="w", pady=(2, 0))
         tipped(f2, ttk.Button, "Fetches fresh prices from poe.ninja (they also refresh by themselves every "
                                "30 minutes when you price something).", text="Refresh prices",
@@ -6341,7 +6415,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         cpd, epc = self._rates()
         self.mk_rates.config(text=(f"1 Divine = {cpd:,.1f} Chaos  ·  1 Chaos = {epc:,.1f} Exalted"
                                    if cpd and epc else "No rates yet"))
-        self.mk_age.config(text=f"poe.ninja, {self.book.league or 'no league'}, updated {self.book.age_text()}")
+        self.mk_age.config(text=f"poe.ninja, {self.book.league or 'no league'}, updated {self.book.age_text()}", foreground=MUTED)
         if not self.__dict__.get("mk_pay_when") == (self.book.when, len(self.book.prices or {})):
             self.mk_pay_when = (self.book.when, len(self.book.prices or {}))
             self._mk_pays()
@@ -6386,9 +6460,18 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
     def _league_picked(self, _event=None):
         """He plays in another league: from now on every price and search goes by it. The current one again: then new ones are followed by themselves."""
         self.mk_league.selection_clear()
-        self.vars["league_manual"].set(self.vars["league"].get() != self.mk_league.cget("values")[0])
-        self._save_config(quiet=True)
-        self._mk_refresh()
+        name = self.mk_league.get()
+        if name == self.vars["league"].get() and not (self.__dict__.get("_leagues") and self.vars["league_manual"].get() and name == self._leagues[0]):
+            self._league_want = None                     # back to where he is, or the only one that is in the list
+            return self._mk_fill()
+        self.mk_age.config(text=f"Fetching the prices of {name} from poe.ninja...")
+
+        def tell(ok, words):
+            self._mk_fill()
+            if not ok:
+                self.mk_league.set(self.vars["league"].get())
+                self.mk_age.config(text=words, foreground=ORANGE)
+        self._league_to(name, tell)
 
     def _league_list(self):
         """In the background: the leagues poe.ninja has prices for, for the drop-down."""
@@ -6397,6 +6480,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         except Exception:
             leagues = []                                 # what he has stays
         if leagues:
+            self._leagues = leagues
             self.after(0, lambda: self.mk_league.config(values=leagues))
 
     def _mk_refresh(self):
@@ -7218,7 +7302,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 league = league0 or self._league_now()
                 total, raw = SH.listings(client, SH.my_query(acct), league, n=100)
                 rows = [SH.row_of(r) for r in raw]
-                gone = state.update(rows, acct)
+                gone = state.update(rows, acct, league)
                 limited = False
                 for r in state.due(rows, 8 if manual else 5, time.time(), every * 0.9):
                     try:
@@ -10661,10 +10745,10 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                                                t.get("depth") or 0) for t in plan["targets"])])
 
     def _pb_price_of(self, item):
-        """The saved craft and buy estimates for a build item, or None (never priced, or priced for other floors)."""
+        """The saved craft and buy estimates for a build item, or None (never priced, or priced for other floors or in another league)."""
         p = self._pb_json("pb_prices", {}).get(self._pb_key(item))
         plan = self._pb_targets(item)
-        if not p or plan is None or p.get("sig") != self._pb_sig(plan):
+        if not p or plan is None or p.get("sig") != self._pb_sig(plan) or len({p.get("league", ""), self.vars["league"].get()} - {""}) > 1:
             return None
         if p.get("up"):                                  # worked out for that earlier item, at its floors
             early = self._pb_upgrades().get(id(item), ("", None))[1]
@@ -19675,10 +19759,11 @@ class StatPicker(tk.Toplevel):
             e.bind("<KeyRelease>", lambda ev, k=key: self._price_typed(k))
             r += 1
         ttk.Label(f, text="League", style="Muted.TLabel").grid(row=r, column=0, sticky="w", pady=3, padx=(0, 10))
-        self.league_box = ttk.Combobox(f, textvariable=self.app.vars["league"], width=16,
-                                       values=[self.app.vars["league"].get()] if self.app.vars["league"].get() else [])
+        now = self.app.vars["league"].get()
+        self.league_box = ttk.Combobox(f, width=16, state="readonly", values=self.app.__dict__.get("_leagues") or ([now] if now else []))
+        self.league_box.set(now)
         self.league_box.grid(row=r, column=1, sticky="w")
-        self.league_box.bind("<<ComboboxSelected>>", lambda ev: self.app.vars["league_manual"].set(True))
+        self.league_box.bind("<<ComboboxSelected>>", self._league_picked)
         r += 1
         ttk.Button(f, text="Get live prices", command=self._fetch_prices).grid(row=r, column=0, columnspan=2,
                                                                                 sticky="ew", pady=(8, 0))
@@ -19845,6 +19930,20 @@ class StatPicker(tk.Toplevel):
         self.app._rate_typed(key)
         self._show_money()
 
+    def _league_picked(self, _event=None):
+        name = self.league_box.get()
+        if name == self.app.vars["league"].get():
+            return
+        self.price_note.config(text=f"Fetching the prices of {name}...")
+
+        def tell(ok, words):
+            if self.winfo_exists():
+                self.league_box.set(self.app.vars["league"].get())
+                self._before = self._shared()
+                self.price_note.config(text=words, wraplength=grown(240), justify="left")
+                self._show_money()
+        self.app._league_to(name, tell)
+
     def _fetch_prices(self):
         league = (self.app.vars["league"].get() or "").strip()
         self.price_note.config(text="Fetching...")
@@ -19870,8 +19969,10 @@ class StatPicker(tk.Toplevel):
             self.app._log(f"Price fetch failed: {err}", RED)
             return
         if leagues:
+            self.app._leagues = leagues
             self.league_box.config(values=leagues)
         self.app._prices_in(league, prices or {}, cpd, epc)
+        self.league_box.set(league)
         self._before = self._shared()                 # the pages have these prices now
         self.price_note.config(text=f"poe.ninja, {time.strftime('%H:%M')}")
         self.app._log(f"Prices ({league}): 1 Divine = {cpd:.1f} Chaos, 1 Chaos = {epc:.1f} Exalted.", MUTED)

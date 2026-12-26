@@ -40,7 +40,7 @@ for n in ("Mine.filter", "Mine + PoE2Roller.filter", "Mine + RollsOfExile.filter
 check(FL.list_filters(d) == ["Mine"], ("old and new copies are not offered as a base", FL.list_filters(d)))
 old_block = FL.OLD_MARKS[0] + "\nShow\n    BaseType == \"X\"\n" + FL.OLD_MARKS[1] + "\n"
 check(FL.strip_block(old_block + "Show\n    Rarity Unique\n") == "Show\n    Rarity Unique\n", "an old block is replaced")
-src_fl = src[src.index("    def _fl_write(self):"):src.index("    def _log_start(self):")]
+src_fl = src[src.index("    def _fl_write(self):"):src.index("    def _log_start(self")]
 check("FL.OLD_SUFFIX" in src_fl and "delete it" in src_fl and "os.remove" not in src_fl,
       "the old filter copy is pointed out, never deleted")
 # no "PoE2 Roller" left where players can see it (docstrings and the hidden folder names don't count)

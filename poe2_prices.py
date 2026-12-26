@@ -56,6 +56,7 @@ class PriceBook:
         self.fetch_rates = fetch_rates or AX.fetch_rates
         self.clock = clock or time.time
         self.league, self.prices, self.cpd, self.epc, self.when = "", {}, None, None, 0.0
+        self.turn = 0                            # goes up when the player goes to another league: answers for the one before don't count
         self._load()
 
     def _load(self):
@@ -83,16 +84,26 @@ class PriceBook:
     def fresh(self, league):
         return self.league == league and self.prices and self.clock() - self.when < MAX_AGE
 
+    def fetch(self, league):
+        """(prices, Chaos per Divine, Exalted per Chaos, what is traded) from poe.ninja, for put(). Raises on failure."""
+        seen = self._seen = {}
+        prices = self.fetch_prices(league)
+        return (prices, *self.fetch_rates(league), seen)
+
+    def put(self, league, prices, cpd, epc, volumes):
+        """These are the prices from now on."""
+        self.league, self.prices, self.cpd, self.epc, self.volumes, self.when = league, prices, cpd, epc, volumes, self.clock()
+        self._save()
+
     def refresh(self, league, force=False):
         """Fetch prices for the league unless the cached ones are fresh. Raises on failure."""
         if not force and self.fresh(league):
             return False
-        self._seen = {}
-        prices = self.fetch_prices(league)
-        cpd, epc = self.fetch_rates(league)
-        self.league, self.prices, self.cpd, self.epc, self.when = league, prices, cpd, epc, self.clock()
-        self.volumes = self._seen
-        self._save()
+        turn = self.turn
+        got = self.fetch(league)
+        if turn != self.turn:
+            return False
+        self.put(league, *got)
         return True
 
     def lookup(self, name):

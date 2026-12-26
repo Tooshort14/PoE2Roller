@@ -91,11 +91,12 @@ def restless(window, widths, high):
 
 
 def cut_off(box):
-    """The texts in it that don't get the room they need, or aren't shown at all for lack of it."""
+    """The texts in it that don't get the room they need, stick out of the box they are in, or aren't shown at all for lack of room."""
     out = []
     for w in box.winfo_children():
         out += cut_off(w)
-        if w.winfo_class() == "Label" and box.winfo_ismapped() and (not w.winfo_ismapped() or w.winfo_width() < w.winfo_reqwidth() or w.winfo_height() < w.winfo_reqheight()):
+        if w.winfo_class() in ("Label", "TLabel") and box.winfo_ismapped() and (not w.winfo_ismapped() or w.winfo_width() < w.winfo_reqwidth() or w.winfo_height() < w.winfo_reqheight()
+                                                                                or w.winfo_x() + w.winfo_width() > box.winfo_width() + 1):
             out.append(str(w.cget("text"))[:70])
     return out
 

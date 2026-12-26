@@ -153,6 +153,7 @@ class Now:
     def start(s): s.go()
     def is_alive(s): return False
 m.game_at = lambda x, y: True                           # on Windows it asks which window is really there: here it's the fake game
+m.KY.copy_taken = lambda: False          # on this PC another program may really have Ctrl+Alt+C
 a = m.App()
 a._sleep = nap
 real_nap, real_thread = m.time.sleep, m.threading.Thread
