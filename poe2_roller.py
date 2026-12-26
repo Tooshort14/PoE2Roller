@@ -7675,8 +7675,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                 mins = float(r.get("minutes") or 0)
             except ValueError:
                 mins = 0
+            secs = round(mins * 60)
             self.mp_tree.insert("", "end", values=(r.get("start", ""), LG.nice_area(r.get("area", "")),
-                                                   r.get("level", ""), f"{int(mins)}:{int(mins % 1 * 60):02d}",
+                                                   r.get("level", ""), f"{secs // 60}:{secs % 60:02d}",
                                                    r.get("deaths") or "?", r.get("entries", "")))
 
     def _mp_idle(self):

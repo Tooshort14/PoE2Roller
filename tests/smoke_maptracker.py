@@ -44,6 +44,11 @@ a._log_start(); check(a._log_thread is again, "one reader, not two")
 other = os.path.join(folder, "Other.txt"); open(other, "w").close(); a.vars["client_log"].set(other); a._log_start(again=True)
 until(lambda: read() and a.log_path == other, "another file was chosen"); again.join(4); check(not again.is_alive() and a._log_thread.is_alive(), "the old one isn't read any more")
 
+# the times in the list: 410 seconds are 6:50, not 6:49
+a.mp_tree = mock.MagicMock(); real, LG.history = LG.history, lambda *x: [{"area": "MapWillow", "minutes": str(round(s / 60, 2))} for s in range(0, 7300)]; a._mp_fill_history()
+got = [c.kwargs["values"][3] for c in a.mp_tree.insert.call_args_list][::-1]; LG.history = real
+check(got == [f"{s // 60}:{s % 60:02d}" for s in range(0, 7300)], [(s, g) for s, g in enumerate(got) if g != f"{s // 60}:{s % 60:02d}"][:5])
+
 # ---------------------------------------------------------------- closing the app writes the map you are in
 a._close(); got = [(r["area"], r["entries"]) for r in LG.history(folder)]; check(got == [("MapWillow", "2"), ("MapSump", "1")], got)
 until(lambda: a._log_thread is None or not a._log_thread.is_alive(), "closing ends the reading")
