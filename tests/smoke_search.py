@@ -70,6 +70,9 @@ for lang in ASKED:
                         if find(ways[l][-1][1]):
                             slot = 1 if "# to #" in AX.template(there) else 0
                             low[AX.template(there)] = slot, min(low.get(AX.template(there), (0, 1e9))[1], ways[there][0][0][slot])
+                there = re.compile(TL.stat_regex(fam, tiers, fams), re.I).search
+                for i in set(P.tiers_of(fam)) - mine:                    # a tier he didn't ask for, at its highest roll: only where the English text finds it, too
+                    check(not any(find(ways[l][-1][1]) for l in shown[i]) or any(there(ways[l][-1][1]) for l in english[i]), (lang, cls, rx, "finds another tier", shown[i]))
                 also = S.also_finds(rx, fam, fams)
                 told += bool(also)
                 named = set().union(*(keys[r["Mod ID"]] for f in also if f in fams for r in f.rows(AX.TIERS)),

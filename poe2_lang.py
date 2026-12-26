@@ -66,6 +66,11 @@ def _tidy(s):
     return _spaces(s).replace("+#", "#").casefold()
 
 
+def one_line_heads(text):
+    """A copied item with every { line above a mod } on one line: two names in Japanese end with a new line."""
+    return re.sub(r"(?m)^(\{[^{}\n]*)\n([^{}\n]*\})", r"\1\2", text)
+
+
 def _in_order(numbers, here, there):
     """The numbers of a line in the order the other language has them ("#초 동안 #%": Korean says the seconds first). here, there: both lines, with a # for
     each number. Percentages stay percentages."""
@@ -175,7 +180,7 @@ class Words:
 
     def read(self, text):
         """(the copied item's text in English, [prefix and suffix lines the lists don't know])."""
-        text = re.sub(r"(?m)^(\{[^{}\n]*)\n([^{}\n]*\})", r"\1\2", (text or "").replace("\r\n", "\n"))         # two names in Japanese end with a new line
+        text = one_line_heads((text or "").replace("\r\n", "\n"))
         lines = [ln.rstrip() for ln in text.split("\n")]
         out, missed, section, kind, names, cls, plain, mods = [], [], 0, "", [], 0, SEP not in text, SEP not in text
         described, block = any(ln.startswith("{") for ln in lines), None                # block: the mod whose lines are being read

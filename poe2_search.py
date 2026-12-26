@@ -6,13 +6,19 @@ or Thai they often stand before it. So here any piece before the number and any 
 on an item of that type has: no other stat, nothing that only an essence, a Vaal Orb or the Well of Souls brings, and no line of a base. The words are
 the game's own (poe2_lang_mods: every mod's lines, as its files have them). A piece keeps the letters as the item has them: nobody has tried whether
 the search box takes small letters for large ones outside of a-z.
+
+The player's own text (My regex) goes the other way: the app knows the game's mods in English, so poe2_regex asks about English lines, and Asked looks
+whether the text finds what the game writes there.
 """
+import copy
 import os
 import re
 import unicodedata
 
 import poe2_affixes as AX
 import poe2_lang as LN
+import poe2_lang_mods as LM
+import poe2_regex as RX
 import poe2_tools as TL
 import poe2_voice as VO
 
@@ -98,7 +104,11 @@ class Native:
         self.language, self.words, self.extra, self.pool, self.enchants, self.essences = language, words, extra, pool, vaal, essences or {}
         turned = lambda t: re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", lambda k: "(%s-%s)" % tuple(sorted(k.groups(), key=float)), t)
         self.names = {i: [m[0], turned(m[1]), ""] for i, m in words.names.items()}              # as poe2_affixes.ModExtra.names
-        self._texts, self._mods, self._spots, self._best, self._called = {}, {}, {}, {}, {}
+        self._texts, self._mods, self._spots, self._best, self._called, self._above, self._twins, self._seen, self._rows = {}, {}, {}, {}, {}, {}, {}, {}, {}
+        turn = lambda d: {there: here for here, there in d.items()}                                # English to this language
+        self.kinds, self.flags, self.tags, self._fixed, self._classes = map(turn, (words.d["kinds"], words.d["flags"], words.d["tags"], words.d["lines"], words.types))
+        self._label = {**turn(words.d["labels"]), **turn(words.d["top"])}                             # "Rarity:" and "Item Rarity:" can be the same word here
+        self._rarity = turn(words.d["rarity"])
         self._labels = [p for label in words.d["labels"] for p in places(label + " 5")]          # "방어도: 5": every such item has those lines
         self.maps = {kind: Maps(self, kind, rows) for kind, rows in extra.maps.items()}
 
@@ -109,6 +119,13 @@ class Native:
         if mod not in self._spots:
             self._spots[mod] = [p for line in self.lines(mod) for p in places(line)]
         return self._spots[mod]
+
+    def _tiers(self, cls):
+        """The numbers in the lines above the mods of an item type: '{ 접두어 속성 부여 "건강한" (등급: 5) }'."""
+        if cls not in self._above:
+            heads = {self.head(i, side, "", 5) for i in self.on(cls) for side in SIDES if self.words.names[i][2] == side}
+            self._above[cls] = [p for head in heads for line in head.split("\n") for p in places(line)]
+        return self._above[cls]
 
     def _shown(self, mod):
         """[(a line of the mod at its highest roll, its words)]."""
@@ -180,9 +197,9 @@ class Native:
         rows = fam.rows(tiers)
         if not rows:
             return None
-        english = [self.extra.names.get(r["Mod ID"], ("", r["Mod"]))[1].split(" / ") for r in rows]
-        own = self._mine(fam)
-        others = [(p, rolls) for i, rolls in self.on(fam.cls).items() if i not in own for p in self._places(i)] + [(p, True) for p in self._labels]
+        english, own = [self.extra.names.get(r["Mod ID"], ("", r["Mod"]))[1].split(" / ") for r in rows], self._mine(fam)
+        below = [(self.lines(i), self.extra.names[i][1].split(" / ")) for i in own - {r["Mod ID"] for r in rows} if i in self.extra.names]        # the other tiers
+        others = [(p, rolls) for i, rolls in self.on(fam.cls).items() if i not in own for p in self._places(i)] + [(p, True) for p in self._labels + self._tiers(fam.cls)]
         best = None
         for li in range(len(english[0])):
             slot = 1 if "# to #" in AX.template(english[0][li]) else 0               # "Adds 1 to 202 Lightning Damage": the second number tells tiers apart
@@ -190,7 +207,10 @@ class Native:
             if not all(mine) or len({AX.template(e[li]) for e in english if li < len(e)}) != 1:
                 continue
             got = self._regex([m[0] for m in mine], others + [(x, True) for m in mine for x in m[1]])
-            if got and (best is None or got < best):
+            least = min(abs(float(x)) for m in mine for x in (m[0].low, m[0].high))
+            lower = [self._place(lines, e, li, slot) for lines, e in below]                    # "Removes 15% ... when used" is the same at every tier
+            got = (sum(1 for x in lower if x and x[0].reaches(least)), *got)
+            if best is None or got < best:
                 best = got
         return best[-1] if best else None
 
@@ -274,7 +294,8 @@ class Native:
     def vaal(self, wanted, cls):
         """(the search text for some Vaal enchantments of an item type, by their words; [what else it finds]). wanted: mod ids."""
         others = {words: (i, line) for i in self.on(cls) for line, words in self._shown(i)}
-        others.update({_key(x): ("", x) for x in [*self.words.d["labels"], *self.words.d["lines"]]})
+        above = [n for i in self.on(cls) for n in self.names[i][0].split("|") if n]           # the line above a mod is searched, too: its name and the words behind it
+        others.update({_key(x): ("", x) for x in [*self.words.d["labels"], *self.words.d["lines"], *(t + "," for t in self.words.d["tags"]), *above]})
         out, also, named = [], {}, {"", *map(self.called, wanted)}
         for i in wanted:
             mine = {words for _line, words in self._shown(i)}
@@ -322,6 +343,218 @@ class Native:
         same = os.path.commonprefix([k[::-1] for k, v in self.words.d["kinds"].items() if v in ("Prefix Modifier", "Suffix Modifier")])[::-1]
         n = next(n for n in range(1, len(same) + 1) if not _mark(same, len(same) - n))
         return plain(same[-n:]) + " .", r". .*\(" if self.language == "Español" else r". \("          # { Mod. de prefijo "Sano" fracturado (Grado: 1) }
+
+
+    # ---------- My regex: the lines of the mods and items the app has in English, as the game writes them
+    def _same(self, mod, line):
+        """The line a mod has here for its English one. Two of its lines there can be one here: that one goes with the first, and the other has "". One
+        there can be two here: both, one below the other."""
+        if mod not in self._twins:
+            there, here = self.words.names.get(mod, ("",) * 4)[3].split(" / "), self.lines(mod)
+            self._twins[mod] = dict(zip(there, here[:len(there) - 1] + ["\n".join(here[len(there) - 1:])]))
+        twins = self._twins[mod]
+        return twins[line] if line in twins else next((here for there, here in twins.items() if _key(there) == _key(line)), "")
+
+    def rolls(self, mod, line, most=RX._MAX_ROLLS):
+        """poe2_regex._rolls: the English line and its numbers, but how it can be on an item is in the game's words."""
+        def span(m):
+            return sorted(abs(float(x)) for x in (m.group(1), m.group(2)) if x) or [float(m.group(0))] * 2
+        here, numbers = self._same(mod, line), list(RX._ANY_NUM.finditer(line))
+        there, at = [(k, span(m), here[m.end():].lstrip()[:1] == "%") for k, m in enumerate(RX._ANY_NUM.finditer(here))], []
+        for m in numbers:                                              # which number here is this one? None: it is a word here ("an additional Arrow")
+            best = min((x for x in there if x[1] == span(m)), key=lambda x: (x[2] != (line[m.end():].lstrip()[:1] == "%"), x[0]), default=None)
+            at.append(best and best[0])
+            if best:
+                there.remove(best)
+        fixed, minus = [m.group(1) or m.group(0) for m in numbers], ["-" * (m.group(1) or "").startswith("-") for m in numbers]
+        said = lambda text: _Said(text + "\n" + _POINT.sub(",", text) if _POINT.search(text) else text)
+        return RX._ANY_NUM.sub("#", line), [(tuple(fixed[i] if k is None else minus[i] + combo[k].lstrip("-") for i, k in enumerate(at)), said(a), said(b))
+                                            for combo, a, b in (RX._rolls(here, most)[1] if here else [((), "", "")])]
+
+    def _line_above(self, kind, name="", tier="", tags=""):
+        """{ 접두어 속성 부여 "건강한" (등급: 1) — 생명력 }, in French { Préfixe : « Sain » (Palier : 1) — Vie }"""
+        french, tags = self.language == "Français", [self.tags[t] for t in tags.split(", ") if t in self.tags]
+        return (f"{{ {kind}" + (f" : « {name} »" if french else f' "{name}"') * bool(name) + f" ({self.words.d['tier']}{tier})" * bool(tier)
+                + f" — {', '.join(tags)}" * bool(tags) + " }")
+
+    def head(self, mod, side, _name, tier, tags=""):
+        """poe2_regex._head: the line above a mod. A name can have several forms ("Gesunder|Gesunde")."""
+        return _Said("\n".join(self._line_above(self.kinds[side.title() + " Modifier"], n, tier, tags) for n in self.names.get(mod, ("",))[0].split("|")))
+
+    def named(self, mod, _name, tags):
+        """The same without the words that every mod has there."""
+        return _Said(self.head(mod, "prefix", "", 1, tags).replace(self.kinds["Prefix Modifier"], ""))
+
+    def says(self, words):
+        """What the mods that say this in English say here, as a regex."""
+        lines = {_NUM.sub("#", self._same(i, there)) for i, m in self.words.names.items() for there in m[3].split(" / ") if words in there.lower()}
+        return "|".join(sorted({".*".join(plain(x.strip()) for x in line.split("#") if re.search(r"\w", x)) for line in lines if line})) or words
+
+    def game_line(self, line):
+        """How the game writes a line of an item that is in English: [every way the lists have for it], [] when they don't know it."""
+        if line not in self._seen:
+            if len(self._seen) > 50000:
+                self._seen.clear()
+            self._seen[line] = self._game_line(line)
+        return self._seen[line]
+
+    def _game_line(self, line):
+        above = re.match(r'\{ (Fractured |Desecrated |Crafted )?(.+?)(?: "(.*?)")?(?: \(Tier: (\d+)\))?(?: — (.*?))? \}$', line)
+        if above:
+            flag, kind, name, tier, tags = above.groups()
+            kind = (self.flags[flag.strip()] + " " if flag else "") + self.kinds.get(kind, kind)
+            names = {n for i, m in self.extra.names.items() if m[0] == name and i in self.names for n in self.names[i][0].split("|")} if name else {""}
+            return [self._line_above(kind, n, tier or "", tags or "") for n in sorted(names)]
+        label, _colon, value = line.partition(": ")
+        if label + ":" in self._label:
+            here, value = self._label[label + ":"], {"Item Class": self._classes, "Rarity": self._rarity}.get(label, {}).get(value, value)
+            return [f"{here} {value}"] + [f"{here[:-1]}\u202f: {value}"] * (self.language == "Français")
+        name = self._fixed.get(line) or self.words.name(line)
+        if name:
+            return [name]
+        if not self._rows:                                              # {the words of an English line: [(that line, the same one here)]}
+            for i, m in self.words.names.items():
+                for there in m[3].split(" / "):
+                    if self._same(i, there):
+                        self._rows.setdefault(LM._Line(there).key, {})[there] = self._same(i, there)
+            for here, there in self.words.d["stats"].items():
+                if "\n" not in there:
+                    self._rows.setdefault(LM._Line(there).key, {})
+                    self._rows[LM._Line(there).key].setdefault("", []).append((there, here))
+        bare = RX._TAG.sub("", line)
+        asked = LM._Line(bare)
+        rows = self._rows.get(asked.key, {})
+        known = [(LM._Line(there), here) for there, here in rows.items() if there]
+        sure = [x for x in known if x[0].rolls == asked.rolls]
+        out = [self._filled(asked, there, here) for there, here in sure or known]
+        for there, here in rows.get("", []) if not out else []:         # only the word lists have it (a rune's line, a unique's)
+            numbers = LN._in_order([n[0].lstrip("+") for n in asked.nums], there, here)
+            if here.count("#") == len(numbers):
+                out.append(re.sub("#", lambda m, left=iter(numbers): next(left), here))
+        return [x + line[len(bare):] for one in dict.fromkeys(out) for x in dict.fromkeys((one, _POINT.sub(",", one)))]
+
+    @staticmethod
+    def _filled(asked, there, here):
+        """A mod's line here with the numbers of an item's English line (asked). there: the mod's English line."""
+        left, out, at = list(range(len(there.nums))), "", 0
+        for whole, value, percent in LM._Line(here).nums:
+            k = min((k for k in left if there.nums[k][1] == value), key=lambda k: there.nums[k][2] != percent, default=None)
+            start = here.index(whole, at)
+            out += here[at:start] + (whole if k is None else LM._turned(asked.nums[k][0], whole))
+            at = start + len(whole)
+            if k is not None:
+                left.remove(k)
+        return out + here[at:]
+
+    def asked(self, search, item="", raw=None):
+        """The player's own search (poe2_regex.Search), for what the app asks about English lines. item: an item in English, raw: gives the game's text of it."""
+        return Asked(self, search, item, raw)
+
+    def unheard(self, search):
+        """The sides of a search text that nothing in this language has: they are in another one, as a rule."""
+        things = [*self.words.items, *self.words.d["kinds"], *self.words.d["flags"], *self.words.d["tags"], *self.words.d["labels"], *self.words.d["lines"],
+                  *self.words.types, self.words.d["unidentified"], self.words.d["fixed"], f"({self.words.d['tier']}1)"]
+        return [a.text for t in self.asked(search).terms for a in t.alts if re.search(r"[^\W\d_]{2}", re.sub(r"\\.", " ", a.text))
+                and not any(map(a.rx.rx.search, things)) and not RX._about_item(a, []) and not RX._elsewhere(a, self.extra.names)]
+
+
+_POINT = re.compile(r"(?<=\d)\.(?=\d)")                          # 1.5: which languages of the game write 1,5 isn't sure, so both count
+
+
+class _Said(str):
+    """A line in the game's own words (or several, one below the other)."""
+
+
+class _Eyes:
+    """A regex of the player's that is asked about English lines. lines: gives what the game writes there."""
+
+    def __init__(self, rx, lines):
+        self.rx, self.lines = rx, lines
+
+    def search(self, line):
+        return any(self.rx.search(x) for x in (line.split("\n") if isinstance(line, _Said) else self.lines(line)))
+
+
+class _Side(RX.Alt):
+    """One side of an either/or in it."""
+
+    def __init__(self, alt, asked):
+        self.text, self.rx, self.say, self.asked = alt.text, _Eyes(alt.rx, asked.lines), asked.say, asked
+
+    def part(self, body):
+        return _Side(RX.Alt(body), self.asked)
+
+
+class Asked(RX.Search):
+    """The player's own search text in a game that isn't in English, for poe2_regex, which knows items and mods in English. With an item every line of it
+    is known as the game wrote it; for all the others the lists are asked (say: a Native). raw: gives the game's text for an item in English."""
+
+    def __init__(self, say, search, item="", raw=None):
+        self.say, self.mine, self.text, self.raw = say, search, search.text, raw or (lambda text: text)
+        self._here, self._labels = {}, {}                         # {English line: [the game's]}, {"Requires": the game's line}
+        self._learn(item)
+        self.terms = [self._term(t) for t in search.terms]
+
+    def _term(self, term):
+        new = copy.copy(term)
+        new.rx, new.alts = _Eyes(term.rx, self.lines), [_Side(a, self) for a in term.alts]
+        return new
+
+    def part(self, words, neg):
+        return self._term(RX.Term(self.say.says(words), neg))
+
+    def matches(self, item):
+        return self.mine.matches(self.raw(item) or item)
+
+    def report(self, item):
+        self._learn(item)
+        return [(mine, ok, line) for mine, (_t, ok, line) in zip(self.terms, self.mine.report(self.raw(item) or item))]
+
+    def _learn(self, item):
+        """Goes through an item in English and the game's text of it side by side: line by line, and mod by mod, since a mod can have another number of
+        lines here."""
+        def parts(text):
+            out, mod = [], False
+            for l in filter(None, map(str.strip, text.replace("\r", "").split("\n"))):
+                if mod and not l.startswith("{") and set(l) != {"-"}:
+                    out[-1].append(l)
+                else:
+                    mod = l.startswith("{")
+                    out.append([l])
+            return out
+        raw = item and self.raw(item)
+        there, here = parts(item or ""), parts(LN.one_line_heads(raw or ""))
+        if not raw or raw == item or len(there) != len(here):
+            return
+        for (one, *mine), (first, *theirs) in zip(there, here):
+            self._pair(one, [first])
+            for l in mine:
+                known = self.say.game_line(RX.short(l)) if len(theirs) > 1 else ()
+                self._pair(l, [x for x in theirs if RX.short(x) in known] or theirs)
+
+    def _pair(self, line, here):
+        for form in (lambda x: x, lambda x: RX._AUGMENTED.sub("", x), lambda x: RX._UNSCALABLE.sub("", RX._TAG.sub("", RX._AUGMENTED.sub("", x))),
+                     lambda x: RX.short(RX._AUGMENTED.sub("", x)), lambda x: RX._AUGMENTED.sub("", x).replace(" (unmet)", "")):
+            self._here[form(line)] = [form(x) for x in here]
+        if ": " in line:
+            self._labels[line.partition(": ")[0]] = RX._AUGMENTED.sub("", here[0])
+
+    def lines(self, line):
+        """What the game writes where an English item has this line."""
+        if line in self._here:
+            return self._here[line]
+        label, colon, _rest = line.partition(": ")
+        own, numbers = self._labels.get(label, "") if colon else "", _VALUE.findall(line)
+        spots, cut = list(_VALUE.finditer(own)), len(numbers) > 1 and line[-1].isdigit()          # "Requires: Level 33, 40": the box ends a line at a number
+        if own and numbers and (len(spots) == len(numbers) or cut and len(spots) > len(numbers)):    # that a mod changed
+            out, at = "", 0                                       # the item's own line with other numbers: "Requires: Level 80, 163 Dex"
+            for m, n in zip(spots, numbers):
+                out, at = out + own[at:m.start()] + n, m.end()
+            return [out + own[at:] * (not cut)]
+        return self.say.game_line(line)
+
+
+_VALUE = re.compile(r"\d+(?:[.,]\d+)?")
 
 
 class Maps(TL.MapMods):
