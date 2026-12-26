@@ -1302,7 +1302,19 @@ Its five findings, all in tests now:
 - **Map tracker**: average and maps per hour go by the maps that are over, from the start of the first to the start of the one in progress, without the time the game was closed. "-" until one is over. The
   language comes from the places, too: hideouts end with "Hideout" in English (every one in the owner's log), a map's name is compared with `nice_area`; `words` counts for and against, an item or a level-up decides.
 - A drop-down named a number that never rolls: "(16-20)% chance to fire 2 additional Projectiles" is "16+".
+- **Second look at the league switch**: what was asked for in the league before and came in after the switch still counted (price check, Find routes, Check market, Appraise, the scanner, Load prices), and the numbers in
+  "Base price" and "Sells for" stayed. `_same_league()` gives a function that says whether he is still there; a late answer is dropped and said (`AGAIN`). An empty base price is "the base" among the missing prices, not 0.
+- **Trade searches** (195,000 made-up items: "any N of M" finds nothing worse): bases and finished items are asked for uncorrupted (`TR.CLEAN`, taken by the real site); whole numbers under 10 are searched as they are ("+3 to Level of
+  all Spell Skills" was asked for as 2, the tier below); a two-line stat of which the site knows one line counts as unknown; a Time-Lost jewel is asked for with its own numbers (1-2% Accuracy, not 6-9%).
+  Known and left: three crossbow stats whose words change with the tier ("an additional bolt" / "2 additional bolts") can be missed, 61 of 114,351 made-up items.
 
 **Tests on the owner's PC**: work/pc24/t24run.py runs them there hidden and with low priority (32 cores: all in 2 minutes, 15 here), started once by hand; a new `t24run_go.json` starts the next round. It found
 what Linux can't: Fast mode rolling over a hit when another program has Ctrl+Alt+C (his PC has that), Python 3.14 and an empty certificate, and seven tests that asked the real PC for the player's keys, the
 window in front or Ctrl+Alt+C. Tests of runs set `KY.copy_taken`, `KY.settings_file` and `VO.game_in_front` themselves now.
+
+**In the real game** (25 Dec 2026, 22:47 to 23:20, a Dueling Wand of item level 79 and his Chaos Orbs, Ctrl+Alt+C taken by another program): dry run, LEVEL TOO LOW, Fast mode in the Currency tab and in the first column of a
+normal tab (219 orbs in 11 runs, every run used exactly what it said; 6 hits in the 189 orbs for stats that come with 2.7%), starting again with an old search in the box, F8 in Fast mode, a window that comes to the front in a normal run and in Fast mode
+(stops before the next click, Shift is up, nothing reaches the other window), the hideout key (the clipboard is back after 5 s; with another window in front nothing is typed), the Stash scanner on a whole tab (144 cells in 72 s), the
+Waystone roller on five waystones, the bench's list, Check market and the budget plan with the real trade site. Not tried there: a real three-to-one at the bench, Transmute & Augment, the Alchemy and Exalted step.
+It found one bug that every test had missed: **the game ends its lines with \r\n**, and `MapMods.read` looked for `^Corrupted$`, so no corrupted waystone was known as one and a run stopped there (since the first version of the page).
+`AX.is_corrupted` answers that for every page now. All tests were run once with a fake game that ends its lines like the real one: nothing else trips over it (three tests compare whole texts themselves).
