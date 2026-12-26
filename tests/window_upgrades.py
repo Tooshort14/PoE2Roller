@@ -362,6 +362,7 @@ a.trade_client = site; site.answer = None; a._up_pick("Ring 1"); most = lambda: 
 one = find(); n, was_ = len(site.asked), [q["query"]["filters"]["trade_filters"]["filters"]["price"]["max"] for q in site.asked[-1:]]; check("for up to 5 Divine" in one and "100 ex (≈ 0.5 div)" in one and "5 div " in one, one)
 coin("Chaos", 1); two = words(a.up_sale_box); check(f"5 div (≈ {whole(5 * cpd)} chaos)" in two and f"100 ex (≈ {whole(100 / epc)} chaos)" in two and "for up to 5 Divine" in a.up_sale_note.cget("text") and len(site.asked) == n and v["up_money_in"].get() == "Divine", (two, a.up_sale_note.cget("text")))
 v["up_budget"].set(f"{5 * cpd:g}"); three = find(); check(f"for up to {5 * cpd:g} Chaos" in three and most() == was_[0] and [w for w in ("Good Loop", "Cheap Loop", "Dumb Loop") if w in three] == [w for w in ("Good Loop", "Cheap Loop", "Dumb Loop") if w in one], ("the same money, the same question", three, most(), was_))
+v["up_budget"].set("1,234,567"); coin("Exalted", 1); four = find(); check("for up to 1,234,567 Exalted" in four and "e+" not in four, ("a big number is written out", four))
 v["up_budget"].set("5"); coin("Divine", 1); a.up_found.clear(); a._up_show_found(); a.trade_client = Bazaar()
 # the arrow in the plan: with the ones above it on
 said = buy("8"); rows = a.up_buy_plan["rows"]; check(shut(a.up_buy_box) == "▸▸" and "NEW" not in said and "The arrow shows which stats do it." in said, said)

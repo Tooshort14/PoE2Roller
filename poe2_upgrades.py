@@ -1160,13 +1160,18 @@ def readable(text):
     return "\n\n".join("\n".join(x) for x in (title + [", ".join(p) for p in parts if p], own, lines) if x)
 
 
+def plain(n):
+    """A number the way somebody types it: 5, 2.5, 1,234,567."""
+    return f"{n:,.10g}"
+
+
 def listing(entry, to_div):
     """One listing of the site: {"name", "base", "price" (Divine Orbs, None: a currency without a rate), "asks", "seller", "text"}, or None."""
     item, lst = (entry or {}).get("item") or {}, (entry or {}).get("listing") or {}
     if not item or not lst:
         return None
     p = lst.get("price") or {}
-    asks = f"{p['amount']:g} {p['currency']}" if isinstance(p.get("amount"), (int, float)) and p.get("currency") else ""
+    asks = f"{plain(p['amount'])} {p['currency']}" if isinstance(p.get("amount"), (int, float)) and p.get("currency") else ""
     return {"name": words(item.get("name") or item.get("typeLine") or ""), "base": words(item.get("baseType") or item.get("typeLine") or ""), "price": to_div(p) if asks else None,
             "asks": asks, "seller": ((lst.get("account") or {}).get("name") or ""), "text": listing_text(item), "corrupted": bool(item.get("corrupted"))}
 

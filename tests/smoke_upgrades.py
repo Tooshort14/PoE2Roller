@@ -350,6 +350,7 @@ for asks, worth, want in (("3 divine", 3, ("3 div", "3 div (≈ 204 chaos)", "3 
                           ("1 exalted", 1 / 340, ("1 ex", "1 ex (≈ 0.2 chaos)", "1 ex")), ("2 odd orb", None, ("2 odd orb",) * 3), ("", None, ("no price",) * 3)):
     check(tuple(U.asking(asks, worth, c, per(c)) for c in U.COINS) == want, (asks, [U.asking(asks, worth, c, per(c)) for c in U.COINS]))
 got = U.listing(sale(item), div); check((got["name"], got["base"], got["price"], got["asks"], got["seller"], got["corrupted"]) == ("Doom Loop", "Topaz Ring", 3, "3 divine", "Me#1", True), got)
+check([U.listing(sale(item, n, "exalted"), div)["asks"] for n in (1234567, 1500, 0.5, 12.25)] == ["1,234,567 exalted", "1,500 exalted", "0.5 exalted", "12.25 exalted"], "a big number is written out")
 check(U.listing(sale(item, 2, "odd orb"), div)["price"] is None and U.listing(sale(item, 2, "odd orb"), div)["asks"] == "2 odd orb" and U.listing({"item": item, "listing": {"account": None}}, div)["price"] is None and U.listing(None, div) is None, "a price we can't read is unknown, never 0")
 r_ = lambda score, price, bad=(): {"score": score, "price": price, "bad": list(bad)}
 check(U.best_value([r_(.3, 5), r_(.2, 1), r_(.9, None), r_(.9, .1, ["x"]), r_(-.1, .01)])["price"] == 1 and U.best_value([r_(.3, None)]) is None, "the most for its price: only with a price, and nothing that breaks the build")

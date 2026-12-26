@@ -5190,7 +5190,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         post = lambda fn: self.q.put(("engine", fn))
 
         def work():
-            out = {"rows": [], "total": 0, "tried": 0, "got": 0, "more": 0, "least": 1, "by": "price", "budget": f"{budget:g} {coin}", "kind": kind, "error": "", "url": "", "fixed": [], "other": "",
+            out = {"rows": [], "total": 0, "tried": 0, "got": 0, "more": 0, "least": 1, "by": "price", "budget": f"{UG.plain(budget)} {coin}", "kind": kind, "error": "", "url": "", "fixed": [], "other": "",
                    "cut": "", "rest": False, "few": 6 if row.get("fix") else 2, "spare": sorted(spare)}
             try:
                 index, client = self._market()
