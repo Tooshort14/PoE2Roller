@@ -179,7 +179,7 @@ check(V.speech_form("a < b", True) == ("a < b", 1 | 2 | 16), "English Windows: p
 check(V.speech_form("a < b", False) == (V.for_windows("a < b"), 1 | 2 | 8), "other Windows: asks for an English voice")
 
 # ---- hearing Ctrl+Alt+C
-m.KY.copy_taken = lambda: False          # on this PC another program may really have Ctrl+Alt+C
+m.KY.copy_taken, m.KY.settings_file = lambda: False, lambda: ""          # not what this PC really has: another program with Ctrl+Alt+C, the player's own keys
 a = m.App()
 a.clog.enabled = False
 class D:

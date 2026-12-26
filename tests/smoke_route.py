@@ -104,6 +104,7 @@ import tempfile; m.DATA_DIR = tempfile.mkdtemp(); m.CONFIG_FILE = os.path.join(m
 TL=m.TL
 m.time.sleep=lambda s: None
 m.game_at=lambda x,y: True; m.screen_part=lambda x,y,half: None     # on Windows these look at the real screen
+m.KY.copy_taken, m.KY.settings_file = lambda: False, lambda: ""          # not what this PC really has: another program with Ctrl+Alt+C, the player's own keys
 a=m.App(); a._sleep=lambda ms: None
 import tempfile, poe2_craftlog as CL
 LOGDIR=tempfile.mkdtemp(prefix="p2r-log-")

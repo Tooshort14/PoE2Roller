@@ -15,7 +15,7 @@ def check(c, msg):
     ok += 1
 
 W.destroy = lambda s: None                # a real window has it
-m.KY.copy_taken = lambda: False          # on this PC another program may really have Ctrl+Alt+C
+m.KY.copy_taken, m.KY.settings_file = lambda: False, lambda: ""          # not what this PC really has: another program with Ctrl+Alt+C, the player's own keys
 a = m.App()
 a.clog.enabled = False
 real_sleep, a._sleep = a._sleep, lambda ms: (_ for _ in ()).throw(m._Stopped()) if a.stop_event.is_set() else None
