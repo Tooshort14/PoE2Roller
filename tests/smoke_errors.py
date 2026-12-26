@@ -22,11 +22,11 @@ m.threading.Thread = SyncThread
 def boom(*x, **k): raise OSError("no route to host")
 # Prices page: poe.ninja unreachable
 a.mk_age = Label()
-a._league_now = lambda: "Standard"
+a._league_now, real_leagues, m.AX.fetch_leagues = lambda: "Standard", m.AX.fetch_leagues, boom
 a.book.refresh = boom
 a._mk_refresh()
 for fn in later: fn()
-check(a.mk_age.text == "Couldn't reach poe.ninja: no route to host", a.mk_age.text)
+check(a.mk_age.text == "Couldn't reach poe.ninja: no route to host", a.mk_age.text); m.AX.fetch_leagues = real_leagues
 
 # Prices page: the 3-to-1 card says what is unknown and shows only what pays
 class Rows:

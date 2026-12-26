@@ -435,6 +435,25 @@ check((end, st["exalt"], GAME.used) == ("STOPPED", 1, ["Exalted Orb"]) and "2, 3
 check(not any("Missed clicks" in x for x in log), ("the tablet is full: the waits are fine", log))
 a.vars["wr_use_exalt"].set(False); a.vars["wr_table"].set("Waystones"); a.vars["wr_goal"].set("regex"); a.rxg["wr"].mode_changed()
 
+# ---- the game on a screen left of the main one, and higher: every position is below 0 there. Until 0.23.0 Pick took them and Start said NO POSITIONS
+SPOTS = {k: a.vars[k].get() for k in ("orb_x", "orb_y", "item_x", "item_y", "ta_trans_x", "ta_trans_y", "ta_trans2_x", "ta_trans2_y", "ta_aug_x", "ta_aug_y", "ta_item_x", "ta_item_y", "wr_chaos_x", "wr_chaos_y", "wr_item_x", "wr_item_y")}
+LEFT = {k: x - (3000 if k.endswith("_x") else 1000) for k, x in SPOTS.items()}
+def spots(now, move): pg.moveTo = move; [a.vars[k].set(x) for k, x in now.items()]
+modes = {k: a.vars[k].get() for k in ("ta_mode", "wr_mode")}; [a.vars[k].set("single") for k in modes]
+status_, told_ = a._set_status, []; a._set_status = lambda *x, **k: (told_.append(x), status_(*x, **k))[1]
+for now, move in ((LEFT, lambda x, y, **k: go_to(x + 3000, y + 1000)), (SPOTS, go_to)):
+    spots(now, move)
+    for ready, start, thing, end_ in ((a._ready_check, a._launch, lambda: Bow(3), "MATCH FOUND"), (a._ta_ready_check, a._ta_launch, lambda: Bow(white=True), "HIT"), (a._wr_ready_check, a._wr_launch, Stone, "DONE")):
+        check(ready(), (now is LEFT, start.__name__, told_[-1:])); end, text, log, st = run(start, Game(thing())); check(end == end_, (now is LEFT, start.__name__, end, text))
+    a.vars["pl_pos"].set(json.dumps({"Chaos Orb": [now["orb_x"], now["orb_y"]], "Item": [now["item_x"], now["item_y"]]})); a.pl_steps, was_ = [{"kind": "Chaos"}], a.pl_steps
+    check(a._pl_ready_check(), (now is LEFT, "the route", told_[-1:])); a.pl_steps = was_
+# not picked yet is still seen, and each page names what is missing
+for key, page, name in (("orb", a._ready_check, "Chaos Orb"), ("item", a._ready_check, "Item"), ("ta_trans", a._ta_ready_check, "Transmutation"), ("ta_item", a._ta_ready_check, "Base"), ("wr_chaos", a._wr_ready_check, "Chaos"), ("wr_item", a._wr_ready_check, "Item")):
+    x, y = SPOTS[key + "_x"], SPOTS[key + "_y"]; a.vars[key + "_x"].set(0); a.vars[key + "_y"].set(0)
+    check(not page() and told_[-1][0] == "NO POSITIONS" and f"Set the {name} position with Pick first." in told_[-1][2], (key, told_[-1])); a.vars[key + "_x"].set(x); a.vars[key + "_y"].set(y)
+a.vars["wr_use_alch"].set(True); a.vars["wr_alch_x"].set(0); check(not a._wr_ready_check() and "Set the Alchemy position with Pick first, or take the tick off \"Alchemy normal ones first\"." in told_[-1][2], told_[-1]); a.vars["wr_use_alch"].set(False)
+a._set_status = status_; [a.vars[k].set(x) for k, x in modes.items()]
+
 # ---- a game in Korean: two real waystones (tests/real_korean.txt), one Chaos Orb turns the first into the second. Until 0.23.0 the first look stopped the run ("doesn't know this line")
 WAYS = open(os.path.join(HERE, "real_korean.txt"), encoding="utf-8").read().split("\n=====\n")[:2]
 class Korean(Stone):

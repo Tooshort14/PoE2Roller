@@ -141,6 +141,13 @@ rep = TL.problem_report({"Version": "0.10.0"}, {"alert_discord": "https://discor
 check("SECRET" not in rep and "alert_discord" not in rep, "webhook never in a report")
 check("orb_x = 5" in rep and "l299" in rep and "l149" not in rep and "(400 characters)" in rep,
       "report: settings, last 150 log lines, long values cut")
+# it's pasted on a public page: his account and his name in Windows aren't in it, wherever they stand
+rep = TL.problem_report({"Data folder": "C:\\Users\\Jane Doe\\AppData\\Roaming\\RollsOfExile"},
+                        {"shop_account": "SomeName#1234", "own_file": "C:/Users/jane doe/Desktop/My Build.xml", "client_log": "D:\\Games\\Path of Exile 2\\logs\\Client.txt",
+                         "pl_pos": json.dumps({"file": "C:\\Users\\Jane Doe\\x.png"})},
+                        ["My shop: 12 items of somename#1234", "Read /home/jane/games/log.txt and /Users/jane/x"], "Rarity: Rare")
+check("somename" not in rep.lower() and "jane" not in rep.lower() and "doe" not in rep.lower(), rep)
+check("AppData\\Roaming\\RollsOfExile" in rep and "Desktop/My Build.xml" in rep and "D:\\Games\\Path of Exile 2\\logs" in rep and "My shop: 12 items of" in rep and "/games/log.txt" in rep, ("what helps to find the problem stays", rep))
 u = TL.issue_url("Problem in 0.10.0: ", "What happened:\n")
 check(u.startswith("https://github.com/Tooshort14/RollsOfExile/issues/new?title=Problem") and "%0A" in u, "issue link")
 

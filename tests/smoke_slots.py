@@ -213,6 +213,8 @@ for npre, nsuf, want in ((1, 1, 2), (2, 2, 0)):
     del said[:]
     m.GuideHelper._show(hp, G.item_from_analysis(info, jp), info)
     check(said.count("open") == want, ("live helper", npre, nsuf, said))
+    # the key that reads it: only Safe listens for the player's own Ctrl+Alt+C (Full said that one, too, until 0.23.0, and nothing happened)
+    check(not want or any("on the item again" in x and "F6" in x and "Ctrl+Alt+C" not in x for x in said), ("how to go on", said))
 m.tk.Label = real_label
 
 # ---- build import: stats no rare can hold, and a base that really holds four prefixes

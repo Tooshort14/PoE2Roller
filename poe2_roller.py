@@ -609,6 +609,11 @@ WEIGHT_WARN = ("Best case only. PoE2 hides the real roll weights, so every allow
 TA_STACKS = 4          # orb stacks of each kind for Stash tab and Quad stash tab crafting
 
 
+def is_set(x, y):
+    """Has this position been picked? 0 stands for "not yet". On a screen left of the main one, or above it, real ones are below 0."""
+    return bool(x and y)
+
+
 def stack_keys(kind, i):
     """Config keys of orb stack i (1-4) of 'trans' or 'aug'."""
     n = "" if i == 1 else str(i)
@@ -2891,8 +2896,7 @@ class App(tk.Tk):
             self._log(INPUT_ERROR, RED, kind="sc")
             return False
         mode = self.vars["sc_mode"].get()
-        if any(self._num(f"{mode}_{k}") <= 0 for k in ("x1", "y1", "x2", "y2")):
-            self._set_status("NO POSITIONS", RED, "Pick the top-left and bottom-right cells first.", kind="sc")
+        if self._not_picked(self._item_spots("sc"), "sc"):
             return False
         if not self.sc_grid.selected(mode):
             self._set_status("NO CELLS", RED, "Choose the cells to scan on the grid.", kind="sc")
@@ -6205,16 +6209,25 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
         c2, f2 = self._card(left, "RATES")
         c2.pack(fill="x", pady=(0, 12))
+        lg = ttk.Frame(f2, style="Card.TFrame")
+        lg.grid(row=1, column=0, sticky="w", pady=(0, 10))
+        ttk.Label(lg, text="League").pack(side="left", padx=(0, 8))
+        self.mk_league = ttk.Combobox(lg, textvariable=self.vars["league"], width=28, state="readonly",
+                                      values=[self.vars["league"].get()] if self.vars["league"].get() else [])
+        self.mk_league.pack(side="left")
+        self.mk_league.bind("<<ComboboxSelected>>", self._league_picked)
+        InfoIcon(lg, "Every price and every trade search in the app goes by this league. New leagues are followed by themselves: "
+                     "only pick another one if you play there, Hardcore or Standard for example.").pack(side="left", padx=(8, 0))
         self.mk_rates = ttk.Label(f2, text="", style="TLabel")
-        self.mk_rates.grid(row=1, column=0, sticky="w")
+        self.mk_rates.grid(row=2, column=0, sticky="w")
         self.mk_age = ttk.Label(f2, text="", style="Muted.TLabel")
-        self.mk_age.grid(row=2, column=0, sticky="w", pady=(2, 0))
+        self.mk_age.grid(row=3, column=0, sticky="w", pady=(2, 0))
         tipped(f2, ttk.Button, "Fetches fresh prices from poe.ninja (they also refresh by themselves every "
                                "30 minutes when you price something).", text="Refresh prices",
-               command=self._mk_refresh).grid(row=3, column=0, sticky="w", pady=(10, 0))
+               command=self._mk_refresh).grid(row=4, column=0, sticky="w", pady=(10, 0))
         tipped(f2, ttk.Checkbutton, f"{hk_show(HOTKEYS['price'])} also opens the trade site in your browser.",
                text=f"{hk_show(HOTKEYS['price'])} also opens the trade site", variable=self.vars["price_open_trade"],
-               command=lambda: self._save_config(quiet=True)).grid(row=4, column=0, sticky="w", pady=(8, 0))
+               command=lambda: self._save_config(quiet=True)).grid(row=5, column=0, sticky="w", pady=(8, 0))
 
         right = tk.Frame(root, bg=BG)
         right.grid(row=1, column=1, sticky="nsew")
@@ -6261,6 +6274,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         tv = getattr(self, "mk_tree", None)
         if tv is None:
             return
+        self._sync_prices()                              # or the rates of before stand beside "updated just now"
         cpd, epc = self._rates()
         self.mk_rates.config(text=(f"1 Divine = {cpd:,.1f} Chaos  ·  1 Chaos = {epc:,.1f} Exalted"
                                    if cpd and epc else "No rates yet"))
@@ -6306,11 +6320,28 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             tv.insert("", "end", values=(r.goes_in, r.comes_out[:1].upper() + r.comes_out[1:], PR.fmt_div(r.cost, cpd, epc), PR.fmt_div(r.worth, cpd, epc),
                                          "+" + PR.fmt_div(r.gain, cpd, epc), ", ".join(note)))
 
+    def _league_picked(self, _event=None):
+        """He plays in another league: from now on every price and search goes by it. The current one again: then new ones are followed by themselves."""
+        self.mk_league.selection_clear()
+        self.vars["league_manual"].set(self.vars["league"].get() != self.mk_league.cget("values")[0])
+        self._save_config(quiet=True)
+        self._mk_refresh()
+
+    def _league_list(self):
+        """In the background: the leagues poe.ninja has prices for, for the drop-down."""
+        try:
+            leagues = AX.fetch_leagues()
+        except Exception:
+            leagues = []                                 # what he has stays
+        if leagues:
+            self.after(0, lambda: self.mk_league.config(values=leagues))
+
     def _mk_refresh(self):
         self.mk_age.config(text="Fetching from poe.ninja...")
 
         def work():
             try:
+                self._league_list()
                 lg = self._league_now()
                 self.book.refresh(lg, force=True)
                 self.after(0, self._mk_fill)
@@ -6558,6 +6589,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         done.append("Transmute & Augment orbs")
         put("wr_chaos_x", "wr_chaos_y", "chaos orb")
         put("wr_exalt_x", "wr_exalt_y", "exalted orb")
+        if self.vars["wr_use_alch"].get() and not is_set(self._num("wr_alch_x"), self._num("wr_alch_y")):
+            unknown.append("Alchemy on the Waystone roller")
         pos = self._pl_positions()
         n = 0
         for name, what in TL.run_slots(getattr(self, "pl_steps", [])):
@@ -6579,7 +6612,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         inferred = [n for n in unknown if n in CB.INFERRED]
         msg = "Filled: " + ", ".join(done) + "."
         if unknown:
-            msg += " Not known yet (Pick these): " + ", ".join(u.title() for u in unknown) + "."
+            msg += " Not known yet (Pick these): " + ", ".join(u if " on the " in u else u.title() for u in unknown) + "."
         used_inferred = [n for n in (CB.orb_name("Chaos", self.vars["est_chaos_tier"].get()),
                                      CB.orb_name("Transmutation", self.vars["ta_trans_tier"].get()),
                                      CB.orb_name("Augmentation", self.vars["ta_aug_tier"].get())) if n in CB.INFERRED]
@@ -8129,9 +8162,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
                                              "break")[2])
 
         def place(_event=None):                            # beside the mouse, on its screen; again when the build's part comes in
-            left, top = DK.beside(int(x), int(y), outer.winfo_reqwidth(), outer.winfo_reqheight(), area)
+            left, top = DK.beside(int(x), int(y), int(outer.winfo_reqwidth()), int(outer.winfo_reqheight()), area)
             pop.geometry(f"+{left}+{top}")
-        area = DK.monitor_at(x, y, (0, 0, self.winfo_screenwidth(), self.winfo_screenheight()))
+        area = DK.monitor_at(x, y, (0, 0, int(self.winfo_screenwidth()), int(self.winfo_screenheight())))
         pop.update_idletasks()
         place()
         outer.bind("<Configure>", place)
@@ -9351,7 +9384,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         for i in range(1, n + 1):
             xk, yk = self._wr_keys(kind, i)
             x, y = self._num(xk), self._num(yk)
-            if x > 0 and y > 0:
+            if is_set(x, y):
                 out.append((x, y))
         return out
 
@@ -9377,10 +9410,9 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         elif not want and not avoid and not any(mins.values()):
             self._set_status("NO GOAL", RED, "Choose mods to want or avoid first: \"Choose mods...\".", kind="wr")
             return False
-        mode = self.vars["wr_mode"].get()
-        keys = ["wr_item_x", "wr_item_y"] if mode == "single" else [f"{mode}_{k}" for k in ("x1", "y1", "x2", "y2")]
-        if any(not self._wr_stacks(k) for k in self._wr_used_orbs()) or any(self._num(k) <= 0 for k in keys):
-            self._set_status("NO POSITIONS", RED, "Set the orb and item positions with Pick first.", kind="wr")
+        mode, names = self.vars["wr_mode"].get(), dict(self.WR_ORBS)
+        orbs = [(names[k], 0, 0) for k in self._wr_used_orbs() if not self._wr_stacks(k)]
+        if self._not_picked(orbs + self._item_spots("wr"), "wr", ', or take the tick off "Alchemy normal ones first"' if ("Alchemy", 0, 0) in orbs else ""):
             return False
         if mode != "single" and not self.wr_grid.selected(mode):
             self._set_status("NO CELLS", RED, "Choose the cells that hold items on the grid.", kind="wr")
@@ -9949,12 +9981,12 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             return False
         spots = [(label, f"bn_{key}_x", f"bn_{key}_y") for key, label, _t in self.BN_SPOTS]
         spots += [("Top-left cell", "inventory_x1", "inventory_y1"), ("Bottom-right", "inventory_x2", "inventory_y2")]
-        missing = [label for label, xk, yk in spots if self._num(xk) <= 0 or self._num(yk) <= 0]
+        missing = [label for label, xk, yk in spots if not is_set(self._num(xk), self._num(yk))]
         if missing:
             self._set_status("NO POSITIONS", RED, f"Not set yet: {', '.join(missing)}. Press Fill from screen size, or Pick them.",
                              kind="bn")
             return False
-        if self.vars["bn_again"].get() and (self._num("bn_scroll_x") <= 0 or self._num("bn_scroll_y") <= 0):
+        if self.vars["bn_again"].get() and not is_set(self._num("bn_scroll_x"), self._num("bn_scroll_y")):
             self._set_status("NO POSITIONS", RED, "Pick where your Scrolls of Wisdom are, or switch \"Use new items again\" off.",
                              kind="bn")
             return False
@@ -10118,7 +10150,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             ("bottom-right cell", cfg["cells"][(4, 11)])]
         if self.vars["bn_again"].get():
             spots.append(("Scrolls of Wisdom", cfg["scroll"]))
-        missing = [name for name, (x, y) in spots if x <= 0 or y <= 0]
+        missing = [name for name, (x, y) in spots if not is_set(x, y)]
         if missing:
             self._set_status("NO POSITIONS", RED, f"Not set yet: {', '.join(missing)}. Press Fill from screen size, or Pick them.",
                              kind="bn")
@@ -13032,8 +13064,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             x, y = pos.get(name, (0, 0))
             ttk.Label(self.pl_pos_box, text=name, width=34).grid(row=r, column=0, sticky="w", pady=2)
             ttk.Label(self.pl_pos_box, text=what, style="Muted.TLabel", width=26).grid(row=r, column=1, sticky="w")
-            tk.Label(self.pl_pos_box, text=f"{x}, {y}" if x > 0 else "not set", bg=CARD,
-                     fg=TEXT if x > 0 else RED, font=("Segoe UI", 9), width=12, anchor="w").grid(row=r, column=2,
+            tk.Label(self.pl_pos_box, text=f"{x}, {y}" if is_set(x, y) else "not set", bg=CARD,
+                     fg=TEXT if is_set(x, y) else RED, font=("Segoe UI", 9), width=12, anchor="w").grid(row=r, column=2,
                                                                                                sticky="w")
             b = ttk.Button(self.pl_pos_box, text="Pick", width=6, command=lambda n=name: self._pl_pick(n))
             b.grid(row=r, column=3, padx=(8, 0))
@@ -14140,7 +14172,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
 
         cp, fp = self._card(sl, "SOMETHING WRONG?")
         cp.pack(fill="x", pady=(0, 12))
-        self._fit_wrap(ttk.Label(fp, text="Copies a report (no passwords or webhooks) and opens a GitHub issue: "
+        self._fit_wrap(ttk.Label(fp, text="Copies a report (no passwords, webhooks or your names) and opens a GitHub issue: "
                                           "describe what happened and paste the report under it.",
                                  style="Muted.TLabel", wraplength=grown(300), justify="left")
                        ).grid(row=1, column=0, columnspan=2, sticky="w")
@@ -14775,7 +14807,7 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         for i in range(1, n + 1):
             xk, yk = stack_keys(kind, i)
             x, y = self._num(xk), self._num(yk)
-            if x > 0 and y > 0:
+            if is_set(x, y):
                 out.append((x, y))
         return out
 
@@ -14790,10 +14822,8 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self._set_status("NO STATS", RED, "Choose 1 to 10 stats first: \"Choose stats...\".", kind="ta")
             return False
         mode = self.vars["ta_mode"].get()
-        keys = ["ta_item_x", "ta_item_y"] if mode == "single" else [f"{mode}_{k}" for k in ("x1", "y1", "x2", "y2")]
-        if (not self._ta_stacks("trans") or (self.vars["ta_use_aug"].get() and not self._ta_stacks("aug"))
-                or any(self._num(k) <= 0 for k in keys)):
-            self._set_status("NO POSITIONS", RED, "Set the orb and base positions with Pick first.", kind="ta")
+        orbs = [(name, 0, 0) for k, name in (("trans", "Transmutation"), ("aug", "Augmentation")) if not self._ta_stacks(k) and (k == "trans" or self.vars["ta_use_aug"].get())]
+        if self._not_picked(orbs + self._item_spots("ta"), "ta"):
             return False
         if mode != "single" and not self._ta_selected(mode):
             self._set_status("NO CELLS", RED, "Choose the cells that hold bases on the grid.", kind="ta")
@@ -15094,20 +15124,19 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
         elif not self.targets:
             self._set_status("NO STATS", RED, "Choose 1 to 10 stats first: \"Choose stats...\".")
             return False
-        for k in ("orb_x", "orb_y", "item_x", "item_y"):
-            if self._num(k) <= 0:
-                self._set_status("NO POSITIONS", RED, "Set the Chaos Orb and Item positions with Pick first.")
-                return False
-        return True
+        return not self._not_picked((("Chaos Orb", self._num("orb_x"), self._num("orb_y")), ("Item", self._num("item_x"), self._num("item_y"))), "chaos")
 
     def _tab_changed(self):
         try:
             page = self.tabs.tab(self.tabs.select(), "text")
         except Exception:
             page = ""
-        if page == "Prices" and not self.book.prices and not getattr(self, "_mk_fetching", False):
-            self._mk_fetching = True
-            self._mk_refresh()
+        if page == "Prices" and not getattr(self, "_mk_fetching", False):
+            self._mk_fetching = True                     # once: the prices when there are none yet, and which leagues there are
+            if self.book.prices:
+                threading.Thread(target=self._league_list, daemon=True).start()
+            else:
+                self._mk_refresh()
         if page == "Is it safe?":
             self._tu_sites()
         if page == "Upgrades":
@@ -16281,14 +16310,13 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             self._set_status("NO ROUTE", RED, "Add some steps first.", kind="pl")
             return False
         pos = self._pl_positions()
-        missing = [n for n, _w in self._pl_slots() if pos.get(n, (0, 0))[0] <= 0]
+        missing = [n for n, _w in self._pl_slots() if not is_set(*pos.get(n, (0, 0)))]
         if missing:
             self._set_status("NO POSITIONS", RED, "Pick these positions first: " + ", ".join(missing) + ".", kind="pl")
             return False
         where = self.vars["pl_where"].get()
         if where != "single":
-            if any(self._num(f"{where}_{k}") <= 0 for k in ("x1", "y1", "x2", "y2")):
-                self._set_status("NO POSITIONS", RED, "Pick the top-left and bottom-right cells first.", kind="pl")
+            if self._not_picked(self._grid_spots(where), "pl"):
                 return False
             if not self.pl_grid.selected(where):
                 self._set_status("NO CELLS", RED, "Choose the cells with your bases on the grid.", kind="pl")
@@ -16758,13 +16786,22 @@ f"{'Copy the search' if SAFE else 'Search text'} gives you the next one.")
             ("Base" if kind == "ta" else "Item",)
         return [(name, c[2], c[3]) for name, c in zip(names, cells[:1] + cells[-1:])]
 
-    def _not_picked(self, spots, kind):
+    def _grid_spots(self, mode):
+        """The corners of a grid, picked or not, for _not_picked."""
+        return [(name, self._num(f"{mode}_x{i}"), self._num(f"{mode}_y{i}")) for i, name in ((1, "Top-left cell"), (2, "Bottom-right"))]
+
+    def _item_spots(self, kind):
+        """What a page needs to find its items, whatever cells are marked: the one item, or the grid's corners."""
+        mode = self.vars[f"{kind}_mode"].get()
+        return [("Base" if kind == "ta" else "Item", self._num(f"{kind}_item_x"), self._num(f"{kind}_item_y"))] if mode == "single" else self._grid_spots(mode)
+
+    def _not_picked(self, spots, kind, more=""):
         """True, with a word to the player, when one of these [(name, x, y)] has no position yet: the mouse would go to
-        the screen's corner, which pyautogui takes for an emergency stop."""
-        names = [name for name, x, y in spots if x <= 0 or y <= 0]
+        the screen's corner, which pyautogui takes for an emergency stop. more: what else he could do."""
+        names = [name for name, x, y in spots if not is_set(x, y)]
         if names:
             self._set_status("NO POSITIONS", RED, f"Set the {' and '.join(names)} position{'s' * (len(names) > 1)} with Pick "
-                                                  "first.", kind=kind)
+                                                  f"first{more}.", kind=kind)
         return bool(names)
 
     def test_positions(self):
@@ -18716,7 +18753,7 @@ class GuideHelper(tk.Toplevel):
                 tk.Label(self.next_box, text=f"Chance it {what}: {GD.one_in(adv['chance'])}", bg=CARD, fg=GREEN,
                          font=("Segoe UI", 10)).pack(anchor="w")
             if cur not in ("done",):
-                tk.Label(self.next_box, text="Then press Ctrl+Alt+C on the item again.", bg=CARD, fg=MUTED,
+                tk.Label(self.next_box, text=f"Then press {COPY_NAME if SAFE else HOTKEYS['check'].upper()} on the item again.", bg=CARD, fg=MUTED,
                          font=("Segoe UI", 9)).pack(anchor="w", pady=(6, 0))
         if SAFE and cur != "done":
             tipped(self.next_box, ttk.Button, "Copies a search text for the stats your item still needs. Paste it in your stash's search box "

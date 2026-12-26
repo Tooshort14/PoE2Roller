@@ -553,12 +553,14 @@ def can_use(st, item):
 # ---------------------------------------------------------------------------------------------------------------
 # problem reports
 # ---------------------------------------------------------------------------------------------------------------
-REPORT_SECRET_KEYS = ("alert_discord",)          # never in a report
+REPORT_SECRET_KEYS = ("alert_discord", "shop_account")          # never in a report: it's pasted on a public page
+_HOME = re.compile(r"((?:\b[A-Za-z]:)?[\\/]+(?:Users|home)[\\/]+)[^\\/\n\"'|<>]+", re.I)          # C:\Users\Jane Doe\..., /home/jane/...
 
 
 def problem_report(info, settings, log_lines, item_text="", max_log=150):
     """Plain-text report for a GitHub issue. info: {name: value} about the program and PC; settings: the saved
-    config (secret keys left out); log_lines: newest last (the last max_log are kept)."""
+    config (secret keys left out); log_lines: newest last (the last max_log are kept). The player's account and his name in
+    Windows are taken out everywhere."""
     out = ["Rolls of Exile problem report", ""]
     out += [f"{k}: {v}" for k, v in info.items()]
     out += ["", "Settings:"]
@@ -573,7 +575,8 @@ def problem_report(info, settings, log_lines, item_text="", max_log=150):
     if item_text:
         out += ["", "Last item:", item_text.replace("\r\n", "\n").replace("\r", "\n").strip()]
     out += ["", f"Log (last {min(max_log, len(log_lines))} lines):"] + list(log_lines)[-max_log:]
-    return "\n".join(out)
+    text, account = _HOME.sub(r"\1(you)", "\n".join(out)), str(settings.get("shop_account") or "").strip()
+    return re.sub(re.escape(account), "(your account)", text, flags=re.I) if account else text
 
 
 def issue_url(title, body, repo="Tooshort14/RollsOfExile"):
